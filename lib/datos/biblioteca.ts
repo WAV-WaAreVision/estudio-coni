@@ -62,7 +62,7 @@ async function leerTemasPrincipales(db: Db, ids: string[]): Promise<Map<string, 
   const filas = await leerTodas("los temas de los materiales", (despuesDe, limite) => {
     const consulta = db
       .from("afirmaciones")
-      .select("id, material_id, tema_id, excluida, temas ( nombre )")
+      .select("id, material_id, tema_id, excluida, temas!afirmaciones_tema_id_fkey ( nombre )")
       .in("material_id", ids)
       .eq("excluida", false)
       .not("tema_id", "is", null)
@@ -172,7 +172,9 @@ export async function leerMapaDelMaterial(db: Db, materialId: string): Promise<M
   const filas = await leerTodas(`las ideas del material ${materialId}`, (despuesDe, limite) => {
     const consulta = db
       .from("afirmaciones")
-      .select("id, tema_id, tipo, evidencia, temas ( nombre ), materiales!inner ( borrar_desde )")
+      .select(
+        "id, tema_id, tipo, evidencia, temas!afirmaciones_tema_id_fkey ( nombre ), materiales!inner ( borrar_desde )",
+      )
       .eq("material_id", materialId)
       .eq("excluida", false)
       .is("materiales.borrar_desde", null)
@@ -254,7 +256,7 @@ export async function resumirAutores(db: Db): Promise<AutorResumido[]> {
     leerTodas("las ideas de los autores", (despuesDe, limite) => {
       const consulta = db
         .from("afirmaciones")
-        .select("id, autor_id, tema_id, temas ( nombre ), materiales!inner ( borrar_desde )")
+        .select("id, autor_id, tema_id, temas!afirmaciones_tema_id_fkey ( nombre ), materiales!inner ( borrar_desde )")
         .eq("excluida", false)
         .is("materiales.borrar_desde", null)
       return (despuesDe === null ? consulta : consulta.gt("id", despuesDe)).order("id").limit(limite)
@@ -292,7 +294,7 @@ export async function leerAutor(db: Db, id: string): Promise<AutorLeido | null> 
       const consulta = db
         .from("afirmaciones")
         .select(
-          "id, texto, tipo, evidencia, excluida, tema_id, creada_en, temas ( nombre ), materiales!inner ( borrar_desde )",
+          "id, texto, tipo, evidencia, excluida, tema_id, creada_en, temas!afirmaciones_tema_id_fkey ( nombre ), materiales!inner ( borrar_desde )",
         )
         .eq("autor_id", id)
         .is("materiales.borrar_desde", null)

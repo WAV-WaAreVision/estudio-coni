@@ -1,0 +1,101 @@
+-- Change 6c-4: a claim without topic shows the pillars of its nearest topic, marked provisional, until it enters a
+-- topic. Adds columns, a trigger and a view, and replaces the 6b view; changes no existing row (maintenance fills the
+-- new columns on its first run).
+
+-- The nearest topic, not its pillars: pillars are per network (tema_pilares) and are read through it, so a change to
+-- that topic's pillars reaches the provisional ones at once.
+alter table public.afirmaciones
+  add column tema_provisorio_id uuid references public.temas (id) on delete set null,
+  add column parecido_provisorio double precision,
+  add constraint provisorio_completo check ((tema_provisorio_id is null) = (parecido_provisorio is null)),
+  add constraint provisorio_solo_sin_tema check (tema_id is null or tema_provisorio_id is null);
+
+-- Deleting a topic looks its provisional claims up through this index.
+create index afirmaciones_tema_provisorio on public.afirmaciones (tema_provisorio_id)
+  where tema_provisorio_id is not null;
+
+-- Entering a topic drops the provisional one. The foreign key's «set null» nulls only the id when its topic is
+-- deleted, and the score must go with it or provisorio_completo refuses the delete. No column list, so that update
+-- fires it too.
+create function public.soltar_tema_provisorio() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.tema_id is not null or new.tema_provisorio_id is null then
+    new.tema_provisorio_id := null;
+    new.parecido_provisorio := null;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.soltar_tema_provisorio() from public, anon, authenticated;
+create trigger soltar_tema_provisorio before update on public.afirmaciones
+  for each row execute function public.soltar_tema_provisorio();
+
+-- Coni's 0.5, beside the other thresholds. aplicar_prueba_de_modelo inserts named columns, so a new model's calibration
+-- takes 0.5 again.
+alter table public.calibraciones_de_parecido
+  add column pilar_provisorio numeric not null default 0.5 check (pilar_provisorio between 0 and 1);
+
+-- One row per claim, network and pillar of its nearest topic: only a live claim without topic, only an active topic
+-- (a merged one waits for the next maintenance run), layers and retired pillars out, names as 6b gives them.
+create view public.pilares_provisorios with (security_invoker = true) as
+select
+  a.id as afirmacion_id,
+  tp.red,
+  tp.pilar_id,
+  coalesce(c.nombre_corto, c.nombre) as nombre,
+  tp.fuerza = 'alta' as principal,
+  c.orden,
+  a.parecido_provisorio as parecido
+from public.afirmaciones a
+join public.temas t on t.id = a.tema_provisorio_id and t.fusionado_en is null
+join public.tema_pilares tp on tp.tema_id = t.id and not tp.es_capa
+join public.categorias c on c.id = tp.pilar_id and c.activa
+where a.tema_id is null and not a.excluida;
+
+revoke all on public.pilares_provisorios from anon, authenticated;
+grant select on public.pilares_provisorios to authenticated;
+
+-- The 6b view with one change: without real pillars (no topic), `pilares` takes the provisional ones. Every element
+-- says which it is. Same columns, same order.
+create or replace view public.biblioteca_de_ganchos with (security_invoker = true) as
+select
+  a.id as afirmacion_id,
+  coalesce(g.frase_exacta, a.gancho) as frase_exacta,
+  g.frase_sin_gancho,
+  coalesce(g.tipo, 'sin_clasificar') as tipo,
+  g.certeza,
+  g.id is not null as clasificado,
+  coalesce(g.creada_en, a.creada_en) as creado_en,
+  a.material_id,
+  m.titulo as material_titulo,
+  a.ubicacion,
+  au.id as autor_id,
+  au.nombre as autor_nombre,
+  a.tema_id,
+  t.nombre as tema_nombre,
+  coalesce(
+    (select jsonb_agg(
+              jsonb_build_object('red', tp.red, 'pilar_id', tp.pilar_id, 'nombre', coalesce(c.nombre_corto, c.nombre),
+                                 'provisorio', false)
+              order by tp.red, (tp.fuerza = 'alta') desc, c.orden)
+       from public.tema_pilares tp
+       join public.categorias c on c.id = tp.pilar_id
+      where tp.tema_id = a.tema_id and not tp.es_capa and c.activa),
+    (select jsonb_agg(
+              jsonb_build_object('red', pp.red, 'pilar_id', pp.pilar_id, 'nombre', pp.nombre, 'provisorio', true)
+              order by pp.red, pp.principal desc, pp.orden)
+       from public.pilares_provisorios pp
+      where pp.afirmacion_id = a.id),
+    '[]'::jsonb
+  ) as pilares,
+  exists (select 1 from public.ganchos_favoritos f where f.afirmacion_id = a.id) as favorito
+from public.afirmaciones a
+join public.materiales_visibles m on m.id = a.material_id
+left join public.autores_visibles au on au.id = a.autor_id
+left join public.ganchos g on g.afirmacion_id = a.id
+left join public.temas t on t.id = a.tema_id
+where not a.excluida
+  and (g.id is not null or nullif(btrim(a.gancho), '') is not null);
+
+revoke all on public.biblioteca_de_ganchos from anon, authenticated;
+grant select on public.biblioteca_de_ganchos to authenticated;

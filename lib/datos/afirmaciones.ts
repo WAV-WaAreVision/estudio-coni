@@ -21,7 +21,7 @@ const RED = z.enum(["linkedin", "instagram", "todas"])
 const ORIGEN = z.enum(["extraccion", "traduccion", "coni"])
 
 const COLUMNAS =
-  "id, texto, cita, tipo, evidencia, ubicacion, etiquetas_antiguas, publico, dolor, emocion, gancho, material_id, autor_id, tema_id, materiales!inner ( titulo, borrar_desde ), autores ( nombre, borrar_desde ), temas ( nombre ), afirmacion_marcas ( id, marca, red, valor, frase, certeza, por_que, origen, creada_en ), ganchos ( frase_exacta, frase_sin_gancho, tipo, certeza, origen ), correcciones_de_etiqueta ( campo, red, accion, marca_id, creada_en )"
+  "id, texto, cita, tipo, evidencia, ubicacion, etiquetas_antiguas, publico, dolor, emocion, gancho, material_id, autor_id, tema_id, materiales!inner ( titulo, borrar_desde ), autores ( nombre, borrar_desde ), temas!afirmaciones_tema_id_fkey ( nombre ), afirmacion_marcas ( id, marca, red, valor, frase, certeza, por_que, origen, creada_en ), ganchos ( frase_exacta, frase_sin_gancho, tipo, certeza, origen ), correcciones_de_etiqueta ( campo, red, accion, marca_id, creada_en )"
 
 const FilaDeGancho = z.object({
   frase_exacta: z.string(),
