@@ -74,3 +74,9 @@ export {
   type TeoriaDelMotor,
   validarTeoria,
 } from "./anthropic/teorias"
+export {
+  type AfirmacionParaTraducir,
+  guiaDeTraduccion,
+  type RespuestaDeTraduccion,
+  traducirEtiquetas,
+} from "./anthropic/traduccion"

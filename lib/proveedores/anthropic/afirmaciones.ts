@@ -165,7 +165,7 @@ const limpioDeMarca = (valor: unknown) => (typeof valor === "string" ? limpio(va
 const esMarcaConocida = (cruda: unknown) =>
   typeof cruda === "object" && cruda !== null && MARCAS.some((m) => m === limpioDeMarca(Reflect.get(cruda, "marca")))
 
-const Marcas = z.preprocess(
+export const Marcas = z.preprocess(
   // A missing list reads as none; a mark of a kind we do not know is dropped instead of failing the paid chunk.
   (x) => (Array.isArray(x) ? x.filter(esMarcaConocida) : (x ?? [])),
   z.array(
@@ -180,7 +180,7 @@ const Marcas = z.preprocess(
   ),
 )
 
-const GanchoDetalle = z.preprocess(
+export const GanchoDetalle = z.preprocess(
   (x) => x ?? null,
   z
     .object({
@@ -246,7 +246,7 @@ const FALLBACKS = new Set(["otro", "otra"])
  * problema, solucion, publico and emocion are classified per network: a "todas" answer becomes one mark each. A value
  * out of the list is reported to `fueraDeLista`. An otro/otra without a reason gets one, as the table requires it.
  */
-function marcasNormalizadas(
+export function marcasNormalizadas(
   v: Vocabulario,
   crudas: readonly MarcaCruda[],
   fueraDeLista: (crudo: string) => void,
