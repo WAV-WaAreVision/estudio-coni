@@ -160,6 +160,27 @@ describe("afirmaciones.tema_provisorio_id", () => {
       expect(await provisorioDe(c, id)).toEqual({ tema_provisorio_id: null, parecido_provisorio: null })
     })
   })
+
+  it("drops the provisional topic when that topic is merged, and leaves the other claims alone", async () => {
+    await como(comoPostgres, async (c) => {
+      const e = await sembrar(c)
+      const delFusionado = await afirmacion(c, e, { provisorio: e.suelto, parecido: 0.55 })
+      const otra = await afirmacion(c, e, { provisorio: e.cercano, parecido: 0.6 })
+      await c.query("update public.temas set fusionado_en = $2 where id = $1", [e.suelto, e.cercano])
+      expect(await provisorioDe(c, delFusionado)).toEqual({ tema_provisorio_id: null, parecido_provisorio: null })
+      expect(await provisorioDe(c, otra)).toEqual({ tema_provisorio_id: e.cercano, parecido_provisorio: 0.6 })
+    })
+  })
+
+  it("is not a foreign key, so temas keeps a single relationship with afirmaciones", async () => {
+    await como(comoPostgres, async (c) => {
+      const { rows } = await c.query<{ n: number }>(
+        `select count(*)::int as n from pg_constraint
+          where contype = 'f' and conrelid = 'public.afirmaciones'::regclass and confrelid = 'public.temas'::regclass`,
+      )
+      expect(rows).toEqual([{ n: 1 }])
+    })
+  })
 })
 
 describe("calibraciones_de_parecido.pilar_provisorio", () => {

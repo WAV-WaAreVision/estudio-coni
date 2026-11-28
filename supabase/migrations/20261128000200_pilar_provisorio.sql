@@ -1,22 +1,23 @@
 -- Change 6c-4: a claim without topic shows the pillars of its nearest topic, marked provisional, until it enters a
--- topic. Adds columns, a trigger and a view, and replaces the 6b view; changes no existing row (maintenance fills the
+-- topic. Adds columns, triggers and a view, and replaces the 6b view; changes no existing row (maintenance fills the
 -- new columns on its first run).
 
 -- The nearest topic, not its pillars: pillars are per network (tema_pilares) and are read through it, so a change to
--- that topic's pillars reaches the provisional ones at once.
+-- that topic's pillars reaches the provisional ones at once. A plain uuid, no foreign key: a second relationship
+-- between afirmaciones and temas would make every existing `temas ( ... )` embed ambiguous in PostgREST (here and in
+-- conidolly-ingesta, which shares the database) between this migration and the app deploy. The trigger on temas
+-- below does what «on delete set null» would.
 alter table public.afirmaciones
-  add column tema_provisorio_id uuid references public.temas (id) on delete set null,
+  add column tema_provisorio_id uuid,
   add column parecido_provisorio double precision,
   add constraint provisorio_completo check ((tema_provisorio_id is null) = (parecido_provisorio is null)),
   add constraint provisorio_solo_sin_tema check (tema_id is null or tema_provisorio_id is null);
 
--- Deleting a topic looks its provisional claims up through this index.
+-- Deleting or merging a topic looks its provisional claims up through this index.
 create index afirmaciones_tema_provisorio on public.afirmaciones (tema_provisorio_id)
   where tema_provisorio_id is not null;
 
--- Entering a topic drops the provisional one. The foreign key's «set null» nulls only the id when its topic is
--- deleted, and the score must go with it or provisorio_completo refuses the delete. No column list, so that update
--- fires it too.
+-- Entering a topic drops the provisional one, and a null id takes its score with it.
 create function public.soltar_tema_provisorio() returns trigger
 language plpgsql set search_path = '' as $$
 begin
@@ -30,13 +31,30 @@ revoke execute on function public.soltar_tema_provisorio() from public, anon, au
 create trigger soltar_tema_provisorio before update on public.afirmaciones
   for each row execute function public.soltar_tema_provisorio();
 
+-- A deleted or merged topic stops being anyone's provisional topic; maintenance finds the next nearest one. Security
+-- definer so whoever deletes or merges the topic clears every claim, whatever afirmaciones' policies let them update.
+create function public.soltar_provisorios_del_tema() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.afirmaciones
+     set tema_provisorio_id = null, parecido_provisorio = null
+   where tema_provisorio_id = old.id;
+  return null;
+end $$;
+revoke execute on function public.soltar_provisorios_del_tema() from public, anon, authenticated;
+create trigger soltar_provisorios_al_borrar after delete on public.temas
+  for each row execute function public.soltar_provisorios_del_tema();
+create trigger soltar_provisorios_al_fusionar after update of fusionado_en on public.temas
+  for each row when (old.fusionado_en is null and new.fusionado_en is not null)
+  execute function public.soltar_provisorios_del_tema();
+
 -- Coni's 0.5, beside the other thresholds. aplicar_prueba_de_modelo inserts named columns, so a new model's calibration
 -- takes 0.5 again.
 alter table public.calibraciones_de_parecido
   add column pilar_provisorio numeric not null default 0.5 check (pilar_provisorio between 0 and 1);
 
 -- One row per claim, network and pillar of its nearest topic: only a live claim without topic, only an active topic
--- (a merged one waits for the next maintenance run), layers and retired pillars out, names as 6b gives them.
+-- (merging clears it; this filter is a second guard), layers and retired pillars out, names as 6b gives them.
 create view public.pilares_provisorios with (security_invoker = true) as
 select
   a.id as afirmacion_id,
