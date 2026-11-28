@@ -62,7 +62,7 @@ skipped. Weekly batch items pointing to a deleted mark get a null `marca_id` and
 
 - `probar-traduccion` (no input):
   - Picks a sample of 10 old claims: spread over materials, at least 4 with an old `gancho` and 4 without.
-  - Pays the requests needed for those claims and writes nothing to marks or hooks.
+  - Pays the requests needed for those claims (whole requests of up to 20, so the sample is taken from the first request of each material and more than 10 claims get paid; aplicar reuses them all) and writes nothing to marks or hooks.
   - Returns a report: per claim, the old free text next to the new marks and hook; totals (marks per kind, `baja`,
     `otro`/`otra`, hooks per type, claims left old); real cost; and the estimate for the rest.
 - `aplicar-traduccion` (no input): translates every old claim and calls `aplicar_traduccion` per claim. Requests already
@@ -72,7 +72,7 @@ skipped. Weekly batch items pointing to a deleted mark get a null `marca_id` and
 **Paid requests** go through the existing `pagar` / `pagadoAntes` store, one file per request:
 `materiales/<material_id>/traduccion/<n>.json`, with a fingerprint of the claim ids and texts, the model and the
 extraction version (`versionDeExtraccion`). A rerun pays only what is missing. Spend is recorded with
-`paso = 'traduccion'`, provider `anthropic`. Estimate: under US$ 0.50 for the 189 claims; the hard spending limit
+`paso = 'traduccion'`, provider `anthropic`. Estimate: about US$ 0.70 to 0.90 for the 189 claims (Sonnet output tokens dominate); the test reports the real figure before applying; the hard spending limit
 applies as everywhere.
 
 ## Out of 7a
