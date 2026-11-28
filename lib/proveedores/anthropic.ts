@@ -6,6 +6,8 @@ export {
   extraerAfirmaciones,
   type GanchoExtraido,
   guiaDeAfirmaciones,
+  guiaDeMarcas,
+  lineasDeTiposDeGancho,
   MAXIMO_AFIRMACIONES_POR_TRAMO,
   MAXIMO_CARACTERES_DE_AFIRMACION,
   TIPOS_DE_AFIRMACION,

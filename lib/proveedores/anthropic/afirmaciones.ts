@@ -67,8 +67,11 @@ const REGLAS_DE_EMOCION = `  Emotion rules (Coni's list):
   - informativa only if no reaction is sought. otra only when nothing fits, always with porQue.
   - The same claim can provoke a different emotion on each network: classify linkedin and instagram separately.`
 
-/** The extraction guide: fixed rules plus the vigente closed lists. Identical for every chunk, so it is the cached system prompt. */
-export function guiaDeAfirmaciones(v: Vocabulario): string {
+/**
+ * The marks part of the extraction guide: the rules and the vigente lists of pains, audiences and emotions. Shared with
+ * the translation of old tags (change 7a), so both read the same wording.
+ */
+export function guiaDeMarcas(v: Vocabulario): string {
   const emociones = (["problema", "puente", "solucion", "respaldo"] as const)
     .map(
       (grupo) =>
@@ -80,12 +83,7 @@ export function guiaDeAfirmaciones(v: Vocabulario): string {
     .join("\n")
   const porRed = (lista: "publico" | "dolor") =>
     REDES.map((red) => `    ${red}:\n${v[lista][red].valores.map((x) => `    ${linea(x)}`).join("\n")}`).join("\n")
-  return `${GUIA_BASE}
-- tipo, what kind of claim it is (if none fits: sin_clasificar):
-${v.tipo.todas.valores.map(linea).join("\n")}
-- evidencia, what backs the claim in the source ("clinica" and "experiencia" are the author's professional practice, never patient data; if unclear: sin_clasificar):
-${v.evidencia.todas.valores.map(linea).join("\n")}
-- marcas: everything the claim carries, as a list. Each mark: marca, red, valor, frase (the free phrase that keeps the nuance, or null), certeza (alta, media or baja), porQue (one line, required for otro and otra, else null).
+  return `- marcas: everything the claim carries, as a list. Each mark: marca, red, valor, frase (the free phrase that keeps the nuance, or null), certeza (alta, media or baja), porQue (one line, required for otro and otra, else null).
   - problema and solucion: valor from the pains of each network (a solucion resolves one of those pains); one mark per network where it applies.
   - publico: valor from the audiences of each network; one mark per network where it applies.
   - emocion: valor from the emotion list; one mark for linkedin and one for instagram.
@@ -97,9 +95,24 @@ ${porRed("dolor")}
 ${porRed("publico")}
   Emotions:
 ${emociones}
-${REGLAS_DE_EMOCION}
+${REGLAS_DE_EMOCION}`
+}
+
+/** The vigente hook types, one per line. Shared with the translation of old tags (change 7a). */
+export function lineasDeTiposDeGancho(v: Vocabulario): string {
+  return v.gancho.todas.valores.map(linea).join("\n")
+}
+
+/** The extraction guide: fixed rules plus the vigente closed lists. Identical for every chunk, so it is the cached system prompt. */
+export function guiaDeAfirmaciones(v: Vocabulario): string {
+  return `${GUIA_BASE}
+- tipo, what kind of claim it is (if none fits: sin_clasificar):
+${v.tipo.todas.valores.map(linea).join("\n")}
+- evidencia, what backs the claim in the source ("clinica" and "experiencia" are the author's professional practice, never patient data; if unclear: sin_clasificar):
+${v.evidencia.todas.valores.map(linea).join("\n")}
+${guiaDeMarcas(v)}
 - gancho_detalle: only if the claim naturally carries a hook, else null. fraseExacta is copied character by character from the source, like cita; fraseSinGancho is the same idea said neutrally and directly in Spanish of Chile; tipo from this list (ninguno if none fits); certeza.
-${v.gancho.todas.valores.map(linea).join("\n")}
+${lineasDeTiposDeGancho(v)}
 - publico, dolor, emocion, gancho: free text of a few words each, or null: who the claim speaks to, the pain or worry it touches, the emotion it would move, and a short opening line that could hook an audience.
 
 ${GUIA_FORMATO}`

@@ -7,6 +7,8 @@ import { aTramos } from "@/lib/ingesta/tramos"
 import {
   extraerAfirmaciones,
   guiaDeAfirmaciones,
+  guiaDeMarcas,
+  lineasDeTiposDeGancho,
   MAXIMO_AFIRMACIONES_POR_TRAMO,
   MODELO_POR_TAREA,
   versionDeExtraccion,
@@ -485,5 +487,15 @@ describe("extraerAfirmaciones with marks", () => {
 
     const item = cuerpos[0]?.output_config?.format?.schema?.properties?.afirmaciones?.items
     expect(item?.required).toEqual(expect.arrayContaining(["marcas", "gancho_detalle"]))
+  })
+})
+
+describe("guiaDeMarcas and lineasDeTiposDeGancho", () => {
+  it("are the parts of the extraction guide the old-tags translation shares", () => {
+    const guia = guiaDeAfirmaciones(VOCAB)
+    expect(guiaDeMarcas(VOCAB).startsWith("- marcas: everything the claim carries")).toBe(true)
+    expect(guia).toContain(`${guiaDeMarcas(VOCAB)}\n- gancho_detalle:`)
+    expect(guia).toContain(lineasDeTiposDeGancho(VOCAB))
+    expect(lineasDeTiposDeGancho(VOCAB).split("\n")).toHaveLength(VOCAB.gancho.todas.valores.length)
   })
 })
