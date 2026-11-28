@@ -4,6 +4,7 @@ import { mensajeTecnico, PausaDeProveedor } from "@/lib/dominio/pausas"
 import { estimarEmbebido, TEXTOS_POR_EMBEBIDO } from "@/lib/ingesta/afirmar"
 import { textoDeVector } from "@/lib/ingesta/agrupar"
 import { falloDeBase, pagarPaso } from "@/lib/ingesta/gasto-material"
+import { asignarTemasProvisorios, type ResultadoProvisorios } from "@/lib/ingesta/pilar-provisorio"
 import {
   asignarATemas,
   type DepsTemas,
@@ -27,6 +28,8 @@ export interface ResultadoMantenerTemas {
   embebidas: number
   asignadas: number
   formacion: ResultadoFormacion | null
+  /** Change 6c-4: the nearest topic of each claim still without one. */
+  provisorios: ResultadoProvisorios
   /** A provider pause the embeddings met; the caller opens it (it holds the notifier). */
   pausa: PausaDeProveedor | null
 }
@@ -108,8 +111,9 @@ async function embeberPendientes(
 
 /**
  * The frequent topics job: embeds up to 200 claims left without a vector (nothing to do without a Voyage key, which is
- * not a failure), assigns them, and the pending ones that already had a vector, to the nearest topic and forms new topics from what stays pending. Reaching the month's
- * limit returns `tope: true`; the maintenance run tells Coni (lib/mantenimiento/ejecutar.ts).
+ * not a failure), assigns them, and the pending ones that already had a vector, to the nearest topic, forms new topics
+ * from what stays pending, and gives what is still pending its nearest topic as provisional (change 6c-4, free).
+ * Reaching the month's limit returns `tope: true`; the maintenance run tells Coni (lib/mantenimiento/ejecutar.ts).
  */
 export async function mantenerTemas(deps: DepsMantenimientoTemas): Promise<ResultadoMantenerTemas> {
   const calibracion = await leerCalibracion(deps.db)
@@ -136,7 +140,13 @@ export async function mantenerTemas(deps: DepsMantenimientoTemas): Promise<Resul
     const r = await asignarATemas(deps, porAsignar.slice(desde, desde + IDS_POR_CONSULTA), calibracion)
     asignadas += r.asignadas
   }
-  if (embebidas.tope) return { tope: true, embebidas: embebidas.ids.length, asignadas, formacion: null, pausa }
+  if (embebidas.tope) {
+    // The limit stops what costs money; the provisional topics cost nothing.
+    const provisorios = await asignarTemasProvisorios(deps.db, calibracion)
+    return { tope: true, embebidas: embebidas.ids.length, asignadas, formacion: null, provisorios, pausa }
+  }
   const formacion = await formarTemas(deps, calibracion)
-  return { tope: formacion.tope, embebidas: embebidas.ids.length, asignadas, formacion, pausa }
+  // Last, so a claim that just joined or formed a topic is no longer read.
+  const provisorios = await asignarTemasProvisorios(deps.db, calibracion)
+  return { tope: formacion.tope, embebidas: embebidas.ids.length, asignadas, formacion, provisorios, pausa }
 }

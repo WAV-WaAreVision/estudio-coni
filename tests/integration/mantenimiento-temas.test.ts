@@ -264,6 +264,37 @@ describe("mantenerTemas", () => {
     expect(resultado.tope).toBe(true)
     expect(await conVector()).toBe(0)
   })
+
+  it("gives a claim that found no topic its nearest one as provisional, in the same run", async () => {
+    const [id] = await sinVector(1)
+    const unitario = (a: number, b: number) => {
+      const norma = Math.hypot(a, b)
+      return `[${Array.from({ length: 1024 }, (_, k) => (k === 0 ? a / norma : k === 1 ? b / norma : 0)).join(",")}]`
+    }
+    // 0.7071 against the topic: under the topic threshold (0.8), over the provisional one (0.5).
+    await pool.query("update public.afirmaciones set vector = $1::extensions.vector where id = $2", [
+      unitario(1, 1),
+      id,
+    ])
+    const { rows } = await pool.query<{ id: string }>(
+      "insert into public.temas (nombre, descripcion, centroide) values ('Cercano', 'd', $1::extensions.vector) returning id",
+      [unitario(1, 0)],
+    )
+    simularVoyage()
+    const claude = simularClaude()
+
+    const resultado = await mantenerTemas(deps())
+
+    expect(claude.nombres).toBe(0)
+    expect(resultado.asignadas).toBe(0)
+    expect(resultado.provisorios).toEqual({ revisadas: 1, conProvisorio: 1, cambiadas: 1 })
+    const fila = await pool.query<{ tema_id: string | null; tema_provisorio_id: string | null; parecido: number }>(
+      `select tema_id, tema_provisorio_id, round(parecido_provisorio::numeric, 4)::float8 as parecido
+         from public.afirmaciones where id = $1`,
+      [id],
+    )
+    expect(fila.rows[0]).toEqual({ tema_id: null, tema_provisorio_id: rows[0]?.id, parecido: 0.7071 })
+  })
 })
 
 describe("mantenerTemas con un proveedor en pausa", () => {
