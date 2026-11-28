@@ -1,9 +1,12 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest"
 import { leerVocabulario } from "@/lib/datos/vocabulario"
 import { armarPedidos } from "@/lib/traduccion/pedidos"
+import { aplicarTraduccion, probarTraduccion, revertirTraduccion } from "@/lib/traduccion/tareas"
 import { leerAfirmacionesAntiguas, traducirPedido } from "@/lib/traduccion/traducir"
 import { pool, sinLimiteFijado } from "./db"
 import {
+  ahoraDeLaBase,
+  contar,
   depsDeTraduccion,
   limpiarTraduccion,
   sembrarAntigua,
@@ -90,5 +93,106 @@ describe("traducirPedido", () => {
     await pool.query("update public.afirmaciones set texto = 'Otra idea.' where id = $1", [id])
     await pedir()
     expect(claude.pedidos).toHaveLength(2)
+  })
+})
+
+/** 25 claims in one material (5 with an old hook) and 3 in another (1 with one): requests of 20, 5 and 3. */
+async function sembrarDosMateriales(): Promise<void> {
+  const m1 = await sembrarMaterial()
+  const m2 = await sembrarMaterial()
+  for (let i = 0; i < 25; i++) await sembrarAntigua(m1, { tramo: i, gancho: i < 5 ? `Gancho ${i}` : null })
+  for (let i = 0; i < 3; i++) await sembrarAntigua(m2, { tramo: i, gancho: i === 0 ? "Gancho m2" : null })
+}
+
+describe("probarTraduccion", () => {
+  it("translates a sample of ten spread over materials, pays only their requests and writes no mark or hook", async () => {
+    await sembrarDosMateriales()
+    const claude = simularClaudeDeTraduccion()
+
+    const informe = await probarTraduccion(depsDeTraduccion())
+
+    expect(claude.pedidos.map((p) => p.length).sort((a, b) => a - b)).toEqual([3, 20])
+    expect(informe.afirmacionesAntiguas).toBe(28)
+    expect(informe.muestra).toHaveLength(10)
+    expect(informe.sinTraducir).toEqual([])
+    expect(new Set(informe.muestra.map((f) => f.materialId)).size).toBe(2)
+    expect(informe.muestra.filter((f) => f.antes.gancho !== null).length).toBeGreaterThanOrEqual(4)
+    expect(informe.muestra.filter((f) => f.antes.gancho === null).length).toBeGreaterThanOrEqual(4)
+    expect(informe.totales.marcasPorTipo).toMatchObject({ emocion: 20, problema: 10 })
+    expect(informe.costoUsd).toBeGreaterThan(0)
+    expect(informe.estimadoRestoUsd).toBeGreaterThan(0)
+    expect(await contar("select count(*)::int as n from public.afirmacion_marcas")).toBe(0)
+    expect(await contar("select count(*)::int as n from public.ganchos")).toBe(0)
+    expect(await contar("select count(*)::int as n from public.afirmaciones where not etiquetas_antiguas")).toBe(0)
+  })
+})
+
+describe("aplicarTraduccion", () => {
+  it("reuses the requests the test paid, pays the rest and makes every old claim new", async () => {
+    await sembrarDosMateriales()
+    const claude = simularClaudeDeTraduccion()
+    const deps = depsDeTraduccion()
+    await probarTraduccion(deps)
+
+    const r = await aplicarTraduccion(deps)
+
+    expect(claude.pedidos).toHaveLength(3)
+    expect(claude.pedidos[2]).toHaveLength(5)
+    expect(r).toMatchObject({ aplicadas: 28, omitidas: 0, quedanAntiguas: 0 })
+    expect(r.costoUsd).toBeGreaterThan(0)
+    expect(await contar("select count(*)::int as n from public.afirmaciones where etiquetas_antiguas")).toBe(0)
+    expect(await contar("select count(*)::int as n from public.afirmacion_marcas where origen = 'traduccion'")).toBe(84)
+    const ganchos = await pool.query<{ frase_exacta: string; origen: string }>(
+      "select g.frase_exacta, g.origen from public.ganchos g join public.afirmaciones a on a.id = g.afirmacion_id where g.frase_exacta = a.gancho",
+    )
+    expect(ganchos.rows).toHaveLength(6)
+    expect(await contar("select count(*)::int as n from public.ganchos")).toBe(6)
+  })
+
+  it("finds nothing to do on a second run", async () => {
+    const m = await sembrarMaterial()
+    await sembrarAntigua(m)
+    const claude = simularClaudeDeTraduccion()
+    const deps = depsDeTraduccion()
+    await aplicarTraduccion(deps)
+
+    expect(await aplicarTraduccion(deps)).toEqual({ aplicadas: 0, omitidas: 0, quedanAntiguas: 0, costoUsd: 0 })
+    expect(claude.pedidos).toHaveLength(1)
+  })
+
+  it("leaves a claim Claude skipped old and translates it on the next run", async () => {
+    const m = await sembrarMaterial()
+    await sembrarAntigua(m, { tramo: 1 })
+    const saltada = await sembrarAntigua(m, { tramo: 2 })
+    const deps = depsDeTraduccion()
+    simularClaudeDeTraduccion({ omitir: [saltada] })
+
+    expect(await aplicarTraduccion(deps)).toMatchObject({ aplicadas: 1, quedanAntiguas: 1 })
+    expect(
+      await contar("select count(*)::int as n from public.afirmaciones where etiquetas_antiguas and id = $1", [
+        saltada,
+      ]),
+    ).toBe(1)
+
+    const claude = simularClaudeDeTraduccion()
+    expect(await aplicarTraduccion(deps)).toMatchObject({ aplicadas: 1, quedanAntiguas: 0 })
+    expect(claude.pedidos).toEqual([[saltada]])
+  })
+})
+
+describe("revertirTraduccion", () => {
+  it("undoes what aplicar wrote and leaves the claims old again", async () => {
+    const m = await sembrarMaterial()
+    await sembrarAntigua(m, { tramo: 1, gancho: "Nadie te lo dijo." })
+    await sembrarAntigua(m, { tramo: 2 })
+    simularClaudeDeTraduccion()
+    const deps = depsDeTraduccion()
+    const desde = await ahoraDeLaBase()
+    await aplicarTraduccion(deps)
+
+    expect(await revertirTraduccion({ db: deps.db }, { desde })).toEqual({ revertidas: 2, omitidas: 0 })
+    expect(await contar("select count(*)::int as n from public.afirmacion_marcas")).toBe(0)
+    expect(await contar("select count(*)::int as n from public.ganchos")).toBe(0)
+    expect(await contar("select count(*)::int as n from public.afirmaciones where not etiquetas_antiguas")).toBe(0)
   })
 })
