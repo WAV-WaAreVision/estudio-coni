@@ -63,6 +63,17 @@ says so here; nothing is changed silently.
 10. **Deploy order matters.** `leerCalibracion` selects `pilar_provisorio` and the claim page reads
     `pilares_provisorios`: the migration must reach a database before the Trigger deploy and the app that use it. The
     hooks reader accepts a row without `provisorio` so the library survives either order.
+11. **The step is one SQL statement.** `asignar_temas_provisorios(p_umbral numeric) returns jsonb` (security definer,
+    `search_path = ''`, service role only) updates every live claim with a vector and no topic in one `update ... from`
+    over `tema_mas_cercano`, writes only rows whose value changed, and rechecks `a.tema_id is null`, so a claim that
+    enters a topic while the step waits for its row keeps no provisional one. It answers
+    `{revisadas, con_provisorio, cambiadas}`; `asignarTemasProvisorios` is one `rpc` call. A failure of the step is
+    logged and answered as `provisorios: null` so it never drops `tope` or the provider pause; the next run retries.
+12. **Accepted gaps of the threshold.** The nearest topic may have no active pillar outside the layers: the claim then
+    gets a provisional topic but no provisional pillar, and its hook stays in «Sin red». Accepted: it matches the
+    spec's «tema más parecido» (the nearest topic, not the nearest topic with pillars); production has none today. And a
+    model switch resets `pilar_provisorio` to 0.5 (the new calibration takes the column default, not a translated
+    value). To revisit when switching models.
 
 ## Conventions for every task
 
@@ -2160,3 +2171,7 @@ Trigger deploy with Federico's OK; check the counts after the first run (expecte
 
 Order note from «Ajustes a la spec» 10: in each environment the migration goes before the Trigger deploy and before the
 app that reads `pilares_provisorios`.
+
+Deploy order in each environment: 1) `db push` (the migration); 2) merge the app; 3) Trigger deploy. Trigger goes last
+because the old app has no «provisorio» marker: if the job filled the provisional topics first, the hooks library of
+the old app would show those pillars as if they were real.

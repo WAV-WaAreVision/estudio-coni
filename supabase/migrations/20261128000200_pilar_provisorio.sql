@@ -49,7 +49,8 @@ create trigger soltar_provisorios_al_fusionar after update of fusionado_en on pu
   execute function public.soltar_provisorios_del_tema();
 
 -- Coni's 0.5, beside the other thresholds. aplicar_prueba_de_modelo inserts named columns, so a new model's calibration
--- takes 0.5 again.
+-- takes 0.5 again (not translated; to revisit when switching models). The nearest topic may have no active non-layer
+-- pillar: the claim then shows none and its hook stays «Sin red» (accepted: the spec says «tema más parecido»).
 alter table public.calibraciones_de_parecido
   add column pilar_provisorio numeric not null default 0.5 check (pilar_provisorio between 0 and 1);
 

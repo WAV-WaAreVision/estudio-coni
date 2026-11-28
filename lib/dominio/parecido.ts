@@ -27,7 +27,9 @@ export type Calibracion = Umbrales & {
   modelo: ModeloDeHuellas
   /**
    * A claim without topic takes its nearest topic as provisional from this score (change 6c-4). Not one of the
-   * `Umbrales`: a model switch does not translate it, the new calibration takes the column's default.
+   * `Umbrales`: a model switch resets it to the column's default (0.5) instead of translating it; to revisit when
+   * switching models. The nearest topic may have no active non-layer pillar: the claim then shows no provisional
+   * pillar and its hook stays «Sin red» (accepted, the spec says «tema más parecido»).
    */
   pilarProvisorio: number
 }
