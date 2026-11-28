@@ -1,8 +1,8 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { leerVocabulario } from "@/lib/datos/vocabulario"
 import { armarPedidos } from "@/lib/traduccion/pedidos"
 import { aplicarTraduccion, probarTraduccion, revertirTraduccion } from "@/lib/traduccion/tareas"
-import { leerAfirmacionesAntiguas, traducirPedido } from "@/lib/traduccion/traducir"
+import { archivoDePedido, leerAfirmacionesAntiguas, traducirPedido } from "@/lib/traduccion/traducir"
 import { pool, sinLimiteFijado } from "./db"
 import {
   ahoraDeLaBase,
@@ -167,7 +167,13 @@ describe("aplicarTraduccion", () => {
     const deps = depsDeTraduccion()
     await aplicarTraduccion(deps)
 
-    expect(await aplicarTraduccion(deps)).toEqual({ aplicadas: 0, omitidas: 0, quedanAntiguas: 0, costoUsd: 0 })
+    expect(await aplicarTraduccion(deps)).toEqual({
+      aplicadas: 0,
+      omitidas: 0,
+      quedanAntiguas: 0,
+      rechazadas: 0,
+      costoUsd: 0,
+    })
     expect(claude.pedidos).toHaveLength(1)
   })
 
@@ -188,6 +194,62 @@ describe("aplicarTraduccion", () => {
     const claude = simularClaudeDeTraduccion()
     expect(await aplicarTraduccion(deps)).toMatchObject({ aplicadas: 1, quedanAntiguas: 0 })
     expect(claude.pedidos).toEqual([[saltada]])
+  })
+})
+
+/** Rewrites the stored answer of a material's first request, as a checkpoint paid under an older list would read. */
+async function alterarRespuesta(
+  deps: ReturnType<typeof depsDeTraduccion>,
+  materialId: string,
+  cambiar: (respuestas: { id: string; marcas: { valor: string }[] }[]) => void,
+): Promise<void> {
+  const archivo = archivoDePedido({ materialId, numero: 1, afirmaciones: [] })
+  const guardado = JSON.parse(new TextDecoder().decode(await deps.almacen.bajar(archivo)))
+  cambiar(guardado.datos.respuestas)
+  await deps.almacen.subir(archivo, new TextEncoder().encode(JSON.stringify(guardado)), "application/json")
+}
+
+describe("aplicarTraduccion when the base refuses a claim", () => {
+  it("counts a claim refused with 22023 as rechazada, logs it and applies the rest", async () => {
+    const m = await sembrarMaterial()
+    const refusada = await sembrarAntigua(m, { tramo: 1 })
+    await sembrarAntigua(m, { tramo: 2 })
+    const claude = simularClaudeDeTraduccion()
+    const deps = depsDeTraduccion()
+    await probarTraduccion(deps)
+    await alterarRespuesta(deps, m.materialId, (respuestas) => {
+      const marca = respuestas.find((r) => r.id === refusada)?.marcas[0]
+      if (!marca) throw new Error("sin marca que alterar")
+      marca.valor = "feliz"
+    })
+    const aviso = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    const r = await aplicarTraduccion(deps)
+
+    expect(r).toMatchObject({ aplicadas: 1, omitidas: 0, quedanAntiguas: 0, rechazadas: 1 })
+    expect(claude.pedidos).toHaveLength(1)
+    expect(aviso).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`${refusada}.*22023`)))
+    expect(await contar("select count(*)::int as n from public.afirmaciones where etiquetas_antiguas")).toBe(1)
+    expect(
+      await contar("select count(*)::int as n from public.afirmacion_marcas where afirmacion_id = $1", [refusada]),
+    ).toBe(0)
+    aviso.mockRestore()
+  })
+
+  it("still fails the run on any other error of the base", async () => {
+    const m = await sembrarMaterial()
+    const conGancho = await sembrarAntigua(m, { gancho: "Nadie te lo dijo." })
+    // An old claim that somehow already has a hook row: the second hook breaks the one-hook-per-claim key (23505).
+    await pool.query(
+      `insert into public.ganchos (afirmacion_id, frase_exacta, frase_sin_gancho, tipo, certeza, version_id, origen)
+       select $1, 'Nadie te lo dijo.', 'Hay algo que no se dice.', 'ninguno', 'baja', id, 'coni'
+         from public.versiones_de_vocabulario where lista = 'gancho' and estado = 'vigente'`,
+      [conGancho],
+    )
+    simularClaudeDeTraduccion()
+
+    await expect(aplicarTraduccion(depsDeTraduccion())).rejects.toThrow(conGancho)
+    expect(await contar("select count(*)::int as n from public.afirmaciones where etiquetas_antiguas")).toBe(1)
   })
 })
 

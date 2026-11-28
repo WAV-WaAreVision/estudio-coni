@@ -76,10 +76,15 @@ export interface ResultadoDeAplicar {
   omitidas: number
   /** Claude skipped them or answered them twice: the next run asks again. */
   quedanAntiguas: number
+  /** The base refused their translation as invalid (22023): they stay old and the run goes on. */
+  rechazadas: number
   costoUsd: number
 }
 
-async function aplicarUna(deps: DepsTraduccion, t: Traduccion): Promise<boolean> {
+type Aplicada = "aplicada" | "omitida" | "rechazada"
+const CUENTA = { aplicada: "aplicadas", omitida: "omitidas", rechazada: "rechazadas" } as const
+
+async function aplicarUna(deps: DepsTraduccion, t: Traduccion): Promise<Aplicada> {
   const { data, error } = await deps.db.rpc("aplicar_traduccion", {
     p_afirmacion: t.afirmacion.id,
     p_marcas: t.marcas.map((m) => ({
@@ -99,8 +104,14 @@ async function aplicarUna(deps: DepsTraduccion, t: Traduccion): Promise<boolean>
         }
       : null,
   })
+  if (error?.code === "22023") {
+    console.warn(
+      `La base rechazó la traducción de la afirmación ${t.afirmacion.id} (${error.code} ${error.message}): queda antigua.`,
+    )
+    return "rechazada"
+  }
   if (error) throw falloDeBase(`No pude aplicar la traducción de la afirmación ${t.afirmacion.id}`, error)
-  return data === true
+  return data === true ? "aplicada" : "omitida"
 }
 
 /**
@@ -111,7 +122,7 @@ async function aplicarUna(deps: DepsTraduccion, t: Traduccion): Promise<boolean>
 export async function aplicarTraduccion(deps: DepsTraduccion): Promise<ResultadoDeAplicar> {
   const vocabulario = await leerVocabulario(deps.db)
   const pedidos = armarPedidos(await leerAfirmacionesAntiguas(deps.db))
-  const resultado: ResultadoDeAplicar = { aplicadas: 0, omitidas: 0, quedanAntiguas: 0, costoUsd: 0 }
+  const resultado: ResultadoDeAplicar = { aplicadas: 0, omitidas: 0, quedanAntiguas: 0, rechazadas: 0, costoUsd: 0 }
   for (const delMaterial of pedidosPorMaterial(pedidos)) {
     const traducidos: PedidoTraducido[] = []
     for (const pedido of delMaterial) {
@@ -127,11 +138,7 @@ export async function aplicarTraduccion(deps: DepsTraduccion): Promise<Resultado
       resultado.costoUsd += r.costoUsd
       resultado.quedanAntiguas += r.resolucion.faltantes.length + r.resolucion.repetidas.length
       for (const t of r.resolucion.traducciones) {
-        if (await aplicarUna(deps, t)) {
-          resultado.aplicadas += 1
-        } else {
-          resultado.omitidas += 1
-        }
+        resultado[CUENTA[await aplicarUna(deps, t)]] += 1
       }
     }
   }
