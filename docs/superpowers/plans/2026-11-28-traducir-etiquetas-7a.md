@@ -1333,8 +1333,33 @@ describe("resolverRespuestas", () => {
     expect(r.repetidas).toEqual([conGancho.id])
     expect(r.faltantes).toEqual([sinGancho.id])
   })
+
+  it("drops and counts a dato or caso mark with neither a value nor a phrase, and keeps one with only the phrase", () => {
+    const vacia: MarcaNormalizada = { ...MARCA, marca: "caso", red: "todas", valor: " ", frase: "  ", versionId: null }
+    const soloFrase: MarcaNormalizada = { ...vacia, frase: "Una líder que dejó de delegar" }
+    const r = resolverRespuestas(pedido, [
+      { ...respuesta(conGancho.id), marcas: [MARCA, vacia] },
+      { ...respuesta(sinGancho.id), marcas: [soloFrase, { ...vacia, marca: "dato" }] },
+      respuesta(otra.id),
+    ])
+    expect(r.traducciones.map((t) => t.marcas)).toEqual([[MARCA], [soloFrase], [MARCA]])
+    expect(r.marcasVacias).toBe(2)
+  })
+
+  it("writes no hook whose neutral phrase is blank", () => {
+    const r = resolverRespuestas(pedido, [
+      respuesta(conGancho.id, { ...PROPUESTO, fraseSinGancho: "   " }),
+      respuesta(sinGancho.id),
+      respuesta(otra.id),
+    ])
+    expect(r.traducciones[0]?.gancho).toBeNull()
+  })
 })
 ```
+
+`aplicar_traduccion` refuses a dato or caso mark with neither a value nor a phrase (`falta_frase`; one with only the
+phrase takes it as its value) and a hook with a blank phrase (`falta_frase`). Either would roll the whole claim back on
+every run, so the material would never finish: the resolution drops them first and counts the dropped marks.
 
 - [ ] **Step 2: Run them to see them fail**
 
@@ -1384,6 +1409,8 @@ export interface Resolucion {
   faltantes: string[]
   /** Claims Claude answered more than once: they stay old. */
   repetidas: string[]
+  /** dato or caso marks with a blank value and a blank phrase, dropped: the SQL refuses them (`falta_frase`). */
+  marcasVacias: number
 }
 
 export const tieneGanchoAntiguo = (a: AfirmacionAntigua): a is AfirmacionAntigua & { gancho: string } =>
@@ -1422,11 +1449,14 @@ export function pedidosPorMaterial(pedidos: readonly Pedido[]): Pedido[][] {
  * it. Without one, Claude's hook counts only if it is literally in the quote.
  */
 function ganchoDe(a: AfirmacionAntigua, propuesto: GanchoExtraido | null): GanchoExtraido | null {
-  if (!propuesto) return null
+  if (!propuesto || propuesto.fraseSinGancho.trim() === "") return null
   if (tieneGanchoAntiguo(a)) return { ...propuesto, fraseExacta: a.gancho }
   const fraseExacta = fragmentoTalCual(a.cita, propuesto.fraseExacta)
   return fraseExacta === null ? null : { ...propuesto, fraseExacta }
 }
+
+const esVacia = (m: MarcaNormalizada) =>
+  (m.marca === "dato" || m.marca === "caso") && m.valor.trim() === "" && (m.frase ?? "").trim() === ""
 
 export function resolverRespuestas(pedido: Pedido, respuestas: readonly RespuestaDeTraduccion[]): Resolucion {
   const porId = new Map<string, RespuestaDeTraduccion[]>()
@@ -1435,13 +1465,17 @@ export function resolverRespuestas(pedido: Pedido, respuestas: readonly Respuest
     if (lista) lista.push(r)
     else porId.set(r.id, [r])
   }
-  const resolucion: Resolucion = { traducciones: [], faltantes: [], repetidas: [] }
+  const resolucion: Resolucion = { traducciones: [], faltantes: [], repetidas: [], marcasVacias: 0 }
   for (const afirmacion of pedido.afirmaciones) {
     const suyas = porId.get(afirmacion.id) ?? []
     const [unica] = suyas
     if (suyas.length > 1) resolucion.repetidas.push(afirmacion.id)
     else if (!unica) resolucion.faltantes.push(afirmacion.id)
-    else resolucion.traducciones.push({ afirmacion, marcas: unica.marcas, gancho: ganchoDe(afirmacion, unica.ganchoDetalle) })
+    else {
+      const marcas = unica.marcas.filter((m) => !esVacia(m))
+      resolucion.marcasVacias += unica.marcas.length - marcas.length
+      resolucion.traducciones.push({ afirmacion, marcas, gancho: ganchoDe(afirmacion, unica.ganchoDetalle) })
+    }
   }
   return resolucion
 }
@@ -1450,7 +1484,7 @@ export function resolverRespuestas(pedido: Pedido, respuestas: readonly Respuest
 - [ ] **Step 4: Run the tests**
 
 Run: `pnpm exec vitest run tests/unit/traduccion-pedidos.test.ts`
-Expected: PASS (8 tests).
+Expected: PASS (10 tests).
 
 - [ ] **Step 5: Commit**
 
@@ -2260,6 +2294,9 @@ export async function traducirPedido(
     console.warn(
       `Afirmaciones que quedan antiguas en ${archivo}: faltantes ${JSON.stringify(resolucion.faltantes)}, repetidas ${JSON.stringify(resolucion.repetidas)}`,
     )
+  }
+  if (resolucion.marcasVacias > 0) {
+    console.warn(`Marcas de dato o caso sin valor ni frase descartadas en ${archivo}: ${resolucion.marcasVacias}`)
   }
   return { resolucion, costoUsd: pagado.datos.realUsd, realUsd: pagado.datos.realUsd }
 }
