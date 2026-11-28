@@ -67,12 +67,32 @@ interface CuerpoDeClaude {
   messages: { content: string }[]
 }
 
+/** Claude's default entry for a claim: three marks and a hook whose phrase is in no quote. */
+const respuestaComun = (id: string) => ({
+  id,
+  marcas: [
+    { marca: "emocion", red: "linkedin", valor: "alivio", frase: null, certeza: "media", porQue: null },
+    { marca: "emocion", red: "instagram", valor: "alivio", frase: null, certeza: "baja", porQue: null },
+    { marca: "problema", red: "linkedin", valor: "rrhh_tarde", frase: null, certeza: "media", porQue: null },
+  ],
+  gancho_detalle: {
+    fraseExacta: "lo que sea",
+    fraseSinGancho: "Una idea dicha directo.",
+    tipo: "verdad_incomoda",
+    certeza: "media",
+  },
+})
+
 /**
- * Claude answers every claim it is sent (except `omitir`) with three marks and a hook whose phrase is in no quote, and
- * keeps the ids of each request. `alResponder` runs before each answer, with that request's ids.
+ * Claude answers every claim it is sent (except `omitir`) with `respuestas` (raw, as Claude would write it; the default
+ * entry otherwise), and keeps the ids of each request. `alResponder` runs before each answer, with that request's ids.
  */
 export function simularClaudeDeTraduccion(
-  opciones: { omitir?: readonly string[]; alResponder?: (ids: string[]) => Promise<void> } = {},
+  opciones: {
+    omitir?: readonly string[]
+    alResponder?: (ids: string[]) => Promise<void>
+    respuestas?: (id: string) => object
+  } = {},
 ): { pedidos: string[][] } {
   const registro: { pedidos: string[][] } = { pedidos: [] }
   servidor.use(
@@ -84,20 +104,7 @@ export function simularClaudeDeTraduccion(
       await opciones.alResponder?.(ids)
       const afirmaciones = ids
         .filter((id) => !opciones.omitir?.includes(id))
-        .map((id) => ({
-          id,
-          marcas: [
-            { marca: "emocion", red: "linkedin", valor: "alivio", frase: null, certeza: "media", porQue: null },
-            { marca: "emocion", red: "instagram", valor: "alivio", frase: null, certeza: "baja", porQue: null },
-            { marca: "problema", red: "linkedin", valor: "rrhh_tarde", frase: null, certeza: "media", porQue: null },
-          ],
-          gancho_detalle: {
-            fraseExacta: "lo que sea",
-            fraseSinGancho: "Una idea dicha directo.",
-            tipo: "verdad_incomoda",
-            certeza: "media",
-          },
-        }))
+        .map((id) => ({ id, ...(opciones.respuestas ?? respuestaComun)(id) }))
       return HttpResponse.json({
         id: "msg_prueba",
         type: "message",

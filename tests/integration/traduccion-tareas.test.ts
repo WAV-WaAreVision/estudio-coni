@@ -231,6 +231,87 @@ const escritoDelMaterial = async (materialId: string) => ({
   ),
 })
 
+describe("aplicarTraduccion with Claude's loose answers", () => {
+  it("normalizes what Claude got wrong so the base takes every claim", async () => {
+    const m = await sembrarMaterial()
+    const conGancho = await sembrarAntigua(m, { tramo: 1, gancho: "Nadie te lo dijo." })
+    const simple = await sembrarAntigua(m, { tramo: 2 })
+    simularClaudeDeTraduccion({
+      respuestas: (id) =>
+        id === simple
+          ? { marcas: [{ marca: "emocion", red: "linkedin", valor: "alivio", certeza: "media" }], gancho_detalle: null }
+          : {
+              marcas: [
+                {
+                  marca: "problema",
+                  red: "linkedin",
+                  valor: "Algo inventado",
+                  frase: null,
+                  certeza: "baja",
+                  porQue: null,
+                },
+                {
+                  marca: "emocion",
+                  red: "instagram",
+                  valor: "otra",
+                  frase: "nostalgia",
+                  certeza: "baja",
+                  porQue: "  ",
+                },
+                { marca: "emocion", red: "todas", valor: "alivio", frase: null, certeza: "media", porQue: null },
+                { marca: "dato", red: "todas", valor: " ", frase: null, certeza: "alta", porQue: null },
+                {
+                  marca: "dato",
+                  red: "todas",
+                  valor: "",
+                  frase: "El 70 % trabaja solo",
+                  certeza: "alta",
+                  porQue: null,
+                },
+              ],
+              gancho_detalle: {
+                fraseExacta: "Nadie te lo dijo.",
+                fraseSinGancho: "Hay algo que no se dice.",
+                tipo: "tipo_inventado",
+                certeza: "media",
+              },
+            },
+    })
+
+    const r = await aplicarTraduccion(depsDeTraduccion())
+
+    expect(r).toMatchObject({ aplicadas: 2, omitidas: 0, quedanAntiguas: 0, rechazadas: 0 })
+    const marcas = await pool.query<{
+      marca: string
+      red: string
+      valor: string
+      frase: string | null
+      por_que: string | null
+    }>(
+      `select marca, red, valor, frase, por_que from public.afirmacion_marcas where afirmacion_id = $1
+       order by marca, red, valor`,
+      [conGancho],
+    )
+    expect(marcas.rows).toEqual([
+      { marca: "dato", red: "todas", valor: "El 70 % trabaja solo", frase: "El 70 % trabaja solo", por_que: null },
+      { marca: "emocion", red: "instagram", valor: "alivio", frase: null, por_que: null },
+      { marca: "emocion", red: "instagram", valor: "otra", frase: "nostalgia", por_que: expect.stringMatching(/\S/) },
+      { marca: "emocion", red: "linkedin", valor: "alivio", frase: null, por_que: null },
+      {
+        marca: "problema",
+        red: "linkedin",
+        valor: "otro",
+        frase: "Algo inventado",
+        por_que: expect.stringMatching(/\S/),
+      },
+    ])
+    const gancho = await pool.query("select frase_exacta, tipo from public.ganchos where afirmacion_id = $1", [
+      conGancho,
+    ])
+    expect(gancho.rows).toEqual([{ frase_exacta: "Nadie te lo dijo.", tipo: "ninguno" }])
+  })
+})
+
 // The cap other suites expect, and no limit of her own.
 const sinCapNiLimite = () => pool.query("update public.ajustes set tope_mensual_usd = 40, limite_duro_usd = null")
 
