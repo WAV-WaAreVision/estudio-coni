@@ -59,7 +59,7 @@ describe("asignarTemasProvisorios", () => {
 
     expect(resultado).toEqual({ revisadas: 3, conProvisorio: 2, cambiadas: 2 })
     expect(await provisorioDe(e.igual)).toEqual({ tema: e.cercano, parecido: 1 })
-    expect(await provisorioDe(e.media)).toEqual({ tema: e.cercano, parecido: 0.7071 })
+    expect(await provisorioDe(e.media)).toEqual({ tema: e.cercano, parecido: expect.closeTo(Math.SQRT1_2, 4) })
     expect(await provisorioDe(e.lejos)).toEqual({ tema: null, parecido: null })
   })
 

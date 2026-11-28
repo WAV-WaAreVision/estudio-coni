@@ -305,7 +305,11 @@ describe("mantenerTemas", () => {
          from public.afirmaciones where id = $1`,
       [id],
     )
-    expect(fila.rows[0]).toEqual({ tema_id: null, tema_provisorio_id: temaId, parecido: 0.7071 })
+    expect(fila.rows[0]).toEqual({
+      tema_id: null,
+      tema_provisorio_id: temaId,
+      parecido: expect.closeTo(Math.SQRT1_2, 4),
+    })
   })
 
   it("still gives provisional topics when the monthly cap stops the embeddings", async () => {
