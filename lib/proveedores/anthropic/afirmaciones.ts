@@ -225,6 +225,20 @@ export interface GanchoExtraido {
   versionId: number
 }
 
+/** A hook as stored: `fraseExacta` is the phrase the caller vouched for, the neutral one without dashes, the type mapped. */
+export function ganchoNormalizado(
+  v: Vocabulario,
+  crudo: NonNullable<z.infer<typeof GanchoDetalle>>,
+  fraseExacta: string,
+): GanchoExtraido {
+  return {
+    fraseExacta,
+    fraseSinGancho: sinRaya(crudo.fraseSinGancho),
+    certeza: crudo.certeza,
+    ...normalizarGancho(v, crudo.tipo),
+  }
+}
+
 export interface AfirmacionExtraida {
   texto: string
   cita: string
@@ -305,15 +319,8 @@ ${sinCierre(tramo.texto)}
     const cita = fragmentoTalCual(tramo.texto, afirmacion.cita)
     if (cita === null) return []
     const fraseExacta = gancho_detalle ? fragmentoTalCual(tramo.texto, gancho_detalle.fraseExacta) : null
-    const ganchoDetalle: GanchoExtraido | null =
-      gancho_detalle && fraseExacta !== null
-        ? {
-            fraseExacta,
-            fraseSinGancho: sinRaya(gancho_detalle.fraseSinGancho),
-            certeza: gancho_detalle.certeza,
-            ...normalizarGancho(vocabulario, gancho_detalle.tipo),
-          }
-        : null
+    const ganchoDetalle =
+      gancho_detalle && fraseExacta !== null ? ganchoNormalizado(vocabulario, gancho_detalle, fraseExacta) : null
     return [
       {
         ...afirmacion,

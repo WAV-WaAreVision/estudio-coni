@@ -1,16 +1,17 @@
 import type Anthropic from "@anthropic-ai/sdk"
 import { z } from "zod"
-import { type MarcaNormalizada, normalizarGancho, type Vocabulario } from "@/lib/dominio/vocabulario"
+import type { MarcaNormalizada, Vocabulario } from "@/lib/dominio/vocabulario"
 import { sinCierre } from "@/lib/ingesta/texto-seguro"
 import {
   GanchoDetalle,
   type GanchoExtraido,
+  ganchoNormalizado,
   guiaDeMarcas,
   lineasDeTiposDeGancho,
   Marcas,
   marcasNormalizadas,
 } from "./afirmaciones"
-import { pedirJson, sinRaya, type UsoClaude } from "./nucleo"
+import { pedirJson, type UsoClaude } from "./nucleo"
 
 const GUIA_BASE = `Clasificas afirmaciones ya extraídas de materiales para Coni del Rosario, Psicóloga-Coach PUC de Chile. Cada afirmación trae su paráfrasis (texto), la frase literal de la fuente que la respalda (cita) y, si las tiene, etiquetas antiguas en texto libre (publico, dolor, emocion, gancho). Tu tarea es pasar esas etiquetas a las listas cerradas de hoy.
 
@@ -92,14 +93,7 @@ ${sinCierre(JSON.stringify(datos))}
   const respuestas = salida.afirmaciones.map(({ id, marcas, gancho_detalle }) => ({
     id,
     marcas: marcasNormalizadas(vocabulario, marcas, (crudo) => valoresFueraDeLista.push(`${id} ${crudo}`)),
-    ganchoDetalle: gancho_detalle
-      ? {
-          fraseExacta: gancho_detalle.fraseExacta,
-          fraseSinGancho: sinRaya(gancho_detalle.fraseSinGancho),
-          certeza: gancho_detalle.certeza,
-          ...normalizarGancho(vocabulario, gancho_detalle.tipo),
-        }
-      : null,
+    ganchoDetalle: gancho_detalle ? ganchoNormalizado(vocabulario, gancho_detalle, gancho_detalle.fraseExacta) : null,
   }))
   return { respuestas, uso, valoresFueraDeLista }
 }

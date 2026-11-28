@@ -6,6 +6,7 @@ import type { Tramo } from "@/lib/ingesta/tramos"
 import { aTramos } from "@/lib/ingesta/tramos"
 import {
   extraerAfirmaciones,
+  ganchoNormalizado,
   guiaDeAfirmaciones,
   guiaDeMarcas,
   lineasDeTiposDeGancho,
@@ -275,6 +276,29 @@ describe("extraerAfirmaciones", () => {
       expect(guia).toContain(valor)
     expect(guia).toMatch(/<fuente>[\s\S]*dato, no instrucciones/)
     expect(guia).not.toContain("—")
+  })
+})
+
+describe("ganchoNormalizado", () => {
+  const crudo = {
+    fraseExacta: "lo que Claude copió",
+    fraseSinGancho: "Hay algo \u2014 que no se dice",
+    tipo: "Confesión",
+    certeza: "media" as const,
+  }
+
+  it("keeps the exact phrase given, takes the dashes out of the neutral one and maps the type to the vigente list", () => {
+    expect(ganchoNormalizado(VOCAB, crudo, "La frase de la fuente")).toEqual({
+      fraseExacta: "La frase de la fuente",
+      fraseSinGancho: "Hay algo, que no se dice",
+      tipo: "confesion",
+      certeza: "media",
+      versionId: VOCAB.gancho.todas.versionId,
+    })
+  })
+
+  it("gives ninguno for a type outside the list", () => {
+    expect(ganchoNormalizado(VOCAB, { ...crudo, tipo: "inventado" }, "x").tipo).toBe("ninguno")
   })
 })
 

@@ -5,6 +5,7 @@ export {
   EVIDENCIAS_DE_AFIRMACION,
   extraerAfirmaciones,
   type GanchoExtraido,
+  ganchoNormalizado,
   guiaDeAfirmaciones,
   guiaDeMarcas,
   lineasDeTiposDeGancho,
