@@ -4,6 +4,11 @@ import { hrefDeAutor } from "@/lib/dominio/biblioteca/autores"
 import type { AfirmacionLeida } from "@/lib/dominio/biblioteca/etiquetas-de-afirmacion"
 import { textoDeUbicacion } from "@/lib/dominio/biblioteca/ficha"
 import { hrefDeTema } from "@/lib/dominio/biblioteca/filtros-de-temas"
+import {
+  SIN_TEMA_AUN,
+  TITULO_PILAR_PROVISORIO,
+  textoDePilaresProvisorios,
+} from "@/lib/dominio/biblioteca/pilar-provisorio"
 
 const ENLACE = "font-semibold text-tinta underline decoration-1 underline-offset-4"
 
@@ -19,6 +24,8 @@ function Fila({ termino, children }: { termino: string; children: ReactNode }) {
 /** The claim in its words and where it comes from (spec 6c-1), each with its link. */
 export function CabeceraDeAfirmacion({ afirmacion }: { afirmacion: AfirmacionLeida }) {
   const donde = afirmacion.ubicacion ? textoDeUbicacion(afirmacion.ubicacion) : null
+  // Change 6c-4: orientative only, until the claim enters a topic.
+  const provisorios = afirmacion.tema ? null : textoDePilaresProvisorios(afirmacion.pilaresProvisorios)
   return (
     <header className="grid gap-4">
       <h1 className="text-pantalla text-balance">{`«${afirmacion.texto}»`}</h1>
@@ -43,9 +50,10 @@ export function CabeceraDeAfirmacion({ afirmacion }: { afirmacion: AfirmacionLei
               {afirmacion.tema.nombre}
             </Link>
           ) : (
-            "Sin tema todavía"
+            SIN_TEMA_AUN
           )}
         </Fila>
+        {provisorios ? <Fila termino={TITULO_PILAR_PROVISORIO}>{provisorios}</Fila> : null}
       </dl>
     </header>
   )

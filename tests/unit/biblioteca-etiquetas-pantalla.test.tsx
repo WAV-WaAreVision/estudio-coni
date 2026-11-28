@@ -345,11 +345,28 @@ describe("CabeceraDeAfirmacion", () => {
     )
   })
 
-  it("says «Sin tema todavía» and leaves out an author that is not there", () => {
+  it("says «Sin tema todavía», with no provisional pillar, and leaves out an author that is not there", () => {
     render(<CabeceraDeAfirmacion afirmacion={afirmacionDePrueba({ tema: null, autor: null, ubicacion: null })} />)
     expect(fila("Tema")).toHaveTextContent("Sin tema todavía")
+    expect(screen.queryByText("Pilar provisorio", { selector: "dt" })).toBeNull()
     expect(screen.queryByText("Autor", { selector: "dt" })).toBeNull()
     expect(screen.queryByText("Dónde", { selector: "dt" })).toBeNull()
+  })
+
+  it("gives the provisional pillars of a claim without topic, per network (6c-4)", () => {
+    render(
+      <CabeceraDeAfirmacion
+        afirmacion={afirmacionDePrueba({
+          tema: null,
+          pilaresProvisorios: [
+            { red: "instagram", pilarId: "p-ig", nombre: "Game Over Impostora" },
+            { red: "linkedin", pilarId: "p-li", nombre: "Mujeres líderes" },
+          ],
+        })}
+      />,
+    )
+    expect(fila("Tema")).toHaveTextContent("Sin tema todavía")
+    expect(fila("Pilar provisorio")).toHaveTextContent("Mujeres líderes (LinkedIn) · Game Over Impostora (Instagram)")
   })
 })
 
