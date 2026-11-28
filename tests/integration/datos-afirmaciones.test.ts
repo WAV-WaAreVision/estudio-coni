@@ -82,11 +82,15 @@ afterAll(async () => {
 })
 
 describe("leerAfirmacion", () => {
-  it("reads the provisional pillars of a claim without topic, and none for a claim with one (6c-4)", async () => {
+  it("reads the provisional pillars of a claim without topic, main pillars first, and none for a claim with one (6c-4)", async () => {
+    // Mujeres líderes (orden 4) is LinkedIn's main pillar, Diagnóstico doble (orden 1) a secondary: «main first» must
+    // beat «orden», and Game Over Impostora (orden 1) must come before Mujeres líderes among the main ones.
     await pool.query(
       `insert into public.tema_pilares (tema_id, pilar_id, red, es_capa, fuerza, origen)
-       select $1, c.id, c.red, c.es_capa, 'alta', 'coni' from public.categorias c
-        where c.slug in ('mujeres-lideres', 'game-over-impostora')`,
+       select $1, c.id, c.red, c.es_capa,
+              case when c.slug = 'diagnostico-doble' then 'media' else 'alta' end, 'coni'
+         from public.categorias c
+        where c.slug in ('mujeres-lideres', 'diagnostico-doble', 'game-over-impostora')`,
       [tema],
     )
     const { rows } = await pool.query<{ id: string }>(
@@ -99,9 +103,10 @@ describe("leerAfirmacion", () => {
     try {
       const leida = await leerAfirmacion(coni, sinTema)
       expect(leida?.tema).toBeNull()
-      expect(leida?.pilaresProvisorios.map((pilar) => [pilar.red, pilar.nombre]).sort()).toEqual([
+      expect(leida?.pilaresProvisorios.map((pilar) => [pilar.red, pilar.nombre])).toEqual([
         ["instagram", "Game Over Impostora"],
         ["linkedin", "Mujeres líderes"],
+        ["linkedin", "Diagnóstico doble"],
       ])
       expect((await leerAfirmacion(coni, nueva))?.pilaresProvisorios).toEqual([])
     } finally {
