@@ -1,8 +1,15 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { leerPresupuesto } from "@/lib/datos/pantallas"
 import { leerVocabulario } from "@/lib/datos/vocabulario"
+import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { armarPedidos } from "@/lib/traduccion/pedidos"
 import { aplicarTraduccion, probarTraduccion, revertirTraduccion } from "@/lib/traduccion/tareas"
-import { archivoDePedido, leerAfirmacionesAntiguas, traducirPedido } from "@/lib/traduccion/traducir"
+import {
+  archivoDePedido,
+  ESTIMADO_POR_PEDIDO_USD,
+  leerAfirmacionesAntiguas,
+  traducirPedido,
+} from "@/lib/traduccion/traducir"
 import { pool, sinLimiteFijado } from "./db"
 import {
   ahoraDeLaBase,
@@ -208,6 +215,74 @@ async function alterarRespuesta(
   cambiar(guardado.datos.respuestas)
   await deps.almacen.subir(archivo, new TextEncoder().encode(JSON.stringify(guardado)), "application/json")
 }
+
+const escritoDelMaterial = async (materialId: string) => ({
+  marcas: await contar(
+    "select count(*)::int as n from public.afirmacion_marcas mk join public.afirmaciones a on a.id = mk.afirmacion_id where a.material_id = $1",
+    [materialId],
+  ),
+  ganchos: await contar(
+    "select count(*)::int as n from public.ganchos g join public.afirmaciones a on a.id = g.afirmacion_id where a.material_id = $1",
+    [materialId],
+  ),
+  antiguas: await contar(
+    "select count(*)::int as n from public.afirmaciones where material_id = $1 and etiquetas_antiguas",
+    [materialId],
+  ),
+})
+
+// The cap other suites expect, and no limit of her own.
+const sinCapNiLimite = () => pool.query("update public.ajustes set tope_mensual_usd = 40, limite_duro_usd = null")
+
+describe("aplicarTraduccion cut in the middle of a material", () => {
+  afterEach(sinCapNiLimite)
+
+  it("writes nothing of a material whose second request the limit stops, and pays only that request later", async () => {
+    const m = await sembrarMaterial()
+    for (let i = 0; i < 25; i++) await sembrarAntigua(m, { tramo: i, gancho: i < 5 ? `Gancho ${i}` : null })
+    const claude = simularClaudeDeTraduccion()
+    const deps = depsDeTraduccion()
+    const { usado } = await leerPresupuesto(deps.db, Date.now())
+    // Room for one request's reservation and not for a second one on top of the first's real cost. Cap and limit at
+    // the same figure (the limit may not sit under the cap).
+    const limite = usado + ESTIMADO_POR_PEDIDO_USD + 0.001
+    await pool.query("update public.ajustes set tope_mensual_usd = $1, limite_duro_usd = $1", [limite])
+
+    await expect(aplicarTraduccion(deps)).rejects.toBeInstanceOf(FallaDeConfiguracion)
+
+    expect(claude.pedidos.map((p) => p.length)).toEqual([20])
+    expect(await escritoDelMaterial(m.materialId)).toEqual({ marcas: 0, ganchos: 0, antiguas: 25 })
+
+    await sinCapNiLimite()
+    const r = await aplicarTraduccion(deps)
+
+    expect(claude.pedidos.map((p) => p.length)).toEqual([20, 5])
+    expect(r).toMatchObject({ aplicadas: 25, omitidas: 0, quedanAntiguas: 0, rechazadas: 0 })
+    expect(await escritoDelMaterial(m.materialId)).toMatchObject({ marcas: 75, antiguas: 0 })
+  })
+
+  it("writes nothing of a material deleted between its requests and goes on with the next one", async () => {
+    const borrado = await sembrarMaterial()
+    const otro = await sembrarMaterial()
+    for (let i = 0; i < 25; i++) await sembrarAntigua(borrado, { tramo: i })
+    await sembrarAntigua(otro)
+    const claude = simularClaudeDeTraduccion({
+      // Only the deleted material's first request holds 20 claims: it is paid, and its second one finds it gone.
+      alResponder: async (ids) => {
+        if (ids.length === 20) {
+          await pool.query("update public.materiales set borrar_desde = now() where id = $1", [borrado.materialId])
+        }
+      },
+    })
+
+    const r = await aplicarTraduccion(depsDeTraduccion())
+
+    expect(claude.pedidos.map((p) => p.length).sort((a, b) => a - b)).toEqual([1, 20])
+    expect(r).toMatchObject({ aplicadas: 1, omitidas: 25, quedanAntiguas: 0, rechazadas: 0 })
+    expect(await escritoDelMaterial(borrado.materialId)).toEqual({ marcas: 0, ganchos: 0, antiguas: 25 })
+    expect(await escritoDelMaterial(otro.materialId)).toMatchObject({ antiguas: 0 })
+  })
+})
 
 describe("aplicarTraduccion when the base refuses a claim", () => {
   it("counts a claim refused with 22023 as rechazada, logs it and applies the rest", async () => {

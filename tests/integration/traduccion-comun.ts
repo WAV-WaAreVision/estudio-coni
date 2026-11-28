@@ -69,9 +69,11 @@ interface CuerpoDeClaude {
 
 /**
  * Claude answers every claim it is sent (except `omitir`) with three marks and a hook whose phrase is in no quote, and
- * keeps the ids of each request.
+ * keeps the ids of each request. `alResponder` runs before each answer, with that request's ids.
  */
-export function simularClaudeDeTraduccion(opciones: { omitir?: readonly string[] } = {}): { pedidos: string[][] } {
+export function simularClaudeDeTraduccion(
+  opciones: { omitir?: readonly string[]; alResponder?: (ids: string[]) => Promise<void> } = {},
+): { pedidos: string[][] } {
   const registro: { pedidos: string[][] } = { pedidos: [] }
   servidor.use(
     http.post<never, CuerpoDeClaude>("https://api.anthropic.com/v1/messages", async ({ request }) => {
@@ -79,6 +81,7 @@ export function simularClaudeDeTraduccion(opciones: { omitir?: readonly string[]
       const texto = cuerpo.messages[0]?.content ?? ""
       const ids = [...texto.matchAll(/"id":"([0-9a-f-]{36})"/g)].flatMap((m) => (m[1] ? [m[1]] : []))
       registro.pedidos.push(ids)
+      await opciones.alResponder?.(ids)
       const afirmaciones = ids
         .filter((id) => !opciones.omitir?.includes(id))
         .map((id) => ({
