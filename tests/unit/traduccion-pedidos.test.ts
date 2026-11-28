@@ -6,8 +6,12 @@ import {
   AFIRMACIONES_POR_PEDIDO,
   type AfirmacionAntigua,
   armarPedidos,
+  elegirMuestra,
+  MINIMO_POR_CLASE,
+  pedidosDeLaMuestra,
   pedidosPorMaterial,
   resolverRespuestas,
+  TAMANO_DE_MUESTRA,
   tieneGanchoAntiguo,
 } from "@/lib/traduccion/pedidos"
 
@@ -148,5 +152,57 @@ describe("resolverRespuestas", () => {
       respuesta(otra.id),
     ])
     expect(r.traducciones[0]?.gancho).toBeNull()
+  })
+})
+
+/** `conGancho` claims with an old hook first, then `sinGancho` without, numbered from 1. */
+const material = (m: string, conGancho: number, sinGancho: number) => [
+  ...Array.from({ length: conGancho }, (_, i) => antigua(i + 1, m, { gancho: `Gancho ${i + 1}` })),
+  ...Array.from({ length: sinGancho }, (_, i) => antigua(conGancho + i + 1, m)),
+]
+
+const conGanchoEn = (muestra: readonly AfirmacionAntigua[]) => muestra.filter(tieneGanchoAntiguo).length
+
+describe("elegirMuestra", () => {
+  it("takes ten claims spread over the materials, at least four with an old hook and four without", () => {
+    const muestra = elegirMuestra(
+      armarPedidos([...material("m1", 2, 4), ...material("m2", 2, 4), ...material("m3", 2, 4)]),
+    )
+    expect(TAMANO_DE_MUESTRA).toBe(10)
+    expect(MINIMO_POR_CLASE).toBe(4)
+    expect(muestra).toHaveLength(10)
+    expect(new Set(muestra.map((a) => a.id)).size).toBe(10)
+    expect(conGanchoEn(muestra)).toBeGreaterThanOrEqual(4)
+    expect(muestra.length - conGanchoEn(muestra)).toBeGreaterThanOrEqual(4)
+    expect(new Set(muestra.map((a) => a.materialId))).toEqual(new Set(["m1", "m2", "m3"]))
+  })
+
+  it("still reaches four with an old hook when only one material has them", () => {
+    const muestra = elegirMuestra(
+      armarPedidos([...material("m1", 5, 1), ...material("m2", 0, 6), ...material("m3", 0, 6)]),
+    )
+    expect(muestra).toHaveLength(10)
+    expect(conGanchoEn(muestra)).toBeGreaterThanOrEqual(4)
+  })
+
+  it("draws only from each material's first request when those hold ten claims", () => {
+    const pedidos = armarPedidos([...material("m1", 5, 20), ...material("m2", 1, 3)])
+    const muestra = elegirMuestra(pedidos)
+    const segundo = new Set(pedidos.find((p) => p.materialId === "m1" && p.numero === 2)?.afirmaciones.map((a) => a.id))
+    expect(muestra).toHaveLength(10)
+    expect(muestra.some((a) => segundo.has(a.id))).toBe(false)
+    expect(pedidosDeLaMuestra(pedidos, muestra).map((p) => `${p.materialId}#${p.numero}`)).toEqual(["m1#1", "m2#1"])
+  })
+
+  it("draws from every request when the first ones hold fewer than ten claims", () => {
+    const pedidos = [
+      { materialId: "m1", numero: 1, afirmaciones: material("m1", 2, 2) },
+      { materialId: "m1", numero: 2, afirmaciones: material("m1b", 2, 4) },
+    ]
+    expect(elegirMuestra(pedidos)).toHaveLength(10)
+  })
+
+  it("takes every claim when there are fewer than ten", () => {
+    expect(elegirMuestra(armarPedidos(material("m1", 1, 2)))).toHaveLength(3)
   })
 })

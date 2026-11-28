@@ -106,3 +106,48 @@ export function resolverRespuestas(pedido: Pedido, respuestas: readonly Respuest
   }
   return resolucion
 }
+
+export const TAMANO_DE_MUESTRA = 10
+export const MINIMO_POR_CLASE = 4
+
+/**
+ * The test's sample: ten old claims, one material at a time so they spread, first at least four with an old hook,
+ * then four without, then any. Only from each material's first request when those hold ten claims, so the test pays
+ * as few requests as it can (aplicar reuses them). Deterministic: the same claims give the same sample.
+ */
+export function elegirMuestra(pedidos: readonly Pedido[]): AfirmacionAntigua[] {
+  const primeros = pedidos.filter((p) => p.numero === 1)
+  const enPrimeros = primeros.reduce((n, p) => n + p.afirmaciones.length, 0)
+  const fuente = enPrimeros >= TAMANO_DE_MUESTRA ? primeros : pedidos
+  const colas = pedidosPorMaterial(fuente).map((grupo) => grupo.flatMap((p) => p.afirmaciones))
+  const elegidas = new Set<AfirmacionAntigua>()
+  const cuantas = (cumple: (a: AfirmacionAntigua) => boolean) => [...elegidas].filter(cumple).length
+  const ronda = (cumple: (a: AfirmacionAntigua) => boolean, falta: () => boolean) => {
+    while (falta()) {
+      let tomo = false
+      for (const cola of colas) {
+        if (!falta()) return
+        const a = cola.find((x) => !elegidas.has(x) && cumple(x))
+        if (a) {
+          elegidas.add(a)
+          tomo = true
+        }
+      }
+      if (!tomo) return
+    }
+  }
+  const sinGancho = (a: AfirmacionAntigua) => !tieneGanchoAntiguo(a)
+  ronda(tieneGanchoAntiguo, () => cuantas(tieneGanchoAntiguo) < MINIMO_POR_CLASE)
+  ronda(sinGancho, () => cuantas(sinGancho) < MINIMO_POR_CLASE)
+  ronda(
+    () => true,
+    () => elegidas.size < TAMANO_DE_MUESTRA,
+  )
+  return [...elegidas]
+}
+
+/** The requests that hold at least one claim of the sample: what the test pays. */
+export function pedidosDeLaMuestra(pedidos: readonly Pedido[], muestra: readonly AfirmacionAntigua[]): Pedido[] {
+  const ids = new Set(muestra.map((a) => a.id))
+  return pedidos.filter((p) => p.afirmaciones.some((a) => ids.has(a.id)))
+}
