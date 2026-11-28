@@ -4,8 +4,9 @@
 -- FUNCTIONS. All `create or replace`: a fix during development re-runs this part alone, never a reset.
 
 -- One old claim's translated marks and hook, in one transaction, and the claim becomes new. A claim that is gone or
--- already new gets nothing (false), so a second run never duplicates. A value outside the vigente list, checked like
--- corregir_etiqueta does, rolls the whole claim back. The versions are the vigente ones at the time of the write.
+-- already new gets nothing (false), so a second run never duplicates. Anything invalid, checked like
+-- corregir_etiqueta does and under its error names, rolls the whole claim back. The versions are the vigente ones at
+-- the time of the write. A JSON null hook is no hook.
 create or replace function public.aplicar_traduccion(p_afirmacion uuid, p_marcas jsonb, p_gancho jsonb)
 returns boolean
 language plpgsql security definer set search_path = '' as $$
@@ -15,10 +16,13 @@ declare
   v_marca text;
   v_red text;
   v_valor text;
+  v_frase text;
+  v_por_que text;
+  v_certeza text;
   v_lista text;
   v_version integer;
 begin
-  select * into a from public.afirmaciones where id = p_afirmacion for update;
+  select * into a from public.afirmaciones where id = p_afirmacion for no key update;
   if a.id is null or not a.etiquetas_antiguas then
     return false;
   end if;
@@ -27,6 +31,9 @@ begin
     v_marca := m->>'marca';
     v_red := m->>'red';
     v_valor := nullif(btrim(m->>'valor'), '');
+    v_frase := nullif(btrim(m->>'frase'), '');
+    v_por_que := nullif(btrim(m->>'por_que'), '');
+    v_certeza := m->>'certeza';
     if v_marca is null or v_marca not in ('problema', 'solucion', 'emocion', 'publico', 'dato', 'caso') then
       raise exception using errcode = '22023', message = 'campo_desconocido';
     end if;
@@ -34,26 +41,44 @@ begin
        or (v_marca in ('dato', 'caso')) <> (v_red = 'todas') then
       raise exception using errcode = '22023', message = 'red_invalida';
     end if;
-    if v_valor is null then
-      raise exception using errcode = '22023', message = 'valor_fuera_de_lista';
+    if v_certeza is null or v_certeza not in ('alta', 'media', 'baja') then
+      raise exception using errcode = '22023', message = 'certeza_invalida';
     end if;
     v_lista := public.etiqueta_lista_de_campo(v_marca);
     if v_lista is null then
+      -- dato and caso have no list: a blank short label falls back to the phrase, as in corregir_etiqueta.
+      v_valor := coalesce(v_valor, v_frase);
+      if v_valor is null then
+        raise exception using errcode = '22023', message = 'falta_frase';
+      end if;
       v_version := null;
     else
       v_version := public.etiqueta_version_vigente(v_lista, v_red);
-      if not (public.etiqueta_en_lista(v_version, v_valor) or (v_valor = 'otro' and v_lista in ('dolor', 'publico'))) then
+      if v_valor is null or not (
+        public.etiqueta_en_lista(v_version, v_valor) or (v_valor = 'otro' and v_lista in ('dolor', 'publico'))
+      ) then
         raise exception using errcode = '22023', message = 'valor_fuera_de_lista';
       end if;
     end if;
+    if v_valor in ('otro', 'otra') and v_por_que is null then
+      raise exception using errcode = '22023', message = 'falta_por_que';
+    end if;
     insert into public.afirmacion_marcas (afirmacion_id, marca, red, valor, frase, certeza, por_que, version_id, origen)
-    values (
-      a.id, v_marca, v_red, v_valor, nullif(btrim(m->>'frase'), ''), m->>'certeza', nullif(btrim(m->>'por_que'), ''),
-      v_version, 'traduccion'
-    );
+    values (a.id, v_marca, v_red, v_valor, v_frase, v_certeza, v_por_que, v_version, 'traduccion');
   end loop;
 
-  if p_gancho is not null and jsonb_typeof(p_gancho) = 'object' then
+  if p_gancho is not null and jsonb_typeof(p_gancho) <> 'null' then
+    if jsonb_typeof(p_gancho) <> 'object' then
+      raise exception using errcode = '22023', message = 'gancho_invalido';
+    end if;
+    if nullif(btrim(p_gancho->>'frase_exacta'), '') is null
+       or nullif(btrim(p_gancho->>'frase_sin_gancho'), '') is null then
+      raise exception using errcode = '22023', message = 'falta_frase';
+    end if;
+    v_certeza := p_gancho->>'certeza';
+    if v_certeza is null or v_certeza not in ('alta', 'media', 'baja') then
+      raise exception using errcode = '22023', message = 'certeza_invalida';
+    end if;
     v_version := public.etiqueta_version_vigente('gancho', 'todas');
     v_valor := p_gancho->>'tipo';
     if v_valor is null or not (v_valor = 'ninguno' or public.etiqueta_en_lista(v_version, v_valor)) then
@@ -61,8 +86,7 @@ begin
     end if;
     insert into public.ganchos (afirmacion_id, frase_exacta, frase_sin_gancho, tipo, certeza, version_id, origen)
     values (
-      a.id, p_gancho->>'frase_exacta', p_gancho->>'frase_sin_gancho', v_valor, p_gancho->>'certeza', v_version,
-      'traduccion'
+      a.id, p_gancho->>'frase_exacta', p_gancho->>'frase_sin_gancho', v_valor, v_certeza, v_version, 'traduccion'
     );
   end if;
 
@@ -91,7 +115,7 @@ begin
       select g.afirmacion_id from public.ganchos g where g.origen = 'traduccion' and g.creada_en >= p_desde
     ) x
   loop
-    perform 1 from public.afirmaciones f where f.id = v_id for update;
+    perform 1 from public.afirmaciones f where f.id = v_id for no key update;
     if exists (
          select 1 from public.correcciones_de_etiqueta c where c.afirmacion_id = v_id and c.creada_en >= p_desde
        )

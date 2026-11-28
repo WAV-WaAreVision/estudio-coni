@@ -293,6 +293,85 @@ describe("aplicar_traduccion", () => {
     })
   })
 
+  it("takes a dato or caso value from its phrase when the value is blank, and refuses one with neither", async () => {
+    await como(comoPostgres, async (c) => {
+      const e = await sembrar(c)
+      await asumir(c, comoServicio)
+      const caso = {
+        marca: "caso",
+        red: "todas",
+        frase: "Una líder que dejó de delegar",
+        certeza: "media",
+        por_que: null,
+      }
+      const vacio = await fallaCon(c, APLICAR, argumentos(e.conGancho, [{ ...caso, valor: "  ", frase: " " }]))
+      expect({ code: vacio.code, message: vacio.message }).toEqual({ code: "22023", message: "falta_frase" })
+      expect(await aplicar(c, e.antigua, [{ ...caso, valor: "  " }])).toBe(true)
+      await asumir(c, comoPostgres)
+      const { rows } = await c.query("select valor, frase from public.afirmacion_marcas where afirmacion_id = $1", [
+        e.antigua,
+      ])
+      expect(rows).toEqual([{ valor: caso.frase, frase: caso.frase }])
+      expect(await esAntigua(c, e.conGancho)).toBe(true)
+    })
+  })
+
+  it("refuses a mark with an unknown certainty or an otro without its reason, by name", async () => {
+    await como(comoPostgres, async (c) => {
+      const e = await sembrar(c)
+      await asumir(c, comoServicio)
+      const marca = async (m: Record<string, unknown>) => {
+        const error = await fallaCon(c, APLICAR, argumentos(e.antigua, [{ ...MARCAS[3], ...m }]))
+        return { code: error.code, message: error.message }
+      }
+      expect(await marca({ certeza: "segura" })).toEqual({ code: "22023", message: "certeza_invalida" })
+      expect(await marca({ certeza: null })).toEqual({ code: "22023", message: "certeza_invalida" })
+      expect(await marca({ por_que: "  " })).toEqual({ code: "22023", message: "falta_por_que" })
+      await asumir(c, comoPostgres)
+      expect(await esAntigua(c, e.antigua)).toBe(true)
+    })
+  })
+
+  it("refuses a hook that is not an object, has a blank phrase or an unknown certainty, by name", async () => {
+    await como(comoPostgres, async (c) => {
+      const e = await sembrar(c)
+      await asumir(c, comoServicio)
+      const gancho = async (valor: string) => {
+        const error = await fallaCon(c, APLICAR, [e.conGancho, JSON.stringify(MARCAS), valor])
+        return { code: error.code, message: error.message }
+      }
+      expect(await gancho('"Nadie te lo dijo."')).toEqual({ code: "22023", message: "gancho_invalido" })
+      expect(await gancho(JSON.stringify([GANCHO]))).toEqual({ code: "22023", message: "gancho_invalido" })
+      expect(await gancho(JSON.stringify({ ...GANCHO, frase_exacta: " " }))).toEqual({
+        code: "22023",
+        message: "falta_frase",
+      })
+      expect(await gancho(JSON.stringify({ ...GANCHO, frase_sin_gancho: null }))).toEqual({
+        code: "22023",
+        message: "falta_frase",
+      })
+      expect(await gancho(JSON.stringify({ ...GANCHO, certeza: "segura" }))).toEqual({
+        code: "22023",
+        message: "certeza_invalida",
+      })
+      await asumir(c, comoPostgres)
+      expect(await marcasDe(c, e.conGancho)).toBe(0)
+      expect(await esAntigua(c, e.conGancho)).toBe(true)
+    })
+  })
+
+  it("reads a JSON null hook as no hook", async () => {
+    await como(comoPostgres, async (c) => {
+      const e = await sembrar(c)
+      await asumir(c, comoServicio)
+      expect((await c.query(APLICAR, [e.conGancho, JSON.stringify(MARCAS), "null"])).rows[0]?.aplicada).toBe(true)
+      await asumir(c, comoPostgres)
+      expect(
+        await contar(c, "select count(*)::int as n from public.ganchos where afirmacion_id = $1", [e.conGancho]),
+      ).toBe(0)
+    })
+  })
+
   it("makes the hooks library show the translated hook as classified, with its favorite intact", async () => {
     await como(comoPostgres, async (c) => {
       const e = await sembrar(c)
