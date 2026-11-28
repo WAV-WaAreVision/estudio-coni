@@ -53,6 +53,40 @@ create trigger soltar_provisorios_al_fusionar after update of fusionado_en on pu
 alter table public.calibraciones_de_parecido
   add column pilar_provisorio numeric not null default 0.5 check (pilar_provisorio between 0 and 1);
 
+-- The maintenance step, in one statement: every live claim with a vector and no topic takes its nearest active topic
+-- from p_umbral, or none. Only rows whose value changed are written, and the update rechecks `tema_id is null`, so a
+-- claim that entered a topic meanwhile keeps no provisional one. The score is the float8 tema_mas_cercano returns,
+-- stored as is, so an unchanged claim compares equal. Security definer so the step does not depend on afirmaciones'
+-- policies; only the service role (the Trigger job) runs it.
+create function public.asignar_temas_provisorios(p_umbral numeric) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_revisadas integer;
+  v_con_provisorio integer;
+  v_cambiadas integer;
+begin
+  with nuevos as (
+    select a.id, c.tema_id, c.similitud
+      from public.afirmaciones a
+      left join lateral public.tema_mas_cercano(a.vector, p_umbral::float) c on true
+     where a.tema_id is null and not a.excluida and a.vector is not null
+  ), escritas as (
+    update public.afirmaciones a
+       set tema_provisorio_id = n.tema_id, parecido_provisorio = n.similitud
+      from nuevos n
+     where n.id = a.id
+       and a.tema_id is null
+       and (a.tema_provisorio_id, a.parecido_provisorio) is distinct from (n.tema_id, n.similitud)
+    returning a.id
+  )
+  select count(*), count(n.tema_id), (select count(*) from escritas)
+    into v_revisadas, v_con_provisorio, v_cambiadas
+    from nuevos n;
+  return jsonb_build_object('revisadas', v_revisadas, 'con_provisorio', v_con_provisorio, 'cambiadas', v_cambiadas);
+end $$;
+revoke execute on function public.asignar_temas_provisorios(numeric) from public, anon, authenticated;
+grant execute on function public.asignar_temas_provisorios(numeric) to service_role;
+
 -- One row per claim, network and pillar of its nearest topic: only a live claim without topic, only an active topic
 -- (merging clears it; this filter is a second guard), layers and retired pillars out, names as 6b gives them.
 create view public.pilares_provisorios with (security_invoker = true) as

@@ -20,6 +20,19 @@ async function provisorioDe(id: string) {
   return rows[0]
 }
 
+/** Until the step's update waits on a row lock held by another transaction. */
+async function esperarBloqueo() {
+  for (let intento = 0; intento < 100; intento += 1) {
+    const { rows } = await pool.query(
+      `select 1 from pg_stat_activity
+        where wait_event_type = 'Lock' and query like '%asignar_temas_provisorios%'`,
+    )
+    if (rows.length > 0) return
+    await new Promise((listo) => setTimeout(listo, 50))
+  }
+  throw new Error("El paso nunca esperó el bloqueo de la fila.")
+}
+
 /**
  * One active topic on axis 0 and one merged into it. Scores against it (inner product of unit vectors): `igual` 1,
  * `media` 0.7071, `lejos` 0.4472.
@@ -92,5 +105,34 @@ describe("asignarTemasProvisorios", () => {
       conProvisorio: 2,
       cambiadas: 0,
     })
+  })
+
+  it("picks the nearer of two active topics", async () => {
+    await tema("Lejano", vec({ 0: 1 }))
+    const cercano = await tema("Cercano", vec({ 1: 1 }))
+    // 0.8944 against `cercano`, 0.4472 against `lejano`: both reach 0.4, the nearer one wins.
+    const id = await afirmacion(vec({ 0: 1, 1: 2 }))
+
+    await asignarTemasProvisorios(db, { ...CALIBRACION_INICIAL, pilarProvisorio: 0.4 })
+
+    expect(await provisorioDe(id)).toEqual({ tema: cercano, parecido: 0.8944 })
+  })
+
+  it("gives no provisional topic to a claim that enters a topic while the step waits for its row", async () => {
+    const e = await escena()
+    const otra = await pool.connect()
+    try {
+      await otra.query("begin")
+      await otra.query("update public.afirmaciones set tema_id = $2 where id = $1", [e.media, e.cercano])
+      const paso = asignarTemasProvisorios(db, CALIBRACION_INICIAL)
+      await esperarBloqueo()
+      await otra.query("commit")
+
+      expect(await paso).toEqual({ revisadas: 3, conProvisorio: 2, cambiadas: 1 })
+    } finally {
+      otra.release()
+    }
+    expect(await provisorioDe(e.media)).toEqual({ tema: null, parecido: null })
+    expect(await provisorioDe(e.igual)).toEqual({ tema: e.cercano, parecido: 1 })
   })
 })

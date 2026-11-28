@@ -183,6 +183,23 @@ describe("afirmaciones.tema_provisorio_id", () => {
   })
 })
 
+describe("asignar_temas_provisorios", () => {
+  it("is executed by the service role only, as security definer with an empty search_path", async () => {
+    await como(comoPostgres, async (c) => {
+      const firma = "public.asignar_temas_provisorios(numeric)"
+      const { rows } = await c.query(
+        `select has_function_privilege('anon', $1, 'execute') as anon,
+                has_function_privilege('authenticated', $1, 'execute') as sesion,
+                has_function_privilege('service_role', $1, 'execute') as servicio,
+                p.prosecdef as definer, p.proconfig as config
+           from pg_proc p where p.oid = $1::regprocedure`,
+        [firma],
+      )
+      expect(rows).toEqual([{ anon: false, sesion: false, servicio: true, definer: true, config: ['search_path=""'] }])
+    })
+  })
+})
+
 describe("calibraciones_de_parecido.pilar_provisorio", () => {
   it("is 0.5 in version 1 and by default, and stays between 0 and 1", async () => {
     await como(comoPostgres, async (c) => {
