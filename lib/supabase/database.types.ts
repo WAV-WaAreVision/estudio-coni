@@ -90,6 +90,13 @@ export type Database = {
             referencedColumns: ["afirmacion_id"]
           },
           {
+            foreignKeyName: "afirmacion_marcas_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "pilares_provisorios"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
             foreignKeyName: "afirmacion_marcas_version_id_fkey"
             columns: ["version_id"]
             isOneToOne: false
@@ -113,9 +120,11 @@ export type Database = {
           idioma: string | null
           material_id: string
           modelo_vector: string | null
+          parecido_provisorio: number | null
           postura: string | null
           publico: string | null
           tema_id: string | null
+          tema_provisorio_id: string | null
           texto: string
           tipo: string
           tramo: number
@@ -136,9 +145,11 @@ export type Database = {
           idioma?: string | null
           material_id: string
           modelo_vector?: string | null
+          parecido_provisorio?: number | null
           postura?: string | null
           publico?: string | null
           tema_id?: string | null
+          tema_provisorio_id?: string | null
           texto: string
           tipo: string
           tramo: number
@@ -159,9 +170,11 @@ export type Database = {
           idioma?: string | null
           material_id?: string
           modelo_vector?: string | null
+          parecido_provisorio?: number | null
           postura?: string | null
           publico?: string | null
           tema_id?: string | null
+          tema_provisorio_id?: string | null
           texto?: string
           tipo?: string
           tramo?: number
@@ -214,6 +227,20 @@ export type Database = {
           {
             foreignKeyName: "afirmaciones_tema_id_fkey"
             columns: ["tema_id"]
+            isOneToOne: false
+            referencedRelation: "temas_resumen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "afirmaciones_tema_provisorio_id_fkey"
+            columns: ["tema_provisorio_id"]
+            isOneToOne: false
+            referencedRelation: "temas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "afirmaciones_tema_provisorio_id_fkey"
+            columns: ["tema_provisorio_id"]
             isOneToOne: false
             referencedRelation: "temas_resumen"
             referencedColumns: ["id"]
@@ -527,6 +554,7 @@ export type Database = {
           grupo: number
           modelo: string
           motivo: string
+          pilar_provisorio: number
           prueba_id: string | null
           puente_max: number
           puente_min: number
@@ -540,6 +568,7 @@ export type Database = {
           grupo: number
           modelo: string
           motivo: string
+          pilar_provisorio?: number
           prueba_id?: string | null
           puente_max: number
           puente_min: number
@@ -553,6 +582,7 @@ export type Database = {
           grupo?: number
           modelo?: string
           motivo?: string
+          pilar_provisorio?: number
           prueba_id?: string | null
           puente_max?: number
           puente_min?: number
@@ -785,6 +815,13 @@ export type Database = {
             referencedColumns: ["afirmacion_id"]
           },
           {
+            foreignKeyName: "correcciones_de_etiqueta_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "pilares_provisorios"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
             foreignKeyName: "correcciones_de_etiqueta_version_id_fkey"
             columns: ["version_id"]
             isOneToOne: false
@@ -840,6 +877,13 @@ export type Database = {
             columns: ["afirmacion_id"]
             isOneToOne: false
             referencedRelation: "biblioteca_de_ganchos"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "decisiones_de_tema_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "pilares_provisorios"
             referencedColumns: ["afirmacion_id"]
           },
           {
@@ -1158,6 +1202,13 @@ export type Database = {
             referencedColumns: ["afirmacion_id"]
           },
           {
+            foreignKeyName: "fusiones_afirmaciones_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "pilares_provisorios"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
             foreignKeyName: "fusiones_afirmaciones_fusion_id_fkey"
             columns: ["fusion_id"]
             isOneToOne: false
@@ -1230,6 +1281,13 @@ export type Database = {
             referencedColumns: ["afirmacion_id"]
           },
           {
+            foreignKeyName: "ganchos_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: true
+            referencedRelation: "pilares_provisorios"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
             foreignKeyName: "ganchos_version_id_fkey"
             columns: ["version_id"]
             isOneToOne: false
@@ -1264,6 +1322,13 @@ export type Database = {
             columns: ["afirmacion_id"]
             isOneToOne: true
             referencedRelation: "biblioteca_de_ganchos"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "ganchos_favoritos_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: true
+            referencedRelation: "pilares_provisorios"
             referencedColumns: ["afirmacion_id"]
           },
         ]
@@ -1441,6 +1506,13 @@ export type Database = {
             referencedColumns: ["afirmacion_id"]
           },
           {
+            foreignKeyName: "huellas_anteriores_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "pilares_provisorios"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
             foreignKeyName: "huellas_anteriores_prueba_id_fkey"
             columns: ["prueba_id"]
             isOneToOne: false
@@ -1505,6 +1577,13 @@ export type Database = {
             columns: ["afirmacion_id"]
             isOneToOne: false
             referencedRelation: "biblioteca_de_ganchos"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "huellas_candidatas_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "pilares_provisorios"
             referencedColumns: ["afirmacion_id"]
           },
           {
@@ -1799,6 +1878,13 @@ export type Database = {
             columns: ["afirmacion_id"]
             isOneToOne: false
             referencedRelation: "biblioteca_de_ganchos"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "lote_de_etiquetas_items_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "pilares_provisorios"
             referencedColumns: ["afirmacion_id"]
           },
           {
@@ -2944,6 +3030,13 @@ export type Database = {
             referencedColumns: ["afirmacion_id"]
           },
           {
+            foreignKeyName: "teoria_afirmaciones_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "pilares_provisorios"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
             foreignKeyName: "teoria_afirmaciones_teoria_id_fkey"
             columns: ["teoria_id"]
             isOneToOne: false
@@ -3511,6 +3604,18 @@ export type Database = {
           },
         ]
       }
+      pilares_provisorios: {
+        Row: {
+          afirmacion_id: string | null
+          nombre: string | null
+          orden: number | null
+          parecido: number | null
+          pilar_id: string | null
+          principal: boolean | null
+          red: string | null
+        }
+        Relationships: []
+      }
       temas_resumen: {
         Row: {
           actualizado_en: string | null
@@ -3906,9 +4011,11 @@ export type Database = {
           idioma: string | null
           material_id: string
           modelo_vector: string | null
+          parecido_provisorio: number | null
           postura: string | null
           publico: string | null
           tema_id: string | null
+          tema_provisorio_id: string | null
           texto: string
           tipo: string
           tramo: number
