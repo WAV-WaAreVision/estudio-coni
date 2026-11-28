@@ -77,6 +77,7 @@ describe("the calibration of voyage-3.5", () => {
       fusion: 0.8,
       puenteMin: 0.6,
       puenteMax: 0.8,
+      pilarProvisorio: 0.5,
     })
   })
 })

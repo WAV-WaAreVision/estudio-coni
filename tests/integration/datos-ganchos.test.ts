@@ -96,6 +96,28 @@ describe("leerGancho", () => {
   it("gives null for an id that is not a claim id", async () => {
     expect(await leerGancho(coni, "no-es-un-id")).toBeNull()
   })
+
+  it("reads a hook without topic with its nearest topic's pillars, marked provisional (6c-4)", async () => {
+    const { rows } = await pool.query<{ id: string }>(
+      `insert into public.afirmaciones
+         (material_id, autor_id, tramo, ubicacion, texto, cita, tipo, evidencia, gancho, tema_provisorio_id,
+          parecido_provisorio)
+       values ($1, $2, 0, '{"pagina":3}'::jsonb, 'Sin tema', 'cita', 'dato', 'estudio', 'Un gancho sin tema', $3, 0.55)
+       returning id`,
+      [material, autora, tema],
+    )
+    const provisoria = rows[0]?.id ?? ""
+    try {
+      const gancho = await leerGancho(coni, provisoria)
+      expect(gancho?.tema).toBeNull()
+      expect(gancho?.pilares).toEqual([
+        { red: "linkedin", pilarId: expect.any(String), nombre: "Diagnóstico doble", provisorio: true },
+      ])
+    } finally {
+      // listarGanchos above counts this material's hooks: the extra one must not stay.
+      await pool.query("delete from public.afirmaciones where id = $1", [provisoria])
+    }
+  })
 })
 
 describe("leerTiposPreferidos", () => {

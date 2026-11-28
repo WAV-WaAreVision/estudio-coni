@@ -40,7 +40,9 @@ export const IDEA_UNICA_DE_PAUSAS = "Una pausa corta cada hora ayuda."
 const BUCLE_UNO = "Bucle uno"
 const BUCLE_DOS = "Bucle dos"
 /** Every topic batch 3's scenes make, so the teardown leaves none behind. */
-const TEMAS_DE_AUTORES_Y_TEMAS = [TEMA_DE_UN_AUTOR, TEMA_FUSIONADO, BUCLE_UNO, BUCLE_DOS]
+/** The nearest topic of the provisional hook (6c-4): no claims of its own, only pillars no other scene topic has. */
+export const TEMA_PROVISORIO = "Liderar sin permiso"
+const TEMAS_DE_AUTORES_Y_TEMAS = [TEMA_DE_UN_AUTOR, TEMA_FUSIONADO, BUCLE_UNO, BUCLE_DOS, TEMA_PROVISORIO]
 
 const CENTROIDE = `[${Array.from({ length: 1024 }, () => "0.1").join(",")}]`
 
@@ -489,6 +491,38 @@ export async function sembrarGanchos(): Promise<EscenaDeGanchos> {
   )
   await pool.query("update public.afirmaciones set gancho = $1 where id = $2", [GANCHO_ANTIGUO, antiguo])
   return { linkedin, instagram, antiguo }
+}
+
+export const IDEA_PROVISORIA = "Liderar no espera un permiso."
+export const GANCHO_PROVISORIO = "¿Y si nadie te va a dar permiso para liderar?"
+/** TEMA_PROVISORIO's pillars, short names as the screens say them. */
+export const PILAR_PROVISORIO_LINKEDIN = "Mujeres líderes"
+export const PILAR_PROVISORIO_INSTAGRAM = "Game Over Impostora"
+
+/**
+ * On top of sembrarGanchos: a claim of Daniela without topic, with an old free-text hook, whose nearest topic is
+ * TEMA_PROVISORIO (score 0.55), as maintenance leaves it. It is the newest hook. Answers the claim's id.
+ */
+export async function sembrarGanchoProvisorio(): Promise<string> {
+  const tema = await uno(
+    "insert into public.temas (nombre, centroide) values ($1, $2::extensions.vector) returning id",
+    [TEMA_PROVISORIO, CENTROIDE],
+  )
+  await pool.query(
+    `insert into public.tema_pilares (tema_id, pilar_id, red, es_capa, fuerza, origen)
+     select $1, c.id, c.red, c.es_capa, 'alta', 'coni'
+       from public.categorias c where c.nombre_corto = any($2::text[]) and c.red is not null and c.activa`,
+    [tema, [PILAR_PROVISORIO_LINKEDIN, PILAR_PROVISORIO_INSTAGRAM]],
+  )
+  return uno(
+    `insert into public.afirmaciones
+       (material_id, autor_id, tramo, ubicacion, texto, cita, tipo, evidencia, gancho, tema_provisorio_id,
+        parecido_provisorio)
+     select material_id, autor_id, 0, '{"pagina":2}'::jsonb, $1, 'cita', 'consejo', 'opinion', $2, $3, 0.55
+       from public.afirmaciones where texto = $4
+     returning id`,
+    [IDEA_PROVISORIA, GANCHO_PROVISORIO, tema, IDEA_QUE_SE_OCULTA],
+  )
 }
 
 export const TEXTO_ANTIGUO = {

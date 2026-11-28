@@ -22,9 +22,19 @@ export type Umbrales = {
   puenteMax: number
 }
 
-export type Calibracion = Umbrales & { version: number; modelo: ModeloDeHuellas }
+export type Calibracion = Umbrales & {
+  version: number
+  modelo: ModeloDeHuellas
+  /**
+   * A claim without topic takes its nearest topic as provisional from this score (change 6c-4). Not one of the
+   * `Umbrales`: a model switch resets it to the column's default (0.5) instead of translating it; to revisit when
+   * switching models. The nearest topic may have no active non-layer pillar: the claim then shows no provisional
+   * pillar and its hook stays «Sin red» (accepted, the spec says «tema más parecido»).
+   */
+  pilarProvisorio: number
+}
 
-/** Version 1, seeded by 20261111000100: the values measured for voyage-3.5 in calibracion-c1.md. */
+/** Version 1, seeded by 20261111000100: the values measured for voyage-3.5 in calibracion-c1.md; 0.5 is Coni's. */
 export const CALIBRACION_INICIAL: Calibracion = {
   version: 1,
   modelo: "voyage-3.5",
@@ -33,6 +43,7 @@ export const CALIBRACION_INICIAL: Calibracion = {
   fusion: 0.8,
   puenteMin: 0.6,
   puenteMax: 0.8,
+  pilarProvisorio: 0.5,
 }
 
 const ascendente = (valores: readonly number[]): number[] => [...valores].sort((a, b) => a - b)

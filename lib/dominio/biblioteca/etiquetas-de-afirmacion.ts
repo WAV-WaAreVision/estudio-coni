@@ -10,6 +10,7 @@ import {
 import type { Ubicacion } from "./ficha"
 import { ETIQUETA_SIN_CLASIFICAR } from "./ganchos"
 import { PALABRAS } from "./palabras"
+import type { PilarProvisorio } from "./pilar-provisorio"
 
 /** Change 6c-1: the tags Coni sees and corrects on a claim's page, named as 20261114000800's functions name them. */
 export const CAMPOS = [
@@ -222,6 +223,8 @@ export interface AfirmacionLeida {
   material: { id: string; titulo: string | null }
   autor: { id: string; nombre: string } | null
   tema: { id: string; nombre: string } | null
+  /** Change 6c-4: the pillars of the nearest topic of a claim without topic; empty with a topic or below 0.5. */
+  pilaresProvisorios: PilarProvisorio[]
   /** Marked once by 20261114000800: it existed before 6c-1 with no marks and no hook row (change 7 turns it off). */
   etiquetasAntiguas: boolean
   /** The free text from before 6a: an old claim's only reference until change 7 fills its marks. */

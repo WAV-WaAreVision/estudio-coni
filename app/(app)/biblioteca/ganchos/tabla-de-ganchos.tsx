@@ -3,6 +3,7 @@ import Link from "next/link"
 import { ICONO } from "@/components/ui/icono"
 import { type FiltrosDeGanchos, hrefDeGanchos } from "@/lib/dominio/biblioteca/filtros-de-ganchos"
 import { etiquetaDeTipo, type GanchoDeLista, type TipoDeGancho } from "@/lib/dominio/biblioteca/ganchos"
+import { lineaDePilarProvisorio } from "@/lib/dominio/biblioteca/pilar-provisorio"
 import { cn } from "@/lib/utils"
 
 const CELDA = "px-2 py-3 text-cuerpo"
@@ -48,6 +49,7 @@ export function TablaDeGanchos({
       <tbody>
         {ganchos.map((gancho) => {
           const elegido = gancho.afirmacionId === seleccion
+          const provisorio = lineaDePilarProvisorio(gancho.pilares)
           return (
             <tr key={gancho.afirmacionId} className={cn("border-b border-hilo", elegido && "bg-piedra-alta")}>
               <th scope="row" className={cn(CELDA, "px-3 font-semibold")}>
@@ -60,6 +62,9 @@ export function TablaDeGanchos({
                 >
                   {`«${gancho.fraseExacta}»`}
                 </Link>
+                {provisorio ? (
+                  <span className="mt-1 block text-meta font-normal text-apagado">{provisorio}</span>
+                ) : null}
               </th>
               <td className={CELDA}>{etiquetaDeTipo(tipos, gancho.tipo)}</td>
               <td className={cn(CELDA, SOLO_ANCHA)}>{gancho.autor?.nombre}</td>

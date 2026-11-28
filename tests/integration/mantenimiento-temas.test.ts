@@ -126,6 +126,30 @@ async function conTopeChico<T>(fn: () => Promise<T>): Promise<T> {
 
 beforeEach(sinLimiteFijado)
 
+/** Gives the claim a vector 0.7071 from a new topic: under the topic threshold (0.8), over the provisional one (0.5). */
+async function conTemaCercano(id: string): Promise<string> {
+  const unitario = (a: number, b: number) => {
+    const norma = Math.hypot(a, b)
+    return `[${Array.from({ length: 1024 }, (_, k) => (k === 0 ? a / norma : k === 1 ? b / norma : 0)).join(",")}]`
+  }
+  await pool.query("update public.afirmaciones set vector = $1::extensions.vector where id = $2", [unitario(1, 1), id])
+  const { rows } = await pool.query<{ id: string }>(
+    "insert into public.temas (nombre, descripcion, centroide) values ('Cercano', 'd', $1::extensions.vector) returning id",
+    [unitario(1, 0)],
+  )
+  return rows[0]?.id ?? ""
+}
+
+/** The provisional step fails for real: the service role loses its execute grant for the run. */
+async function sinPasoProvisorio<T>(fn: () => Promise<T>): Promise<T> {
+  await pool.query("revoke execute on function public.asignar_temas_provisorios(numeric) from service_role")
+  try {
+    return await fn()
+  } finally {
+    await pool.query("grant execute on function public.asignar_temas_provisorios(numeric) to service_role")
+  }
+}
+
 describe("the model of the embeddings", () => {
   it("embeds with the vigente calibration's model and stamps each vector with it", async () => {
     await pool.query("update public.calibraciones_de_parecido set vigente = false where vigente")
@@ -263,6 +287,72 @@ describe("mantenerTemas", () => {
 
     expect(resultado.tope).toBe(true)
     expect(await conVector()).toBe(0)
+  })
+
+  it("gives a claim that found no topic its nearest one as provisional, in the same run", async () => {
+    const [id] = await sinVector(1)
+    const temaId = await conTemaCercano(id ?? "")
+    simularVoyage()
+    const claude = simularClaude()
+
+    const resultado = await mantenerTemas(deps())
+
+    expect(claude.nombres).toBe(0)
+    expect(resultado.asignadas).toBe(0)
+    expect(resultado.provisorios).toEqual({ revisadas: 1, conProvisorio: 1, cambiadas: 1 })
+    const fila = await pool.query<{ tema_id: string | null; tema_provisorio_id: string | null; parecido: number }>(
+      `select tema_id, tema_provisorio_id, round(parecido_provisorio::numeric, 4)::float8 as parecido
+         from public.afirmaciones where id = $1`,
+      [id],
+    )
+    expect(fila.rows[0]).toEqual({
+      tema_id: null,
+      tema_provisorio_id: temaId,
+      parecido: expect.closeTo(Math.SQRT1_2, 4),
+    })
+  })
+
+  it("still gives provisional topics when the monthly cap stops the embeddings", async () => {
+    const [id] = await sinVector(4)
+    const temaId = await conTemaCercano(id ?? "")
+    simularVoyage()
+    simularClaude()
+
+    const resultado = await conTopeChico(() => mantenerTemas(deps()))
+
+    expect(resultado).toMatchObject({ tope: true, provisorios: { revisadas: 1, conProvisorio: 1, cambiadas: 1 } })
+    const { rows } = await pool.query("select tema_provisorio_id from public.afirmaciones where id = $1", [id])
+    expect(rows).toEqual([{ tema_provisorio_id: temaId }])
+  })
+})
+
+describe("mantenerTemas when the provisional step fails", () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it("logs the step and keeps the rest of the result, the provider pause included", async () => {
+    const aviso = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    await sinVector(3)
+    simularVoyage(402)
+    simularClaude()
+
+    const resultado = await sinPasoProvisorio(() => mantenerTemas(deps()))
+
+    expect(resultado).toMatchObject({ tope: false, embebidas: 0, provisorios: null })
+    expect(resultado.formacion).not.toBeNull()
+    expect(resultado.pausa).toMatchObject({ proveedor: "voyage", motivo: "pago" })
+    expect(aviso).toHaveBeenCalledWith(expect.stringMatching(/^Temas provisorios: .*asignar_temas_provisorios/))
+  })
+
+  it("keeps tope when the monthly cap was reached", async () => {
+    const aviso = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    await sinVector(3)
+    simularVoyage()
+    simularClaude()
+
+    const resultado = await conTopeChico(() => sinPasoProvisorio(() => mantenerTemas(deps())))
+
+    expect(resultado).toMatchObject({ tope: true, formacion: null, provisorios: null })
+    expect(aviso).toHaveBeenCalledWith(expect.stringMatching(/^Temas provisorios: /))
   })
 })
 

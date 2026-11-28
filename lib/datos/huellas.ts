@@ -14,6 +14,7 @@ const Fila = z.object({
   fusion: z.coerce.number(),
   puente_min: z.coerce.number(),
   puente_max: z.coerce.number(),
+  pilar_provisorio: z.coerce.number(),
 })
 
 /**
@@ -23,7 +24,7 @@ const Fila = z.object({
 export async function leerCalibracion(db: Db, version?: number): Promise<Calibracion> {
   const consulta = db
     .from("calibraciones_de_parecido")
-    .select("version, modelo, tema, grupo, fusion, puente_min, puente_max")
+    .select("version, modelo, tema, grupo, fusion, puente_min, puente_max, pilar_provisorio")
   const { data, error } = await (version === undefined
     ? consulta.eq("vigente", true)
     : consulta.eq("version", version)
@@ -38,5 +39,6 @@ export async function leerCalibracion(db: Db, version?: number): Promise<Calibra
     fusion: f.fusion,
     puenteMin: f.puente_min,
     puenteMax: f.puente_max,
+    pilarProvisorio: f.pilar_provisorio,
   }
 }

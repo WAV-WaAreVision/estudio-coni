@@ -10,6 +10,8 @@ import {
 } from "@/lib/dominio/biblioteca/etiquetas-de-afirmacion"
 import { Ubicacion } from "@/lib/dominio/biblioteca/ficha"
 import type { IdeaLeida } from "@/lib/dominio/biblioteca/ideas"
+import type { PilarProvisorio } from "@/lib/dominio/biblioteca/pilar-provisorio"
+import { REDES } from "@/lib/dominio/pilares"
 import { CERTEZAS, MARCAS } from "@/lib/dominio/vocabulario"
 import type { Database } from "@/lib/supabase/database.types"
 import { leerTodas } from "./paginas"
@@ -76,6 +78,24 @@ const FilaDeAfirmacion = z.object({
   ),
 })
 
+const FilaDePilarProvisorio = z.object({ red: z.enum(REDES), pilar_id: z.string(), nombre: z.string() })
+
+/** The claim's provisional pillars (view `pilares_provisorios`), each network's main pillar first. */
+async function leerPilaresProvisorios(db: Db, id: string): Promise<PilarProvisorio[]> {
+  const { data, error } = await db
+    .from("pilares_provisorios")
+    .select("red, pilar_id, nombre")
+    .eq("afirmacion_id", id)
+    .order("principal", { ascending: false })
+    .order("orden")
+  if (error)
+    throw new Error(`No pude leer los pilares provisorios de la idea ${id}: ${error.message}`, { cause: error })
+  return z
+    .array(FilaDePilarProvisorio)
+    .parse(data)
+    .map((fila) => ({ red: fila.red, pilarId: fila.pilar_id, nombre: fila.nombre }))
+}
+
 /** One claim with every tag; null when it is hidden, its material was deleted with «Deshacer», or it does not exist. */
 export async function leerAfirmacion(db: Db, id: string): Promise<AfirmacionLeida | null> {
   const { data, error } = await db
@@ -90,6 +110,8 @@ export async function leerAfirmacion(db: Db, id: string): Promise<AfirmacionLeid
   const fila = FilaDeAfirmacion.parse(data)
   const ubicacion = Ubicacion.safeParse(fila.ubicacion)
   const gancho = Array.isArray(fila.ganchos) ? (fila.ganchos[0] ?? null) : fila.ganchos
+  // A claim with a topic has none (the view reads only claims without one): no request for it.
+  const pilaresProvisorios = fila.tema_id === null ? await leerPilaresProvisorios(db, fila.id) : []
   return {
     id: fila.id,
     texto: fila.texto,
@@ -102,6 +124,7 @@ export async function leerAfirmacion(db: Db, id: string): Promise<AfirmacionLeid
     autor:
       fila.autores && fila.autores.borrar_desde === null ? { id: fila.autor_id, nombre: fila.autores.nombre } : null,
     tema: fila.tema_id && fila.temas ? { id: fila.tema_id, nombre: fila.temas.nombre } : null,
+    pilaresProvisorios,
     etiquetasAntiguas: fila.etiquetas_antiguas,
     textoAntiguo: { publico: fila.publico, dolor: fila.dolor, emocion: fila.emocion, gancho: fila.gancho },
     marcas: fila.afirmacion_marcas
