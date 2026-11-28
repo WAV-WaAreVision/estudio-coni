@@ -346,6 +346,36 @@ describe("aplicar_traduccion", () => {
     })
   })
 
+  it("accepts otra for an emotion even when the list no longer carries it, and still asks its reason", async () => {
+    await como(comoPostgres, async (c) => {
+      const e = await sembrar(c)
+      await c.query(
+        `update public.versiones_de_vocabulario v
+            set valores = (select jsonb_agg(x) from jsonb_array_elements(v.valores) x where x->>'valor' <> 'otra')
+          where v.lista = 'emocion' and v.estado = 'vigente'`,
+      )
+      await asumir(c, comoServicio)
+      const otra = { marca: "emocion", red: "linkedin", valor: "otra", frase: "nostalgia", certeza: "baja" }
+      const sinMotivo = await fallaCon(c, APLICAR, argumentos(e.conGancho, [{ ...otra, por_que: " " }]))
+      expect({ code: sinMotivo.code, message: sinMotivo.message }).toEqual({ code: "22023", message: "falta_por_que" })
+      const enPublico = await fallaCon(
+        c,
+        APLICAR,
+        argumentos(e.conGancho, [{ ...MARCAS[3], valor: "otra", por_que: "fuera de la lista: parejas" }]),
+      )
+      expect(enPublico.message).toBe("valor_fuera_de_lista")
+      expect(await aplicar(c, e.antigua, [{ ...otra, por_que: "fuera de la lista: nostalgia" }])).toBe(true)
+      await asumir(c, comoPostgres)
+      const { rows } = await c.query(
+        "select valor, por_que, version_id from public.afirmacion_marcas where afirmacion_id = $1",
+        [e.antigua],
+      )
+      expect(rows).toEqual([
+        { valor: "otra", por_que: "fuera de la lista: nostalgia", version_id: await version(c, "emocion") },
+      ])
+    })
+  })
+
   it("refuses a hook that is not an object, has a blank phrase or an unknown certainty, by name", async () => {
     await como(comoPostgres, async (c) => {
       const e = await sembrar(c)

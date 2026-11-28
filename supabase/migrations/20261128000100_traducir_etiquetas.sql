@@ -54,8 +54,11 @@ begin
       v_version := null;
     else
       v_version := public.etiqueta_version_vigente(v_lista, v_red);
+      -- otro and otra are the fallbacks the normalization writes: retiring them from a list must not block aplicar.
       if v_valor is null or not (
-        public.etiqueta_en_lista(v_version, v_valor) or (v_valor = 'otro' and v_lista in ('dolor', 'publico'))
+        public.etiqueta_en_lista(v_version, v_valor)
+        or (v_valor = 'otro' and v_lista in ('dolor', 'publico'))
+        or (v_valor = 'otra' and v_lista = 'emocion')
       ) then
         raise exception using errcode = '22023', message = 'valor_fuera_de_lista';
       end if;
