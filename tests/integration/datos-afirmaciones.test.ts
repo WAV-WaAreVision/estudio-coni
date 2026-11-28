@@ -82,6 +82,34 @@ afterAll(async () => {
 })
 
 describe("leerAfirmacion", () => {
+  it("reads the provisional pillars of a claim without topic, and none for a claim with one (6c-4)", async () => {
+    await pool.query(
+      `insert into public.tema_pilares (tema_id, pilar_id, red, es_capa, fuerza, origen)
+       select $1, c.id, c.red, c.es_capa, 'alta', 'coni' from public.categorias c
+        where c.slug in ('mujeres-lideres', 'game-over-impostora')`,
+      [tema],
+    )
+    const { rows } = await pool.query<{ id: string }>(
+      `insert into public.afirmaciones
+         (material_id, autor_id, tramo, ubicacion, texto, cita, tipo, evidencia, tema_provisorio_id, parecido_provisorio)
+       values ($1, $2, 0, '{"pagina":5}'::jsonb, 'Sin tema', 'La cita', 'consejo', 'estudio', $3, 0.55) returning id`,
+      [material, autora, tema],
+    )
+    const sinTema = rows[0]?.id ?? ""
+    try {
+      const leida = await leerAfirmacion(coni, sinTema)
+      expect(leida?.tema).toBeNull()
+      expect(leida?.pilaresProvisorios.map((pilar) => [pilar.red, pilar.nombre]).sort()).toEqual([
+        ["instagram", "Game Over Impostora"],
+        ["linkedin", "Mujeres líderes"],
+      ])
+      expect((await leerAfirmacion(coni, nueva))?.pilaresProvisorios).toEqual([])
+    } finally {
+      // leerIdeasDelMaterial below lists this material's ideas: the extra one must not stay.
+      await pool.query("delete from public.afirmaciones where id = $1", [sinTema])
+    }
+  })
+
   it("reads the claim, its links, its marks in order, its hook and Coni's log", async () => {
     const leida = await leerAfirmacion(coni, nueva)
     expect(leida).toMatchObject({

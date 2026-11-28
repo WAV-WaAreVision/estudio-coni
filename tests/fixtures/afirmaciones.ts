@@ -39,6 +39,7 @@ export function afirmacionDePrueba(extra: Partial<AfirmacionLeida> = {}): Afirma
     material: { id: ID_DE_MATERIAL, titulo: "Burnout y teletrabajo" },
     autor: { id: ID_DE_AUTORA, nombre: "Daniela Ruiz" },
     tema: { id: ID_DE_TEMA, nombre: "Carga mental" },
+    pilaresProvisorios: [],
     etiquetasAntiguas: false,
     textoAntiguo: { publico: null, dolor: null, emocion: null, gancho: null },
     marcas: [
