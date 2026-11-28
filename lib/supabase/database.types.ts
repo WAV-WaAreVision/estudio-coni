@@ -231,20 +231,6 @@ export type Database = {
             referencedRelation: "temas_resumen"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "afirmaciones_tema_provisorio_id_fkey"
-            columns: ["tema_provisorio_id"]
-            isOneToOne: false
-            referencedRelation: "temas"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "afirmaciones_tema_provisorio_id_fkey"
-            columns: ["tema_provisorio_id"]
-            isOneToOne: false
-            referencedRelation: "temas_resumen"
-            referencedColumns: ["id"]
-          },
         ]
       }
       ajustes: {
