@@ -20,10 +20,21 @@ import { ListaDeGanchos } from "@/app/(app)/biblioteca/ganchos/lista-de-ganchos"
 import { MasFiltrosDeGanchos } from "@/app/(app)/biblioteca/ganchos/mas-filtros-de-ganchos"
 import { PanelDeGancho } from "@/app/(app)/biblioteca/ganchos/panel-de-gancho"
 import { TablaDeGanchos } from "@/app/(app)/biblioteca/ganchos/tabla-de-ganchos"
+import { TarjetaDeGancho } from "@/app/(app)/biblioteca/ganchos/tarjeta-de-gancho"
 import type { PilarDeRed } from "@/lib/dominio/pilares"
 import { ganchoDePrueba, ID_DE_GANCHO, PILAR_DE_INSTAGRAM, TIPOS_DE_PRUEBA } from "../fixtures/ganchos"
 
 beforeEach(() => vi.clearAllMocks())
+
+const ganchoProvisorio = () =>
+  ganchoDePrueba({
+    tema: null,
+    pilares: [
+      { red: "linkedin", pilarId: "p-li", nombre: "Mujeres líderes", provisorio: true },
+      { red: "instagram", pilarId: PILAR_DE_INSTAGRAM, nombre: "Mi nueva partida", provisorio: true },
+    ],
+  })
+const LINEA_PROVISORIA = "Pilar provisorio: Mujeres líderes (LinkedIn) · Mi nueva partida (Instagram)"
 
 describe("DetalleDeGancho", () => {
   it("gives a classified hook's parts and where it comes from, with links", () => {
@@ -83,6 +94,19 @@ describe("DetalleDeGancho", () => {
       "href",
       `/biblioteca/afirmaciones/${ID_DE_GANCHO}?desde=${encodeURIComponent(`/biblioteca/ganchos/${ID_DE_GANCHO}`)}`,
     )
+  })
+
+  it("marks each network's pillars of a hook without topic as provisional (6c-4)", () => {
+    render(<DetalleDeGancho gancho={ganchoProvisorio()} tipos={TIPOS_DE_PRUEBA} />)
+    const fila = (termino: string) => screen.getByText(termino, { selector: "dt" }).nextElementSibling
+    expect(fila("Pilar en LinkedIn")).toHaveTextContent("Mujeres líderes · provisorio")
+    expect(fila("Pilar en Instagram")).toHaveTextContent("Mi nueva partida · provisorio")
+    expect(screen.queryByText("Red", { selector: "dt" })).toBeNull()
+  })
+
+  it("does not mark real pillars", () => {
+    render(<DetalleDeGancho gancho={ganchoDePrueba()} tipos={TIPOS_DE_PRUEBA} />)
+    expect(screen.queryByText(/provisorio/)).toBeNull()
   })
 })
 
@@ -199,6 +223,18 @@ describe("TablaDeGanchos", () => {
     const [, , autor, tema] = screen.getAllByRole("columnheader")
     expect(autor).toHaveClass("hidden", "lg:table-cell")
     expect(tema).toHaveClass("hidden", "lg:table-cell")
+  })
+
+  it("adds the provisional pillars under the phrase of a hook without topic, keeping the link's name", () => {
+    render(<TablaDeGanchos ganchos={[ganchoProvisorio()]} tipos={TIPOS_DE_PRUEBA} filtros={{}} seleccion={null} />)
+    const fila = within(screen.getByRole("table", { name: "Ganchos" })).getAllByRole("row")[1] as HTMLElement
+    expect(fila).toHaveTextContent(LINEA_PROVISORIA)
+    expect(within(fila).getByRole("link", { name: "«El 70 % no descansa.»" })).toBeVisible()
+  })
+
+  it("adds no line for a hook with real pillars", () => {
+    render(<TablaDeGanchos ganchos={[ganchoDePrueba()]} tipos={TIPOS_DE_PRUEBA} filtros={{}} seleccion={null} />)
+    expect(screen.queryByText(/Pilar provisorio/)).toBeNull()
   })
 })
 
@@ -332,5 +368,25 @@ describe("ElegirMisTipos", () => {
     render(<ElegirMisTipos tipos={TIPOS_DE_PRUEBA} elegidos={[]} />)
     fireEvent.click(screen.getByRole("button", { name: "Guardar mis tipos" }))
     expect(await screen.findByRole("alert")).toHaveTextContent("No pude guardar el cambio.")
+  })
+})
+
+describe("TarjetaDeGancho", () => {
+  it("adds the provisional pillars of a hook without topic on the phone (6c-4)", () => {
+    render(
+      <ul>
+        <TarjetaDeGancho gancho={ganchoProvisorio()} tipos={TIPOS_DE_PRUEBA} filtros={{}} />
+      </ul>,
+    )
+    expect(screen.getByRole("listitem")).toHaveTextContent(LINEA_PROVISORIA)
+  })
+
+  it("adds nothing for a hook with real pillars", () => {
+    render(
+      <ul>
+        <TarjetaDeGancho gancho={ganchoDePrueba()} tipos={TIPOS_DE_PRUEBA} filtros={{}} />
+      </ul>,
+    )
+    expect(screen.queryByText(/Pilar provisorio/)).toBeNull()
   })
 })

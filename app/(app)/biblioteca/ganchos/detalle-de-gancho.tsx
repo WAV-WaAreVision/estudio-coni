@@ -11,6 +11,7 @@ import {
   type GanchoDeLista,
   type TipoDeGancho,
 } from "@/lib/dominio/biblioteca/ganchos"
+import { MARCA_PROVISORIO } from "@/lib/dominio/biblioteca/pilar-provisorio"
 import { NOMBRE_DE_RED, REDES } from "@/lib/dominio/pilares"
 
 const ENLACE = "font-semibold text-tinta underline decoration-1 underline-offset-4"
@@ -28,8 +29,15 @@ function Fila({ termino, children }: { termino: string; children: ReactNode }) {
 export function DetalleDeGancho({ gancho, tipos }: { gancho: GanchoDeLista; tipos: readonly TipoDeGancho[] }) {
   const donde = gancho.ubicacion ? textoDeUbicacion(gancho.ubicacion) : null
   const redes = REDES.flatMap((red) => {
-    const nombres = gancho.pilares.filter((pilar) => pilar.red === red).map((pilar) => pilar.nombre)
-    return nombres.length > 0 ? [{ red, nombres }] : []
+    const deLaRed = gancho.pilares.filter((pilar) => pilar.red === red)
+    if (deLaRed.length === 0) return []
+    return [
+      {
+        red,
+        nombres: deLaRed.map((pilar) => pilar.nombre),
+        provisorio: deLaRed.every((pilar) => pilar.provisorio === true),
+      },
+    ]
   })
   return (
     <div className="grid gap-4">
@@ -60,9 +68,10 @@ export function DetalleDeGancho({ gancho, tipos }: { gancho: GanchoDeLista; tipo
         {redes.length === 0 ? (
           <Fila termino="Red">Sin red</Fila>
         ) : (
-          redes.map(({ red, nombres }) => (
+          redes.map(({ red, nombres, provisorio }) => (
             <Fila key={red} termino={`Pilar en ${NOMBRE_DE_RED[red]}`}>
               {nombres.join(" · ")}
+              {provisorio ? <span className="text-apagado">{` · ${MARCA_PROVISORIO}`}</span> : null}
             </Fila>
           ))
         )}
