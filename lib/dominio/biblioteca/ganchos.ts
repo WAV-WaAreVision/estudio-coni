@@ -17,6 +17,8 @@ export interface PilarDeGancho {
   red: Red
   pilarId: string
   nombre: string
+  /** Change 6c-4: present only for a pillar of the nearest topic of a hook without topic. */
+  provisorio?: true
 }
 
 /** A row of `biblioteca_de_ganchos` as the screens use it. */
