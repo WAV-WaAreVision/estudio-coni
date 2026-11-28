@@ -13,6 +13,7 @@ import {
   nombrarTemas,
   proponerPilaresPorRed,
   RechazoDeClaude,
+  traducirEtiquetas,
 } from "@/lib/proveedores/anthropic"
 import { VOCABULARIO_DE_PRUEBA } from "../fixtures/vocabulario"
 import { servidor } from "../msw"
@@ -140,6 +141,25 @@ describe("identidad de Coni en los prompts de Claude", () => {
           pilares: PILARES,
           temas: [{ id: "t1", nombre: "Tema", descripcion: null, ideas: ["Una idea."] }],
           ideas: [{ id: "i1", gancho: "Un gancho.", tema: "" }],
+        }),
+    ],
+    [
+      "old tags translation",
+      (c: Anthropic) =>
+        traducirEtiquetas({
+          cliente: c,
+          vocabulario: VOCABULARIO_DE_PRUEBA,
+          afirmaciones: [
+            {
+              id: "a1",
+              texto: "Una idea.",
+              cita: "Una cita.",
+              publico: null,
+              dolor: null,
+              emocion: null,
+              gancho: null,
+            },
+          ],
         }),
     ],
   ])("states her as Psicóloga-Coach PUC and never as sexóloga in the %s prompt", async (_nombre, llamada) => {

@@ -48,7 +48,27 @@ export function estimarAfirmaciones(partes: readonly Parte[]): number {
   return redondear(tramos * ESTIMADO_POR_TRAMO_USD + embeddings)
 }
 
-const huellaDe = (...partes: string[]) => createHash("sha256").update(partes.join("\0")).digest("hex")
+export const huellaDe = (...partes: string[]) => createHash("sha256").update(partes.join("\0")).digest("hex")
+
+/** A stored mark, as a checkpoint keeps it (also change 7a's translation checkpoints). */
+export const MarcaGuardada = z.object({
+  marca: z.enum(MARCAS),
+  red: z.enum(["linkedin", "instagram", "todas"]),
+  valor: z.string(),
+  frase: z.string().nullable(),
+  certeza: z.enum(CERTEZAS),
+  porQue: z.string().nullable(),
+  versionId: z.number().nullable(),
+})
+
+/** A stored hook, as a checkpoint keeps it (also change 7a's translation checkpoints). */
+export const GanchoGuardado = z.object({
+  fraseExacta: z.string(),
+  fraseSinGancho: z.string(),
+  tipo: z.string(),
+  certeza: z.enum(CERTEZAS),
+  versionId: z.number(),
+})
 
 const Extraidas = z.object({
   huella: z.string(),
@@ -66,29 +86,8 @@ const Extraidas = z.object({
       gancho: z.string().nullable(),
       ubicacion: Ubicacion,
       // `default` keeps a checkpoint from before change 6a readable; its fingerprint is stale, so it is paid again.
-      marcas: z
-        .array(
-          z.object({
-            marca: z.enum(MARCAS),
-            red: z.enum(["linkedin", "instagram", "todas"]),
-            valor: z.string(),
-            frase: z.string().nullable(),
-            certeza: z.enum(CERTEZAS),
-            porQue: z.string().nullable(),
-            versionId: z.number().nullable(),
-          }),
-        )
-        .default([]),
-      ganchoDetalle: z
-        .object({
-          fraseExacta: z.string(),
-          fraseSinGancho: z.string(),
-          tipo: z.string(),
-          certeza: z.enum(CERTEZAS),
-          versionId: z.number(),
-        })
-        .nullable()
-        .default(null),
+      marcas: z.array(MarcaGuardada).default([]),
+      ganchoDetalle: GanchoGuardado.nullable().default(null),
     }),
   ),
 })

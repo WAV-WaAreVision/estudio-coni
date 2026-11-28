@@ -3582,6 +3582,10 @@ export type Database = {
         Returns: Json
       }
       aplicar_prueba_de_modelo: { Args: { p_prueba: string }; Returns: Json }
+      aplicar_traduccion: {
+        Args: { p_afirmacion: string; p_gancho: Json; p_marcas: Json }
+        Returns: boolean
+      }
       aprobar_borrador_de_pilar: {
         Args: { p_borrador: string; p_pesos: Json }
         Returns: string
@@ -4653,6 +4657,13 @@ export type Database = {
       }
       restaurar_ideas: { Args: { p_ids: string[] }; Returns: string[] }
       revertir_prueba_de_modelo: { Args: { p_prueba: string }; Returns: Json }
+      revertir_traduccion: {
+        Args: { p_desde: string }
+        Returns: {
+          omitidas: number
+          revertidas: number
+        }[]
+      }
       siguiente_version_de_guion: { Args: { p_pieza: string }; Returns: number }
       soltar_aviso_a_federico: { Args: { p_clave: string }; Returns: undefined }
       soltar_aviso_de_pausa: { Args: { p_id: string }; Returns: undefined }

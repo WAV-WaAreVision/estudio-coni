@@ -5,7 +5,10 @@ export {
   EVIDENCIAS_DE_AFIRMACION,
   extraerAfirmaciones,
   type GanchoExtraido,
+  ganchoNormalizado,
   guiaDeAfirmaciones,
+  guiaDeMarcas,
+  lineasDeTiposDeGancho,
   MAXIMO_AFIRMACIONES_POR_TRAMO,
   MAXIMO_CARACTERES_DE_AFIRMACION,
   TIPOS_DE_AFIRMACION,
@@ -72,3 +75,9 @@ export {
   type TeoriaDelMotor,
   validarTeoria,
 } from "./anthropic/teorias"
+export {
+  type AfirmacionParaTraducir,
+  guiaDeTraduccion,
+  type RespuestaDeTraduccion,
+  traducirEtiquetas,
+} from "./anthropic/traduccion"

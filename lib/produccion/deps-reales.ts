@@ -24,6 +24,7 @@ import { baseDe } from "@/lib/proveedores/bases"
 import { chequearProveedor, type ResultadoDeChequeo } from "@/lib/proveedores/chequeos"
 import type { DepsPublicacion } from "@/lib/publicacion/publicar"
 import type { Database } from "@/lib/supabase/database.types"
+import type { DepsTraduccion } from "@/lib/traduccion/traducir"
 import { buscarFfmpeg, buscarFfprobe, exigirMontserratBold, quemarSubtitulos, sondear } from "@/lib/video/ffmpeg"
 import type { DepsArmado } from "./armar-carrusel"
 import type { DepsFalla } from "./fallas"
@@ -167,6 +168,22 @@ export function depsModelo(): DepsModelo {
     ahora: () => new Date().toISOString(),
     llaveVoyage: () => process.env.VOYAGE_API_KEY || undefined,
   }
+}
+
+/**
+ * The dependencies of `probar-traduccion` and `aplicar-traduccion` (change 7a). Claude's key is checked here, before
+ * anything is paid. The engine's client: up to 180 s per request and no SDK retry, which would pay twice.
+ */
+export async function depsTraduccion(): Promise<DepsTraduccion> {
+  const db = clienteDeServicio()
+  const llave = await leerSecreto(db, "anthropic")
+  if (!llave) throw new FallaDeConfiguracion("Coni todavía no ingresó su llave de Anthropic en Ajustes.")
+  return { db, almacen: almacenReal(), claude: clienteDelMotor(llave), ahora: () => new Date().toISOString() }
+}
+
+/** Only the database, for `revertir-traduccion`, which pays nothing and needs no key. */
+export function depsDeBase(): { db: SupabaseClient<Database> } {
+  return { db: clienteDeServicio() }
 }
 
 /** The dependencies of the ten-minute maintenance run. The starters come from the task: they need the task objects. */

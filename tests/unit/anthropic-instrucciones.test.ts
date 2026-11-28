@@ -17,6 +17,7 @@ import {
   extraerAfirmaciones,
   guiaDeAfirmaciones,
   guiaDeReclasificacion,
+  guiaDeTraduccion,
   leerTextoEnImagenes,
   nombrarTemas,
   pedidoDeReclasificacion,
@@ -24,6 +25,7 @@ import {
   RechazoDeClaude,
   revisarCarruselConClaude,
   revisarConClaude,
+  traducirEtiquetas,
   versionDeExtraccion,
 } from "@/lib/proveedores/anthropic"
 import { servidor } from "../msw"
@@ -458,6 +460,36 @@ describe("instrucciones de Claude (caracterización byte a byte)", () => {
           "cuerpo": "e7e35250b406eebee5a5e3478d53f76a0a26c91d45b74e1e884acfe7314318a7",
           "sistema": "8c2185baf9c38f8db3d7106206e9ab4767e514a389b44207a67534dffc553c51",
           "usuario": "8678eb90a3d77a90371ef5b620f7787b1fb876fca059b73b74b66885d4d5cfc0",
+        },
+      ]
+    `)
+  })
+
+  it("keeps the old tags translation prompt, built from the extraction's marks wording", async () => {
+    const pedidos = await huellas((c) =>
+      traducirEtiquetas({
+        cliente: c,
+        vocabulario: VOCABULARIO,
+        afirmaciones: [
+          {
+            id: "a1",
+            texto: "Una idea.",
+            cita: "Una cita.",
+            publico: "líderes",
+            dolor: null,
+            emocion: "alivio",
+            gancho: "Nadie te lo dijo.",
+          },
+        ],
+      }),
+    )
+    expect(pedidos[0]?.sistema).toBe(sha(guiaDeTraduccion(VOCABULARIO)))
+    expect(pedidos).toMatchInlineSnapshot(`
+      [
+        {
+          "cuerpo": "7c3478a22708a773abac47122d7e6d93ca1030f562b2f19a216243578a45e5bb",
+          "sistema": "f0a66e6c016d1578345ed9797462d3974abaf7957f47b9e69eec43ad4fdb94f4",
+          "usuario": "2f0e2048637efd9aa07827db4b7574c0b18da74b75b415b0e03f5a60b347747a",
         },
       ]
     `)

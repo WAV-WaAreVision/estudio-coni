@@ -67,8 +67,11 @@ const REGLAS_DE_EMOCION = `  Emotion rules (Coni's list):
   - informativa only if no reaction is sought. otra only when nothing fits, always with porQue.
   - The same claim can provoke a different emotion on each network: classify linkedin and instagram separately.`
 
-/** The extraction guide: fixed rules plus the vigente closed lists. Identical for every chunk, so it is the cached system prompt. */
-export function guiaDeAfirmaciones(v: Vocabulario): string {
+/**
+ * The marks part of the extraction guide: the rules and the vigente lists of pains, audiences and emotions. Shared with
+ * the translation of old tags (change 7a), so both read the same wording.
+ */
+export function guiaDeMarcas(v: Vocabulario): string {
   const emociones = (["problema", "puente", "solucion", "respaldo"] as const)
     .map(
       (grupo) =>
@@ -80,12 +83,7 @@ export function guiaDeAfirmaciones(v: Vocabulario): string {
     .join("\n")
   const porRed = (lista: "publico" | "dolor") =>
     REDES.map((red) => `    ${red}:\n${v[lista][red].valores.map((x) => `    ${linea(x)}`).join("\n")}`).join("\n")
-  return `${GUIA_BASE}
-- tipo, what kind of claim it is (if none fits: sin_clasificar):
-${v.tipo.todas.valores.map(linea).join("\n")}
-- evidencia, what backs the claim in the source ("clinica" and "experiencia" are the author's professional practice, never patient data; if unclear: sin_clasificar):
-${v.evidencia.todas.valores.map(linea).join("\n")}
-- marcas: everything the claim carries, as a list. Each mark: marca, red, valor, frase (the free phrase that keeps the nuance, or null), certeza (alta, media or baja), porQue (one line, required for otro and otra, else null).
+  return `- marcas: everything the claim carries, as a list. Each mark: marca, red, valor, frase (the free phrase that keeps the nuance, or null), certeza (alta, media or baja), porQue (one line, required for otro and otra, else null).
   - problema and solucion: valor from the pains of each network (a solucion resolves one of those pains); one mark per network where it applies.
   - publico: valor from the audiences of each network; one mark per network where it applies.
   - emocion: valor from the emotion list; one mark for linkedin and one for instagram.
@@ -97,9 +95,24 @@ ${porRed("dolor")}
 ${porRed("publico")}
   Emotions:
 ${emociones}
-${REGLAS_DE_EMOCION}
+${REGLAS_DE_EMOCION}`
+}
+
+/** The vigente hook types, one per line. Shared with the translation of old tags (change 7a). */
+export function lineasDeTiposDeGancho(v: Vocabulario): string {
+  return v.gancho.todas.valores.map(linea).join("\n")
+}
+
+/** The extraction guide: fixed rules plus the vigente closed lists. Identical for every chunk, so it is the cached system prompt. */
+export function guiaDeAfirmaciones(v: Vocabulario): string {
+  return `${GUIA_BASE}
+- tipo, what kind of claim it is (if none fits: sin_clasificar):
+${v.tipo.todas.valores.map(linea).join("\n")}
+- evidencia, what backs the claim in the source ("clinica" and "experiencia" are the author's professional practice, never patient data; if unclear: sin_clasificar):
+${v.evidencia.todas.valores.map(linea).join("\n")}
+${guiaDeMarcas(v)}
 - gancho_detalle: only if the claim naturally carries a hook, else null. fraseExacta is copied character by character from the source, like cita; fraseSinGancho is the same idea said neutrally and directly in Spanish of Chile; tipo from this list (ninguno if none fits); certeza.
-${v.gancho.todas.valores.map(linea).join("\n")}
+${lineasDeTiposDeGancho(v)}
 - publico, dolor, emocion, gancho: free text of a few words each, or null: who the claim speaks to, the pain or worry it touches, the emotion it would move, and a short opening line that could hook an audience.
 
 ${GUIA_FORMATO}`
@@ -152,7 +165,7 @@ const limpioDeMarca = (valor: unknown) => (typeof valor === "string" ? limpio(va
 const esMarcaConocida = (cruda: unknown) =>
   typeof cruda === "object" && cruda !== null && MARCAS.some((m) => m === limpioDeMarca(Reflect.get(cruda, "marca")))
 
-const Marcas = z.preprocess(
+export const Marcas = z.preprocess(
   // A missing list reads as none; a mark of a kind we do not know is dropped instead of failing the paid chunk.
   (x) => (Array.isArray(x) ? x.filter(esMarcaConocida) : (x ?? [])),
   z.array(
@@ -167,7 +180,7 @@ const Marcas = z.preprocess(
   ),
 )
 
-const GanchoDetalle = z.preprocess(
+export const GanchoDetalle = z.preprocess(
   (x) => x ?? null,
   z
     .object({
@@ -212,6 +225,20 @@ export interface GanchoExtraido {
   versionId: number
 }
 
+/** A hook as stored: `fraseExacta` is the phrase the caller vouched for, the neutral one without dashes, the type mapped. */
+export function ganchoNormalizado(
+  v: Vocabulario,
+  crudo: NonNullable<z.infer<typeof GanchoDetalle>>,
+  fraseExacta: string,
+): GanchoExtraido {
+  return {
+    fraseExacta,
+    fraseSinGancho: sinRaya(crudo.fraseSinGancho),
+    certeza: crudo.certeza,
+    ...normalizarGancho(v, crudo.tipo),
+  }
+}
+
 export interface AfirmacionExtraida {
   texto: string
   cita: string
@@ -233,7 +260,7 @@ const FALLBACKS = new Set(["otro", "otra"])
  * problema, solucion, publico and emocion are classified per network: a "todas" answer becomes one mark each. A value
  * out of the list is reported to `fueraDeLista`. An otro/otra without a reason gets one, as the table requires it.
  */
-function marcasNormalizadas(
+export function marcasNormalizadas(
   v: Vocabulario,
   crudas: readonly MarcaCruda[],
   fueraDeLista: (crudo: string) => void,
@@ -292,15 +319,8 @@ ${sinCierre(tramo.texto)}
     const cita = fragmentoTalCual(tramo.texto, afirmacion.cita)
     if (cita === null) return []
     const fraseExacta = gancho_detalle ? fragmentoTalCual(tramo.texto, gancho_detalle.fraseExacta) : null
-    const ganchoDetalle: GanchoExtraido | null =
-      gancho_detalle && fraseExacta !== null
-        ? {
-            fraseExacta,
-            fraseSinGancho: sinRaya(gancho_detalle.fraseSinGancho),
-            certeza: gancho_detalle.certeza,
-            ...normalizarGancho(vocabulario, gancho_detalle.tipo),
-          }
-        : null
+    const ganchoDetalle =
+      gancho_detalle && fraseExacta !== null ? ganchoNormalizado(vocabulario, gancho_detalle, fraseExacta) : null
     return [
       {
         ...afirmacion,
