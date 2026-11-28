@@ -6,7 +6,8 @@
 library and the claim page show that topic's pillars per network, marked «provisorio», until the claim enters a topic.
 
 **Architecture:** One migration adds `afirmaciones.tema_provisorio_id` and `parecido_provisorio` (both or neither, never
-beside a real topic), a trigger that drops them when the claim enters a topic or the provisional topic is deleted,
+beside a real topic; a plain uuid, no foreign key), triggers that drop them when the claim enters a topic or the
+provisional topic is deleted or merged,
 `calibraciones_de_parecido.pilar_provisorio` (default 0.5), the view `pilares_provisorios`, and replaces the 6b view
 `biblioteca_de_ganchos` so `pilares` falls back to the provisional pillars with `provisorio: true`. A new module
 `lib/ingesta/pilar-provisorio.ts` (`asignarTemasProvisorios`) runs at the end of `mantenerTemas` (every 10 minutes): no
@@ -24,11 +25,17 @@ Spec: `docs/superpowers/specs/2026-11-28-pilar-provisorio-6c4-design.md` (author
 Places where the code does not match the spec, or where the spec leaves a choice open. The plan follows the code and
 says so here; nothing is changed silently.
 
-1. **The trigger also covers a deleted provisional topic.** `on delete set null` nulls only `tema_provisorio_id`; the
-   both-or-neither check would then refuse the delete of the topic. Topics are deleted for real (`recalcular_tema`
-   deletes a topic with no claims left). So `soltar_tema_provisorio` is a plain `before update` trigger (no column
-   list, so the foreign key's own update fires it) that nulls both columns when `tema_id` is set **or** when
-   `tema_provisorio_id` becomes null. An integration test deletes a provisional topic.
+1. **`tema_provisorio_id` has no foreign key; triggers on `temas` clear it.** A second foreign key from
+   `afirmaciones` to `temas` makes every unqualified `temas ( ... )` PostgREST embed ambiguous («more than one
+   relationship was found»): five in `lib/datos` and possibly some in conidolly-ingesta, which shares the database.
+   Production applies the migration before the app deploy, so those embeds would break in between. So the column is a
+   plain uuid, and `soltar_provisorios_del_tema` (security definer) runs `after delete` on `temas` and `after update of
+   fusionado_en` when it becomes not null, nulling both columns on the claims that point to that topic (topics are
+   deleted for real: `recalcular_tema` deletes a topic with no claims left). `soltar_tema_provisorio` stays a plain
+   `before update` trigger on `afirmaciones` that nulls both columns when `tema_id` is set or `tema_provisorio_id`
+   becomes null. Integration tests delete and merge a provisional topic and pin that `afirmaciones` has a single
+   foreign key to `temas`. **Never add a foreign key on `tema_provisorio_id`, and never qualify the existing
+   `temas ( ... )` embeds.**
 2. **`pilar_provisorio` is `numeric`**, like the other five thresholds of `calibraciones_de_parecido` (all `numeric`,
    read with `z.coerce.number()`); the spec said `double precision`. `parecido_provisorio` stays `double precision`, the
    type `tema_mas_cercano` returns.
@@ -85,8 +92,8 @@ says so here; nothing is changed silently.
 
 | File | Responsibility |
 |---|---|
-| `supabase/migrations/20261128000200_pilar_provisorio.sql` | columns, checks, index, trigger, calibration column, `pilares_provisorios`, replaced `biblioteca_de_ganchos` |
-| `tests/integration/pilar-provisorio-esquema.test.ts` | trigger, checks, topic delete, calibration default, both views, who reads them |
+| `supabase/migrations/20261128000200_pilar_provisorio.sql` | columns, checks, index, triggers, calibration column, `pilares_provisorios`, replaced `biblioteca_de_ganchos` |
+| `tests/integration/pilar-provisorio-esquema.test.ts` | triggers, checks, topic delete and merge, no foreign key, calibration default, both views, who reads them |
 | `lib/supabase/database.types.ts` | regenerated |
 | `lib/dominio/parecido.ts` | `Calibracion.pilarProvisorio`, `CALIBRACION_INICIAL.pilarProvisorio = 0.5` |
 | `lib/datos/huellas.ts` | `leerCalibracion` reads `pilar_provisorio` |
@@ -281,9 +288,9 @@ describe("afirmaciones.tema_provisorio_id", () => {
         values ($1, $2, 0, '{"pagina":1}'::jsonb, 'Una idea', 'cita', 'dato', 'estudio', $3, $4, $5)`
       expect((await fallaCon(c, insertar, valores({ parecido: 0.6 }))).code).toBe("23514")
       expect((await fallaCon(c, insertar, valores({ provisorio: e.cercano }))).code).toBe("23514")
-      expect(
-        (await fallaCon(c, insertar, valores({ tema: e.real, provisorio: e.cercano, parecido: 0.6 }))).code,
-      ).toBe("23514")
+      expect((await fallaCon(c, insertar, valores({ tema: e.real, provisorio: e.cercano, parecido: 0.6 }))).code).toBe(
+        "23514",
+      )
     })
   })
 
@@ -293,6 +300,27 @@ describe("afirmaciones.tema_provisorio_id", () => {
       const id = await afirmacion(c, e, { provisorio: e.suelto, parecido: 0.55 })
       await c.query("delete from public.temas where id = $1", [e.suelto])
       expect(await provisorioDe(c, id)).toEqual({ tema_provisorio_id: null, parecido_provisorio: null })
+    })
+  })
+
+  it("drops the provisional topic when that topic is merged, and leaves the other claims alone", async () => {
+    await como(comoPostgres, async (c) => {
+      const e = await sembrar(c)
+      const delFusionado = await afirmacion(c, e, { provisorio: e.suelto, parecido: 0.55 })
+      const otra = await afirmacion(c, e, { provisorio: e.cercano, parecido: 0.6 })
+      await c.query("update public.temas set fusionado_en = $2 where id = $1", [e.suelto, e.cercano])
+      expect(await provisorioDe(c, delFusionado)).toEqual({ tema_provisorio_id: null, parecido_provisorio: null })
+      expect(await provisorioDe(c, otra)).toEqual({ tema_provisorio_id: e.cercano, parecido_provisorio: 0.6 })
+    })
+  })
+
+  it("is not a foreign key, so temas keeps a single relationship with afirmaciones", async () => {
+    await como(comoPostgres, async (c) => {
+      const { rows } = await c.query<{ n: number }>(
+        `select count(*)::int as n from pg_constraint
+          where contype = 'f' and conrelid = 'public.afirmaciones'::regclass and confrelid = 'public.temas'::regclass`,
+      )
+      expect(rows).toEqual([{ n: 1 }])
     })
   })
 })
@@ -406,24 +434,25 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ```sql
 -- Change 6c-4: a claim without topic shows the pillars of its nearest topic, marked provisional, until it enters a
--- topic. Adds columns, a trigger and a view, and replaces the 6b view; changes no existing row (maintenance fills the
+-- topic. Adds columns, triggers and a view, and replaces the 6b view; changes no existing row (maintenance fills the
 -- new columns on its first run).
 
 -- The nearest topic, not its pillars: pillars are per network (tema_pilares) and are read through it, so a change to
--- that topic's pillars reaches the provisional ones at once.
+-- that topic's pillars reaches the provisional ones at once. A plain uuid, no foreign key: a second relationship
+-- between afirmaciones and temas would make every existing `temas ( ... )` embed ambiguous in PostgREST (here and in
+-- conidolly-ingesta, which shares the database) between this migration and the app deploy. The trigger on temas
+-- below does what «on delete set null» would.
 alter table public.afirmaciones
-  add column tema_provisorio_id uuid references public.temas (id) on delete set null,
+  add column tema_provisorio_id uuid,
   add column parecido_provisorio double precision,
   add constraint provisorio_completo check ((tema_provisorio_id is null) = (parecido_provisorio is null)),
   add constraint provisorio_solo_sin_tema check (tema_id is null or tema_provisorio_id is null);
 
--- Deleting a topic looks its provisional claims up through this index.
+-- Deleting or merging a topic looks its provisional claims up through this index.
 create index afirmaciones_tema_provisorio on public.afirmaciones (tema_provisorio_id)
   where tema_provisorio_id is not null;
 
--- Entering a topic drops the provisional one. The foreign key's «set null» nulls only the id when its topic is
--- deleted, and the score must go with it or provisorio_completo refuses the delete. No column list, so that update
--- fires it too.
+-- Entering a topic drops the provisional one, and a null id takes its score with it.
 create function public.soltar_tema_provisorio() returns trigger
 language plpgsql set search_path = '' as $$
 begin
@@ -437,13 +466,30 @@ revoke execute on function public.soltar_tema_provisorio() from public, anon, au
 create trigger soltar_tema_provisorio before update on public.afirmaciones
   for each row execute function public.soltar_tema_provisorio();
 
+-- A deleted or merged topic stops being anyone's provisional topic; maintenance finds the next nearest one. Security
+-- definer so whoever deletes or merges the topic clears every claim, whatever afirmaciones' policies let them update.
+create function public.soltar_provisorios_del_tema() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.afirmaciones
+     set tema_provisorio_id = null, parecido_provisorio = null
+   where tema_provisorio_id = old.id;
+  return null;
+end $$;
+revoke execute on function public.soltar_provisorios_del_tema() from public, anon, authenticated;
+create trigger soltar_provisorios_al_borrar after delete on public.temas
+  for each row execute function public.soltar_provisorios_del_tema();
+create trigger soltar_provisorios_al_fusionar after update of fusionado_en on public.temas
+  for each row when (old.fusionado_en is null and new.fusionado_en is not null)
+  execute function public.soltar_provisorios_del_tema();
+
 -- Coni's 0.5, beside the other thresholds. aplicar_prueba_de_modelo inserts named columns, so a new model's calibration
 -- takes 0.5 again.
 alter table public.calibraciones_de_parecido
   add column pilar_provisorio numeric not null default 0.5 check (pilar_provisorio between 0 and 1);
 
 -- One row per claim, network and pillar of its nearest topic: only a live claim without topic, only an active topic
--- (a merged one waits for the next maintenance run), layers and retired pillars out, names as 6b gives them.
+-- (merging clears it; this filter is a second guard), layers and retired pillars out, names as 6b gives them.
 create view public.pilares_provisorios with (security_invoker = true) as
 select
   a.id as afirmacion_id,
@@ -516,7 +562,7 @@ Expected: `Applying migration 20261128000200_pilar_provisorio.sql...` and no err
 - [ ] **Step 3: Run the new tests**
 
 Run: `pnpm exec vitest run --config vitest.integration.config.ts tests/integration/pilar-provisorio-esquema.test.ts`
-Expected: PASS (9 tests).
+Expected: PASS (11 tests).
 
 - [ ] **Step 4: Run the suites that touch the same tables and views**
 
@@ -541,7 +587,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 Run: `pnpm db:types && grep -n "tema_provisorio_id\|parecido_provisorio\|pilar_provisorio\|pilares_provisorios" lib/supabase/database.types.ts`
 Expected: `tema_provisorio_id: string | null` and `parecido_provisorio: number | null` under `afirmaciones` (Row, Insert,
-Update), `pilar_provisorio: number` under `calibraciones_de_parecido`, and `pilares_provisorios` under `Views` with
+Update), no `afirmaciones_tema_provisorio_id_fkey` relationship, `pilar_provisorio: number` under `calibraciones_de_parecido`, and `pilares_provisorios` under `Views` with
 `afirmacion_id`, `red`, `pilar_id`, `nombre`, `principal`, `orden`, `parecido` (all nullable, as views are).
 
 Run: `pnpm type`
