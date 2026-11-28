@@ -216,3 +216,31 @@ describe("filtrarGanchos", () => {
     expect(ids({ misTipos: true }, ["mito", "escena"])).toEqual(["a", "b"])
   })
 })
+
+describe("provisional pillars in the filters (6c-4)", () => {
+  const provisorio = ganchoDePrueba({
+    afirmacionId: "p",
+    tema: null,
+    pilares: [{ red: "instagram", pilarId: PILAR_DE_INSTAGRAM, nombre: "Mi nueva partida", provisorio: true }],
+  })
+  const sinNada = ganchoDePrueba({ afirmacionId: "s", tema: null, pilares: [] })
+  const ids = (filtros: FiltrosDeGanchos) =>
+    filtrarGanchos([provisorio, sinNada], filtros, []).map((gancho) => gancho.afirmacionId)
+
+  it("reads a provisional hook's network and pillar from the address like any other", () => {
+    expect(leerFiltrosDeGanchos({ red: "instagram", pilar: PILAR_DE_INSTAGRAM }, CONTEXTO)).toEqual({
+      red: "instagram",
+      pilar: PILAR_DE_INSTAGRAM,
+    })
+  })
+
+  it("counts a provisional pillar for its network and its pillar", () => {
+    expect(ids({ red: "instagram" })).toEqual(["p"])
+    expect(ids({ red: "instagram", pilar: PILAR_DE_INSTAGRAM })).toEqual(["p"])
+    expect(ids({ red: "linkedin" })).toEqual([])
+  })
+
+  it("keeps in «Sin red» only a hook with neither topic nor provisional pillar", () => {
+    expect(ids({ red: "sin_red" })).toEqual(["s"])
+  })
+})

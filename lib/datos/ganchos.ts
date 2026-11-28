@@ -28,7 +28,10 @@ const FilaDeGancho = z.object({
   autor_nombre: z.string().nullable(),
   tema_id: z.string().nullable(),
   tema_nombre: z.string().nullable(),
-  pilares: z.array(z.object({ red: z.enum(REDES), pilar_id: z.string(), nombre: z.string() })),
+  // Optional: a row of the 6b view (before 20261128000200) has no flag, and the library must not break on deploy order.
+  pilares: z.array(
+    z.object({ red: z.enum(REDES), pilar_id: z.string(), nombre: z.string(), provisorio: z.boolean().optional() }),
+  ),
   favorito: z.boolean(),
 })
 type FilaDeGancho = z.output<typeof FilaDeGancho>
@@ -47,7 +50,12 @@ function ganchoDeFila(fila: FilaDeGancho): GanchoDeLista {
     ubicacion: ubicacion.success ? ubicacion.data : null,
     autor: fila.autor_id && fila.autor_nombre ? { id: fila.autor_id, nombre: fila.autor_nombre } : null,
     tema: fila.tema_id && fila.tema_nombre ? { id: fila.tema_id, nombre: fila.tema_nombre } : null,
-    pilares: fila.pilares.map((pilar) => ({ red: pilar.red, pilarId: pilar.pilar_id, nombre: pilar.nombre })),
+    pilares: fila.pilares.map((pilar) => ({
+      red: pilar.red,
+      pilarId: pilar.pilar_id,
+      nombre: pilar.nombre,
+      ...(pilar.provisorio === true && { provisorio: true as const }),
+    })),
     favorito: fila.favorito,
   }
 }
