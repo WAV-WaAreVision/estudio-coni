@@ -114,6 +114,16 @@ const version = async (c: pg.PoolClient, lista: string, red = "todas") =>
     ),
   )
 
+const proponerVersion = async (c: pg.PoolClient, lista: string, red = "todas") => {
+  const { rowCount } = await c.query(
+    `insert into public.versiones_de_vocabulario (lista, red, nombre, motivo, valores, estado)
+     select lista, red, 'Propuesta de prueba', 'Prueba 7a', valores, 'propuesta'
+       from public.versiones_de_vocabulario where lista = $1 and red = $2 and estado = 'vigente'`,
+    [lista, red],
+  )
+  if (rowCount !== 1) throw new Error(`No se propuso una versión de ${lista} ${red}`)
+}
+
 const contar = async (c: pg.PoolClient, sql: string, params: unknown[]) =>
   (await c.query<{ n: number }>(sql, params)).rows[0]?.n
 
@@ -160,6 +170,10 @@ describe("aplicar_traduccion", () => {
   it("writes the marks and hook of an old claim with origen traduccion and the vigente versions, and makes it new", async () => {
     await como(comoPostgres, async (c) => {
       const e = await sembrar(c)
+      // A newer, non-vigente version of each list: a write that took the latest id instead of the vigente one fails.
+      await proponerVersion(c, "emocion")
+      await proponerVersion(c, "dolor", "linkedin")
+      await proponerVersion(c, "gancho")
       await asumir(c, comoServicio)
       expect(await aplicar(c, e.conGancho, MARCAS, GANCHO)).toBe(true)
       await asumir(c, comoPostgres)
@@ -439,6 +453,51 @@ describe("revertir_traduccion", () => {
       expect(await revertir(c, desde)).toEqual({ revertidas: 1, omitidas: 3 })
       await asumir(c, comoPostgres)
       for (const id of [corregida, confirmada, quitada]) expect(await esAntigua(c, id)).toBe(false)
+      expect(await esAntigua(c, e.antigua)).toBe(true)
+    })
+  })
+
+  it("skips a claim with a mark or a hook of Coni's even with no row in the log", async () => {
+    await como(comoPostgres, async (c) => {
+      const e = await sembrar(c)
+      const desde = await ahora(c)
+      await asumir(c, comoServicio)
+      await aplicar(c, e.antigua)
+      await aplicar(c, e.conGancho, MARCAS, GANCHO)
+      await asumir(c, comoPostgres)
+      await c.query("update public.afirmacion_marcas set origen = 'coni' where afirmacion_id = $1 and marca = 'dato'", [
+        e.antigua,
+      ])
+      await c.query("update public.ganchos set origen = 'coni' where afirmacion_id = $1", [e.conGancho])
+      await asumir(c, comoServicio)
+      expect(await revertir(c, desde)).toEqual({ revertidas: 0, omitidas: 2 })
+      await asumir(c, comoPostgres)
+      expect(await esAntigua(c, e.antigua)).toBe(false)
+      expect(await esAntigua(c, e.conGancho)).toBe(false)
+      expect(await marcasDe(c, e.antigua)).toBe(MARCAS.length)
+    })
+  })
+
+  it("refuses a missing desde", async () => {
+    await como(comoServicio, async (c) => {
+      const error = await fallaCon(c, REVERTIR, [null])
+      expect({ code: error.code, message: error.message }).toEqual({ code: "22023", message: "falta_desde" })
+    })
+  })
+
+  it("reverts a claim whose only log row is older than desde", async () => {
+    await como(comoPostgres, async (c) => {
+      const e = await sembrar(c)
+      await c.query(
+        `insert into public.correcciones_de_etiqueta (afirmacion_id, campo, red, accion, antes, despues, creada_en)
+         values ($1, 'tipo', 'todas', 'confirma', 'dato', 'dato', now() - interval '1 hour')`,
+        [e.antigua],
+      )
+      const desde = (await c.query<{ t: string }>("select (now() - interval '30 minutes')::text as t")).rows[0]?.t ?? ""
+      await asumir(c, comoServicio)
+      await aplicar(c, e.antigua)
+      expect(await revertir(c, desde)).toEqual({ revertidas: 1, omitidas: 0 })
+      await asumir(c, comoPostgres)
       expect(await esAntigua(c, e.antigua)).toBe(true)
     })
   })
