@@ -5,6 +5,7 @@ import { estimarResto, filaDelInforme, type InformeDeTraduccion, totalesDe } fro
 import {
   armarPedidos,
   elegirMuestra,
+  muestraIncompleta,
   type Pedido,
   pedidosDeLaMuestra,
   pedidosPorMaterial,
@@ -61,6 +62,7 @@ export async function probarTraduccion(deps: DepsTraduccion): Promise<InformeDeT
   return {
     afirmacionesAntiguas: antiguas.length,
     muestra: enOrden.map(filaDelInforme),
+    muestraIncompleta: muestraIncompleta(muestra),
     sinTraducir,
     totales: totalesDe(enOrden, sinTraducir.length),
     costoUsd: redondear(costoUsd),

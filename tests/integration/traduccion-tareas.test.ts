@@ -115,6 +115,7 @@ describe("probarTraduccion", () => {
     expect(informe.afirmacionesAntiguas).toBe(28)
     expect(informe.muestra).toHaveLength(10)
     expect(informe.sinTraducir).toEqual([])
+    expect(informe.muestraIncompleta).toBeNull()
     expect(new Set(informe.muestra.map((f) => f.materialId)).size).toBe(2)
     expect(informe.muestra.filter((f) => f.antes.gancho !== null).length).toBeGreaterThanOrEqual(4)
     expect(informe.muestra.filter((f) => f.antes.gancho === null).length).toBeGreaterThanOrEqual(4)
@@ -124,6 +125,16 @@ describe("probarTraduccion", () => {
     expect(await contar("select count(*)::int as n from public.afirmacion_marcas")).toBe(0)
     expect(await contar("select count(*)::int as n from public.ganchos")).toBe(0)
     expect(await contar("select count(*)::int as n from public.afirmaciones where not etiquetas_antiguas")).toBe(0)
+  })
+
+  it("reports the counts when the sample misses four with an old hook", async () => {
+    const m = await sembrarMaterial()
+    for (let i = 0; i < 3; i++) await sembrarAntigua(m, { tramo: i, gancho: i === 0 ? "Nadie te lo dijo." : null })
+    simularClaudeDeTraduccion()
+
+    const informe = await probarTraduccion(depsDeTraduccion())
+
+    expect(informe.muestraIncompleta).toEqual({ conGancho: 1, sinGancho: 2 })
   })
 })
 

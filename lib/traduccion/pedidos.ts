@@ -146,6 +146,18 @@ export function elegirMuestra(pedidos: readonly Pedido[]): AfirmacionAntigua[] {
   return [...elegidas]
 }
 
+/**
+ * The sample's counts when it misses four with an old hook or four without (there were not enough, or they sit past each
+ * material's first request), so the report says so instead of reading as a balanced sample.
+ */
+export function muestraIncompleta(
+  muestra: readonly AfirmacionAntigua[],
+): { conGancho: number; sinGancho: number } | null {
+  const conGancho = muestra.filter(tieneGanchoAntiguo).length
+  const sinGancho = muestra.length - conGancho
+  return conGancho < MINIMO_POR_CLASE || sinGancho < MINIMO_POR_CLASE ? { conGancho, sinGancho } : null
+}
+
 /** The requests that hold at least one claim of the sample: what the test pays. */
 export function pedidosDeLaMuestra(pedidos: readonly Pedido[], muestra: readonly AfirmacionAntigua[]): Pedido[] {
   const ids = new Set(muestra.map((a) => a.id))

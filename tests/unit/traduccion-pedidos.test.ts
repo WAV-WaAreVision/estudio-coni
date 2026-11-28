@@ -8,6 +8,7 @@ import {
   armarPedidos,
   elegirMuestra,
   MINIMO_POR_CLASE,
+  muestraIncompleta,
   pedidosDeLaMuestra,
   pedidosPorMaterial,
   resolverRespuestas,
@@ -204,5 +205,30 @@ describe("elegirMuestra", () => {
 
   it("takes every claim when there are fewer than ten", () => {
     expect(elegirMuestra(armarPedidos(material("m1", 1, 2)))).toHaveLength(3)
+  })
+})
+
+describe("muestraIncompleta", () => {
+  it("says nothing when the sample has four with an old hook and four without", () => {
+    expect(
+      muestraIncompleta(elegirMuestra(armarPedidos([...material("m1", 4, 4), ...material("m2", 2, 4)]))),
+    ).toBeNull()
+  })
+
+  it("gives both counts when the sample has fewer than four with an old hook", () => {
+    const muestra = elegirMuestra(armarPedidos([...material("m1", 1, 8), ...material("m2", 0, 6)]))
+    expect(muestraIncompleta(muestra)).toEqual({ conGancho: 1, sinGancho: 9 })
+  })
+
+  it("gives both counts when the sample has fewer than four without an old hook", () => {
+    expect(muestraIncompleta(elegirMuestra(armarPedidos(material("m1", 8, 2))))).toEqual({ conGancho: 8, sinGancho: 2 })
+  })
+
+  it("flags an old hook left out because only each material's first request is drawn from", () => {
+    const pedidos = armarPedidos([
+      ...material("m1", 0, 20),
+      ...material("m1x", 5, 0).map((a) => ({ ...a, materialId: "m1" })),
+    ])
+    expect(muestraIncompleta(elegirMuestra(pedidos))).toEqual({ conGancho: 0, sinGancho: 10 })
   })
 })

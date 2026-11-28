@@ -37,6 +37,8 @@ export interface Totales {
 export interface InformeDeTraduccion {
   afirmacionesAntiguas: number
   muestra: FilaDelInforme[]
+  /** The sample's counts when it misses four claims with an old hook or four without; null when it has both. */
+  muestraIncompleta: { conGancho: number; sinGancho: number } | null
   /** Sample claims Claude skipped or answered twice, or whose material was deleted: they stay old. */
   sinTraducir: string[]
   totales: Totales
