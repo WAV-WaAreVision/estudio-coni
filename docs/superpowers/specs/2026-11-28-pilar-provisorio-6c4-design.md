@@ -50,7 +50,7 @@ without topic.
   «provisorio» marker (table, panel and phone card). The network and pillar filters include provisional pillars;
   «Sin red» keeps only hooks with neither topic nor provisional pillar.
 - **Claim page (`/biblioteca/afirmaciones/[id]`, 6c-1):** where the topic goes, a claim without topic reads
-  «Sin tema aún» and, when it has one, «Pilar provisorio: X (LinkedIn) · Y (Instagram)». Pillar names come from
+  «Sin tema todavía» and, when it has one, «Pilar provisorio: X (LinkedIn) · Y (Instagram)». Pillar names come from
   `categorias`, never code constants.
 - Desktop and phone keep the existing layouts of those pages.
 
@@ -69,7 +69,7 @@ list editing (6d), hooks of published pieces.
 - **Unit:** pillar grouping per network for the claim page; library filter parsing with provisional pillars; the
   «Sin red» rule.
 - **e2e:** filter the hooks library by a network and pillar that only a provisional hook has; the claim page shows
-  «Sin tema aún» with its provisional pillars.
+  «Sin tema todavía» with its provisional pillars.
 - **Visual:** captures at 375, 768, 1024 and 1280 px of both pages.
 
 ## Rollout

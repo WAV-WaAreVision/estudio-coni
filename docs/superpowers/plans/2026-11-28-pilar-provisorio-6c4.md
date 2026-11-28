@@ -45,7 +45,7 @@ says so here; nothing is changed silently.
    « · provisorio» marker on each network row of the panel / hook page. Real pillars stay out of the table and card.
 6. **«Sin red» keeps the 6b rule** (`pilares` is empty). A provisional hook has pillars, so it leaves «Sin red»; a hook
    whose real topic has no pillar stays in «Sin red» (production has none: all 13 topics have a pillar).
-7. **«Sin tema aún» only on the claim page**, as the spec says. The author page, the material map and the «Mostrar»
+7. **«Sin tema todavía» only on the claim page**, as the spec says. The author page, the material map and the «Mostrar»
    notice keep «Sin tema todavía». Flagged for Federico.
 8. **No filter code changes.** `filtrarGanchos` reads `gancho.pilares`, which the replaced view now fills. Unit tests pin
    the behavior with provisional pillars.
@@ -103,7 +103,7 @@ says so here; nothing is changed silently.
 | `tests/unit/biblioteca-ganchos-pantalla.test.tsx` | the three screens |
 | `lib/dominio/biblioteca/etiquetas-de-afirmacion.ts`, `lib/datos/afirmaciones.ts`, `tests/fixtures/afirmaciones.ts` | `AfirmacionLeida.pilaresProvisorios` and its reading |
 | `tests/integration/datos-afirmaciones.test.ts` | the claim's provisional pillars read |
-| `app/(app)/biblioteca/afirmaciones/[id]/cabecera-de-afirmacion.tsx` | «Sin tema aún» and «Pilar provisorio» |
+| `app/(app)/biblioteca/afirmaciones/[id]/cabecera-de-afirmacion.tsx` | «Sin tema todavía» and «Pilar provisorio» |
 | `tests/unit/biblioteca-etiquetas-pantalla.test.tsx` | the claim header |
 | `tests/e2e/biblioteca-escena.ts` | `sembrarGanchoProvisorio` and its constants |
 | `tests/e2e/biblioteca-pilar-provisorio.spec.ts` | phone: filter by a provisional-only pillar, hook page, claim page |
@@ -1131,7 +1131,7 @@ describe("lineaDePilarProvisorio", () => {
 
 describe("the texts", () => {
   it("are Coni's words", () => {
-    expect(SIN_TEMA_AUN).toBe("Sin tema aún")
+    expect(SIN_TEMA_AUN).toBe("Sin tema todavía")
     expect(MARCA_PROVISORIO).toBe("provisorio")
   })
 })
@@ -1153,7 +1153,7 @@ import type { PilarDeGancho } from "./ganchos"
 /** Change 6c-4: a pillar of the nearest topic of a claim without topic. Its name comes from `categorias`. */
 export type PilarProvisorio = Pick<PilarDeGancho, "red" | "pilarId" | "nombre">
 
-export const SIN_TEMA_AUN = "Sin tema aún"
+export const SIN_TEMA_AUN = "Sin tema todavía"
 export const MARCA_PROVISORIO = "provisorio"
 export const TITULO_PILAR_PROVISORIO = "Pilar provisorio"
 
@@ -1670,7 +1670,7 @@ git commit -m "Read the provisional pillars of a claim without topic
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
-### Task 11: «Sin tema aún» and «Pilar provisorio» on the claim page
+### Task 11: «Sin tema todavía» and «Pilar provisorio» on the claim page
 
 **Files:**
 - Modify: `tests/unit/biblioteca-etiquetas-pantalla.test.tsx:348-353`
@@ -1682,9 +1682,9 @@ In `tests/unit/biblioteca-etiquetas-pantalla.test.tsx`, replace the test «says 
 author that is not there» with:
 
 ```ts
-  it("says «Sin tema aún», with no provisional pillar, and leaves out an author that is not there", () => {
+  it("says «Sin tema todavía», with no provisional pillar, and leaves out an author that is not there", () => {
     render(<CabeceraDeAfirmacion afirmacion={afirmacionDePrueba({ tema: null, autor: null, ubicacion: null })} />)
-    expect(fila("Tema")).toHaveTextContent("Sin tema aún")
+    expect(fila("Tema")).toHaveTextContent("Sin tema todavía")
     expect(screen.queryByText("Pilar provisorio", { selector: "dt" })).toBeNull()
     expect(screen.queryByText("Autor", { selector: "dt" })).toBeNull()
     expect(screen.queryByText("Dónde", { selector: "dt" })).toBeNull()
@@ -1702,7 +1702,7 @@ author that is not there» with:
         })}
       />,
     )
-    expect(fila("Tema")).toHaveTextContent("Sin tema aún")
+    expect(fila("Tema")).toHaveTextContent("Sin tema todavía")
     expect(fila("Pilar provisorio")).toHaveTextContent("Mujeres líderes (LinkedIn) · Game Over Impostora (Instagram)")
   })
 ```
@@ -1920,7 +1920,7 @@ test("filters the hooks by a network and pillar only a provisional hook has; «S
   expect(await revisarConAxe(page, "ganchos filtrados por un pilar provisorio")).toEqual([])
 })
 
-test("the hook's page marks its pillars provisional, and the claim's page reads «Sin tema aún» with them", async ({
+test("the hook's page marks its pillars provisional, and the claim's page reads «Sin tema todavía» with them", async ({
   page,
 }) => {
   await page.goto(`/biblioteca/ganchos/${provisoria}`)
@@ -1934,7 +1934,7 @@ test("the hook's page marks its pillars provisional, and the claim's page reads 
     new RegExp(`/biblioteca/afirmaciones/${provisoria}(?:\\?.*)?$`),
   )
   await expect(page.getByRole("heading", { level: 1, name: `«${IDEA_PROVISORIA}»` })).toBeVisible()
-  await expect(definicion(page, "Tema")).toHaveText("Sin tema aún")
+  await expect(definicion(page, "Tema")).toHaveText("Sin tema todavía")
   await expect(definicion(page, "Pilar provisorio")).toHaveText(PILARES)
   expect(await revisarConAxe(page, "afirmación con pilar provisorio")).toEqual([])
 })
@@ -2048,7 +2048,7 @@ Expected: PASS (5 tests), and eight captures in `test-results/capturas/`:
 
 Open the eight PNG files. Check: the muted line sits under the phrase (table) or under type and author (card) and wraps
 without pushing the table under the panel; the panel shows « · provisorio» in the muted color; the claim page reads
-«Sin tema aún» and the «Pilar provisorio» row under «Tema», in the left column from 768 px. Nothing overlaps; no
+«Sin tema todavía» and the «Pilar provisorio» row under «Tema», in the left column from 768 px. Nothing overlaps; no
 horizontal scroll. Fix only real defects, in the file that has them, with its own commit and a rerun of this task.
 
 - [ ] **Step 4: Run the existing desktop specs of both pages**
