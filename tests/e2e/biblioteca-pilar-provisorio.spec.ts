@@ -57,8 +57,8 @@ test("the hook's page marks its pillars provisional, and the claim's page reads 
 }) => {
   await page.goto(`/biblioteca/ganchos/${provisoria}`)
   await expect(page.getByRole("heading", { level: 1, name: `«${GANCHO_PROVISORIO}»` })).toBeVisible()
-  await expect(definicion(page, "Pilar en LinkedIn")).toHaveText(`${PILAR_PROVISORIO_LINKEDIN} · provisorio`)
-  await expect(definicion(page, "Pilar en Instagram")).toHaveText(`${PILAR_PROVISORIO_INSTAGRAM} · provisorio`)
+  await expect(definicion(page, "Pilar en LinkedIn")).toHaveText(`${PILAR_PROVISORIO_LINKEDIN} (provisorio)`)
+  await expect(definicion(page, "Pilar en Instagram")).toHaveText(`${PILAR_PROVISORIO_INSTAGRAM} (provisorio)`)
 
   await tocarHastaLlegar(
     page,

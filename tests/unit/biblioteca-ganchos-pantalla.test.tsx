@@ -99,9 +99,22 @@ describe("DetalleDeGancho", () => {
   it("marks each network's pillars of a hook without topic as provisional (6c-4)", () => {
     render(<DetalleDeGancho gancho={ganchoProvisorio()} tipos={TIPOS_DE_PRUEBA} />)
     const fila = (termino: string) => screen.getByText(termino, { selector: "dt" }).nextElementSibling
-    expect(fila("Pilar en LinkedIn")).toHaveTextContent("Mujeres líderes · provisorio")
-    expect(fila("Pilar en Instagram")).toHaveTextContent("Mi nueva partida · provisorio")
+    expect(fila("Pilar en LinkedIn")?.textContent).toBe("Mujeres líderes (provisorio)")
+    expect(fila("Pilar en Instagram")?.textContent).toBe("Mi nueva partida (provisorio)")
     expect(screen.queryByText("Red", { selector: "dt" })).toBeNull()
+  })
+
+  it("marks two provisional pillars of one network once, after the list, so the mark is not read as a third pillar", () => {
+    const gancho = ganchoDePrueba({
+      tema: null,
+      pilares: [
+        { red: "linkedin", pilarId: "p1", nombre: "Diagnóstico doble", provisorio: true },
+        { red: "linkedin", pilarId: "p2", nombre: "Mujeres líderes", provisorio: true },
+      ],
+    })
+    render(<DetalleDeGancho gancho={gancho} tipos={TIPOS_DE_PRUEBA} />)
+    const fila = screen.getByText("Pilar en LinkedIn", { selector: "dt" }).nextElementSibling
+    expect(fila?.textContent).toBe("Diagnóstico doble · Mujeres líderes (provisorio)")
   })
 
   it("does not mark real pillars", () => {

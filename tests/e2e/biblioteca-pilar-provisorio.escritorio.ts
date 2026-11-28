@@ -29,8 +29,8 @@ test("the table puts the provisional pillars under the phrase, and the panel mar
   const fila = tabla.getByRole("row").filter({ hasText: GANCHO_PROVISORIO })
   await expect(fila).toContainText(LINEA)
   const panel = page.getByRole("region", { name: `«${GANCHO_PROVISORIO}»` })
-  await expect(panel).toContainText(`${PILAR_PROVISORIO_INSTAGRAM} · provisorio`)
-  await expect(panel).toContainText(`${PILAR_PROVISORIO_LINKEDIN} · provisorio`)
+  await expect(panel).toContainText(`${PILAR_PROVISORIO_INSTAGRAM} (provisorio)`)
+  await expect(panel).toContainText(`${PILAR_PROVISORIO_LINKEDIN} (provisorio)`)
 })
 
 for (const ancho of [375, 768, 1024, 1280]) {

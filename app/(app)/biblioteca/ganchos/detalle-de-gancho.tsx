@@ -71,7 +71,7 @@ export function DetalleDeGancho({ gancho, tipos }: { gancho: GanchoDeLista; tipo
           redes.map(({ red, nombres, provisorio }) => (
             <Fila key={red} termino={`Pilar en ${NOMBRE_DE_RED[red]}`}>
               {nombres.join(" · ")}
-              {provisorio ? <span className="text-apagado">{` · ${MARCA_PROVISORIO}`}</span> : null}
+              {provisorio ? <span className="text-apagado">{` (${MARCA_PROVISORIO})`}</span> : null}
             </Fila>
           ))
         )}
