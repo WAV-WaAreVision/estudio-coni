@@ -3,6 +3,7 @@ import { CONFIRMADA_POR_TI, CORREGIDA_POR_TI, NOMBRE_DE_CAMPO } from "@/lib/domi
 import {
   type ItemDeLote,
   lineaDeEtiquetasPorRevisar,
+  MOTIVOS_DE_DUDA,
   pendientesDeLote,
   porQueEstaAqui,
   progresoDeLote,
@@ -35,6 +36,14 @@ describe("porQueEstaAqui", () => {
     expect(porQueEstaAqui("otro", null)).toBe("Quedó en Otro")
     expect(porQueEstaAqui("gancho", null)).toBe("Tipo de gancho sugerido")
     expect(porQueEstaAqui("sin_clasificar", null)).toBe("Quedó sin clasificar")
+  })
+
+  it("says a retired value left the list", () => {
+    expect(porQueEstaAqui("retirado", null)).toBe("Su valor se retiró de la lista")
+  })
+
+  it("keeps the batch's motive order of the database", () => {
+    expect(MOTIVOS_DE_DUDA).toEqual(["sin_clasificar", "otro", "retirado", "gancho", "certeza_baja"])
   })
 })
 
@@ -198,5 +207,25 @@ describe("tarjetaDeItem", () => {
     expect(tarjetaDeItem(item(), null, CATALOGO_DE_PRUEBA)).toBeNull()
     const otraFila = item({ marcaId: "aaaaaaaa-0000-4000-8000-00000000000f" })
     expect(tarjetaDeItem(otraFila, afirmacionDePrueba(), CATALOGO_DE_PRUEBA)).toBeNull()
+  })
+})
+
+describe("a fusion on a batch card", () => {
+  it("never credits Coni: a done card whose only log row is a fusion is no longer pending", () => {
+    const fusionada = afirmacionDePrueba({
+      correcciones: [
+        {
+          campo: "emocion",
+          red: "linkedin",
+          accion: "fusiona",
+          marcaId: MARCA_EMOCION_LINKEDIN,
+          creadaEn: "2026-12-03T12:00:00Z",
+        },
+      ],
+    })
+    expect(tarjetaDeItem(item({ hecha: true }), fusionada, CATALOGO_DE_PRUEBA)).toMatchObject({
+      estado: "hecha",
+      revision: TEXTOS_DE_REVISION.yaNoEstaPendiente,
+    })
   })
 })

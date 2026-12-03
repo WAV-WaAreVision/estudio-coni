@@ -278,6 +278,49 @@ extracción.
 `marca_id` nulo y cuenta como hecho («Ya no está»). Cualquier e2e que siembre etiquetas dudosas las limpia en
 `afterEach` con `sinEtiquetasDudosas()`: Inicio arma el lote en cada visita.
 
+## Editar las listas (issue 21, cambio 6, entrega 6d)
+
+- Ajustes › Listas de etiquetas (`/ajustes/listas`): las 8 listas (tipo, evidencia, público y dolor por red, emoción,
+  gancho). Cada lista muestra sus valores y cuántas etiquetas los usan. Editar, Retirar, Fusionar con… y Agregar valor
+  van a un borrador («Cambios sin publicar») con su motivo. Solo Coni publica; WAV puede preparar un borrador por SQL o
+  desde Ingesta (la app no la deja entrar).
+- Cada guardado le da al borrador una revisión nueva (`versiones_de_vocabulario.revision`, de una secuencia: ningún
+  borrador de ninguna lista repite una, ni uno creado de nuevo tras descartarlo o vaciarlo). Guardar, publicar y
+  descartar llevan la revisión que la pantalla mostró (0 = sin borrador): `guardar_borrador_de_lista(..., p_revision)`,
+  `publicar_lista(..., p_revision)` y `descartar_borrador_de_lista(..., p_revision)` (migración `20261203000400`) la
+  comparan bajo el bloqueo de la fila vigente y, si cualquier otro guardado cambió el borrador (otra pestaña o WAV),
+  rechazan con `borrador_cambiado` y la pantalla pide «Recarga la página». En publicar y descartar la revisión es
+  opcional (nula = lo que hay, para el SQL de WAV y las pruebas). Descartar bloquea la fila vigente antes, como guardar
+  y publicar, así que un guardado que esperaba detrás de un descarte ya no revive lo descartado. Una edición que deja el
+  valor igual no guarda nada (ni cambia la revisión).
+- Agregar valor, Editar y Crear valor no piden confirmación: solo escriben en el borrador, y el aviso «Cambios sin
+  publicar» los muestra antes de publicar.
+- Publicar (`publicar_lista`) deja la versión vigente como anterior y, por cada fusión, mueve marcas, tipos de gancho,
+  tipo o evidencia al valor destino y anota cada una en `correcciones_de_etiqueta` (`accion = 'fusiona'`, `por_que`
+  «Fusión al publicar la lista …»). Si la idea ya tenía el valor destino en ese campo y red, queda una sola marca: la
+  fusionada si es decisión de Coni (`origen = 'coni'`) y la del destino no lo es (se mueve al destino y la otra se
+  borra); si no, la fusionada se borra. Igual queda su fila en el registro y cuenta como movida. Un tipo de gancho fusionado se reemplaza en «Mis tipos» por
+  el destino, una sola vez y en su orden. La ficha de la idea no muestra las fusiones como «Corregida por ti» y el lote
+  semanal no las cuenta como hechas; el informe mensual (6c-3) puede contarlas o dejarlas fuera por `accion`.
+- Carrera aceptada (documentada en `20261203000200`): una extracción que leyó la lista antes de publicar puede escribir
+  después una marca con el valor ya fusionado. Queda ahí y llega al lote semanal como `retirado`, donde Coni decide.
+- Retirar deja las marcas como están; las que no son de Coni llegan al lote semanal con motivo `retirado` (después de
+  `otro`), y también una marca cuyo valor ya no está en la lista vigente (tras volver a una versión anterior).
+- Historial por lista con «Volver a esta versión» (no con un borrador pendiente). Lo fusionado queda movido.
+- «Lo que no calzó» (`/ajustes/listas/no-calzo`): las marcas en Otro u Otra que Coni no ha decidido. Crear valor (va al
+  borrador con las marcas, que se mueven al publicar), Asignar a… (`asignar_otro`, al tiro) y «Otro está bien»
+  (`confirmar_otros`). «Ver la idea» abre la idea sin vuelta a la lista.
+- tipo y evidencia no admiten valores nuevos: los fijan el check de `afirmaciones` y los enums de la extracción.
+  Abrirlas pide cambiar la extracción y desplegar Trigger.
+- Publicar cambia la huella de extracción (`versionDeExtraccion`): un material a medio extraer vuelve a extraer sus
+  tramos.
+- Migraciones `20261203000100`, `20261203000200`, `20261203000300` y `20261203000400`, en ese orden y antes de la
+  app. Sin despliegue de
+  Trigger. Falta: staging (MCP) y producción con OK de Federico.
+- Pruebas: `tests/integration/listas.test.ts` y `datos-listas.test.ts`, unit `tests/unit/listas*.test.ts(x)`, e2e
+  `tests/e2e/listas.spec.ts` y `listas.escritorio.ts` (con `CAPTURAS_DE_LISTAS=1` guarda capturas a 375, 768, 1024 y
+  1280). Las pruebas que escriben restauran las listas con `restaurarListas()` (`tests/integration/listas-comun.ts`).
+
 ## Siguiente
 
 - **Cambio 7 (reprocesar la Biblioteca):** debe conservar los ids de las afirmaciones, o se pierden los favoritos de

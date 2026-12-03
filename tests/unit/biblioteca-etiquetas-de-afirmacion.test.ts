@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  ACCIONES,
   agruparMarcas,
   CONFIRMADA_POR_TI,
   CORREGIDA_POR_TI,
@@ -247,6 +248,32 @@ describe("revisionDe", () => {
     expect(revisionDe(correcciones, "emocion", "instagram", "m-2")).toBe(CORREGIDA_POR_TI)
     expect(revisionDe(correcciones, "emocion", "instagram", "m-3")).toBeNull()
     expect(revisionDe(correcciones, "dato", "todas", "m-9")).toBe(CORREGIDA_POR_TI)
+  })
+
+  it("skips a fusion: the list moved the tag, she did not act on it", () => {
+    const correcciones = [
+      {
+        campo: "emocion" as const,
+        red: "instagram" as const,
+        accion: "confirma" as const,
+        marcaId: "m-1",
+        creadaEn: en(1),
+      },
+      {
+        campo: "emocion" as const,
+        red: "instagram" as const,
+        accion: "fusiona" as const,
+        marcaId: "m-1",
+        creadaEn: en(2),
+      },
+      { campo: "tipo" as const, red: "todas" as const, accion: "fusiona" as const, marcaId: null, creadaEn: en(3) },
+    ]
+    expect(revisionDe(correcciones, "emocion", "instagram", "m-1")).toBe(CONFIRMADA_POR_TI)
+    expect(revisionDe(correcciones, "tipo", "todas")).toBeNull()
+  })
+
+  it("reads every action the log takes, fusions included", () => {
+    expect(ACCIONES).toEqual(["confirma", "corrige", "agrega", "quita", "fusiona"])
   })
 })
 

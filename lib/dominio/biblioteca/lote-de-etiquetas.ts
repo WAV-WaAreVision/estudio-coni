@@ -12,8 +12,8 @@ import {
   tituloDeEtiqueta,
 } from "./etiquetas-de-afirmacion"
 
-/** Change 6c-2: why a tag is in the week's batch, in the order a batch is filled (20261114000900). */
-export const MOTIVOS_DE_DUDA = ["sin_clasificar", "otro", "gancho", "certeza_baja"] as const
+/** Change 6c-2: why a tag is in the week's batch, in the order a batch is filled (20261203000100, 6d adds retirado). */
+export const MOTIVOS_DE_DUDA = ["sin_clasificar", "otro", "retirado", "gancho", "certeza_baja"] as const
 export type MotivoDeDuda = (typeof MOTIVOS_DE_DUDA)[number]
 
 /** One row of `lote_de_la_semana()`. */
@@ -47,6 +47,8 @@ export function porQueEstaAqui(motivo: MotivoDeDuda, porQue: string | null): str
       return "Claude no estaba segura"
     case "otro":
       return porQue ? `Quedó en Otro: ${porQue}` : "Quedó en Otro"
+    case "retirado":
+      return "Su valor se retiró de la lista"
     case "gancho":
       return "Tipo de gancho sugerido"
     case "sin_clasificar":

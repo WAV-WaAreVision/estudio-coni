@@ -3191,6 +3191,8 @@ export type Database = {
       versiones_de_vocabulario: {
         Row: {
           aprobada_en: string | null
+          aprobada_por: string | null
+          cambios: Json
           creada_en: string
           estado: string
           id: number
@@ -3198,10 +3200,13 @@ export type Database = {
           motivo: string
           nombre: string
           red: string
+          revision: number
           valores: Json
         }
         Insert: {
           aprobada_en?: string | null
+          aprobada_por?: string | null
+          cambios?: Json
           creada_en?: string
           estado?: string
           id?: never
@@ -3209,10 +3214,13 @@ export type Database = {
           motivo: string
           nombre: string
           red: string
+          revision?: number
           valores: Json
         }
         Update: {
           aprobada_en?: string | null
+          aprobada_por?: string | null
+          cambios?: Json
           creada_en?: string
           estado?: string
           id?: never
@@ -3220,6 +3228,7 @@ export type Database = {
           motivo?: string
           nombre?: string
           red?: string
+          revision?: number
           valores?: Json
         }
         Relationships: []
@@ -3683,6 +3692,10 @@ export type Database = {
       }
       archivar_ideas_de_pilares_retirados: { Args: never; Returns: number }
       archivar_ideas_del_motor: { Args: { p_semanas: number }; Returns: number }
+      asignar_otro: {
+        Args: { p_marcas: string[]; p_valor: string }
+        Returns: number
+      }
       asignar_temas_provisorios: { Args: { p_umbral: number }; Returns: Json }
       borrar_autor: { Args: { p_id: string }; Returns: undefined }
       borrar_lo_marcado: { Args: { p_antes: string }; Returns: string[] }
@@ -3768,6 +3781,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      confirmar_otros: { Args: { p_marcas: string[] }; Returns: number }
       corregir_etiqueta: {
         Args: {
           p_afirmacion: string
@@ -3787,6 +3801,10 @@ export type Database = {
       crear_categoria: { Args: { p_nombre: string }; Returns: string }
       decidir_fusion: {
         Args: { p_fusion: string; p_veredicto: string }
+        Returns: undefined
+      }
+      descartar_borrador_de_lista: {
+        Args: { p_lista: string; p_red: string; p_revision?: number }
         Returns: undefined
       }
       descartar_idea: {
@@ -4281,6 +4299,17 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      guardar_borrador_de_lista: {
+        Args: {
+          p_cambios: Json
+          p_lista: string
+          p_motivo: string
+          p_red: string
+          p_revision: number
+          p_valores: Json
+        }
+        Returns: number
+      }
       guardar_carrusel: {
         Args: {
           p_clave: string
@@ -4390,9 +4419,71 @@ export type Database = {
       limite_del_mes: { Args: { p_ahora?: string }; Returns: number }
       limpiar_huellas_de_prueba: { Args: { p_ahora: string }; Returns: Json }
       linkedin_conectado: { Args: never; Returns: boolean }
+      lista_activo: {
+        Args: { p_valor: string; p_valores: Json }
+        Returns: boolean
+      }
+      lista_asignar: {
+        Args: {
+          p_lista: string
+          p_marcas: string[]
+          p_red: string
+          p_valor: string
+        }
+        Returns: number
+      }
+      lista_exigir: {
+        Args: { p_lista: string; p_red: string; p_solo_coni: boolean }
+        Returns: undefined
+      }
+      lista_fusionar: {
+        Args: {
+          p_destino: string
+          p_lista: string
+          p_por_que: string
+          p_red: string
+          p_valor: string
+          p_version: number
+        }
+        Returns: number
+      }
+      lista_marcas: { Args: { p_lista: string }; Returns: string[] }
+      lista_tiene: {
+        Args: { p_valor: string; p_valores: Json }
+        Returns: boolean
+      }
+      lista_valida: {
+        Args: { p_lista: string; p_red: string }
+        Returns: boolean
+      }
+      lista_validar: {
+        Args: {
+          p_cambios: Json
+          p_lista: string
+          p_red: string
+          p_valores: Json
+          p_vigente: Json
+        }
+        Returns: undefined
+      }
       llenar_lote_de_etiquetas: {
         Args: { p_lote: string; p_semana: string }
         Returns: undefined
+      }
+      lo_que_no_calzo: {
+        Args: never
+        Returns: {
+          afirmacion_id: string
+          creada_en: string
+          frase: string
+          lista: string
+          marca: string
+          marca_id: string
+          por_que: string
+          red: string
+          red_de_marca: string
+          texto: string
+        }[]
       }
       lote_de_la_semana: {
         Args: never
@@ -4582,6 +4673,15 @@ export type Database = {
       proponer_fechas: {
         Args: { p_fechas: string[]; p_piezas: string[] }
         Returns: undefined
+      }
+      publicar_lista: {
+        Args: {
+          p_lista: string
+          p_motivo: string
+          p_red: string
+          p_revision?: number
+        }
+        Returns: Json
       }
       publicar_transparencia: {
         Args: { p_motivo: string; p_texto: string }
@@ -4880,11 +4980,19 @@ export type Database = {
       }
       unaccent_inmutable: { Args: { texto: string }; Returns: string }
       unir_temas_a_mano: { Args: { p_a: string; p_b: string }; Returns: string }
+      usos_de_lista: {
+        Args: { p_lista: string; p_red: string }
+        Returns: {
+          usos: number
+          valor: string
+        }[]
+      }
       valores_de_vocabulario_validos: {
         Args: { lista: string; valores: Json }
         Returns: boolean
       }
       volver_a_transparencia: { Args: { p_version: number }; Returns: number }
+      volver_a_version: { Args: { p_version_id: number }; Returns: undefined }
     }
     Enums: {
       estado_pieza:
