@@ -43,7 +43,12 @@ export const CambioDeLista = z.object({
   base: z.number().int().min(0).optional(),
 })
 export const SobreLista = z.object({ clave: CLAVE })
-export const PublicacionDeLista = z.object({ clave: CLAVE, motivo: z.string().max(500) })
+export const PublicacionDeLista = z.object({
+  clave: CLAVE,
+  motivo: z.string().max(500),
+  /** How many operations the draft had in the banner she read: she never publishes changes she did not see. */
+  base: z.number().int().min(0).optional(),
+})
 export const VueltaDeLista = z.object({ clave: CLAVE, versionId: z.number().int().positive() })
 export const AsignacionDeOtros = z.object({ marcas: MARCAS, valor: VALOR })
 export const ConfirmacionDeOtros = z.object({ marcas: MARCAS })
@@ -138,6 +143,10 @@ export function publicarLista(
     const lista = exigirLista(p.clave)
     const motivo = p.motivo.trim()
     if (motivo === "") throw new Falla(TEXTOS_DE_LISTAS.faltaMotivo)
+    if (p.base !== undefined) {
+      const { borrador } = await leerLista(deps.db, lista)
+      if ((borrador?.cambios.length ?? 0) !== p.base) throw new Falla(RECHAZOS_DE_LISTA.borrador_cambiado)
+    }
     const { data, error } = await deps.db.rpc("publicar_lista", {
       p_lista: lista.lista,
       p_red: lista.red,

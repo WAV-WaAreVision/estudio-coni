@@ -36,6 +36,7 @@ export default async function PaginaDeLista({ params }: { params: Promise<{ clav
           <BannerDeBorrador
             key={leida.borrador.id}
             clave={lista.clave}
+            base={leida.borrador.cambios.length}
             lineas={lineasDelBorrador(lista.lista, leida.vigente.valores, leida.borrador, leida.usos)}
             motivoInicial={leida.borrador.motivo}
           />

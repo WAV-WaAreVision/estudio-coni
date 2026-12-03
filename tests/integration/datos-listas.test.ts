@@ -216,6 +216,24 @@ describe("publicarLista and volverAVersion", () => {
     expect(versionDeExtraccion(despues)).not.toBe(versionDeExtraccion(antes))
   })
 
+  it("refuse to publish a draft that changed since the banner rendered, and publish the one it showed", async () => {
+    const gancho = { clave: "gancho" as const }
+    const vigente = (await leerLista(coni, lista("gancho"))).vigente.id
+    await cambiarLista({ db: coni }, { ...gancho, base: 0, operacion: { accion: "retira", valor: "mito" } })
+    // Her banner shows this draft (1 change); another tab then adds a second one.
+    await cambiarLista({ db: coni }, { ...gancho, base: 1, operacion: { accion: "retira", valor: "escena" } })
+    expect(await publicarLista({ db: coni }, { ...gancho, motivo: "Lo que vi", base: 1 })).toEqual({
+      ok: false,
+      error: RECHAZOS_DE_LISTA.borrador_cambiado,
+    })
+    const sinPublicar = await leerLista(coni, lista("gancho"))
+    expect(sinPublicar.vigente.id).toBe(vigente)
+    expect(sinPublicar.borrador?.cambios.map((c) => c.valor)).toEqual(["mito", "escena"])
+    const publicada = await publicarLista({ db: coni }, { ...gancho, motivo: "Lo que vi", base: 2 })
+    expect(publicada.ok).toBe(true)
+    expect((await leerLista(coni, lista("gancho"))).vigente.id).not.toBe(vigente)
+  })
+
   it("go back to the previous version, and refuse a version of another list", async () => {
     await cambiarLista({ db: coni }, { clave: "gancho", operacion: { accion: "retira", valor: "detras_de_escena" } })
     await publicarLista({ db: coni }, { clave: "gancho", motivo: "Casi no sale" })
