@@ -9,10 +9,10 @@ import {
   ConfirmacionDeOtros,
   cambiarLista,
   confirmarOtros,
+  DescarteDeLista,
   descartarBorrador,
   PublicacionDeLista,
   publicarLista,
-  SobreLista,
   VueltaDeLista,
   volverAVersion,
 } from "@/lib/acciones/listas"
@@ -33,9 +33,9 @@ export async function cambiarListaAccion(cambio: z.input<typeof CambioDeLista>) 
   return refrescar(await conSesionDeConi("cambiarLista", CambioDeLista, cambio, (db, d) => cambiarLista({ db }, d)))
 }
 
-export async function descartarBorradorAccion(sobre: z.input<typeof SobreLista>) {
+export async function descartarBorradorAccion(descarte: z.input<typeof DescarteDeLista>) {
   return refrescar(
-    await conSesionDeConi("descartarBorrador", SobreLista, sobre, (db, d) => descartarBorrador({ db }, d)),
+    await conSesionDeConi("descartarBorrador", DescarteDeLista, descarte, (db, d) => descartarBorrador({ db }, d)),
   )
 }
 

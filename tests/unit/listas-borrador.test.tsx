@@ -29,7 +29,7 @@ const banner = () => screen.getByRole("region", { name: TEXTOS_DE_LISTAS.sinPubl
 
 describe("BannerDeBorrador", () => {
   it("lists the changes and publishes the draft it shows, only with a motivo and after its confirmation", async () => {
-    render(<BannerDeBorrador clave="gancho" base={2} lineas={LINEAS} motivoInicial="" />)
+    render(<BannerDeBorrador clave="gancho" revision={2} lineas={LINEAS} motivoInicial="" />)
     expect(
       within(banner())
         .getAllByRole("listitem")
@@ -43,22 +43,24 @@ describe("BannerDeBorrador", () => {
     expect(acciones.publicarListaAccion).not.toHaveBeenCalled()
     fireEvent.click(within(banner()).getByRole("button", { name: TEXTOS_DE_LISTAS.publicar }))
     await waitFor(() =>
-      expect(acciones.publicarListaAccion).toHaveBeenCalledWith({ clave: "gancho", motivo: "Ordenar", base: 2 }),
+      expect(acciones.publicarListaAccion).toHaveBeenCalledWith({ clave: "gancho", motivo: "Ordenar", revision: 2 }),
     )
   })
 
   it("discards the draft after its confirmation", async () => {
-    render(<BannerDeBorrador clave="emocion" base={1} lineas={LINEAS} motivoInicial="WAV lo preparó" />)
+    render(<BannerDeBorrador clave="emocion" revision={1} lineas={LINEAS} motivoInicial="WAV lo preparó" />)
     expect(within(banner()).getByLabelText(TEXTOS_DE_LISTAS.motivo)).toHaveValue("WAV lo preparó")
     fireEvent.click(within(banner()).getByRole("button", { name: TEXTOS_DE_LISTAS.descartar }))
     expect(within(banner()).getByText(TEXTOS_DE_LISTAS.preguntaDescartar)).toBeVisible()
     fireEvent.click(within(banner()).getByRole("button", { name: TEXTOS_DE_LISTAS.descartar }))
-    await waitFor(() => expect(acciones.descartarBorradorAccion).toHaveBeenCalledWith({ clave: "emocion" }))
+    await waitFor(() =>
+      expect(acciones.descartarBorradorAccion).toHaveBeenCalledWith({ clave: "emocion", revision: 1 }),
+    )
   })
 
   it("says a refused publication in her words and keeps the motivo", async () => {
     acciones.publicarListaAccion.mockResolvedValueOnce({ ok: false, error: "La lista cambió mientras la editabas." })
-    render(<BannerDeBorrador clave="gancho" base={2} lineas={LINEAS} motivoInicial="Ordenar" />)
+    render(<BannerDeBorrador clave="gancho" revision={2} lineas={LINEAS} motivoInicial="Ordenar" />)
     fireEvent.click(within(banner()).getByRole("button", { name: TEXTOS_DE_LISTAS.publicar }))
     fireEvent.click(within(banner()).getByRole("button", { name: TEXTOS_DE_LISTAS.publicar }))
     expect(await within(banner()).findByText("La lista cambió mientras la editabas.")).toBeVisible()

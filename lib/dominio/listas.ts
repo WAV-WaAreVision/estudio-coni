@@ -511,6 +511,8 @@ export interface VersionDeLista {
   valores: ValorGuardado[]
   cambios: Cambio[]
   estado: "propuesta" | "vigente" | "anterior" | "rechazada"
+  /** A draft's revision: new on every save, never repeated. The actions send the one the screen showed. */
+  revision: number
   creadaEn: string
   aprobadaEn: string | null
   /** Null for the 6a starting lists. */
@@ -536,6 +538,21 @@ export interface ListaLeida {
 export interface ResumenDeListas {
   listas: { lista: ListaEditable; conBorrador: boolean }[]
   noCalzo: number
+}
+
+/** The revision of each list's draft, by key. A list with no draft has none. */
+export type RevisionesDeBorradores = Readonly<Partial<Record<ClaveDeLista, number>>>
+
+/** What a screen sends with its action: the draft's revision, or 0 when the list has no draft. */
+export const revisionDeBorrador = (revisiones: RevisionesDeBorradores, clave: ClaveDeLista): number =>
+  revisiones[clave] ?? 0
+
+/** The navigation: which lists have a draft, and how many marks wait in «Lo que no calzó». */
+export function resumenDeListas(revisiones: RevisionesDeBorradores, noCalzo: number): ResumenDeListas {
+  return {
+    listas: LISTAS_EDITABLES.map((lista) => ({ lista, conBorrador: revisiones[lista.clave] !== undefined })),
+    noCalzo,
+  }
 }
 
 /** One row of `lo_que_no_calzo()`. */

@@ -9,6 +9,8 @@ import {
   type ListaEditable,
   type ListaLeida,
   type ResumenDeListas,
+  type RevisionesDeBorradores,
+  resumenDeListas,
   type VersionDeLista,
 } from "@/lib/dominio/listas"
 import { LISTAS } from "@/lib/dominio/vocabulario"
@@ -44,12 +46,14 @@ const FilaDeVersion = z.object({
   valores: z.array(Valor),
   cambios: z.array(CambioGuardado),
   estado: z.enum(["propuesta", "vigente", "anterior", "rechazada"]),
+  revision: z.number(),
   creada_en: z.string(),
   aprobada_en: z.string().nullable(),
   aprobada_por: z.string().nullable(),
 })
 
-const COLUMNAS = "id, lista, red, nombre, motivo, valores, cambios, estado, creada_en, aprobada_en, aprobada_por"
+const COLUMNAS =
+  "id, lista, red, nombre, motivo, valores, cambios, estado, revision, creada_en, aprobada_en, aprobada_por"
 
 const cambioDe = (c: z.output<typeof CambioGuardado>): Cambio => ({
   accion: c.accion,
@@ -65,6 +69,7 @@ const versionDe = (f: z.output<typeof FilaDeVersion>): VersionDeLista => ({
   valores: f.valores,
   cambios: f.cambios.map(cambioDe),
   estado: f.estado,
+  revision: f.revision,
   creadaEn: f.creada_en,
   aprobadaEn: f.aprobada_en,
   aprobadaPor: f.aprobada_por,
@@ -101,24 +106,28 @@ export async function leerLista(db: Db, lista: ListaEditable): Promise<ListaLeid
   }
 }
 
-const FilaDeEstado = z.object({ lista: z.string(), red: z.string(), estado: z.string() })
+const FilaDeBorrador = z.object({ lista: z.string(), red: z.string(), revision: z.number() })
 
-/** The navigation: which lists have a draft, and how many marks wait in «Lo que no calzó». */
+/** Every draft's revision in one query, by list key: what each screen sends with its action. */
+export async function leerRevisionesDeBorradores(db: Db): Promise<RevisionesDeBorradores> {
+  const { data, error } = await db
+    .from("versiones_de_vocabulario")
+    .select("lista, red, revision")
+    .eq("estado", "propuesta")
+  if (error) throw new Error(`No pude leer los borradores de las listas: ${error.message}`, { cause: error })
+  const borradores = z.array(FilaDeBorrador).parse(data)
+  return Object.fromEntries(
+    LISTAS_EDITABLES.flatMap((lista) => {
+      const borrador = borradores.find((b) => b.lista === lista.lista && b.red === lista.red)
+      return borrador ? [[lista.clave, borrador.revision]] : []
+    }),
+  )
+}
+
+/** The navigation. A page that already reads «Lo que no calzó» builds it with resumenDeListas instead. */
 export async function leerResumenDeListas(db: Db): Promise<ResumenDeListas> {
-  const [versiones, noCalzo] = await Promise.all([
-    db.from("versiones_de_vocabulario").select("lista, red, estado").eq("estado", "propuesta"),
-    leerNoCalzo(db),
-  ])
-  if (versiones.error)
-    throw new Error(`No pude leer los borradores de las listas: ${versiones.error.message}`, { cause: versiones.error })
-  const borradores = z.array(FilaDeEstado).parse(versiones.data)
-  return {
-    listas: LISTAS_EDITABLES.map((lista) => ({
-      lista,
-      conBorrador: borradores.some((b) => b.lista === lista.lista && b.red === lista.red),
-    })),
-    noCalzo: noCalzo.length,
-  }
+  const [revisiones, noCalzo] = await Promise.all([leerRevisionesDeBorradores(db), leerNoCalzo(db)])
+  return resumenDeListas(revisiones, noCalzo.length)
 }
 
 const FilaNoCalzoDb = z.object({

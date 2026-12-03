@@ -11,8 +11,8 @@ import { descartarBorradorAccion, publicarListaAccion } from "../acciones"
 
 interface Propiedades {
   clave: ClaveDeLista
-  /** How many operations the shown draft has: publishing is refused if it changed since, so she sees what goes out. */
-  base: number
+  /** The shown draft's revision: publishing or discarding is refused if it changed since, so she sees what goes. */
+  revision: number
   /** One line per operation, with the tags it moves or keeps (lineasDelBorrador). */
   lineas: readonly string[]
   /** The draft's motivo: WAV may have written one. */
@@ -20,7 +20,7 @@ interface Propiedades {
 }
 
 /** Spec 6d: «Cambios sin publicar» with the diff, the motivo, Publicar (Coni) and Descartar. */
-export function BannerDeBorrador({ clave, base, lineas, motivoInicial }: Propiedades) {
+export function BannerDeBorrador({ clave, revision, lineas, motivoInicial }: Propiedades) {
   const id = useId()
   const [motivo, setMotivo] = useState(motivoInicial)
   const [confirmando, setConfirmando] = useState<"publicar" | "descartar" | null>(null)
@@ -70,7 +70,7 @@ export function BannerDeBorrador({ clave, base, lineas, motivoInicial }: Propied
           confirmar={TEXTOS_DE_LISTAS.publicar}
           volver={TEXTOS_DE_LISTAS.volver}
           cargando={pendiente}
-          alConfirmar={() => ejecutar(() => publicarListaAccion({ clave, motivo, base }), volver)}
+          alConfirmar={() => ejecutar(() => publicarListaAccion({ clave, motivo, revision }), volver)}
           alVolver={volver}
         />
       ) : confirmando === "descartar" ? (
@@ -81,7 +81,7 @@ export function BannerDeBorrador({ clave, base, lineas, motivoInicial }: Propied
           volver={TEXTOS_DE_LISTAS.volver}
           cargando={pendiente}
           error={error}
-          alConfirmar={() => ejecutar(() => descartarBorradorAccion({ clave }), volver)}
+          alConfirmar={() => ejecutar(() => descartarBorradorAccion({ clave, revision }), volver)}
           alVolver={volver}
         />
       ) : (

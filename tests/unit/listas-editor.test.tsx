@@ -48,7 +48,7 @@ describe("EditorDeLista", () => {
       <EditorDeLista
         clave="gancho"
         lista="gancho"
-        base={0}
+        revision={0}
         vista={vistaDeLista("gancho", GANCHO, null, { mito: 2 })}
         conGrupos={false}
         admiteNuevos
@@ -65,7 +65,7 @@ describe("EditorDeLista", () => {
     await waitFor(() =>
       expect(acciones.cambiarListaAccion).toHaveBeenCalledWith({
         clave: "gancho",
-        base: 0,
+        revision: 0,
         operacion: { accion: "retira", valor: "mito" },
       }),
     )
@@ -84,7 +84,7 @@ describe("EditorDeLista", () => {
       <EditorDeLista
         clave="gancho"
         lista="gancho"
-        base={1}
+        revision={1}
         vista={vistaDeLista("gancho", GANCHO, borrador, {})}
         conGrupos={false}
         admiteNuevos
@@ -96,7 +96,7 @@ describe("EditorDeLista", () => {
     await waitFor(() =>
       expect(acciones.cambiarListaAccion).toHaveBeenCalledWith({
         clave: "gancho",
-        base: 1,
+        revision: 1,
         operacion: { accion: "retira", valor: "escena" },
       }),
     )
@@ -107,7 +107,7 @@ describe("EditorDeLista", () => {
       <EditorDeLista
         clave="gancho"
         lista="gancho"
-        base={0}
+        revision={0}
         vista={vistaDeLista("gancho", GANCHO, null, { mito: 1 })}
         conGrupos={false}
         admiteNuevos
@@ -122,7 +122,7 @@ describe("EditorDeLista", () => {
     await waitFor(() =>
       expect(acciones.cambiarListaAccion).toHaveBeenCalledWith({
         clave: "gancho",
-        base: 0,
+        revision: 0,
         operacion: { accion: "fusiona", valor: "mito", destino: "escena" },
       }),
     )
@@ -133,7 +133,7 @@ describe("EditorDeLista", () => {
       <EditorDeLista
         clave="gancho"
         lista="gancho"
-        base={0}
+        revision={0}
         vista={vistaDeLista("gancho", GANCHO, null, {})}
         conGrupos={false}
         admiteNuevos
@@ -147,7 +147,7 @@ describe("EditorDeLista", () => {
     await waitFor(() =>
       expect(acciones.cambiarListaAccion).toHaveBeenCalledWith({
         clave: "gancho",
-        base: 0,
+        revision: 0,
         operacion: { accion: "edita", valor: "mito", etiqueta: "Mito común", descripcion: "Una creencia." },
       }),
     )
@@ -158,7 +158,7 @@ describe("EditorDeLista", () => {
       <EditorDeLista
         clave="emocion"
         lista="emocion"
-        base={0}
+        revision={0}
         vista={vistaDeLista("emocion", EMOCION, null, {})}
         conGrupos
         admiteNuevos
@@ -176,7 +176,7 @@ describe("EditorDeLista", () => {
     await waitFor(() =>
       expect(acciones.cambiarListaAccion).toHaveBeenCalledWith({
         clave: "emocion",
-        base: 0,
+        revision: 0,
         operacion: { accion: "agrega", etiqueta: "Ternura", descripcion: "", grupo: "solucion", activacion: "baja" },
       }),
     )
@@ -187,7 +187,7 @@ describe("EditorDeLista", () => {
       <EditorDeLista
         clave="emocion"
         lista="emocion"
-        base={0}
+        revision={0}
         vista={vistaDeLista("emocion", EMOCION, null, {})}
         conGrupos
         admiteNuevos={false}
@@ -203,7 +203,7 @@ describe("EditorDeLista", () => {
       <EditorDeLista
         clave="gancho"
         lista="gancho"
-        base={0}
+        revision={0}
         vista={vistaDeLista("gancho", GANCHO, null, {})}
         conGrupos={false}
         admiteNuevos

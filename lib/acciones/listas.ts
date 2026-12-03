@@ -36,18 +36,23 @@ export const OperacionDeLista = z.discriminatedUnion("accion", [
   z.object({ accion: z.literal("retira"), valor: VALOR }),
   z.object({ accion: z.literal("fusiona"), valor: VALOR, destino: VALOR }),
 ])
+const REVISION = z.number().int().min(0)
 export const CambioDeLista = z.object({
   clave: CLAVE,
   operacion: OperacionDeLista,
-  /** How many operations the draft had on the screen she edited: a stale tab is refused, never merged. */
-  base: z.number().int().min(0).optional(),
+  /** The revision of the draft on the screen she edited (0 with none): a stale tab is refused, never merged. */
+  revision: REVISION.optional(),
 })
-export const SobreLista = z.object({ clave: CLAVE })
+export const DescarteDeLista = z.object({
+  clave: CLAVE,
+  /** The revision of the draft in the banner she read: she never discards changes she did not see. */
+  revision: REVISION.min(1).optional(),
+})
 export const PublicacionDeLista = z.object({
   clave: CLAVE,
   motivo: z.string().max(500),
-  /** How many operations the draft had in the banner she read: she never publishes changes she did not see. */
-  base: z.number().int().min(0).optional(),
+  /** The revision of the draft in the banner she read: she never publishes changes she did not see. */
+  revision: REVISION.min(1).optional(),
 })
 export const VueltaDeLista = z.object({ clave: CLAVE, versionId: z.number().int().positive() })
 export const AsignacionDeOtros = z.object({ marcas: MARCAS, valor: VALOR })
@@ -97,15 +102,13 @@ export function cambiarLista(deps: { db: Db }, c: z.output<typeof CambioDeLista>
     await exigirConi(deps.db)
     const lista = exigirLista(c.clave)
     const leida = await leerLista(deps.db, lista)
-    const actual = leida.borrador ?? { valores: leida.vigente.valores, cambios: [] }
-    if (c.base !== undefined && c.base !== actual.cambios.length) throw new Falla(RECHAZOS_DE_LISTA.borrador_cambiado)
+    const revision = leida.borrador?.revision ?? 0
+    if (c.revision !== undefined && c.revision !== revision) throw new Falla(RECHAZOS_DE_LISTA.borrador_cambiado)
+    const actual = leida.borrador
+      ? { valores: leida.borrador.valores, cambios: leida.borrador.cambios }
+      : { valores: leida.vigente.valores, cambios: [] }
     const nueva = aplicarOperacion(
-      {
-        lista: lista.lista,
-        vigente: leida.vigente.valores,
-        actual: { valores: actual.valores, cambios: actual.cambios },
-        ocupadas: new Set(leida.ocupadas),
-      },
+      { lista: lista.lista, vigente: leida.vigente.valores, actual, ocupadas: new Set(leida.ocupadas) },
       c.operacion,
     )
     const { error } = await deps.db.rpc("guardar_borrador_de_lista", {
@@ -115,18 +118,23 @@ export function cambiarLista(deps: { db: Db }, c: z.output<typeof CambioDeLista>
       p_cambios: nueva.cambios.map(cambioAJson),
       p_motivo: leida.borrador?.motivo ?? "",
       // What the edit was built on: the database refuses it when another save changed the draft since.
-      p_base_cambios: actual.cambios.length,
+      p_revision: revision,
     })
     if (error) throw rechazoDeLista(`No pude guardar el borrador de ${lista.clave}`, error)
     return {}
   })
 }
 
-export function descartarBorrador(deps: { db: Db }, s: z.output<typeof SobreLista>): Promise<Resultado> {
+export function descartarBorrador(deps: { db: Db }, d: z.output<typeof DescarteDeLista>): Promise<Resultado> {
   return aResultado("descartarBorrador", async () => {
     await exigirConi(deps.db)
-    const lista = exigirLista(s.clave)
-    const { error } = await deps.db.rpc("descartar_borrador_de_lista", { p_lista: lista.lista, p_red: lista.red })
+    const lista = exigirLista(d.clave)
+    const { error } = await deps.db.rpc("descartar_borrador_de_lista", {
+      p_lista: lista.lista,
+      p_red: lista.red,
+      // The draft the banner showed: the database refuses it, under the list's lock, if a save changed it since.
+      ...(d.revision !== undefined && { p_revision: d.revision }),
+    })
     if (error) throw rechazoDeLista(`No pude descartar el borrador de ${lista.clave}`, error)
     return {}
   })
@@ -148,7 +156,7 @@ export function publicarLista(
       p_red: lista.red,
       p_motivo: motivo,
       // The draft the banner showed: the database refuses it, under its lock, if a save changed it since.
-      ...(p.base !== undefined && { p_base_cambios: p.base }),
+      ...(p.revision !== undefined && { p_revision: p.revision }),
     })
     if (error) throw rechazoDeLista(`No pude publicar la lista ${lista.clave}`, error)
     return { movidas: Movidas.parse(data).reduce((total, m) => total + m.movidas, 0) }

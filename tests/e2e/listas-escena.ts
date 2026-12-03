@@ -106,10 +106,10 @@ export async function cambiarComoConi(
     )
     const vigente = rows[0]
     if (!vigente) throw new Error(`No hay una lista vigente de ${lista} para ${red}`)
-    const base = (await borrador(cliente, lista, red))?.cambios.length ?? 0
+    const revision = (await borrador(cliente, lista, red))?.revision ?? 0
     const { valores, cambios } = cambiar(vigente.valores)
     const motivo = opciones.motivo ?? "Escena de 6d"
-    await cliente.query(GUARDAR, [lista, red, JSON.stringify(valores), JSON.stringify(cambios), motivo, base])
+    await cliente.query(GUARDAR, [lista, red, JSON.stringify(valores), JSON.stringify(cambios), motivo, revision])
     if (!opciones.soloBorrador) await cliente.query(PUBLICAR, [lista, red, motivo])
     await cliente.query("commit")
   } catch (error) {

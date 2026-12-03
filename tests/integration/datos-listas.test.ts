@@ -12,14 +12,22 @@ import {
 } from "@/lib/acciones/listas"
 import { ERROR_SOLO_CONI } from "@/lib/acciones/resultado"
 import { leerAfirmacion } from "@/lib/datos/afirmaciones"
-import { leerLista, leerNoCalzo, leerResumenDeListas } from "@/lib/datos/listas"
+import { leerLista, leerNoCalzo, leerResumenDeListas, leerRevisionesDeBorradores } from "@/lib/datos/listas"
 import { leerVocabulario } from "@/lib/datos/vocabulario"
 import { revisionDe } from "@/lib/dominio/biblioteca/etiquetas-de-afirmacion"
 import { type ListaEditable, listaDeClave, RECHAZOS_DE_LISTA, TEXTOS_DE_LISTAS } from "@/lib/dominio/listas"
 import { versionDeExtraccion } from "@/lib/proveedores/anthropic/afirmaciones"
 import type { Database } from "@/lib/supabase/database.types"
 import { asumir, comoConi, pool } from "./db"
-import { ASIGNAR, CONFIRMAR_OTROS, GUARDAR, PUBLICAR_CON_BASE, restaurarListas, VOLVER } from "./listas-comun"
+import {
+  ASIGNAR,
+  CONFIRMAR_OTROS,
+  DESCARTAR_EN_REVISION,
+  GUARDAR,
+  PUBLICAR_EN_REVISION,
+  restaurarListas,
+  VOLVER,
+} from "./listas-comun"
 import { clienteDeServicio } from "./servicio"
 import { clienteDeConi, clienteDelMantenedor } from "./sesion-coni"
 import { borrarSembrado, sembrarAutor, sembrarMaterial } from "./siembra-biblioteca"
@@ -106,6 +114,17 @@ describe("the readers", () => {
       ].map((clave) => [clave, false]),
     )
   })
+  it("read each draft's revision in one query, by list key", async () => {
+    expect(await leerRevisionesDeBorradores(coni)).toEqual({})
+    await cambiarLista({ db: coni }, { clave: "gancho", operacion: { accion: "retira", valor: "mito" } })
+    await cambiarLista({ db: coni }, { clave: "dolor-linkedin", operacion: { accion: "retira", valor: "rrhh_tarde" } })
+    const revisiones = await leerRevisionesDeBorradores(coni)
+    expect(revisiones).toEqual({
+      gancho: (await leerLista(coni, lista("gancho"))).borrador?.revision,
+      "dolor-linkedin": (await leerLista(coni, lista("dolor-linkedin"))).borrador?.revision,
+    })
+    expect(Object.values(revisiones).every((r) => r > 0)).toBe(true)
+  })
 })
 
 describe("cambiarLista and descartarBorrador", () => {
@@ -157,17 +176,48 @@ describe("cambiarLista and descartarBorrador", () => {
   it("refuse a change built on a draft another tab already changed, and take the one built on the current draft", async () => {
     const gancho = { clave: "gancho" as const }
     expect(
-      await cambiarLista({ db: coni }, { ...gancho, base: 0, operacion: { accion: "retira", valor: "mito" } }),
+      await cambiarLista({ db: coni }, { ...gancho, revision: 0, operacion: { accion: "retira", valor: "mito" } }),
     ).toEqual({ ok: true })
-    // This tab still shows the list with no changes: its base is 0, the draft now has 1.
+    // This tab still shows the list with no draft (revision 0); the draft now has one.
     expect(
-      await cambiarLista({ db: coni }, { ...gancho, base: 0, operacion: { accion: "retira", valor: "escena" } }),
+      await cambiarLista({ db: coni }, { ...gancho, revision: 0, operacion: { accion: "retira", valor: "escena" } }),
     ).toEqual({ ok: false, error: RECHAZOS_DE_LISTA.borrador_cambiado })
-    expect((await leerLista(coni, lista("gancho"))).borrador?.cambios.map((c) => c.valor)).toEqual(["mito"])
+    const leida = await leerLista(coni, lista("gancho"))
+    expect(leida.borrador?.cambios.map((c) => c.valor)).toEqual(["mito"])
+    const revision = leida.borrador?.revision ?? 0
     expect(
-      await cambiarLista({ db: coni }, { ...gancho, base: 1, operacion: { accion: "retira", valor: "escena" } }),
+      await cambiarLista({ db: coni }, { ...gancho, revision, operacion: { accion: "retira", valor: "escena" } }),
     ).toEqual({ ok: true })
-    expect(await descartarBorrador({ db: coni }, gancho)).toEqual({ ok: true })
+    // The discard carries the revision the banner showed: the one before the last save is refused.
+    expect(await descartarBorrador({ db: coni }, { ...gancho, revision })).toEqual({
+      ok: false,
+      error: RECHAZOS_DE_LISTA.borrador_cambiado,
+    })
+    const actual = (await leerLista(coni, lista("gancho"))).borrador?.revision
+    expect(await descartarBorrador({ db: coni }, { ...gancho, revision: actual })).toEqual({ ok: true })
+  })
+
+  it("refuse a stale tab's edit and publication after another tab edited the same value again", async () => {
+    const gancho = { clave: "gancho" as const }
+    const renombra = (etiqueta: string) => ({ accion: "edita" as const, valor: "mito", etiqueta, descripcion: "" })
+    await cambiarLista({ db: coni }, { ...gancho, revision: 0, operacion: renombra("Mito uno") })
+    const vista = (await leerLista(coni, lista("gancho"))).borrador?.revision ?? 0
+    expect(await cambiarLista({ db: coni }, { ...gancho, revision: vista, operacion: renombra("Mito dos") })).toEqual({
+      ok: true,
+    })
+    expect(await cambiarLista({ db: coni }, { ...gancho, revision: vista, operacion: renombra("Mito tres") })).toEqual({
+      ok: false,
+      error: RECHAZOS_DE_LISTA.borrador_cambiado,
+    })
+    expect(await publicarLista({ db: coni }, { ...gancho, motivo: "Lo que vi", revision: vista })).toEqual({
+      ok: false,
+      error: RECHAZOS_DE_LISTA.borrador_cambiado,
+    })
+    const leida = await leerLista(coni, lista("gancho"))
+    expect([leida.anteriores, leida.borrador?.valores.find((v) => v.valor === "mito")?.etiqueta]).toEqual([
+      [],
+      "Mito dos",
+    ])
   })
 
   it("keep WAV out of the app's actions", async () => {
@@ -219,17 +269,21 @@ describe("publicarLista and volverAVersion", () => {
   it("refuse to publish a draft that changed since the banner rendered, and publish the one it showed", async () => {
     const gancho = { clave: "gancho" as const }
     const vigente = (await leerLista(coni, lista("gancho"))).vigente.id
-    await cambiarLista({ db: coni }, { ...gancho, base: 0, operacion: { accion: "retira", valor: "mito" } })
-    // Her banner shows this draft (1 change); another tab then adds a second one.
-    await cambiarLista({ db: coni }, { ...gancho, base: 1, operacion: { accion: "retira", valor: "escena" } })
-    expect(await publicarLista({ db: coni }, { ...gancho, motivo: "Lo que vi", base: 1 })).toEqual({
+    await cambiarLista({ db: coni }, { ...gancho, revision: 0, operacion: { accion: "retira", valor: "mito" } })
+    // Her banner shows this draft; another tab then adds a second change.
+    const vista = (await leerLista(coni, lista("gancho"))).borrador?.revision ?? 0
+    await cambiarLista({ db: coni }, { ...gancho, revision: vista, operacion: { accion: "retira", valor: "escena" } })
+    expect(await publicarLista({ db: coni }, { ...gancho, motivo: "Lo que vi", revision: vista })).toEqual({
       ok: false,
       error: RECHAZOS_DE_LISTA.borrador_cambiado,
     })
     const sinPublicar = await leerLista(coni, lista("gancho"))
     expect(sinPublicar.vigente.id).toBe(vigente)
     expect(sinPublicar.borrador?.cambios.map((c) => c.valor)).toEqual(["mito", "escena"])
-    const publicada = await publicarLista({ db: coni }, { ...gancho, motivo: "Lo que vi", base: 2 })
+    const publicada = await publicarLista(
+      { db: coni },
+      { ...gancho, motivo: "Lo que vi", revision: sinPublicar.borrador?.revision },
+    )
     expect(publicada.ok).toBe(true)
     expect((await leerLista(coni, lista("gancho"))).vigente.id).not.toBe(vigente)
   })
@@ -331,8 +385,9 @@ describe("two of her actions at once", () => {
   })
 
   it("refuses to publish when another save changes the draft after the action read it", async () => {
-    await cambiarLista({ db: coni }, { clave: "gancho", base: 0, operacion: { accion: "retira", valor: "mito" } })
-    const vigente = (await leerLista(coni, lista("gancho"))).vigente.id
+    await cambiarLista({ db: coni }, { clave: "gancho", revision: 0, operacion: { accion: "retira", valor: "mito" } })
+    const { vigente: actual, borrador } = await leerLista(coni, lista("gancho"))
+    const vigente = actual.id
     let otra = false
     // The other save lands between everything the action reads and the publication itself.
     const carrera = new Proxy(coni, {
@@ -348,7 +403,9 @@ describe("two of her actions at once", () => {
         }
       },
     })
-    expect(await publicarLista({ db: carrera }, { clave: "gancho", motivo: "Lo que vi", base: 1 })).toEqual({
+    expect(
+      await publicarLista({ db: carrera }, { clave: "gancho", motivo: "Lo que vi", revision: borrador?.revision }),
+    ).toEqual({
       ok: false,
       error: RECHAZOS_DE_LISTA.borrador_cambiado,
     })
@@ -358,7 +415,7 @@ describe("two of her actions at once", () => {
   })
 
   it("makes a publication wait for a save in progress and then refuses the draft it did not see", async () => {
-    await cambiarLista({ db: coni }, { clave: "gancho", base: 0, operacion: { accion: "retira", valor: "mito" } })
+    await cambiarLista({ db: coni }, { clave: "gancho", revision: 0, operacion: { accion: "retira", valor: "mito" } })
     const { borrador } = await leerLista(coni, lista("gancho"))
     if (!borrador) throw new Error("Falta el borrador")
     const uno = await abierta()
@@ -370,9 +427,9 @@ describe("two of her actions at once", () => {
         JSON.stringify(borrador.valores.map((v) => (v.valor === "escena" ? { ...v, retirado: true } : v))),
         JSON.stringify([...borrador.cambios, { accion: "retira", valor: "escena", destino: null }]),
         "",
-        1,
+        borrador.revision,
       ])
-      const publicar = errorDe(dos.query(PUBLICAR_CON_BASE, ["gancho", "todas", "Lo que vi", 1]))
+      const publicar = errorDe(dos.query(PUBLICAR_EN_REVISION, ["gancho", "todas", "Lo que vi", borrador.revision]))
       await espera()
       await uno.query("commit")
       expect((await publicar)?.message).toBe("borrador_cambiado")
@@ -382,6 +439,64 @@ describe("two of her actions at once", () => {
       uno.release()
       dos.release()
     }
+  })
+
+  it("makes a save wait for a discard in progress and refuses it, so the discarded changes never come back", async () => {
+    await cambiarLista({ db: coni }, { clave: "gancho", revision: 0, operacion: { accion: "retira", valor: "mito" } })
+    const { borrador } = await leerLista(coni, lista("gancho"))
+    if (!borrador) throw new Error("Falta el borrador")
+    const uno = await abierta()
+    const dos = await abierta()
+    try {
+      await uno.query(DESCARTAR_EN_REVISION, ["gancho", "todas", borrador.revision])
+      const guardar = errorDe(
+        dos.query(GUARDAR, [
+          "gancho",
+          "todas",
+          JSON.stringify(borrador.valores.map((v) => (v.valor === "escena" ? { ...v, retirado: true } : v))),
+          JSON.stringify([...borrador.cambios, { accion: "retira", valor: "escena", destino: null }]),
+          "",
+          borrador.revision,
+        ]),
+      )
+      await espera()
+      await uno.query("commit")
+      expect((await guardar)?.message).toBe("borrador_cambiado")
+    } finally {
+      await uno.query("rollback")
+      await dos.query("rollback")
+      uno.release()
+      dos.release()
+    }
+    expect((await leerLista(coni, lista("gancho"))).borrador).toBeNull()
+  })
+
+  it("makes a discard wait for a save in progress and then refuses the draft it did not see", async () => {
+    await cambiarLista({ db: coni }, { clave: "gancho", revision: 0, operacion: { accion: "retira", valor: "mito" } })
+    const { borrador } = await leerLista(coni, lista("gancho"))
+    if (!borrador) throw new Error("Falta el borrador")
+    const uno = await abierta()
+    const dos = await abierta()
+    try {
+      await uno.query(GUARDAR, [
+        "gancho",
+        "todas",
+        JSON.stringify(borrador.valores.map((v) => (v.valor === "escena" ? { ...v, retirado: true } : v))),
+        JSON.stringify([...borrador.cambios, { accion: "retira", valor: "escena", destino: null }]),
+        "",
+        borrador.revision,
+      ])
+      const descartar = errorDe(dos.query(DESCARTAR_EN_REVISION, ["gancho", "todas", borrador.revision]))
+      await espera()
+      await uno.query("commit")
+      expect((await descartar)?.message).toBe("borrador_cambiado")
+    } finally {
+      await uno.query("rollback")
+      await dos.query("rollback")
+      uno.release()
+      dos.release()
+    }
+    expect((await leerLista(coni, lista("gancho"))).borrador?.cambios.map((c) => c.valor)).toEqual(["mito", "escena"])
   })
 
   it("refuses to confirm as Otro a mark a concurrent assignment moved", async () => {

@@ -53,7 +53,7 @@ beforeEach(() => {
 
 describe("GrupoQueNoCalzo", () => {
   it("assigns the chosen marks to an existing value after its confirmation", async () => {
-    render(<GrupoQueNoCalzo grupo={grupo()} opciones={OPCIONES} base={0} />)
+    render(<GrupoQueNoCalzo grupo={grupo()} opciones={OPCIONES} revision={0} />)
     const region = screen.getByRole("region", { name: "Dolor en Instagram" })
     fireEvent.click(within(region).getByRole("checkbox", { name: "depresión posparto" }))
     fireEvent.click(within(region).getByRole("checkbox", { name: "ansiedad de crianza" }))
@@ -73,7 +73,7 @@ describe("GrupoQueNoCalzo", () => {
   })
 
   it("keeps the chosen marks in Otro after its confirmation", async () => {
-    render(<GrupoQueNoCalzo grupo={grupo()} opciones={OPCIONES} base={0} />)
+    render(<GrupoQueNoCalzo grupo={grupo()} opciones={OPCIONES} revision={0} />)
     fireEvent.click(screen.getByRole("checkbox", { name: "ansiedad de crianza" }))
     fireEvent.click(screen.getByRole("button", { name: "Otro está bien" }))
     expect(screen.getByText("¿Dejas 1 etiqueta en Otro? Salen de esta lista.")).toBeVisible()
@@ -83,7 +83,7 @@ describe("GrupoQueNoCalzo", () => {
   })
 
   it("creates a value from the first phrase on the draft it rendered and takes her to the list", async () => {
-    render(<GrupoQueNoCalzo grupo={grupo()} opciones={OPCIONES} base={3} />)
+    render(<GrupoQueNoCalzo grupo={grupo()} opciones={OPCIONES} revision={3} />)
     fireEvent.click(screen.getByRole("checkbox", { name: "depresión posparto" }))
     fireEvent.click(screen.getByRole("button", { name: TEXTOS_DE_LISTAS.crearValor }))
     const formulario = screen.getByRole("form", { name: TEXTOS_DE_LISTAS.crearValor })
@@ -92,7 +92,7 @@ describe("GrupoQueNoCalzo", () => {
     await waitFor(() =>
       expect(acciones.cambiarListaAccion).toHaveBeenCalledWith({
         clave: "dolor-instagram",
-        base: 3,
+        revision: 3,
         operacion: { accion: "agrega", etiqueta: "Depresión posparto", descripcion: "", marcas: [M1] },
       }),
     )
@@ -101,7 +101,7 @@ describe("GrupoQueNoCalzo", () => {
 
   it("shows the refusal and stays when the draft changed since the page rendered", async () => {
     acciones.cambiarListaAccion.mockResolvedValueOnce({ ok: false, error: "Recarga" })
-    render(<GrupoQueNoCalzo grupo={grupo()} opciones={OPCIONES} base={0} />)
+    render(<GrupoQueNoCalzo grupo={grupo()} opciones={OPCIONES} revision={0} />)
     fireEvent.click(screen.getByRole("checkbox", { name: "depresión posparto" }))
     fireEvent.click(screen.getByRole("button", { name: TEXTOS_DE_LISTAS.crearValor }))
     fireEvent.click(screen.getByRole("button", { name: TEXTOS_DE_LISTAS.agregarACambios }))
@@ -110,7 +110,7 @@ describe("GrupoQueNoCalzo", () => {
   })
 
   it("offers nothing until a mark is chosen, and links each idea", () => {
-    render(<GrupoQueNoCalzo grupo={grupo()} opciones={OPCIONES} base={0} />)
+    render(<GrupoQueNoCalzo grupo={grupo()} opciones={OPCIONES} revision={0} />)
     expect(screen.queryByRole("button", { name: TEXTOS_DE_LISTAS.crearValor })).toBeNull()
     expect(screen.getAllByRole("link", { name: /^Ver la idea/ })[0]).toHaveAttribute(
       "href",

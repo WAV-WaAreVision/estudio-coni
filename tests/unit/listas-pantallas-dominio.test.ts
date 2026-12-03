@@ -18,6 +18,8 @@ import {
   preguntaDeFusion,
   preguntaDeOtro,
   preguntaDeRetiro,
+  resumenDeListas,
+  revisionDeBorrador,
   TEXTOS_DE_LISTAS,
   textoOtroEstaBien,
   type VersionDeLista,
@@ -200,6 +202,7 @@ describe("going back", () => {
       valores: [],
       cambios: [],
       estado: "anterior",
+      revision: 0,
       creadaEn: "2026-11-14T12:00:00Z",
       aprobadaEn: "2026-12-03T22:00:00Z",
       aprobadaPor: null,
@@ -226,6 +229,14 @@ const fila = (extra: Partial<FilaNoCalzo>): FilaNoCalzo => ({
 })
 
 describe("Lo que no calzó", () => {
+  it("builds the navigation and each group's revision from one read of the drafts", () => {
+    const revisiones = { gancho: 7 }
+    const resumen = resumenDeListas(revisiones, 3)
+    expect(resumen.noCalzo).toBe(3)
+    expect(resumen.listas.filter((l) => l.conBorrador).map((l) => l.lista.clave)).toEqual(["gancho"])
+    expect([revisionDeBorrador(revisiones, "gancho"), revisionDeBorrador(revisiones, "emocion")]).toEqual([7, 0])
+  })
+
   it("groups by list and network in Ajustes' order", () => {
     const grupos = agruparNoCalzo([
       fila({ marcaId: "m1" }),

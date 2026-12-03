@@ -3200,6 +3200,7 @@ export type Database = {
           motivo: string
           nombre: string
           red: string
+          revision: number
           valores: Json
         }
         Insert: {
@@ -3213,6 +3214,7 @@ export type Database = {
           motivo: string
           nombre: string
           red: string
+          revision?: number
           valores: Json
         }
         Update: {
@@ -3226,6 +3228,7 @@ export type Database = {
           motivo?: string
           nombre?: string
           red?: string
+          revision?: number
           valores?: Json
         }
         Relationships: []
@@ -3801,7 +3804,7 @@ export type Database = {
         Returns: undefined
       }
       descartar_borrador_de_lista: {
-        Args: { p_lista: string; p_red: string }
+        Args: { p_lista: string; p_red: string; p_revision?: number }
         Returns: undefined
       }
       descartar_idea: {
@@ -4298,11 +4301,11 @@ export type Database = {
       }
       guardar_borrador_de_lista: {
         Args: {
-          p_base_cambios: number
           p_cambios: Json
           p_lista: string
           p_motivo: string
           p_red: string
+          p_revision: number
           p_valores: Json
         }
         Returns: number
@@ -4673,10 +4676,10 @@ export type Database = {
       }
       publicar_lista: {
         Args: {
-          p_base_cambios?: number
           p_lista: string
           p_motivo: string
           p_red: string
+          p_revision?: number
         }
         Returns: Json
       }

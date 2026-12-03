@@ -30,15 +30,15 @@ interface Propiedades {
   grupo: GrupoDeNoCalzo
   /** The active values of the group's list, for «Asignar a…». */
   opciones: readonly { valor: string; etiqueta: string }[]
-  /** How many operations the list's draft had when the page rendered: «Crear valor» is refused on a changed draft. */
-  base: number
+  /** The list's draft revision when the page rendered (0 with none): «Crear valor» is refused on a changed draft. */
+  revision: number
 }
 
 /**
  * Spec 6d: one list's otro or otra marks with their phrase and why. She chooses some and creates a value with them
  * (it goes to the draft and they move on publication), assigns them to an existing value at once, or keeps them.
  */
-export function GrupoQueNoCalzo({ grupo, opciones, base }: Propiedades) {
+export function GrupoQueNoCalzo({ grupo, opciones, revision }: Propiedades) {
   const router = useRouter()
   const id = useId()
   const [elegidas, setElegidas] = useState<string[]>([])
@@ -120,7 +120,7 @@ export function GrupoQueNoCalzo({ grupo, opciones, base }: Propiedades) {
                   () =>
                     cambiarListaAccion({
                       clave: grupo.lista.clave,
-                      base,
+                      revision,
                       operacion: { accion: "agrega", ...campos, marcas: elegidas },
                     }),
                   () => router.push(rutaDeLista(grupo.lista.clave)),

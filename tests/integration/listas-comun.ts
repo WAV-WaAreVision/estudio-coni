@@ -24,6 +24,8 @@ export interface Version {
   motivo: string
   valores: Valor[]
   cambios: Cambio[]
+  /** The draft's revision: a new one on every save (0 on a version no save wrote). */
+  revision: number
   aprobada_por: string | null
   aprobada_en: Date | null
 }
@@ -35,12 +37,13 @@ export interface Movida {
   movidas: number
 }
 
-const COLUMNAS = "id, estado, motivo, valores, cambios, aprobada_por, aprobada_en"
+const COLUMNAS = "id, estado, motivo, valores, cambios, revision, aprobada_por, aprobada_en"
 
 export const GUARDAR = "select public.guardar_borrador_de_lista($1, $2, $3::jsonb, $4::jsonb, $5, $6) as id"
 export const DESCARTAR = "select public.descartar_borrador_de_lista($1, $2)"
+export const DESCARTAR_EN_REVISION = "select public.descartar_borrador_de_lista($1, $2, $3)"
 export const PUBLICAR = "select public.publicar_lista($1, $2, $3) as resultado"
-export const PUBLICAR_CON_BASE = "select public.publicar_lista($1, $2, $3, $4) as resultado"
+export const PUBLICAR_EN_REVISION = "select public.publicar_lista($1, $2, $3, $4) as resultado"
 export const VOLVER = "select public.volver_a_version($1)"
 export const ASIGNAR = "select public.asignar_otro($1::uuid[], $2) as n"
 export const CONFIRMAR_OTROS = "select public.confirmar_otros($1::uuid[]) as n"
@@ -74,10 +77,10 @@ export async function guardar(
   valores: readonly Valor[],
   cambios: readonly Cambio[],
   motivo = "",
-  // The operations of the draft the edit was built on; by default the draft as it is now (0 with none).
-  base?: number,
+  // The revision of the draft the edit was built on; by default the draft as it is now (0 with none).
+  revision?: number,
 ): Promise<number | null> {
-  const actual = base ?? (await borrador(c, lista, red))?.cambios.length ?? 0
+  const actual = revision ?? (await borrador(c, lista, red))?.revision ?? 0
   const { rows } = await c.query<{ id: number | null }>(GUARDAR, [
     lista,
     red,

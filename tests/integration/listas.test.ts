@@ -7,10 +7,11 @@ import {
   type Cambio,
   CONFIRMAR_OTROS,
   DESCARTAR,
+  DESCARTAR_EN_REVISION,
   GUARDAR,
   guardar,
   PUBLICAR,
-  PUBLICAR_CON_BASE,
+  PUBLICAR_EN_REVISION,
   publicar,
   retirar,
   type Valor,
@@ -231,39 +232,128 @@ describe("guardar_borrador_de_lista and descartar_borrador_de_lista", () => {
       const sinMito = retirar(v.valores, "mito")
       const retiraMito: Cambio[] = [{ accion: "retira", valor: "mito", destino: null }]
       await guardar(c, "gancho", "todas", sinMito, retiraMito, "", 0)
-      const datos = (base: number, cambios: Cambio[], valores: Valor[]) => [
+      const primera = (await borrador(c, "gancho"))?.revision ?? 0
+      expect(primera).toBeGreaterThan(0)
+      const datos = (revision: number, cambios: Cambio[], valores: Valor[]) => [
         "gancho",
         "todas",
         JSON.stringify(valores),
         JSON.stringify(cambios),
         "",
-        base,
+        revision,
       ]
       const tambienEscena: Cambio[] = [...retiraMito, { accion: "retira", valor: "escena", destino: null }]
       const sinAmbos = retirar(sinMito, "escena")
-      for (const base of [0, 2]) {
-        const error = await fallaCon(c, GUARDAR, datos(base, tambienEscena, sinAmbos))
+      for (const revision of [0, primera + 1]) {
+        const error = await fallaCon(c, GUARDAR, datos(revision, tambienEscena, sinAmbos))
         expect([error.code, error.message]).toEqual(["40001", "borrador_cambiado"])
       }
       // Emptying the draft from a stale read would drop what was saved meanwhile, too.
       expect((await fallaCon(c, GUARDAR, datos(0, [], v.valores))).message).toBe("borrador_cambiado")
-      expect(await guardar(c, "gancho", "todas", sinAmbos, tambienEscena, "", 1)).toEqual(expect.any(Number))
-      expect((await borrador(c, "gancho"))?.cambios).toEqual(tambienEscena)
+      expect(await guardar(c, "gancho", "todas", sinAmbos, tambienEscena, "", primera)).toEqual(expect.any(Number))
+      const despues = await borrador(c, "gancho")
+      expect(despues?.cambios).toEqual(tambienEscena)
+      expect(despues?.revision).not.toBe(primera)
     })
   })
 
-  it("refuses to publish a draft whose operations are not the ones the screen showed", async () => {
+  it("gives a draft created again after a discard a revision no earlier draft had", async () => {
+    await como(comoConi, async (c) => {
+      const v = await vigente(c, "gancho")
+      const retiraMito: Cambio[] = [{ accion: "retira", valor: "mito", destino: null }]
+      await guardar(c, "gancho", "todas", retirar(v.valores, "mito"), retiraMito)
+      const vista = (await borrador(c, "gancho"))?.revision ?? 0
+      await c.query(DESCARTAR, ["gancho", "todas"])
+      await guardar(c, "gancho", "todas", retirar(v.valores, "escena"), [
+        { accion: "retira", valor: "escena", destino: null },
+      ])
+      // A tab still showing the discarded draft never publishes the new one as if it were the one it showed.
+      expect((await borrador(c, "gancho"))?.revision).not.toBe(vista)
+      expect((await fallaCon(c, PUBLICAR_EN_REVISION, ["gancho", "todas", "Lo que vi", vista])).message).toBe(
+        "borrador_cambiado",
+      )
+    })
+  })
+
+  it("refuses a stale tab after a value added in the draft is retired and another one is added", async () => {
+    await como(comoConi, async (c) => {
+      const v = await vigente(c, "dolor", "linkedin")
+      const nuevo = (valor: string): Valor => ({ valor, etiqueta: valor })
+      const retira: Cambio = { accion: "retira", valor: "rrhh_tarde", destino: null }
+      const agrega = (valor: string): Cambio => ({ accion: "agrega", valor, destino: null })
+      const sinRrhh = retirar(v.valores, "rrhh_tarde")
+      await guardar(c, "dolor", "linkedin", [...sinRrhh, nuevo("uno_nuevo")], [retira, agrega("uno_nuevo")])
+      const vista = (await borrador(c, "dolor", "linkedin"))?.revision ?? 0
+      // Another tab retires the added value (its agrega goes) and adds another: two operations again.
+      await guardar(c, "dolor", "linkedin", sinRrhh, [retira])
+      await guardar(c, "dolor", "linkedin", [...sinRrhh, nuevo("otro_nuevo")], [retira, agrega("otro_nuevo")])
+      expect((await borrador(c, "dolor", "linkedin"))?.cambios).toHaveLength(2)
+
+      const conTercero: Cambio[] = [retira, agrega("otro_nuevo"), agrega("tercero")]
+      const datos = ["dolor", "linkedin", JSON.stringify([...sinRrhh, nuevo("otro_nuevo"), nuevo("tercero")])]
+      const guardado = await fallaCon(c, GUARDAR, [...datos, JSON.stringify(conTercero), "", vista])
+      expect([guardado.code, guardado.message]).toEqual(["40001", "borrador_cambiado"])
+      const publicado = await fallaCon(c, PUBLICAR_EN_REVISION, ["dolor", "linkedin", "Lo que vi", vista])
+      expect([publicado.code, publicado.message]).toEqual(["40001", "borrador_cambiado"])
+    })
+  })
+
+  it("refuses a stale tab after a value already edited in the draft is edited again", async () => {
+    await como(comoConi, async (c) => {
+      const v = await vigente(c, "gancho")
+      const renombrar = (etiqueta: string) => v.valores.map((x) => (x.valor === "mito" ? { ...x, etiqueta } : x))
+      const edita: Cambio[] = [{ accion: "edita", valor: "mito", destino: null }]
+      await guardar(c, "gancho", "todas", renombrar("Mito uno"), edita)
+      const vista = (await borrador(c, "gancho"))?.revision ?? 0
+      // Another tab edits the same value again: still one operation.
+      await guardar(c, "gancho", "todas", renombrar("Mito dos"), edita)
+      expect((await borrador(c, "gancho"))?.cambios).toEqual(edita)
+
+      const guardado = await fallaCon(c, GUARDAR, [
+        "gancho",
+        "todas",
+        JSON.stringify(renombrar("Mito tres")),
+        JSON.stringify(edita),
+        "",
+        vista,
+      ])
+      expect([guardado.code, guardado.message]).toEqual(["40001", "borrador_cambiado"])
+      const publicado = await fallaCon(c, PUBLICAR_EN_REVISION, ["gancho", "todas", "Lo que vi", vista])
+      expect([publicado.code, publicado.message]).toEqual(["40001", "borrador_cambiado"])
+      expect((await vigente(c, "gancho")).id).toBe(v.id)
+    })
+  })
+
+  it("refuses to publish a draft whose revision is not the one the screen showed", async () => {
     await como(comoConi, async (c) => {
       const v = await vigente(c, "gancho")
       const sinMito = retirar(v.valores, "mito")
       await guardar(c, "gancho", "todas", sinMito, [{ accion: "retira", valor: "mito", destino: null }], "", 0)
-      for (const base of [0, 2]) {
-        const error = await fallaCon(c, PUBLICAR_CON_BASE, ["gancho", "todas", "Lo que vi", base])
-        expect([base, error.code, error.message]).toEqual([base, "40001", "borrador_cambiado"])
+      const revision = (await borrador(c, "gancho"))?.revision ?? 0
+      for (const otra of [0, revision + 1]) {
+        const error = await fallaCon(c, PUBLICAR_EN_REVISION, ["gancho", "todas", "Lo que vi", otra])
+        expect([otra, error.code, error.message]).toEqual([otra, "40001", "borrador_cambiado"])
       }
       expect((await vigente(c, "gancho")).id).toBe(v.id)
-      await c.query(PUBLICAR_CON_BASE, ["gancho", "todas", "Lo que vi", 1])
+      await c.query(PUBLICAR_EN_REVISION, ["gancho", "todas", "Lo que vi", revision])
       expect((await vigente(c, "gancho")).motivo).toBe("Lo que vi")
+    })
+  })
+
+  it("refuses to discard a draft whose revision is not the one the screen showed", async () => {
+    await como(comoConi, async (c) => {
+      const v = await vigente(c, "gancho")
+      await guardar(c, "gancho", "todas", retirar(v.valores, "mito"), [
+        { accion: "retira", valor: "mito", destino: null },
+      ])
+      const revision = (await borrador(c, "gancho"))?.revision ?? 0
+      for (const otra of [0, revision + 1]) {
+        const error = await fallaCon(c, DESCARTAR_EN_REVISION, ["gancho", "todas", otra])
+        expect([otra, error.code, error.message]).toEqual([otra, "40001", "borrador_cambiado"])
+      }
+      expect(await borrador(c, "gancho")).not.toBeNull()
+      await c.query(DESCARTAR_EN_REVISION, ["gancho", "todas", revision])
+      expect(await borrador(c, "gancho")).toBeNull()
     })
   })
 
@@ -298,7 +388,7 @@ describe("guardar_borrador_de_lista and descartar_borrador_de_lista", () => {
         JSON.stringify(conDescripcion),
         JSON.stringify([{ accion: "retira", valor: "mito", destino: null }]),
         "",
-        1,
+        (await borrador(c, "gancho"))?.revision ?? 0,
       ])
       expect(error.message).toBe("valores_invalidos")
     })

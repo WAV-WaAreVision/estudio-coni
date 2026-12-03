@@ -36,7 +36,7 @@ export default async function PaginaDeLista({ params }: { params: Promise<{ clav
           <BannerDeBorrador
             key={leida.borrador.id}
             clave={lista.clave}
-            base={leida.borrador.cambios.length}
+            revision={leida.borrador.revision}
             lineas={lineasDelBorrador(lista.lista, leida.vigente.valores, leida.borrador, leida.usos)}
             motivoInicial={leida.borrador.motivo}
           />
@@ -44,7 +44,7 @@ export default async function PaginaDeLista({ params }: { params: Promise<{ clav
         <EditorDeLista
           clave={lista.clave}
           lista={lista.lista}
-          base={leida.borrador?.cambios.length ?? 0}
+          revision={leida.borrador?.revision ?? 0}
           vista={vistaDeLista(lista.lista, leida.vigente.valores, leida.borrador, leida.usos)}
           conGrupos={lista.lista === "emocion"}
           admiteNuevos={admiteValoresNuevos(lista.lista)}

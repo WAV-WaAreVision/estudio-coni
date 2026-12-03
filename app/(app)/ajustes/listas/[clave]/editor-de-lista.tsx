@@ -28,8 +28,8 @@ interface Propiedades {
   clave: ClaveDeLista
   /** What a retirement keeps depends on the list: marks reach the weekly batch, the rest does not. */
   lista: Lista
-  /** How many operations the shown draft has: the database refuses an edit built on a draft that changed since. */
-  base: number
+  /** The shown draft's revision (0 with none): the database refuses an edit built on a draft that changed since. */
+  revision: number
   vista: VistaDeLista
   conGrupos: boolean
   admiteNuevos: boolean
@@ -39,7 +39,7 @@ interface Propiedades {
  * Spec 6d: the list's values (the draft's when there is one) with Editar, Retirar and Fusionar con…, and «Agregar
  * valor». Every action goes to the draft; one panel open at a time; the refreshed page brings the new draft.
  */
-export function EditorDeLista({ clave, lista, base, vista, conGrupos, admiteNuevos }: Propiedades) {
+export function EditorDeLista({ clave, lista, revision, vista, conGrupos, admiteNuevos }: Propiedades) {
   const [abierto, setAbierto] = useState<Abierto>(null)
   const { pendiente, error, ejecutar, limpiarError } = useAccion()
 
@@ -51,7 +51,7 @@ export function EditorDeLista({ clave, lista, base, vista, conGrupos, admiteNuev
     limpiarError()
     setAbierto(siguiente)
   }
-  const guardar = (operacion: Operacion) => ejecutar(() => cambiarListaAccion({ clave, base, operacion }), cerrar)
+  const guardar = (operacion: Operacion) => ejecutar(() => cambiarListaAccion({ clave, revision, operacion }), cerrar)
 
   const fila = (v: ValorEnPantalla) => (
     <FilaDeValor
