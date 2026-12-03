@@ -12,6 +12,7 @@ import { CerrarSesion } from "./cerrar-sesion"
 import { EditorDeAjustes } from "./editor-de-ajustes"
 import { TuPresupuesto } from "./tu-presupuesto"
 import { TusDatos } from "./tus-datos"
+import { TusListas } from "./tus-listas"
 
 export default async function Ajustes() {
   const { db } = await exigirConi()
@@ -70,6 +71,10 @@ export default async function Ajustes() {
         <div data-testid="ajustes-derecha" className="md:[&>:first-child]:mt-0">
           <div className="mt-10">
             <TuPresupuesto usado={presupuesto.usado} tope={presupuesto.tope} />
+          </div>
+
+          <div className="mt-10">
+            <TusListas />
           </div>
 
           <div className="mt-10">
