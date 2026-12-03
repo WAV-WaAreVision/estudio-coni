@@ -3,7 +3,9 @@ import { cn } from "@/lib/utils"
 
 /**
  * Change 6d on a computer: the lists on the left at a row's width and the open one with the rest (Ajustes opens to
- * 70rem from md:). A phone shows the lists on the index and only the open one on its own page.
+ * 70rem from md:). The lists stay in view below the app's top bar, as the Biblioteca's side columns do
+ * (no scroll box of its own: it would clip the panels' relief). A phone shows
+ * the lists on the index and only the open one on its own page.
  */
 export function ListasEnColumnas({
   nav,
@@ -19,7 +21,7 @@ export function ListasEnColumnas({
       <nav
         aria-label="Listas"
         data-testid="listas-nav"
-        className={cn(navEnCelular ? "mt-6 md:mt-0" : "hidden md:block", "md:sticky md:top-6")}
+        className={cn(navEnCelular ? "mt-6 md:mt-0" : "hidden md:block", "md:sticky md:top-24")}
       >
         {nav}
       </nav>

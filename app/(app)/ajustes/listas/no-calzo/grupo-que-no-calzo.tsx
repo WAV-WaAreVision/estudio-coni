@@ -68,7 +68,7 @@ export function GrupoQueNoCalzo({ grupo, opciones, base }: Propiedades) {
       </h2>
       <ul className="grid gap-2 lg:grid-cols-2">
         {grupo.filas.map((f) => (
-          <li key={f.marcaId} className="grid content-start gap-1 rounded-panel bg-piedra-alta px-3 pb-3">
+          <li key={f.marcaId} className="grid content-start gap-1 rounded-panel bg-piedra-alta px-3 pb-1">
             <Casilla
               etiqueta={f.frase ?? TEXTOS_DE_LISTAS.sinFrase}
               detalle={detalleDeFila(f)}
@@ -79,7 +79,7 @@ export function GrupoQueNoCalzo({ grupo, opciones, base }: Propiedades) {
             <Link
               href={hrefDeAfirmacion(f.afirmacionId)}
               aria-label={`${TEXTOS_DE_LISTAS.verLaIdea}: ${f.texto}`}
-              className="justify-self-start text-meta font-semibold text-tinta underline underline-offset-4"
+              className="inline-flex min-h-objetivo items-center justify-self-start text-meta font-semibold text-tinta underline underline-offset-4"
             >
               {TEXTOS_DE_LISTAS.verLaIdea}
             </Link>

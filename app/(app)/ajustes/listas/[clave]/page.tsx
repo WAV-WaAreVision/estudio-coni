@@ -51,7 +51,7 @@ export default async function PaginaDeLista({ params }: { params: Promise<{ clav
         />
         <Link
           href={rutaDeHistorial(lista.clave)}
-          className="justify-self-start text-meta font-semibold text-tinta underline underline-offset-4"
+          className="inline-flex min-h-objetivo items-center justify-self-start text-meta font-semibold text-tinta underline underline-offset-4"
         >
           {TEXTOS_DE_LISTAS.historial}
         </Link>

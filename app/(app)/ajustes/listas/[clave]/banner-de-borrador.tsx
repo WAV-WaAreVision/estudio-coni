@@ -46,7 +46,7 @@ export function BannerDeBorrador({ clave, base, lineas, motivoInicial }: Propied
       <h2 id={`${id}-titulo`} className="text-cuerpo font-semibold text-tinta">
         {TEXTOS_DE_LISTAS.sinPublicar}
       </h2>
-      <ul className="grid list-disc gap-1 pl-5 text-meta text-tinta">
+      <ul className="grid max-w-[75ch] list-disc gap-1 pl-5 text-meta text-tinta">
         {lineas.map((linea) => (
           <li key={linea}>{linea}</li>
         ))}
