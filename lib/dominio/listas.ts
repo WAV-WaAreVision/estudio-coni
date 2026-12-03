@@ -78,6 +78,8 @@ export const TEXTOS_DE_LISTAS = {
   editar: "Editar",
   retirar: "Retirar",
   fusionar: "Fusionar con…",
+  confirmarFusion: "Fusionar",
+  retirados: "Retirados",
   guardarEnCambios: "Guardar en los cambios",
   agregarACambios: "Agregar a los cambios",
   cerrar: "Cerrar",
