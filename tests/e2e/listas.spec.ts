@@ -8,7 +8,7 @@ import {
   FRASE_PARA_ASIGNAR,
   FRASE_QUE_NO_CALZA,
   limpiarListas,
-  revisarAlFinal,
+  revisarSinBarraEncima,
   sembrarListas,
 } from "./listas-escena"
 
@@ -55,7 +55,7 @@ test("Coni adds a value, fuses two, retires one and publishes the list", async (
   await page.getByRole("link", { name: /^Listas de etiquetas/ }).click()
   await expect(page).toHaveURL(/\/ajustes\/listas$/)
   await expect(page.getByRole("heading", { level: 1, name: "Listas de etiquetas" })).toBeVisible()
-  expect(await revisarAlFinal(page, "listas en el celular")).toEqual([])
+  expect(await revisarSinBarraEncima(page, "listas en el celular")).toEqual([])
   await page.getByRole("link", { name: /^Dolor en LinkedIn/ }).click()
   await expect(page.getByRole("heading", { level: 1, name: "Dolor en LinkedIn" })).toBeVisible()
   await page.waitForLoadState("networkidle")
@@ -81,7 +81,7 @@ test("Coni adds a value, fuses two, retires one and publishes the list", async (
   await temor.getByRole("button", { name: "Retirar" }).click()
   await temor.getByRole("button", { name: "Retirar" }).click()
   await expect(banner(page)).toContainText("Retira «Temor a ser juzgada por usar IA».")
-  expect(await revisarAlFinal(page, "lista con cambios sin publicar en el celular")).toEqual([])
+  expect(await revisarSinBarraEncima(page, "lista con cambios sin publicar en el celular")).toEqual([])
 
   await banner(page).getByLabel("Motivo").fill("Ordenar los dolores de LinkedIn")
   await banner(page).getByRole("button", { name: "Publicar" }).click()
@@ -127,7 +127,7 @@ test("goes back to the previous version from the history", async ({ page }) => {
   await inicial.getByRole("button", { name: "Volver a esta versión" }).click()
   await expect(inicial).toContainText("Vuelve «Detrás de escena».")
   await expect(inicial).toContainText("Las etiquetas que una fusión movió quedan donde están.")
-  expect(await revisarAlFinal(page, "historial en el celular")).toEqual([])
+  expect(await revisarSinBarraEncima(page, "historial en el celular")).toEqual([])
   await inicial.getByRole("button", { name: "Volver a esta versión" }).click()
   await expect(inicial).toContainText("Vigente")
   const { rows } = await pool.query(
@@ -144,7 +144,7 @@ test("creates a value from Lo que no calzó and its mark moves when the list is 
   const grupo = page.getByRole("region", { name: "Dolor en Instagram" })
   await expect(grupo.getByText("Problema en Instagram · Por qué: ningún dolor de Instagram")).toBeVisible()
   await grupo.getByRole("checkbox", { name: FRASE_QUE_NO_CALZA }).check()
-  expect(await revisarAlFinal(page, "lo que no calzó en el celular")).toEqual([])
+  expect(await revisarSinBarraEncima(page, "lo que no calzó en el celular")).toEqual([])
   await grupo.getByRole("button", { name: "Crear valor" }).click()
   const formulario = grupo.getByRole("form", { name: "Crear valor" })
   await expect(formulario.getByLabel("Nombre")).toHaveValue(FRASE_QUE_NO_CALZA)
@@ -189,7 +189,7 @@ test("assigns a mark that did not fit to a value, keeps another in Otra and open
   await dolor.getByRole("button", { name: "Asignar a…" }).click()
   await dolor.getByLabel("Asignar a…").selectOption({ label: destino })
   await expect(dolor.getByText(`¿Paso 1 etiqueta a «${destino}»?`)).toBeVisible()
-  expect(await revisarAlFinal(page, "asignar lo que no calzó en el celular")).toEqual([])
+  expect(await revisarSinBarraEncima(page, "asignar lo que no calzó en el celular")).toEqual([])
   await dolor.getByRole("button", { name: "Asignar", exact: true }).click()
   await expect(dolor.getByRole("checkbox", { name: FRASE_PARA_ASIGNAR })).toHaveCount(0)
   expect(await marcaDe(escena.paraAsignar)).toEqual({ valor: "techo_profesional", origen: "coni" })

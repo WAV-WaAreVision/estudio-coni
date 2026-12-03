@@ -127,15 +127,19 @@ export async function limpiarListas(): Promise<void> {
 }
 
 /**
- * axe at the end of the page, as biblioteca-enlaces.spec.ts: the phone's bottom bar is `sticky bottom-0` and, at the
- * first scroll position, sits over the last rows; axe's target-size hit there is an artefact of that position.
+ * axe where the app's bar covers nothing, as biblioteca-enlaces.spec.ts: the bar is `sticky`, at the bottom on a phone
+ * and at the top from 768 px, and over the rows it covers at another scroll position axe's target-size hit is an
+ * artefact of that position. A phone is checked at the end of the page, a computer at its top.
  */
-export async function revisarAlFinal(page: Page, estado: string): Promise<string[]> {
+export async function revisarSinBarraEncima(page: Page, estado: string): Promise<string[]> {
   await expect
     .poll(() =>
       page.evaluate(() => {
-        window.scrollTo(0, document.documentElement.scrollHeight)
-        return Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight
+        const enCelular = window.innerWidth < 768
+        window.scrollTo(0, enCelular ? document.documentElement.scrollHeight : 0)
+        return enCelular
+          ? Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight
+          : window.scrollY === 0
       }),
     )
     .toBe(true)
