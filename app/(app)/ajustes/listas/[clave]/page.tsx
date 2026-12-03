@@ -5,6 +5,7 @@ import { leerLista, leerResumenDeListas } from "@/lib/datos/listas"
 import {
   admiteValoresNuevos,
   ayudaDeLista,
+  lineasDelBorrador,
   listaDeClave,
   nombreDeLista,
   RUTA_DE_LISTAS,
@@ -15,6 +16,7 @@ import {
 import { exigirConi } from "@/lib/sesion/coni"
 import { ListasEnColumnas } from "../columnas"
 import { NavDeListas } from "../nav-de-listas"
+import { BannerDeBorrador } from "./banner-de-borrador"
 import { EditorDeLista } from "./editor-de-lista"
 
 /** Spec 6d: one closed list with its values (the draft's when there is one), its draft banner and its history. */
@@ -30,6 +32,14 @@ export default async function PaginaDeLista({ params }: { params: Promise<{ clav
       <h1 className="mt-5 text-pantalla text-balance">{nombreDeLista(lista)}</h1>
       {ayuda ? <p className="mt-1.5 text-meta text-apagado">{ayuda}</p> : null}
       <ListasEnColumnas nav={<NavDeListas resumen={resumen} activa={lista.clave} />} navEnCelular={false}>
+        {leida.borrador ? (
+          <BannerDeBorrador
+            key={leida.borrador.id}
+            clave={lista.clave}
+            lineas={lineasDelBorrador(lista.lista, leida.vigente.valores, leida.borrador, leida.usos)}
+            motivoInicial={leida.borrador.motivo}
+          />
+        ) : null}
         <EditorDeLista
           clave={lista.clave}
           lista={lista.lista}
