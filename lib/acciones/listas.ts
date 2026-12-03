@@ -36,7 +36,12 @@ export const OperacionDeLista = z.discriminatedUnion("accion", [
   z.object({ accion: z.literal("retira"), valor: VALOR }),
   z.object({ accion: z.literal("fusiona"), valor: VALOR, destino: VALOR }),
 ])
-export const CambioDeLista = z.object({ clave: CLAVE, operacion: OperacionDeLista })
+export const CambioDeLista = z.object({
+  clave: CLAVE,
+  operacion: OperacionDeLista,
+  /** How many operations the draft had on the screen she edited: a stale tab is refused, never merged. */
+  base: z.number().int().min(0).optional(),
+})
 export const SobreLista = z.object({ clave: CLAVE })
 export const PublicacionDeLista = z.object({ clave: CLAVE, motivo: z.string().max(500) })
 export const VueltaDeLista = z.object({ clave: CLAVE, versionId: z.number().int().positive() })
@@ -88,6 +93,7 @@ export function cambiarLista(deps: { db: Db }, c: z.output<typeof CambioDeLista>
     const lista = exigirLista(c.clave)
     const leida = await leerLista(deps.db, lista)
     const actual = leida.borrador ?? { valores: leida.vigente.valores, cambios: [] }
+    if (c.base !== undefined && c.base !== actual.cambios.length) throw new Falla(RECHAZOS_DE_LISTA.borrador_cambiado)
     const nueva = aplicarOperacion(
       {
         lista: lista.lista,

@@ -154,6 +154,22 @@ describe("cambiarLista and descartarBorrador", () => {
     expect((await leerLista(coni, lista("dolor-linkedin"))).borrador).toBeNull()
   })
 
+  it("refuse a change built on a draft another tab already changed, and take the one built on the current draft", async () => {
+    const gancho = { clave: "gancho" as const }
+    expect(
+      await cambiarLista({ db: coni }, { ...gancho, base: 0, operacion: { accion: "retira", valor: "mito" } }),
+    ).toEqual({ ok: true })
+    // This tab still shows the list with no changes: its base is 0, the draft now has 1.
+    expect(
+      await cambiarLista({ db: coni }, { ...gancho, base: 0, operacion: { accion: "retira", valor: "escena" } }),
+    ).toEqual({ ok: false, error: RECHAZOS_DE_LISTA.borrador_cambiado })
+    expect((await leerLista(coni, lista("gancho"))).borrador?.cambios.map((c) => c.valor)).toEqual(["mito"])
+    expect(
+      await cambiarLista({ db: coni }, { ...gancho, base: 1, operacion: { accion: "retira", valor: "escena" } }),
+    ).toEqual({ ok: true })
+    expect(await descartarBorrador({ db: coni }, gancho)).toEqual({ ok: true })
+  })
+
   it("keep WAV out of the app's actions", async () => {
     expect(
       await cambiarLista({ db: wav }, { clave: "gancho", operacion: { accion: "retira", valor: "mito" } }),
