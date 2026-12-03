@@ -69,7 +69,7 @@ export const TEXTOS_DE_LISTAS = {
   comoFunciona: [
     "Editar, retirar o fusionar un valor queda en Cambios sin publicar.",
     "Al publicar, las fusiones mueven las etiquetas y Claude usa la lista nueva.",
-    "Lo retirado sigue en las etiquetas que ya lo tienen y llega a tu revisión semanal.",
+    "Lo retirado sigue en las etiquetas que ya lo tienen. En Público, Dolor y Emoción, las que no has revisado llegan a tu revisión semanal.",
   ],
   listas: "Listas",
   valores: "Valores",
@@ -312,11 +312,19 @@ export const cuantas = (n: number): string => (n === 1 ? "1 etiqueta" : `${n} et
 
 export const ayudaDeLista = (lista: Lista): string | null => (lista === "dolor" ? TEXTOS_DE_LISTAS.ayudaDolor : null)
 
-function quedanParaRevisar(n: number): string {
+// Only marks reach the weekly batch as `retirado` (etiquetas_dudosas), and only the undecided ones on visible claims,
+// so the count says what keeps the value, never how many reach the batch.
+const LISTAS_DE_MARCAS: readonly Lista[] = ["publico", "dolor", "emocion"]
+
+function quedanParaRevisar(lista: Lista, n: number): string {
   if (n === 0) return "Ninguna etiqueta lo usa."
+  if (LISTAS_DE_MARCAS.includes(lista))
+    return n === 1
+      ? "1 etiqueta lo conserva marcado «retirado». Si no la has revisado, va a tu revisión semanal."
+      : `${n} etiquetas lo conservan marcado «retirado». Las que no has revisado van a tu revisión semanal.`
   return n === 1
-    ? "1 etiqueta lo conserva y va a tu revisión semanal."
-    : `${n} etiquetas lo conservan y van a tu revisión semanal.`
+    ? "1 etiqueta lo conserva y no va a tu revisión semanal."
+    : `${n} etiquetas lo conservan y no van a tu revisión semanal.`
 }
 
 function pasanA(n: number, destino: string): string {
@@ -326,8 +334,8 @@ function pasanA(n: number, destino: string): string {
 
 const mayuscula = (texto: string) => texto.charAt(0).toLocaleUpperCase("es-CL") + texto.slice(1)
 
-export const preguntaDeRetiro = (etiqueta: string, usos: number): string =>
-  `¿Retiro «${etiqueta}»? ${quedanParaRevisar(usos)} Se aplica al publicar.`
+export const preguntaDeRetiro = (lista: Lista, etiqueta: string, usos: number): string =>
+  `¿Retiro «${etiqueta}»? ${quedanParaRevisar(lista, usos)} Se aplica al publicar.`
 
 export const preguntaDeFusion = (origen: string, destino: string, usos: number): string =>
   `¿Fusiono «${origen}» con «${destino}»? Al publicar: ${pasanA(usos, destino)}`
@@ -437,6 +445,7 @@ const mismosCampos = (a: ValorGuardado, b: ValorGuardado) =>
 
 /** The banner's lines: one per operation, with the tags it moves or keeps. */
 export function lineasDelBorrador(
+  lista: Lista,
   vigente: readonly ValorGuardado[],
   borrador: ListaEnEdicion,
   usos: Readonly<Record<string, number>>,
@@ -464,7 +473,7 @@ export function lineasDelBorrador(
         return mismosCampos(a, d) ? [] : [`Edita «${d.etiqueta}».`]
       }
       case "retira":
-        return [`Retira «${etiqueta(c.valor)}». ${quedanParaRevisar(usos[c.valor] ?? 0)}`]
+        return [`Retira «${etiqueta(c.valor)}». ${quedanParaRevisar(lista, usos[c.valor] ?? 0)}`]
       case "fusiona": {
         const destino = etiqueta(c.destino ?? "")
         return [`Fusiona «${etiqueta(c.valor)}» con «${destino}». ${mayuscula(pasanA(usos[c.valor] ?? 0, destino))}`]

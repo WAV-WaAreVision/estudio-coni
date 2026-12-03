@@ -96,10 +96,10 @@ describe("vistaDeLista", () => {
 
 describe("the lines of a draft", () => {
   it("say what each operation does and how many tags it moves or keeps", () => {
-    expect(lineasDelBorrador(GANCHO, BORRADOR, { mito: 1, confesion: 3 })).toEqual([
+    expect(lineasDelBorrador("gancho", GANCHO, BORRADOR, { mito: 1, confesion: 3 })).toEqual([
       "Cambia «Escena» a «Escena viva».",
       "Fusiona «Mito» con «Escena viva». 1 etiqueta pasa a «Escena viva».",
-      "Retira «Confesión». 3 etiquetas lo conservan y van a tu revisión semanal.",
+      "Retira «Confesión». 3 etiquetas lo conservan y no van a tu revisión semanal.",
       "Agrega «Pregunta». 2 etiquetas de Lo que no calzó pasan a este valor.",
     ])
   })
@@ -112,7 +112,17 @@ describe("the lines of a draft", () => {
         { accion: "retira" as const, valor: "mito", destino: null },
       ],
     }
-    expect(lineasDelBorrador(GANCHO, borrador, {})).toEqual(["Retira «Mito». Ninguna etiqueta lo usa."])
+    expect(lineasDelBorrador("gancho", GANCHO, borrador, {})).toEqual(["Retira «Mito». Ninguna etiqueta lo usa."])
+  })
+
+  it("promise the weekly review only for the lists whose retired marks reach it, and give no number for it", () => {
+    const borrador = {
+      valores: EMOCION.map((v) => (v.valor === "agobio" ? { ...v, retirado: true } : v)),
+      cambios: [{ accion: "retira" as const, valor: "agobio", destino: null }],
+    }
+    expect(lineasDelBorrador("emocion", EMOCION, borrador, { agobio: 4 })).toEqual([
+      "Retira «Agobio». 4 etiquetas lo conservan marcado «retirado». Las que no has revisado van a tu revisión semanal.",
+    ])
   })
 })
 
@@ -129,8 +139,17 @@ describe("questions and counts", () => {
   })
 
   it("ask before retiring, fusing, assigning or keeping Otro", () => {
-    expect(preguntaDeRetiro("Mito", 1)).toBe(
-      "¿Retiro «Mito»? 1 etiqueta lo conserva y va a tu revisión semanal. Se aplica al publicar.",
+    expect(preguntaDeRetiro("gancho", "Mito", 1)).toBe(
+      "¿Retiro «Mito»? 1 etiqueta lo conserva y no va a tu revisión semanal. Se aplica al publicar.",
+    )
+    expect(preguntaDeRetiro("tipo", "Límite", 2)).toBe(
+      "¿Retiro «Límite»? 2 etiquetas lo conservan y no van a tu revisión semanal. Se aplica al publicar.",
+    )
+    expect(preguntaDeRetiro("dolor", "RRHH tarde", 1)).toBe(
+      "¿Retiro «RRHH tarde»? 1 etiqueta lo conserva marcado «retirado». Si no la has revisado, va a tu revisión semanal. Se aplica al publicar.",
+    )
+    expect(preguntaDeRetiro("publico", "Se reinventa", 0)).toBe(
+      "¿Retiro «Se reinventa»? Ninguna etiqueta lo usa. Se aplica al publicar.",
     )
     expect(preguntaDeFusion("Mito", "Escena", 0)).toBe(
       "¿Fusiono «Mito» con «Escena»? Al publicar: ninguna etiqueta cambia.",
