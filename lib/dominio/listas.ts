@@ -360,6 +360,12 @@ export const preguntaDeRetiro = (lista: Lista, etiqueta: string, usos: number): 
 export const preguntaDeFusion = (origen: string, destino: string, usos: number): string =>
   `¿Fusiono «${origen}» con «${destino}»? Al publicar: ${pasanA(usos, destino)}`
 
+export const etiquetaDeFusion = (origen: string): string => `Fusionar «${origen}» con`
+
+export const tituloDeHistorial = (nombre: string): string => `${TEXTOS_DE_LISTAS.historial} de ${nombre}`
+
+export const cuantasElegidas = (n: number): string => `${cuantas(n)} ${n === 1 ? "elegida" : "elegidas"}`
+
 export const preguntaDeAsignar = (n: number, etiqueta: string): string =>
   `¿Paso ${cuantas(n)} a «${etiqueta}»? Queda anotado como corrección tuya.`
 

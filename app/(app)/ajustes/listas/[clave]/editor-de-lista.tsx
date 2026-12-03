@@ -8,6 +8,7 @@ import { LineaDeError } from "@/components/ui/linea-de-error"
 import { useAccion } from "@/components/use-accion"
 import {
   type ClaveDeLista,
+  etiquetaDeFusion,
   lineaDeUsos,
   type Operacion,
   preguntaDeFusion,
@@ -227,7 +228,7 @@ function ElegirDestino({
   return (
     <div className="grid gap-2 border-t border-hilo pt-3">
       <label htmlFor={id} className="text-cuerpo font-semibold">
-        {`Fusionar «${origen.etiqueta}» con`}
+        {etiquetaDeFusion(origen.etiqueta)}
       </label>
       <select
         id={id}

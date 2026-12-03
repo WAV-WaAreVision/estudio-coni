@@ -4,7 +4,9 @@ import {
   agruparNoCalzo,
   ayudaDeLista,
   cuantas,
+  cuantasElegidas,
   detalleDeFila,
+  etiquetaDeFusion,
   etiquetaSugerida,
   type FilaNoCalzo,
   lineaDeNoCalzo,
@@ -22,6 +24,7 @@ import {
   revisionDeBorrador,
   TEXTOS_DE_LISTAS,
   textoOtroEstaBien,
+  tituloDeHistorial,
   type VersionDeLista,
   vistaDeLista,
 } from "@/lib/dominio/listas"
@@ -165,6 +168,12 @@ describe("questions and counts", () => {
     expect(textoOtroEstaBien("emocion")).toBe("Otra está bien")
     expect(textoOtroEstaBien("dolor")).toBe("Otro está bien")
     expect(preguntaDeOtro(3, "publico")).toBe("¿Dejas 3 etiquetas en Otro? Salen de esta lista.")
+  })
+
+  it("title the fusion picker, the history page and the chosen marks", () => {
+    expect(etiquetaDeFusion("Mito")).toBe("Fusionar «Mito» con")
+    expect(tituloDeHistorial("Dolor en LinkedIn")).toBe("Historial de Dolor en LinkedIn")
+    expect([cuantasElegidas(1), cuantasElegidas(3)]).toEqual(["1 etiqueta elegida", "3 etiquetas elegidas"])
   })
 
   it("explain the dolor list", () => {

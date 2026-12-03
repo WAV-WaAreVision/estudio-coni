@@ -11,7 +11,7 @@ import { LineaDeError } from "@/components/ui/linea-de-error"
 import { useAccion } from "@/components/use-accion"
 import { hrefDeAfirmacion } from "@/lib/dominio/biblioteca/etiquetas-de-afirmacion"
 import {
-  cuantas,
+  cuantasElegidas,
   detalleDeFila,
   etiquetaSugerida,
   type GrupoDeNoCalzo,
@@ -89,7 +89,7 @@ export function GrupoQueNoCalzo({ grupo, opciones, revision }: Propiedades) {
       {elegidas.length > 0 ? (
         <div className="grid gap-3 rounded-panel bg-piedra-alta p-3">
           <p className="text-meta text-apagado" aria-live="polite">
-            {`${cuantas(elegidas.length)} ${elegidas.length === 1 ? "elegida" : "elegidas"}`}
+            {cuantasElegidas(elegidas.length)}
           </p>
           {modo === null ? (
             <div className="flex flex-wrap gap-2">

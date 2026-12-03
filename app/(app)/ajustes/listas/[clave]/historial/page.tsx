@@ -9,6 +9,7 @@ import {
   nombreDeLista,
   rutaDeLista,
   TEXTOS_DE_LISTAS,
+  tituloDeHistorial,
 } from "@/lib/dominio/listas"
 import { exigirConi } from "@/lib/sesion/coni"
 import { ListasEnColumnas } from "../../columnas"
@@ -25,7 +26,7 @@ export default async function HistorialDeLista({ params }: { params: Promise<{ c
   return (
     <div>
       <Volver href={rutaDeLista(lista.clave)}>{nombre}</Volver>
-      <h1 className="mt-5 text-pantalla text-balance">{`${TEXTOS_DE_LISTAS.historial} de ${nombre}`}</h1>
+      <h1 className="mt-5 text-pantalla text-balance">{tituloDeHistorial(nombre)}</h1>
       <ListasEnColumnas nav={<NavDeListas resumen={resumen} activa={lista.clave} />} navEnCelular={false}>
         {leida.borrador ? <p className="text-meta text-apagado">{TEXTOS_DE_LISTAS.hayBorrador}</p> : null}
         <ol className="grid gap-3">
