@@ -4672,7 +4672,12 @@ export type Database = {
         Returns: undefined
       }
       publicar_lista: {
-        Args: { p_lista: string; p_motivo: string; p_red: string }
+        Args: {
+          p_base_cambios?: number
+          p_lista: string
+          p_motivo: string
+          p_red: string
+        }
         Returns: Json
       }
       publicar_transparencia: {

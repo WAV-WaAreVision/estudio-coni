@@ -40,6 +40,7 @@ const COLUMNAS = "id, estado, motivo, valores, cambios, aprobada_por, aprobada_e
 export const GUARDAR = "select public.guardar_borrador_de_lista($1, $2, $3::jsonb, $4::jsonb, $5, $6) as id"
 export const DESCARTAR = "select public.descartar_borrador_de_lista($1, $2)"
 export const PUBLICAR = "select public.publicar_lista($1, $2, $3) as resultado"
+export const PUBLICAR_CON_BASE = "select public.publicar_lista($1, $2, $3, $4) as resultado"
 export const VOLVER = "select public.volver_a_version($1)"
 export const ASIGNAR = "select public.asignar_otro($1::uuid[], $2) as n"
 export const CONFIRMAR_OTROS = "select public.confirmar_otros($1::uuid[]) as n"

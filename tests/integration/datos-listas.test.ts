@@ -19,7 +19,7 @@ import { type ListaEditable, listaDeClave, RECHAZOS_DE_LISTA, TEXTOS_DE_LISTAS }
 import { versionDeExtraccion } from "@/lib/proveedores/anthropic/afirmaciones"
 import type { Database } from "@/lib/supabase/database.types"
 import { asumir, comoConi, pool } from "./db"
-import { ASIGNAR, CONFIRMAR_OTROS, restaurarListas, VOLVER } from "./listas-comun"
+import { ASIGNAR, CONFIRMAR_OTROS, GUARDAR, PUBLICAR_CON_BASE, restaurarListas, VOLVER } from "./listas-comun"
 import { clienteDeServicio } from "./servicio"
 import { clienteDeConi, clienteDelMantenedor } from "./sesion-coni"
 import { borrarSembrado, sembrarAutor, sembrarMaterial } from "./siembra-biblioteca"
@@ -328,6 +328,60 @@ describe("two of her actions at once", () => {
     expect((await leerLista(coni, lista("gancho"))).borrador?.cambios).toEqual([
       { accion: "retira", valor: "mito", destino: null },
     ])
+  })
+
+  it("refuses to publish when another save changes the draft after the action read it", async () => {
+    await cambiarLista({ db: coni }, { clave: "gancho", base: 0, operacion: { accion: "retira", valor: "mito" } })
+    const vigente = (await leerLista(coni, lista("gancho"))).vigente.id
+    let otra = false
+    // The other save lands between everything the action reads and the publication itself.
+    const carrera = new Proxy(coni, {
+      get(destino, propiedad, receptor) {
+        const valor: unknown = Reflect.get(destino, propiedad, receptor)
+        if (propiedad !== "rpc" || typeof valor !== "function") return valor
+        return async (...args: unknown[]) => {
+          if (args[0] === "publicar_lista" && !otra) {
+            otra = true
+            await cambiarLista({ db: coni }, { clave: "gancho", operacion: { accion: "retira", valor: "escena" } })
+          }
+          return Reflect.apply(valor, destino, args)
+        }
+      },
+    })
+    expect(await publicarLista({ db: carrera }, { clave: "gancho", motivo: "Lo que vi", base: 1 })).toEqual({
+      ok: false,
+      error: RECHAZOS_DE_LISTA.borrador_cambiado,
+    })
+    const leida = await leerLista(coni, lista("gancho"))
+    expect(leida.vigente.id).toBe(vigente)
+    expect(leida.borrador?.cambios.map((c) => c.valor)).toEqual(["mito", "escena"])
+  })
+
+  it("makes a publication wait for a save in progress and then refuses the draft it did not see", async () => {
+    await cambiarLista({ db: coni }, { clave: "gancho", base: 0, operacion: { accion: "retira", valor: "mito" } })
+    const { borrador } = await leerLista(coni, lista("gancho"))
+    if (!borrador) throw new Error("Falta el borrador")
+    const uno = await abierta()
+    const dos = await abierta()
+    try {
+      await uno.query(GUARDAR, [
+        "gancho",
+        "todas",
+        JSON.stringify(borrador.valores.map((v) => (v.valor === "escena" ? { ...v, retirado: true } : v))),
+        JSON.stringify([...borrador.cambios, { accion: "retira", valor: "escena", destino: null }]),
+        "",
+        1,
+      ])
+      const publicar = errorDe(dos.query(PUBLICAR_CON_BASE, ["gancho", "todas", "Lo que vi", 1]))
+      await espera()
+      await uno.query("commit")
+      expect((await publicar)?.message).toBe("borrador_cambiado")
+    } finally {
+      await uno.query("rollback")
+      await dos.query("rollback")
+      uno.release()
+      dos.release()
+    }
   })
 
   it("refuses to confirm as Otro a mark a concurrent assignment moved", async () => {

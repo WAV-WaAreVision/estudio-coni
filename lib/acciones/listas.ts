@@ -143,14 +143,12 @@ export function publicarLista(
     const lista = exigirLista(p.clave)
     const motivo = p.motivo.trim()
     if (motivo === "") throw new Falla(TEXTOS_DE_LISTAS.faltaMotivo)
-    if (p.base !== undefined) {
-      const { borrador } = await leerLista(deps.db, lista)
-      if ((borrador?.cambios.length ?? 0) !== p.base) throw new Falla(RECHAZOS_DE_LISTA.borrador_cambiado)
-    }
     const { data, error } = await deps.db.rpc("publicar_lista", {
       p_lista: lista.lista,
       p_red: lista.red,
       p_motivo: motivo,
+      // The draft the banner showed: the database refuses it, under its lock, if a save changed it since.
+      ...(p.base !== undefined && { p_base_cambios: p.base }),
     })
     if (error) throw rechazoDeLista(`No pude publicar la lista ${lista.clave}`, error)
     return { movidas: Movidas.parse(data).reduce((total, m) => total + m.movidas, 0) }

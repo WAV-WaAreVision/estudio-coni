@@ -10,6 +10,7 @@ import {
   GUARDAR,
   guardar,
   PUBLICAR,
+  PUBLICAR_CON_BASE,
   publicar,
   retirar,
   type Valor,
@@ -248,6 +249,21 @@ describe("guardar_borrador_de_lista and descartar_borrador_de_lista", () => {
       expect((await fallaCon(c, GUARDAR, datos(0, [], v.valores))).message).toBe("borrador_cambiado")
       expect(await guardar(c, "gancho", "todas", sinAmbos, tambienEscena, "", 1)).toEqual(expect.any(Number))
       expect((await borrador(c, "gancho"))?.cambios).toEqual(tambienEscena)
+    })
+  })
+
+  it("refuses to publish a draft whose operations are not the ones the screen showed", async () => {
+    await como(comoConi, async (c) => {
+      const v = await vigente(c, "gancho")
+      const sinMito = retirar(v.valores, "mito")
+      await guardar(c, "gancho", "todas", sinMito, [{ accion: "retira", valor: "mito", destino: null }], "", 0)
+      for (const base of [0, 2]) {
+        const error = await fallaCon(c, PUBLICAR_CON_BASE, ["gancho", "todas", "Lo que vi", base])
+        expect([base, error.code, error.message]).toEqual([base, "40001", "borrador_cambiado"])
+      }
+      expect((await vigente(c, "gancho")).id).toBe(v.id)
+      await c.query(PUBLICAR_CON_BASE, ["gancho", "todas", "Lo que vi", 1])
+      expect((await vigente(c, "gancho")).motivo).toBe("Lo que vi")
     })
   })
 
