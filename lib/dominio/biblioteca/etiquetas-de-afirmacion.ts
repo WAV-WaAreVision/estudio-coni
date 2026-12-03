@@ -144,7 +144,7 @@ export interface GrupoDeOpciones {
 }
 
 // Coni's four emotion groups (emociones.md); the vocabulary has the group of each value, not a title.
-const GRUPOS_DE_EMOCION = [
+export const GRUPOS_DE_EMOCION = [
   ["problema", "Problema"],
   ["puente", "Puente"],
   ["solucion", "Solución"],
