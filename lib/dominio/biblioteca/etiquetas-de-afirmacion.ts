@@ -181,7 +181,8 @@ export function opcionesDe(
 export const pidePorQue = (valor: string): boolean => valor === "otro" || valor === "otra"
 
 export type Origen = "extraccion" | "traduccion" | "coni"
-export const ACCIONES = ["confirma", "corrige", "agrega", "quita"] as const
+/** The log's actions; `fusiona` (6d) is the list moving a tag on publication, never one of hers. */
+export const ACCIONES = ["confirma", "corrige", "agrega", "quita", "fusiona"] as const
 export type Accion = (typeof ACCIONES)[number]
 
 export interface MarcaLeida {
@@ -275,7 +276,12 @@ export function revisionDe(
   const ultima = correcciones
     .filter(
       (c) =>
-        c.campo === campo && c.red === red && c.accion !== "quita" && (c.marcaId === null || c.marcaId === marcaId),
+        c.campo === campo &&
+        c.red === red &&
+        // A removal leaves nothing to say; a fusion was the list's, not hers (6d).
+        c.accion !== "quita" &&
+        c.accion !== "fusiona" &&
+        (c.marcaId === null || c.marcaId === marcaId),
     )
     .reduce<CorreccionLeida | null>(
       (masNueva, c) => (masNueva === null || Date.parse(c.creadaEn) > Date.parse(masNueva.creadaEn) ? c : masNueva),
