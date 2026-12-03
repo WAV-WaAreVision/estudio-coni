@@ -18,14 +18,13 @@ import {
 } from "@/lib/acciones/listas"
 import type { Resultado } from "@/lib/acciones/resultado"
 import { conSesionDeConi } from "@/lib/acciones/servidor"
-import { RUTA_DE_LISTAS } from "@/lib/dominio/listas"
 
-/** A list change shows in Ajustes' lists and, once published or assigned, in every label of the Biblioteca. */
+/**
+ * A list change shows in Ajustes' lists and, once published or assigned, in every label of the Biblioteca, in «Mis
+ * tipos» (a hook fusion) and in the weekly batch Inicio counts: the whole app redraws, as ideas and piezas do.
+ */
 async function refrescar<T extends object>(resultado: Resultado<T>): Promise<Resultado<T>> {
-  if (resultado.ok) {
-    revalidatePath(RUTA_DE_LISTAS, "layout")
-    revalidatePath("/biblioteca", "layout")
-  }
+  if (resultado.ok) revalidatePath("/", "layout")
   return resultado
 }
 
