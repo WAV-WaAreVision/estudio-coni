@@ -284,16 +284,22 @@ extracción.
   gancho). Cada lista muestra sus valores y cuántas etiquetas los usan. Editar, Retirar, Fusionar con… y Agregar valor
   van a un borrador («Cambios sin publicar») con su motivo. Solo Coni publica; WAV puede preparar un borrador por SQL o
   desde Ingesta (la app no la deja entrar).
-- Cada cambio y cada publicación llevan la «base»: cuántas operaciones tenía el borrador que la pantalla mostró.
-  `guardar_borrador_de_lista(..., p_base_cambios)` y `publicar_lista(..., p_base_cambios)` (migración
-  `20261203000300`) la comparan bajo el bloqueo de la lista y, si otra pestaña o WAV cambió el borrador, rechazan con
-  `borrador_cambiado` y la pantalla pide «Recarga la página». En `publicar_lista` la base es opcional (nula = publica lo
-  que hay, para SQL y pruebas). Hueco aceptado: editar dos veces el mismo valor ya editado (o agregado) en el borrador
-  no suma operaciones, así que dos de esas ediciones a la vez pueden pisarse. Coni es una persona editando una lista.
+- Cada guardado le da al borrador una revisión nueva (`versiones_de_vocabulario.revision`, de una secuencia: ningún
+  borrador de ninguna lista repite una, ni uno creado de nuevo tras descartarlo o vaciarlo). Guardar, publicar y
+  descartar llevan la revisión que la pantalla mostró (0 = sin borrador): `guardar_borrador_de_lista(..., p_revision)`,
+  `publicar_lista(..., p_revision)` y `descartar_borrador_de_lista(..., p_revision)` (migración `20261203000400`) la
+  comparan bajo el bloqueo de la fila vigente y, si cualquier otro guardado cambió el borrador (otra pestaña o WAV),
+  rechazan con `borrador_cambiado` y la pantalla pide «Recarga la página». En publicar y descartar la revisión es
+  opcional (nula = lo que hay, para el SQL de WAV y las pruebas). Descartar bloquea la fila vigente antes, como guardar
+  y publicar, así que un guardado que esperaba detrás de un descarte ya no revive lo descartado. Una edición que deja el
+  valor igual no guarda nada (ni cambia la revisión).
+- Agregar valor, Editar y Crear valor no piden confirmación: solo escriben en el borrador, y el aviso «Cambios sin
+  publicar» los muestra antes de publicar.
 - Publicar (`publicar_lista`) deja la versión vigente como anterior y, por cada fusión, mueve marcas, tipos de gancho,
   tipo o evidencia al valor destino y anota cada una en `correcciones_de_etiqueta` (`accion = 'fusiona'`, `por_que`
-  «Fusión al publicar la lista …»). Si la idea ya tenía el valor destino en ese campo y red, la marca fusionada se borra
-  en vez de duplicarse (igual queda su fila en el registro). Un tipo de gancho fusionado se reemplaza en «Mis tipos» por
+  «Fusión al publicar la lista …»). Si la idea ya tenía el valor destino en ese campo y red, queda una sola marca: la
+  fusionada si es decisión de Coni (`origen = 'coni'`) y la del destino no lo es (se mueve al destino y la otra se
+  borra); si no, la fusionada se borra. Igual queda su fila en el registro y cuenta como movida. Un tipo de gancho fusionado se reemplaza en «Mis tipos» por
   el destino, una sola vez y en su orden. La ficha de la idea no muestra las fusiones como «Corregida por ti» y el lote
   semanal no las cuenta como hechas; el informe mensual (6c-3) puede contarlas o dejarlas fuera por `accion`.
 - Carrera aceptada (documentada en `20261203000200`): una extracción que leyó la lista antes de publicar puede escribir
@@ -308,7 +314,8 @@ extracción.
   Abrirlas pide cambiar la extracción y desplegar Trigger.
 - Publicar cambia la huella de extracción (`versionDeExtraccion`): un material a medio extraer vuelve a extraer sus
   tramos.
-- Migraciones `20261203000100`, `20261203000200` y `20261203000300`, en ese orden y antes de la app. Sin despliegue de
+- Migraciones `20261203000100`, `20261203000200`, `20261203000300` y `20261203000400`, en ese orden y antes de la
+  app. Sin despliegue de
   Trigger. Falta: staging (MCP) y producción con OK de Federico.
 - Pruebas: `tests/integration/listas.test.ts` y `datos-listas.test.ts`, unit `tests/unit/listas*.test.ts(x)`, e2e
   `tests/e2e/listas.spec.ts` y `listas.escritorio.ts` (con `CAPTURAS_DE_LISTAS=1` guarda capturas a 375, 768, 1024 y
