@@ -227,6 +227,16 @@ export function claveNueva(etiqueta: string, ocupadas: ReadonlySet<string>): str
 
 const activo = (v: ValorGuardado): boolean => v.retirado !== true
 
+function mismosCampos(a: ValorGuardado, b: ValorGuardado): boolean {
+  return (
+    (a.descripcion ?? null) === (b.descripcion ?? null) &&
+    (a.grupo ?? null) === (b.grupo ?? null) &&
+    (a.activacion ?? null) === (b.activacion ?? null)
+  )
+}
+
+const mismoValor = (a: ValorGuardado, b: ValorGuardado): boolean => a.etiqueta === b.etiqueta && mismosCampos(a, b)
+
 function conCampos(valor: string, campos: CamposDeValor, lista: Lista): ValorGuardado {
   const etiqueta = campos.etiqueta.trim()
   if (etiqueta === "") throw new Falla(TEXTOS_DE_LISTAS.faltaEtiqueta)
@@ -280,6 +290,8 @@ export function aplicarOperacion(entrada: EntradaDeOperacion, op: Operacion): Li
       if (!activoEnBorrador(op.valor)) throw new Falla(TEXTOS_DE_LISTAS.valorDesconocido)
       if (nombreRepetido(op.etiqueta, op.valor)) throw new Falla(TEXTOS_DE_LISTAS.etiquetaRepetida)
       const editado = conCampos(op.valor, op, lista)
+      // Nothing to record: the caller reads the same draft back and does not save it.
+      if (valores.some((v) => v.valor === op.valor && mismoValor(v, editado))) return entrada.actual
       const yaAnotado = esNuevo(op.valor) || cambios.some((c) => c.accion === "edita" && c.valor === op.valor)
       return {
         valores: valores.map((v) => (v.valor === op.valor ? editado : v)),
@@ -445,11 +457,6 @@ export function vistaDeLista(
     destinos: activos.filter((v) => !esFueraDeLista(v.valor)).map((v) => ({ valor: v.valor, etiqueta: v.etiqueta })),
   }
 }
-
-const mismosCampos = (a: ValorGuardado, b: ValorGuardado) =>
-  (a.descripcion ?? null) === (b.descripcion ?? null) &&
-  (a.grupo ?? null) === (b.grupo ?? null) &&
-  (a.activacion ?? null) === (b.activacion ?? null)
 
 /** The banner's lines: one per operation, with the tags it moves or keeps. */
 export function lineasDelBorrador(

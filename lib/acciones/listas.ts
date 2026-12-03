@@ -111,6 +111,8 @@ export function cambiarLista(deps: { db: Db }, c: z.output<typeof CambioDeLista>
       { lista: lista.lista, vigente: leida.vigente.valores, actual, ocupadas: new Set(leida.ocupadas) },
       c.operacion,
     )
+    // An edit that leaves the value as it is changes nothing: no save, so no new revision for the other tabs.
+    if (nueva === actual) return {}
     const { error } = await deps.db.rpc("guardar_borrador_de_lista", {
       p_lista: lista.lista,
       p_red: lista.red,

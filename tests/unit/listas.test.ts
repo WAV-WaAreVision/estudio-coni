@@ -170,6 +170,33 @@ describe("aplicarOperacion", () => {
     expect(editado.cambios).toEqual([{ accion: "agrega", valor: "pregunta", destino: null }])
   })
 
+  it("returns the draft as it is when an edit leaves the value unchanged, so nothing is recorded", () => {
+    const actual = sinCambios(GANCHO)
+    const igual: Operacion = {
+      accion: "edita",
+      valor: "confesion",
+      etiqueta: " Confesión ",
+      descripcion: "Algo propio.",
+    }
+    expect(aplicar("gancho", GANCHO, igual, actual)).toBe(actual)
+    const emociones = sinCambios(EMOCION)
+    const agobio: Operacion = {
+      accion: "edita",
+      valor: "agobio",
+      etiqueta: "Agobio",
+      descripcion: "",
+      grupo: "problema",
+      activacion: "alta",
+    }
+    expect(aplicar("emocion", EMOCION, agobio, emociones)).toBe(emociones)
+    // Against the draft's value, not the vigente one: the same edit twice records it once and then nothing.
+    const renombrar: Operacion = { accion: "edita", valor: "mito", etiqueta: "Mito urbano", descripcion: "" }
+    const editada = aplicar("gancho", GANCHO, renombrar)
+    expect(aplicar("gancho", GANCHO, renombrar, editada)).toBe(editada)
+    // A changed activation is an edit.
+    expect(aplicar("emocion", EMOCION, { ...agobio, activacion: "media" }, emociones).cambios).toHaveLength(1)
+  })
+
   it("retires a vigente value and drops a value added in the same draft", () => {
     const retirado = aplicar("gancho", GANCHO, { accion: "retira", valor: "mito" })
     expect(retirado.valores.find((v) => v.valor === "mito")).toEqual({

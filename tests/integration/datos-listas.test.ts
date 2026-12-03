@@ -197,6 +197,26 @@ describe("cambiarLista and descartarBorrador", () => {
     expect(await descartarBorrador({ db: coni }, { ...gancho, revision: actual })).toEqual({ ok: true })
   })
 
+  it("record nothing when an edit leaves the value as it is", async () => {
+    const gancho = { clave: "gancho" as const }
+    const mito = (await leerLista(coni, lista("gancho"))).vigente.valores.find((v) => v.valor === "mito")
+    if (!mito) throw new Error("Falta mito")
+    const igual = {
+      accion: "edita" as const,
+      valor: "mito",
+      etiqueta: mito.etiqueta,
+      descripcion: mito.descripcion ?? "",
+    }
+    expect(await cambiarLista({ db: coni }, { ...gancho, revision: 0, operacion: igual })).toEqual({ ok: true })
+    expect((await leerLista(coni, lista("gancho"))).borrador).toBeNull()
+
+    await cambiarLista({ db: coni }, { ...gancho, revision: 0, operacion: { accion: "retira", valor: "escena" } })
+    const revision = (await leerLista(coni, lista("gancho"))).borrador?.revision ?? 0
+    expect(await cambiarLista({ db: coni }, { ...gancho, revision, operacion: igual })).toEqual({ ok: true })
+    const despues = (await leerLista(coni, lista("gancho"))).borrador
+    expect([despues?.revision, despues?.cambios.map((c) => c.accion)]).toEqual([revision, ["retira"]])
+  })
+
   it("refuse a stale tab's edit and publication after another tab edited the same value again", async () => {
     const gancho = { clave: "gancho" as const }
     const renombra = (etiqueta: string) => ({ accion: "edita" as const, valor: "mito", etiqueta, descripcion: "" })
