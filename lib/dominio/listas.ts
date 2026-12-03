@@ -1,7 +1,14 @@
-import { GRUPOS_DE_EMOCION, NOMBRE_DE_CAMPO } from "@/lib/dominio/biblioteca/etiquetas-de-afirmacion"
+import {
+  type CatalogoDeEtiquetas,
+  GRUPOS_DE_EMOCION,
+  NOMBRE_DE_CAMPO,
+  tituloDeEtiqueta,
+  type ValorDeCatalogo,
+} from "@/lib/dominio/biblioteca/etiquetas-de-afirmacion"
 import { Falla } from "@/lib/dominio/falla"
+import { etiquetaDeFecha } from "@/lib/dominio/fechas"
 import { NOMBRE_DE_RED } from "@/lib/dominio/pilares"
-import type { Lista, RedDeLista, ValorDeLista, ValorGuardado } from "@/lib/dominio/vocabulario"
+import type { Lista, Red, RedDeLista, ValorDeLista, ValorGuardado } from "@/lib/dominio/vocabulario"
 
 /** Change 6d: the eight closed lists Coni edits from Ajustes, in the order she sees them. */
 export const CLAVES_DE_LISTA = [
@@ -299,4 +306,270 @@ export function aplicarOperacion(entrada: EntradaDeOperacion, op: Operacion): Li
       }
     }
   }
+}
+
+export const cuantas = (n: number): string => (n === 1 ? "1 etiqueta" : `${n} etiquetas`)
+
+export const ayudaDeLista = (lista: Lista): string | null => (lista === "dolor" ? TEXTOS_DE_LISTAS.ayudaDolor : null)
+
+function quedanParaRevisar(n: number): string {
+  if (n === 0) return "Ninguna etiqueta lo usa."
+  return n === 1
+    ? "1 etiqueta lo conserva y va a tu revisión semanal."
+    : `${n} etiquetas lo conservan y van a tu revisión semanal.`
+}
+
+function pasanA(n: number, destino: string): string {
+  if (n === 0) return "ninguna etiqueta cambia."
+  return n === 1 ? `1 etiqueta pasa a «${destino}».` : `${n} etiquetas pasan a «${destino}».`
+}
+
+const mayuscula = (texto: string) => texto.charAt(0).toLocaleUpperCase("es-CL") + texto.slice(1)
+
+export const preguntaDeRetiro = (etiqueta: string, usos: number): string =>
+  `¿Retiro «${etiqueta}»? ${quedanParaRevisar(usos)} Se aplica al publicar.`
+
+export const preguntaDeFusion = (origen: string, destino: string, usos: number): string =>
+  `¿Fusiono «${origen}» con «${destino}»? Al publicar: ${pasanA(usos, destino)}`
+
+export const preguntaDeAsignar = (n: number, etiqueta: string): string =>
+  `¿Paso ${cuantas(n)} a «${etiqueta}»? Queda anotado como corrección tuya.`
+
+/** The lists whose marks can fall to otro or otra (dolor and público) or otra (emoción). */
+export type ListaConOtro = "publico" | "dolor" | "emocion"
+// The fallbacks are not list values (6c-1 keeps their labels in code too): emotions fall to «Otra».
+const etiquetaDeOtro = (lista: Lista) => (lista === "emocion" ? "Otra" : "Otro")
+export const textoOtroEstaBien = (lista: Lista): string => `${etiquetaDeOtro(lista)} está bien`
+export const preguntaDeOtro = (n: number, lista: Lista): string =>
+  `¿Dejas ${cuantas(n)} en ${etiquetaDeOtro(lista)}? Salen de esta lista.`
+
+export const lineaDeNoCalzo = (n: number): string => (n === 0 ? TEXTOS_DE_LISTAS.nadaPendiente : cuantas(n))
+
+export function lineaDeUsos(v: { usos: number; activacion: Activacion | null }): string {
+  const usos = v.usos === 0 ? "Ninguna etiqueta" : cuantas(v.usos)
+  return v.activacion ? `${usos} · Activación ${v.activacion}` : usos
+}
+
+export interface ValorEnPantalla {
+  valor: string
+  etiqueta: string
+  descripcion: string | null
+  grupo: Grupo | null
+  activacion: Activacion | null
+  usos: number
+  activo: boolean
+  protegido: boolean
+  /** What the draft does to it, or «retirado». */
+  insignia: string | null
+}
+
+export interface GrupoEnPantalla {
+  /** Null when the list is one group. */
+  titulo: string | null
+  valores: ValorEnPantalla[]
+}
+
+export interface VistaDeLista {
+  grupos: GrupoEnPantalla[]
+  /** Retired values, last and muted (spec 6d). */
+  retirados: ValorEnPantalla[]
+  /** What a value can fuse into: the active values, without the fallbacks. */
+  destinos: { valor: string; etiqueta: string }[]
+}
+
+/** The list as its page shows it: the draft when there is one, else the vigente version. */
+export function vistaDeLista(
+  lista: Lista,
+  vigente: readonly ValorGuardado[],
+  borrador: ListaEnEdicion | null,
+  usos: Readonly<Record<string, number>>,
+): VistaDeLista {
+  const valores = borrador?.valores ?? vigente
+  const cambios = borrador?.cambios ?? []
+  const etiquetaDe = (valor: string) => valores.find((v) => v.valor === valor)?.etiqueta ?? valor
+  const insigniaDe = (v: ValorGuardado): string | null => {
+    const propio = cambios.filter((c) => c.valor === v.valor)
+    const cambio = propio.find((c) => c.accion !== "edita") ?? propio[0]
+    if (!cambio) return activo(v) ? null : TEXTOS_DE_LISTAS.retirado
+    switch (cambio.accion) {
+      case "agrega":
+        return TEXTOS_DE_LISTAS.nuevo
+      case "edita":
+        return TEXTOS_DE_LISTAS.editado
+      case "retira":
+        return TEXTOS_DE_LISTAS.seRetira
+      case "fusiona":
+        return `Pasa a «${etiquetaDe(cambio.destino ?? "")}» al publicar`
+    }
+  }
+  const todos = valores.map(
+    (v): ValorEnPantalla => ({
+      valor: v.valor,
+      etiqueta: v.etiqueta,
+      descripcion: v.descripcion ?? null,
+      grupo: v.grupo ?? null,
+      activacion: v.activacion ?? null,
+      usos: usos[v.valor] ?? 0,
+      activo: activo(v),
+      protegido: esProtegido(v.valor),
+      insignia: insigniaDe(v),
+    }),
+  )
+  const activos = todos.filter((v) => v.activo)
+  const grupos: GrupoEnPantalla[] =
+    lista === "emocion"
+      ? GRUPOS_DE_EMOCION.flatMap(([grupo, titulo]) => {
+          const delGrupo = activos.filter((v) => v.grupo === grupo)
+          return delGrupo.length > 0 ? [{ titulo, valores: delGrupo }] : []
+        })
+      : [{ titulo: null, valores: activos }]
+  return {
+    grupos,
+    retirados: todos.filter((v) => !v.activo),
+    destinos: activos.filter((v) => !esFueraDeLista(v.valor)).map((v) => ({ valor: v.valor, etiqueta: v.etiqueta })),
+  }
+}
+
+const mismosCampos = (a: ValorGuardado, b: ValorGuardado) =>
+  (a.descripcion ?? null) === (b.descripcion ?? null) &&
+  (a.grupo ?? null) === (b.grupo ?? null) &&
+  (a.activacion ?? null) === (b.activacion ?? null)
+
+/** The banner's lines: one per operation, with the tags it moves or keeps. */
+export function lineasDelBorrador(
+  vigente: readonly ValorGuardado[],
+  borrador: ListaEnEdicion,
+  usos: Readonly<Record<string, number>>,
+): string[] {
+  const antes = (valor: string) => vigente.find((v) => v.valor === valor)
+  const ahora = (valor: string) => borrador.valores.find((v) => v.valor === valor)
+  const etiqueta = (valor: string) => ahora(valor)?.etiqueta ?? antes(valor)?.etiqueta ?? valor
+  const lineasDe = (c: Cambio): string[] => {
+    switch (c.accion) {
+      case "agrega": {
+        const n = c.marcas?.length ?? 0
+        const marcas =
+          n === 0
+            ? ""
+            : n === 1
+              ? " 1 etiqueta de Lo que no calzó pasa a este valor."
+              : ` ${n} etiquetas de Lo que no calzó pasan a este valor.`
+        return [`Agrega «${etiqueta(c.valor)}».${marcas}`]
+      }
+      case "edita": {
+        const a = antes(c.valor)
+        const d = ahora(c.valor)
+        if (!a || !d) return []
+        if (a.etiqueta !== d.etiqueta) return [`Cambia «${a.etiqueta}» a «${d.etiqueta}».`]
+        return mismosCampos(a, d) ? [] : [`Edita «${d.etiqueta}».`]
+      }
+      case "retira":
+        return [`Retira «${etiqueta(c.valor)}». ${quedanParaRevisar(usos[c.valor] ?? 0)}`]
+      case "fusiona": {
+        const destino = etiqueta(c.destino ?? "")
+        return [`Fusiona «${etiqueta(c.valor)}» con «${destino}». ${mayuscula(pasanA(usos[c.valor] ?? 0, destino))}`]
+      }
+    }
+  }
+  return borrador.cambios.flatMap(lineasDe)
+}
+
+/** What going back to `objetivo` changes against the vigente list, always closing with the fused tags staying. */
+export function lineasAlVolver(vigente: readonly ValorGuardado[], objetivo: readonly ValorGuardado[]): string[] {
+  const enObjetivo = new Map(objetivo.filter(activo).map((v) => [v.valor, v]))
+  const enVigente = new Map(vigente.filter(activo).map((v) => [v.valor, v]))
+  const vuelven = [...enObjetivo.values()].filter((v) => !enVigente.has(v.valor)).map((v) => `Vuelve «${v.etiqueta}».`)
+  const salen = [...enVigente.values()].filter((v) => !enObjetivo.has(v.valor)).map((v) => `Sale «${v.etiqueta}».`)
+  const renombrados = [...enObjetivo.values()].flatMap((v) => {
+    const actual = enVigente.get(v.valor)
+    return actual && actual.etiqueta !== v.etiqueta ? [`«${actual.etiqueta}» vuelve a llamarse «${v.etiqueta}».`] : []
+  })
+  return [...vuelven, ...salen, ...renombrados, TEXTOS_DE_LISTAS.fusionesQuedan]
+}
+
+export interface VersionDeLista {
+  id: number
+  nombre: string
+  motivo: string
+  valores: ValorGuardado[]
+  cambios: Cambio[]
+  estado: "propuesta" | "vigente" | "anterior" | "rechazada"
+  creadaEn: string
+  aprobadaEn: string | null
+  /** Null for the 6a starting lists. */
+  aprobadaPor: string | null
+}
+
+export function lineaDeVersion(v: VersionDeLista, zona: string): string {
+  const cuando = etiquetaDeFecha(v.aprobadaEn ?? v.creadaEn, zona, "larga")
+  return `${cuando} · ${v.aprobadaPor ? TEXTOS_DE_LISTAS.publicadaPorTi : v.nombre}`
+}
+
+export interface ListaLeida {
+  lista: ListaEditable
+  vigente: VersionDeLista
+  borrador: VersionDeLista | null
+  /** Newest approval first. */
+  anteriores: VersionDeLista[]
+  usos: Readonly<Record<string, number>>
+  /** Every key a published or older version had: a new value never takes one. */
+  ocupadas: string[]
+}
+
+export interface ResumenDeListas {
+  listas: { lista: ListaEditable; conBorrador: boolean }[]
+  noCalzo: number
+}
+
+/** One row of `lo_que_no_calzo()`. */
+export interface FilaNoCalzo {
+  marcaId: string
+  afirmacionId: string
+  lista: ListaConOtro
+  red: RedDeLista
+  marca: "problema" | "solucion" | "emocion" | "publico"
+  redDeMarca: Red
+  frase: string | null
+  porQue: string | null
+  texto: string
+}
+
+export interface GrupoDeNoCalzo {
+  lista: ListaEditable
+  titulo: string
+  filas: FilaNoCalzo[]
+}
+
+export function agruparNoCalzo(filas: readonly FilaNoCalzo[]): GrupoDeNoCalzo[] {
+  return LISTAS_EDITABLES.flatMap((lista) => {
+    const delGrupo = filas.filter((f) => f.lista === lista.lista && f.red === lista.red)
+    return delGrupo.length > 0 ? [{ lista, titulo: nombreDeLista(lista), filas: delGrupo }] : []
+  })
+}
+
+const LARGO_DE_ETIQUETA = 60
+
+/** «Crear valor» starts from the first phrase, capitalized and cut at a word within 60 characters. */
+export function etiquetaSugerida(filas: readonly FilaNoCalzo[]): string {
+  const frase = filas.map((f) => f.frase?.trim() ?? "").find((f) => f !== "") ?? ""
+  const corta = frase.length <= LARGO_DE_ETIQUETA ? frase : frase.slice(0, LARGO_DE_ETIQUETA).replace(/\s+\S*$/, "")
+  return mayuscula(corta)
+}
+
+export function detalleDeFila(f: FilaNoCalzo): string {
+  const titulo = tituloDeEtiqueta(f.marca, f.redDeMarca)
+  return f.porQue ? `${titulo} · Por qué: ${f.porQue}` : titulo
+}
+
+/** «Asignar a…»: the active values of the group's list, without the fallbacks. */
+export function opcionesDeLista(
+  catalogo: CatalogoDeEtiquetas,
+  l: ListaEditable,
+): { valor: string; etiqueta: string }[] {
+  const deRed = (porRed: Record<Red, ValorDeCatalogo[]>) => (l.red === "instagram" ? porRed.instagram : porRed.linkedin)
+  const valores =
+    l.lista === "publico" ? deRed(catalogo.publico) : l.lista === "dolor" ? deRed(catalogo.dolor) : catalogo[l.lista]
+  return valores
+    .filter((v) => v.activo && !esFueraDeLista(v.valor))
+    .map((v) => ({ valor: v.valor, etiqueta: v.etiqueta }))
 }
