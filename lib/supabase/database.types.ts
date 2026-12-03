@@ -4298,6 +4298,7 @@ export type Database = {
       }
       guardar_borrador_de_lista: {
         Args: {
+          p_base_cambios: number
           p_cambios: Json
           p_lista: string
           p_motivo: string

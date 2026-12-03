@@ -37,7 +37,7 @@ export interface Movida {
 
 const COLUMNAS = "id, estado, motivo, valores, cambios, aprobada_por, aprobada_en"
 
-export const GUARDAR = "select public.guardar_borrador_de_lista($1, $2, $3::jsonb, $4::jsonb, $5) as id"
+export const GUARDAR = "select public.guardar_borrador_de_lista($1, $2, $3::jsonb, $4::jsonb, $5, $6) as id"
 export const DESCARTAR = "select public.descartar_borrador_de_lista($1, $2)"
 export const PUBLICAR = "select public.publicar_lista($1, $2, $3) as resultado"
 export const VOLVER = "select public.volver_a_version($1)"
@@ -73,13 +73,17 @@ export async function guardar(
   valores: readonly Valor[],
   cambios: readonly Cambio[],
   motivo = "",
+  // The operations of the draft the edit was built on; by default the draft as it is now (0 with none).
+  base?: number,
 ): Promise<number | null> {
+  const actual = base ?? (await borrador(c, lista, red))?.cambios.length ?? 0
   const { rows } = await c.query<{ id: number | null }>(GUARDAR, [
     lista,
     red,
     JSON.stringify(valores),
     JSON.stringify(cambios),
     motivo,
+    actual,
   ])
   return rows[0]?.id ?? null
 }

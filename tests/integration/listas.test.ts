@@ -46,7 +46,7 @@ describe("guardar_borrador_de_lista and descartar_borrador_de_lista", () => {
       expect((await vigente(c, "gancho")).id).toBe(v.id)
 
       await asumir(c, comoOtra)
-      expect((await fallaCon(c, GUARDAR, ["gancho", "todas", "[]", "[]", ""])).message).toBe("solo_coni_o_wav")
+      expect((await fallaCon(c, GUARDAR, ["gancho", "todas", "[]", "[]", "", 0])).message).toBe("solo_coni_o_wav")
       expect((await fallaCon(c, DESCARTAR, ["gancho", "todas"])).message).toBe("solo_coni_o_wav")
 
       await asumir(c, comoMantenedor)
@@ -193,6 +193,7 @@ describe("guardar_borrador_de_lista and descartar_borrador_de_lista", () => {
         JSON.stringify(caso.valores(v.valores)),
         JSON.stringify(caso.cambios),
         "",
+        0,
       ])
       expect([error.code, error.message]).toEqual(["22023", caso.error])
     })
@@ -200,19 +201,90 @@ describe("guardar_borrador_de_lista and descartar_borrador_de_lista", () => {
 
   it("refuses a list and network that do not go together", async () => {
     await como(comoConi, async (c) => {
-      expect((await fallaCon(c, GUARDAR, ["dolor", "todas", "[]", "[]", ""])).message).toBe("lista_desconocida")
-      expect((await fallaCon(c, GUARDAR, ["emocion", "linkedin", "[]", "[]", ""])).message).toBe("lista_desconocida")
+      expect((await fallaCon(c, GUARDAR, ["dolor", "todas", "[]", "[]", "", 0])).message).toBe("lista_desconocida")
+      expect((await fallaCon(c, GUARDAR, ["emocion", "linkedin", "[]", "[]", "", 0])).message).toBe("lista_desconocida")
     })
   })
 
-  it("keeps the helpers private", async () => {
+  it("keeps the helpers and the batch's builders private", async () => {
     await como(comoConi, async (c) => {
       const privadas = [
+        "select public.lista_valida('gancho', 'todas')",
+        "select public.lista_marcas('dolor')",
+        "select public.lista_tiene('[]'::jsonb, 'mito')",
+        "select public.lista_activo('[]'::jsonb, 'mito')",
+        "select public.lista_exigir('gancho', 'todas', false)",
         "select public.lista_validar('gancho', 'todas', '[]'::jsonb, '[]'::jsonb, '[]'::jsonb)",
         "select public.lista_fusionar('gancho', 'todas', 'mito', 'escena', 1, 'x')",
         "select public.lista_asignar('dolor', 'linkedin', array[]::uuid[], 'rrhh_tarde')",
+        "select * from public.etiquetas_dudosas()",
+        "select public.llenar_lote_de_etiquetas(gen_random_uuid(), current_date)",
       ]
-      for (const sql of privadas) expect((await fallaCon(c, sql)).code).toBe("42501")
+      for (const sql of privadas) expect([sql, (await fallaCon(c, sql)).code]).toEqual([sql, "42501"])
+    })
+  })
+
+  it("refuses an edit built on a draft that changed since, and takes one built on the draft as it is", async () => {
+    await como(comoConi, async (c) => {
+      const v = await vigente(c, "gancho")
+      const sinMito = retirar(v.valores, "mito")
+      const retiraMito: Cambio[] = [{ accion: "retira", valor: "mito", destino: null }]
+      await guardar(c, "gancho", "todas", sinMito, retiraMito, "", 0)
+      const datos = (base: number, cambios: Cambio[], valores: Valor[]) => [
+        "gancho",
+        "todas",
+        JSON.stringify(valores),
+        JSON.stringify(cambios),
+        "",
+        base,
+      ]
+      const tambienEscena: Cambio[] = [...retiraMito, { accion: "retira", valor: "escena", destino: null }]
+      const sinAmbos = retirar(sinMito, "escena")
+      for (const base of [0, 2]) {
+        const error = await fallaCon(c, GUARDAR, datos(base, tambienEscena, sinAmbos))
+        expect([error.code, error.message]).toEqual(["40001", "borrador_cambiado"])
+      }
+      // Emptying the draft from a stale read would drop what was saved meanwhile, too.
+      expect((await fallaCon(c, GUARDAR, datos(0, [], v.valores))).message).toBe("borrador_cambiado")
+      expect(await guardar(c, "gancho", "todas", sinAmbos, tambienEscena, "", 1)).toEqual(expect.any(Number))
+      expect((await borrador(c, "gancho"))?.cambios).toEqual(tambienEscena)
+    })
+  })
+
+  it("reads a vigente value with an explicit null as the same value without it", async () => {
+    await como(comoPostgres, async (c) => {
+      await c.query(
+        `update public.versiones_de_vocabulario
+            set valores = (select jsonb_agg(case when e->>'valor' = 'escena'
+                                                 then e || '{"descripcion": null}'::jsonb else e end order by o)
+                             from jsonb_array_elements(valores) with ordinality x(e, o))
+          where lista = 'gancho' and estado = 'vigente'`,
+      )
+      const v = await vigente(c, "gancho")
+      expect(v.valores.find((x) => x.valor === "escena")).toHaveProperty("descripcion", null)
+      await asumir(c, comoConi)
+      // The app's shape: no null, so escena is untouched and needs no operation.
+      const sinNulos = v.valores.map((x) =>
+        Object.fromEntries(Object.entries(x).filter(([, valor]) => valor !== null)),
+      ) as Valor[]
+      expect(
+        await guardar(c, "gancho", "todas", retirar(sinNulos, "mito"), [
+          { accion: "retira", valor: "mito", destino: null },
+        ]),
+      ).toEqual(expect.any(Number))
+      // A null stays accepted, and still needs its operation when the field really changes.
+      const conDescripcion = retirar(v.valores, "mito").map((x) =>
+        x.valor === "escena" ? { ...x, descripcion: "Una escena" } : x,
+      )
+      const error = await fallaCon(c, GUARDAR, [
+        "gancho",
+        "todas",
+        JSON.stringify(conDescripcion),
+        JSON.stringify([{ accion: "retira", valor: "mito", destino: null }]),
+        "",
+        1,
+      ])
+      expect(error.message).toBe("valores_invalidos")
     })
   })
 })
@@ -349,6 +421,79 @@ describe("publicar_lista", () => {
           despues: "escena",
           certeza_antes: "media",
         },
+      ])
+    })
+  })
+
+  it("keeps one mark when the claim already has the target in that field and network, logging every fused one", async () => {
+    await como(comoPostgres, async (c) => {
+      await aislar(c)
+      const b = await base(c)
+      const a = await idea(c, b)
+      const conDestino = await marca(c, a, { marca: "problema", red: "linkedin", valor: "liderar_incertidumbre" })
+      const repetida = await marca(c, a, { marca: "problema", red: "linkedin", valor: "rrhh_tarde", certeza: "baja" })
+      const sola1 = await marca(c, a, { marca: "solucion", red: "linkedin", valor: "rrhh_tarde" })
+      const sola2 = await marca(c, a, { marca: "solucion", red: "linkedin", valor: "rrhh_tarde" })
+      const otraRed = await marca(c, a, { marca: "problema", red: "instagram", valor: "techo_profesional" })
+      // The weekly batch points at the mark that goes: its item keeps its row, done (6c-2's on delete set null).
+      await asumir(c, comoConi)
+      expect((await lote(c)).map((f) => f.marca_id)).toEqual([repetida])
+      await asumir(c, comoPostgres)
+      const esperadas = await contar(
+        c,
+        "from public.afirmacion_marcas where marca in ('problema', 'solucion') and red = 'linkedin' and valor = 'rrhh_tarde'",
+      )
+      await asumir(c, comoConi)
+      const antes = await vigente(c, "dolor", "linkedin")
+      const id = await guardar(c, "dolor", "linkedin", retirar(antes.valores, "rrhh_tarde"), [
+        { accion: "fusiona", valor: "rrhh_tarde", destino: "liderar_incertidumbre" },
+      ])
+      expect(await publicar(c, "dolor", "linkedin")).toEqual([
+        { accion: "fusiona", valor: "rrhh_tarde", destino: "liderar_incertidumbre", movidas: esperadas },
+      ])
+      await asumir(c, comoPostgres)
+      const { rows: marcas } = await c.query(
+        "select id, marca, red, valor from public.afirmacion_marcas where afirmacion_id = $1 order by marca, red, id",
+        [a],
+      )
+      const solaQueda = [sola1, sola2].sort()[0]
+      expect(marcas).toEqual([
+        { id: otraRed, marca: "problema", red: "instagram", valor: "techo_profesional" },
+        { id: conDestino, marca: "problema", red: "linkedin", valor: "liderar_incertidumbre" },
+        { id: solaQueda, marca: "solucion", red: "linkedin", valor: "liderar_incertidumbre" },
+      ])
+      const { rows: registro } = await c.query(
+        `select campo, accion, antes, despues, version_id, marca_id from public.correcciones_de_etiqueta
+          where afirmacion_id = $1 order by campo, marca_id`,
+        [a],
+      )
+      const fila = { accion: "fusiona", antes: "rrhh_tarde", despues: "liderar_incertidumbre", version_id: id }
+      expect(registro).toEqual([
+        { ...fila, campo: "problema", marca_id: repetida },
+        ...[sola1, sola2].sort().map((m) => ({ ...fila, campo: "solucion", marca_id: m })),
+      ])
+      const { rows: items } = await c.query(
+        "select marca_id from public.lote_de_etiquetas_items where afirmacion_id = $1",
+        [a],
+      )
+      expect(items).toEqual([{ marca_id: null }])
+    })
+  })
+
+  it("keeps a fused hook type in Coni's «Mis tipos», as its target, once and in her order", async () => {
+    await como(comoPostgres, async (c) => {
+      await c.query(
+        "update public.ajustes set tipos_de_gancho_preferidos = array['mito', 'detras_de_escena', 'confesion', 'escena']",
+      )
+      await asumir(c, comoConi)
+      const v = await vigente(c, "gancho")
+      await guardar(c, "gancho", "todas", retirar(v.valores, "detras_de_escena"), [
+        { accion: "fusiona", valor: "detras_de_escena", destino: "escena" },
+      ])
+      await publicar(c, "gancho", "todas")
+      await asumir(c, comoPostgres)
+      expect((await c.query("select tipos_de_gancho_preferidos as t from public.ajustes")).rows).toEqual([
+        { t: ["mito", "escena", "confesion"] },
       ])
     })
   })

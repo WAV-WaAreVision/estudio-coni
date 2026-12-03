@@ -103,6 +103,8 @@ export function cambiarLista(deps: { db: Db }, c: z.output<typeof CambioDeLista>
       p_valores: nueva.valores.map(valorAJson),
       p_cambios: nueva.cambios.map(cambioAJson),
       p_motivo: leida.borrador?.motivo ?? "",
+      // What the edit was built on: the database refuses it when another save changed the draft since.
+      p_base_cambios: actual.cambios.length,
     })
     if (error) throw rechazoDeLista(`No pude guardar el borrador de ${lista.clave}`, error)
     return {}

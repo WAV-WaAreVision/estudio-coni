@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { SupabaseClient } from "@supabase/supabase-js"
+import pg from "pg"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
 import {
   asignarOtros,
@@ -14,11 +15,11 @@ import { leerAfirmacion } from "@/lib/datos/afirmaciones"
 import { leerLista, leerNoCalzo, leerResumenDeListas } from "@/lib/datos/listas"
 import { leerVocabulario } from "@/lib/datos/vocabulario"
 import { revisionDe } from "@/lib/dominio/biblioteca/etiquetas-de-afirmacion"
-import { type ListaEditable, listaDeClave, TEXTOS_DE_LISTAS } from "@/lib/dominio/listas"
+import { type ListaEditable, listaDeClave, RECHAZOS_DE_LISTA, TEXTOS_DE_LISTAS } from "@/lib/dominio/listas"
 import { versionDeExtraccion } from "@/lib/proveedores/anthropic/afirmaciones"
 import type { Database } from "@/lib/supabase/database.types"
-import { pool } from "./db"
-import { restaurarListas } from "./listas-comun"
+import { asumir, comoConi, pool } from "./db"
+import { ASIGNAR, CONFIRMAR_OTROS, restaurarListas, VOLVER } from "./listas-comun"
 import { clienteDeServicio } from "./servicio"
 import { clienteDeConi, clienteDelMantenedor } from "./sesion-coni"
 import { borrarSembrado, sembrarAutor, sembrarMaterial } from "./siembra-biblioteca"
@@ -247,5 +248,95 @@ describe("Lo que no calzó", () => {
       ok: false,
       error: ERROR_SOLO_CONI,
     })
+  })
+})
+
+/** A transaction as Coni left open, so a test can hold its locks while another one runs. */
+async function abierta(): Promise<pg.PoolClient> {
+  const c = await pool.connect()
+  await c.query("begin")
+  await asumir(c, comoConi)
+  return c
+}
+
+/** The statement's error, or null when it succeeded. */
+const errorDe = (consulta: Promise<unknown>): Promise<pg.DatabaseError | null> =>
+  consulta.then(
+    () => null,
+    (error: unknown) => {
+      if (error instanceof pg.DatabaseError) return error
+      throw error
+    },
+  )
+
+const espera = () => new Promise((listo) => setTimeout(listo, 300))
+
+describe("two of her actions at once", () => {
+  it("refuses an edit built on a draft another save changed meanwhile, in her words", async () => {
+    let otra = false
+    // The other save lands between this action's read of the draft and its write.
+    const carrera = new Proxy(coni, {
+      get(destino, propiedad, receptor) {
+        const valor: unknown = Reflect.get(destino, propiedad, receptor)
+        if (propiedad !== "rpc" || typeof valor !== "function") return valor
+        return async (...args: unknown[]) => {
+          if (args[0] === "guardar_borrador_de_lista" && !otra) {
+            otra = true
+            await cambiarLista({ db: coni }, { clave: "gancho", operacion: { accion: "retira", valor: "mito" } })
+          }
+          return Reflect.apply(valor, destino, args)
+        }
+      },
+    })
+    expect(
+      await cambiarLista({ db: carrera }, { clave: "gancho", operacion: { accion: "retira", valor: "escena" } }),
+    ).toEqual({ ok: false, error: RECHAZOS_DE_LISTA.borrador_cambiado })
+    expect((await leerLista(coni, lista("gancho"))).borrador?.cambios).toEqual([
+      { accion: "retira", valor: "mito", destino: null },
+    ])
+  })
+
+  it("refuses to confirm as Otro a mark a concurrent assignment moved", async () => {
+    const a = await idea(`Carrera ${SUFIJO}`)
+    const m = await marca(a, "problema", "instagram", "otro", "maternidad")
+    const uno = await abierta()
+    const dos = await abierta()
+    try {
+      await uno.query(ASIGNAR, [[m], "techo_profesional"])
+      const confirmar = errorDe(dos.query(CONFIRMAR_OTROS, [[m]]))
+      await espera()
+      await uno.query("commit")
+      expect((await confirmar)?.message).toBe("no_es_otro")
+    } finally {
+      await uno.query("rollback")
+      await dos.query("rollback")
+      uno.release()
+      dos.release()
+    }
+    expect(await valorDe(m)).toEqual({ valor: "techo_profesional", origen: "coni" })
+  })
+
+  it("refuses the second of two concurrent returns to an older version", async () => {
+    await cambiarLista({ db: coni }, { clave: "gancho", operacion: { accion: "retira", valor: "mito" } })
+    await publicarLista({ db: coni }, { clave: "gancho", motivo: "Primera" })
+    await cambiarLista({ db: coni }, { clave: "gancho", operacion: { accion: "retira", valor: "escena" } })
+    await publicarLista({ db: coni }, { clave: "gancho", motivo: "Segunda" })
+    const [primera, inicial] = (await leerLista(coni, lista("gancho"))).anteriores
+    if (!primera || !inicial) throw new Error("Faltan las versiones anteriores")
+    const uno = await abierta()
+    const dos = await abierta()
+    try {
+      await uno.query(VOLVER, [inicial.id])
+      const volver = errorDe(dos.query(VOLVER, [primera.id]))
+      await espera()
+      await uno.query("commit")
+      expect((await volver)?.message).toBe("sin_lista_vigente")
+    } finally {
+      await uno.query("rollback")
+      await dos.query("rollback")
+      uno.release()
+      dos.release()
+    }
+    expect((await leerLista(coni, lista("gancho"))).vigente.id).toBe(inicial.id)
   })
 })

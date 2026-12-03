@@ -9,6 +9,7 @@ import {
   listaDeClave,
   nombreDeLista,
   type Operacion,
+  RECHAZOS_DE_LISTA,
   RUTA_DE_LISTAS,
   rutaDeHistorial,
   rutaDeLista,
@@ -215,5 +216,12 @@ describe("aplicarOperacion", () => {
     expect(rechazo(() => aplicar("emocion", EMOCION, { accion: "fusiona", valor: "otra", destino: "agobio" }))).toBe(
       TEXTOS_DE_LISTAS.protegido,
     )
+  })
+})
+
+describe("RECHAZOS_DE_LISTA", () => {
+  it("asks her to reload when the draft or the vigente list changed under her edit", () => {
+    const recarga = RECHAZOS_DE_LISTA.valores_invalidos
+    expect([RECHAZOS_DE_LISTA.borrador_cambiado, RECHAZOS_DE_LISTA.sin_lista_vigente]).toEqual([recarga, recarga])
   })
 })

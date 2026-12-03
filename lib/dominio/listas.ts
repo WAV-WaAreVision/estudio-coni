@@ -133,10 +133,16 @@ export const TEXTOS_DE_LISTAS = {
 
 const RECARGA = "La lista cambió mientras la editabas. Recarga la página."
 
-/** The refusals of 20261203000100's functions she can cause, in her words. Session refusals are ERROR_SOLO_CONI. */
+/**
+ * The refusals of 20261203000100's and 20261203000200's functions she can cause, in her words. Session refusals are
+ * ERROR_SOLO_CONI.
+ */
 export const RECHAZOS_DE_LISTA: Readonly<Record<string, string>> = {
   valores_invalidos: RECARGA,
   cambios_invalidos: RECARGA,
+  // Another save changed the draft, or a publication or a return replaced the vigente version, while she edited.
+  borrador_cambiado: RECARGA,
+  sin_lista_vigente: RECARGA,
   lista_cerrada: TEXTOS_DE_LISTAS.listaCerrada,
   valor_repetido: TEXTOS_DE_LISTAS.etiquetaRepetida,
   valor_desconocido: TEXTOS_DE_LISTAS.valorDesconocido,
