@@ -586,6 +586,55 @@ describe("publicar_lista", () => {
     })
   })
 
+  it("keeps Coni's decision when the fused mark is hers and the claim's target mark is not", async () => {
+    await como(comoPostgres, async (c) => {
+      await aislar(c)
+      const b = await base(c)
+      const a = await idea(c, b)
+      // problema: her fused mark against the extraction's target. solucion: both hers.
+      const deExtraccion = await marca(c, a, { marca: "problema", red: "linkedin", valor: "liderar_incertidumbre" })
+      const suya = await marca(c, a, { marca: "problema", red: "linkedin", valor: "rrhh_tarde", origen: "coni" })
+      const suyaDestino = await marca(c, a, {
+        marca: "solucion",
+        red: "linkedin",
+        valor: "liderar_incertidumbre",
+        origen: "coni",
+      })
+      const suyaFusionada = await marca(c, a, {
+        marca: "solucion",
+        red: "linkedin",
+        valor: "rrhh_tarde",
+        origen: "coni",
+      })
+      await asumir(c, comoConi)
+      const antes = await vigente(c, "dolor", "linkedin")
+      const id = await guardar(c, "dolor", "linkedin", retirar(antes.valores, "rrhh_tarde"), [
+        { accion: "fusiona", valor: "rrhh_tarde", destino: "liderar_incertidumbre" },
+      ])
+      const [movida] = await publicar(c, "dolor", "linkedin")
+      expect(movida?.movidas).toBeGreaterThanOrEqual(2)
+      await asumir(c, comoPostgres)
+      const { rows: marcas } = await c.query(
+        `select id, marca, valor, origen, version_id from public.afirmacion_marcas where afirmacion_id = $1
+          order by marca, id`,
+        [a],
+      )
+      expect(marcas).toEqual([
+        { id: suya, marca: "problema", valor: "liderar_incertidumbre", origen: "coni", version_id: id },
+        { id: suyaDestino, marca: "solucion", valor: "liderar_incertidumbre", origen: "coni", version_id: null },
+      ])
+      expect(marcas.map((m) => m.id)).not.toContain(deExtraccion)
+      const { rows: registro } = await c.query(
+        `select campo, accion, marca_id from public.correcciones_de_etiqueta where afirmacion_id = $1 order by campo`,
+        [a],
+      )
+      expect(registro).toEqual([
+        { campo: "problema", accion: "fusiona", marca_id: suya },
+        { campo: "solucion", accion: "fusiona", marca_id: suyaFusionada },
+      ])
+    })
+  })
+
   it("keeps a fused hook type in Coni's «Mis tipos», as its target, once and in her order", async () => {
     await como(comoPostgres, async (c) => {
       await c.query(

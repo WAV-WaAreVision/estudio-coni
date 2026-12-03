@@ -158,6 +158,97 @@ begin
 end
 $$;
 
+-- Every tag of the list's value moves to the target with the new version, one 6c-1 log row each with `accion =
+-- 'fusiona'`. Hidden claims too: the value is gone from the list for all of them. As 20261203000200, except who keeps
+-- the claim's one mark when it already has the target in that field and network: before, always the target's mark.
+-- Now a fused mark that is Coni's decision (`origen = 'coni'`) keeps it over a target mark that is not, moving to the
+-- target and taking the other's place; otherwise the fused one goes. Either way its log row keeps the fused mark's id.
+create or replace function public.lista_fusionar(
+  p_lista text, p_red text, p_valor text, p_destino text, p_version integer, p_por_que text
+) returns integer
+language plpgsql set search_path = '' as $$
+declare
+  m public.afirmacion_marcas;
+  n integer := 0;
+begin
+  if p_lista in ('publico', 'dolor', 'emocion') then
+    for m in
+      select mk.* from public.afirmacion_marcas mk
+       where mk.valor = p_valor and mk.marca = any (public.lista_marcas(p_lista))
+         and (p_lista = 'emocion' or mk.red = p_red)
+       order by mk.id
+       for update
+    loop
+      -- No claim carries one value twice (two marks of the fused value leave one). A removed mark's log rows keep its
+      -- id, as 6c-2's `quita` does; the log has no foreign key to the marks, and a batch item on it is left done (set
+      -- null).
+      if not exists (
+           select 1 from public.afirmacion_marcas o
+           where o.afirmacion_id = m.afirmacion_id and o.marca = m.marca and o.red = m.red
+             and o.valor = p_destino and o.id <> m.id
+         ) then
+        update public.afirmacion_marcas set valor = p_destino, version_id = p_version where id = m.id;
+      elsif m.origen = 'coni' and not exists (
+           select 1 from public.afirmacion_marcas o
+           where o.afirmacion_id = m.afirmacion_id and o.marca = m.marca and o.red = m.red
+             and o.valor = p_destino and o.id <> m.id and o.origen = 'coni'
+         ) then
+        delete from public.afirmacion_marcas o
+         where o.afirmacion_id = m.afirmacion_id and o.marca = m.marca and o.red = m.red
+           and o.valor = p_destino and o.id <> m.id;
+        update public.afirmacion_marcas set valor = p_destino, version_id = p_version where id = m.id;
+      else
+        delete from public.afirmacion_marcas where id = m.id;
+      end if;
+      insert into public.correcciones_de_etiqueta
+        (afirmacion_id, campo, red, accion, antes, despues, por_que, certeza_antes, version_id, marca_id)
+      values (m.afirmacion_id, m.marca, m.red, 'fusiona', p_valor, p_destino, p_por_que, m.certeza, p_version, m.id);
+      n := n + 1;
+    end loop;
+  elsif p_lista = 'gancho' then
+    with movidos as (
+      update public.ganchos g set tipo = p_destino, version_id = p_version
+       where g.tipo = p_valor
+      returning g.afirmacion_id, g.certeza
+    ), registro as (
+      insert into public.correcciones_de_etiqueta
+        (afirmacion_id, campo, red, accion, antes, despues, por_que, certeza_antes, version_id)
+      select afirmacion_id, 'tipo_de_gancho', 'todas', 'fusiona', p_valor, p_destino, p_por_que, certeza, p_version
+        from movidos
+      returning 1
+    )
+    select count(*) into n from registro;
+    -- «Mis tipos» follows the fusion: the target takes the fused type's place, once, in her order.
+    update public.ajustes
+       set tipos_de_gancho_preferidos = array(
+         select t from unnest(array_replace(tipos_de_gancho_preferidos, p_valor, p_destino)) with ordinality u(t, o)
+         group by t
+         order by min(o)
+       )
+     where p_valor = any (tipos_de_gancho_preferidos);
+  elsif p_lista = 'tipo' then
+    with movidas as (
+      update public.afirmaciones a set tipo = p_destino where a.tipo = p_valor returning a.id
+    ), registro as (
+      insert into public.correcciones_de_etiqueta (afirmacion_id, campo, red, accion, antes, despues, por_que, version_id)
+      select id, 'tipo', 'todas', 'fusiona', p_valor, p_destino, p_por_que, p_version from movidas
+      returning 1
+    )
+    select count(*) into n from registro;
+  else
+    with movidas as (
+      update public.afirmaciones a set evidencia = p_destino where a.evidencia = p_valor returning a.id
+    ), registro as (
+      insert into public.correcciones_de_etiqueta (afirmacion_id, campo, red, accion, antes, despues, por_que, version_id)
+      select id, 'evidencia', 'todas', 'fusiona', p_valor, p_destino, p_por_que, p_version from movidas
+      returning 1
+    )
+    select count(*) into n from registro;
+  end if;
+  return n;
+end
+$$;
+
 -- As 20261203000100 and 000200: the app's functions only for a session.
 revoke execute on function
   public.guardar_borrador_de_lista(text, text, jsonb, jsonb, text, integer),
