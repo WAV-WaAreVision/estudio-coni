@@ -2,14 +2,14 @@ import { expect, type Page } from "@playwright/test"
 import { sembrarIdea } from "../integration/siembra"
 import { sembrarEscena } from "./escena"
 
-// The app's pinned bars (change 28a, WCAG 2.2 SC 2.4.11): the nav (bottom on a phone, top from md), the batch bar and
-// the idea's actions that float above the nav, and the sign bar. A control inside one of them is the bar's own.
-const BARRAS = ".nav-inferior, [data-barra-de-lote], [data-barra-flotante], [data-barra-de-firma]"
+// What is pinned over the page (change 28a, WCAG 2.2 SC 2.4.11): the nav (bottom on a phone, top from md), the batch
+// bar and the idea's actions that float above the nav, the sign bar, and a toast while it shows. A control inside one
+// of them is checked against the others, never against its own.
+const FIJOS = ".nav-inferior, [data-barra-de-lote], [data-barra-flotante], [data-barra-de-firma], .aviso"
 
 interface Foco {
   nombre: string
   primero: boolean
-  enUnaBarra: boolean
   arriba: number
   abajo: number
   tapadoPor: string[]
@@ -17,8 +17,8 @@ interface Foco {
 
 /**
  * Walks the page once around with Tab (from the top) or Shift+Tab (from the end) and lists every control that, once
- * focused, is not whole inside the window or overlaps a pinned bar. Fails when the walk checked no control, so an
- * empty list always means something was walked.
+ * focused, is not whole inside the window or overlaps something pinned other than its own bar. Fails when the walk
+ * checked no control, so an empty list always means something was walked.
  */
 export async function tapadosAlTabular(page: Page, hacia: "adelante" | "atras"): Promise<string[]> {
   await page.evaluate((atras) => {
@@ -36,7 +36,7 @@ export async function tapadosAlTabular(page: Page, hacia: "adelante" | "atras"):
       if (!(nodo instanceof HTMLElement) || nodo === document.body) return null
       const primero = nodo.hasAttribute("data-primer-foco")
       if (!document.querySelector("[data-primer-foco]")) nodo.setAttribute("data-primer-foco", "")
-      const barras = [...document.querySelectorAll<HTMLElement>(selector)]
+      const fijos = [...document.querySelectorAll<HTMLElement>(selector)]
       const medido = nodo.getBoundingClientRect()
       // A visually hidden input (a choice row's radio) is seen through its label.
       const caja =
@@ -47,36 +47,34 @@ export async function tapadosAlTabular(page: Page, hacia: "adelante" | "atras"):
         ? caja.top < -0.5 || caja.bottom > window.innerHeight + 0.5
         : caja.top < -0.5 || caja.top >= window.innerHeight
       if (fuera) tapadoPor.push("fuera de la ventana")
-      for (const barra of barras) {
-        if (barra.contains(nodo)) continue
-        const posicion = getComputedStyle(barra).position
+      for (const fijo of fijos) {
+        if (fijo.contains(nodo)) continue
+        const posicion = getComputedStyle(fijo).position
         if (posicion !== "sticky" && posicion !== "fixed") continue
-        const b = barra.getBoundingClientRect()
+        const b = fijo.getBoundingClientRect()
         const cruza =
           caja.left < b.right - 0.5 &&
           caja.right > b.left + 0.5 &&
           caja.top < b.bottom - 0.5 &&
           caja.bottom > b.top + 0.5
-        if (cruza) tapadoPor.push(barra.getAttribute("aria-label") ?? barra.className.split(" ")[0] ?? barra.tagName)
+        if (cruza) tapadoPor.push(fijo.getAttribute("aria-label") ?? fijo.className.split(" ")[0] ?? fijo.tagName)
       }
       const texto = (nodo.textContent ?? "").trim().slice(0, 40)
       return {
         nombre: nodo.getAttribute("aria-label") ?? (texto || nodo.tagName),
         primero,
-        enUnaBarra: barras.some((barra) => barra.contains(nodo)),
         arriba: Math.round(caja.top),
         abajo: Math.round(caja.bottom),
         tapadoPor,
       }
-    }, BARRAS)
+    }, FIJOS)
     if (!foco) continue
     if (foco.primero) break
-    if (foco.enUnaBarra) continue
     revisados++
     if (foco.tapadoPor.length > 0)
       tapados.push(`${foco.nombre} (${foco.arriba}..${foco.abajo}): ${foco.tapadoPor.join(", ")}`)
   }
-  expect(revisados, "no control outside the bars took the focus").toBeGreaterThan(0)
+  expect(revisados, "no control took the focus").toBeGreaterThan(0)
   return tapados
 }
 
