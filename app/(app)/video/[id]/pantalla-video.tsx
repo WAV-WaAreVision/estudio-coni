@@ -24,6 +24,7 @@ import { VolverInteligente } from "@/components/ui/volver-inteligente"
 import { useAccion } from "@/components/use-accion"
 import { useFirma } from "@/components/use-firma"
 import { TEXTO_ALGO_FALLO } from "@/lib/diseno/para-coni"
+import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import { type Destino, nombreDeDestinos } from "@/lib/dominio/destinos"
 import { textoDeLinkedinDesdeInstagram } from "@/lib/dominio/linkedin"
 import { etiquetaDePilar, type PilarVisible } from "@/lib/dominio/pilares"
@@ -66,8 +67,8 @@ export interface DatosDeVideo {
   zona: string
   /** Her schedule hour (`19:00`): where "Otra fecha y hora" starts. */
   horaDelRitmo: string
-  /** "US$ 2,40": what re-recording costs; null when the setup cannot say. */
-  costoDeRegrabar: string | null
+  /** What re-recording reserves in dollars; null when the setup cannot say. */
+  costoDeRegrabarUsd: number | null
   explicacion: string | null
   /** She has never opened a ready video before: show "Así se ve tu avatar". */
   primeraVez: boolean
@@ -94,6 +95,10 @@ export function PantallaVideo({ datos }: { datos: DatosDeVideo }) {
   })
   const fechaElegida = eleccionDeFecha.fecha
   const [regrabando, setRegrabando] = useState(false)
+  const precioDeRegrabar =
+    datos.costoDeRegrabarUsd === null
+      ? null
+      : textoDePrecio(costoDeAccion({ tipo: "reintentar-video", estimadoUsd: datos.costoDeRegrabarUsd }))
   const [aviso, setAviso] = useState<string | null>(null)
   // Stable, so a re-render while the toast is up does not restart its 8 s.
   const cerrarAviso = useCallback(() => setAviso(null), [])
@@ -264,7 +269,7 @@ export function PantallaVideo({ datos }: { datos: DatosDeVideo }) {
               <ConfirmacionEnLinea
                 trato="destructivo"
                 pregunta={`Se vuelve a grabar con tu avatar y este video se descarta.${
-                  datos.costoDeRegrabar ? ` Regrabar cuesta unos ${datos.costoDeRegrabar}.` : ""
+                  precioDeRegrabar ? ` Regrabar cuesta ${precioDeRegrabar}.` : ""
                 } ¿Seguro?`}
                 confirmar="Sí, regrabar"
                 volver="Volver"
@@ -283,7 +288,7 @@ export function PantallaVideo({ datos }: { datos: DatosDeVideo }) {
                   variante="secundario"
                   tamano="chico"
                   className="w-full"
-                  precio={datos.costoDeRegrabar ?? undefined}
+                  precio={precioDeRegrabar ?? undefined}
                   onClick={() => setRegrabando(true)}
                 >
                   Regrabar video

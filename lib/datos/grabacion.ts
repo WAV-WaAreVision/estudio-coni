@@ -3,6 +3,7 @@ import { urlParaVer } from "@/lib/acciones/medios"
 import { leerPresupuesto } from "@/lib/datos/pantallas"
 import { leerPausasAbiertas } from "@/lib/datos/pausas"
 import { type FilaDePieza, leerPieza, leerProduccion } from "@/lib/datos/repositorio"
+import { textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import { estimarSegundos } from "@/lib/dominio/estimaciones"
 import { textoParaVoz } from "@/lib/dominio/etiquetas"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
@@ -33,6 +34,8 @@ export interface BotonesDeGrabacion {
   /** The cost of her voice split for the layout: «US$ 0,33» and «~1.100 caracteres». */
   montoVoz: string
   unidadVoz: string
+  /** The voice's price on its buttons: «cerca de US$ 0,33». `montoVoz` stays for the email to Federico. */
+  precioVoz: string
   saldoVoz: string
   /** A paused ElevenLabs, or what to top up when its balance or the month's cap does not reach; null lets it work. */
   bloqueoVoz: string | null
@@ -97,6 +100,7 @@ export function presentarGrabacion(entrada: {
   return {
     montoVoz: costoVozPartido.monto,
     unidadVoz: costoVozPartido.unidad,
+    precioVoz: textoDePrecio(usdVoz),
     saldoVoz: lineaDeSaldoVoz(saldos.elevenlabs, entrada.zona),
     saldoVideo: lineaDeSaldoVideo(saldos.heygen),
     montoVideo: dolares(usdVideo),

@@ -1,4 +1,5 @@
 // lib/dominio/saldos.ts
+import { textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import { VENTANA_DESHACER_MS } from "@/lib/dominio/estados"
 import { dolares } from "@/lib/formato"
 
@@ -79,5 +80,5 @@ export function costoDeVoz(caracteres: number, usd: number): CostoPartido {
 /** The consequence under gate 1's track (design 2026-10-16, decision 9): what the signature does, its cost, the undo. */
 export function lineaDeFirma(video: { segundos: number; usd: number } | null): string {
   const ventana = `${VENTANA_DESHACER_MS / 1000} s para deshacer`
-  return video === null ? `Graba el video · ${ventana}` : `Graba el video · ${dolares(video.usd)} · ${ventana}`
+  return video === null ? `Graba el video · ${ventana}` : `Graba el video · ${textoDePrecio(video.usd)} · ${ventana}`
 }

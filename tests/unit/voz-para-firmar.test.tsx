@@ -12,6 +12,7 @@ vi.mock("@/app/(app)/acciones-avisar", () => ({ avisarAFedericoAccion: vi.fn() }
 const SEGUNDOS = 20
 const BOTONES = {
   montoVoz: "US$ 0,33",
+  precioVoz: "cerca de US$ 0,33",
   unidadVoz: "~1.100 caracteres",
   saldoVoz: "ElevenLabs: te quedan 23.400 de 100.000 caracteres.",
   saldoVideo: "Saldo de API de HeyGen: US$ 12,00. Es aparte de tu plan de HeyGen.",
@@ -69,7 +70,7 @@ describe("VozParaFirmar", () => {
       />,
     )
     expect(screen.getByRole("alert")).toHaveTextContent("Este intento no se cobró.")
-    expect(screen.getByRole("button", { name: "Preparar mi voz, cuesta US$ 0,33" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Preparar mi voz, cuesta cerca de US$ 0,33" })).toBeInTheDocument()
   })
 
   it("says nothing about money when the outcome is unknown", () => {
@@ -84,7 +85,7 @@ describe("VozParaFirmar", () => {
       />,
     )
     expect(screen.getByRole("alert")).not.toHaveTextContent(/cobr/i)
-    expect(screen.getByRole("button", { name: "Preparar mi voz, cuesta US$ 0,33" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Preparar mi voz, cuesta cerca de US$ 0,33" })).toBeInTheDocument()
   })
 
   it("does not say it outside a failure, even if an older attempt was refused", () => {
@@ -162,7 +163,7 @@ describe("VozParaFirmar", () => {
     const detalle = screen.getByText("Detalle para WAV").closest("details") as HTMLElement
     expect(detalle).not.toHaveAttribute("open")
     expect(detalle).toContainElement(screen.getByText(BOTONES.saldoVoz))
-    const boton = screen.getByRole("button", { name: "Preparar mi voz, cuesta US$ 0,33" })
+    const boton = screen.getByRole("button", { name: "Preparar mi voz, cuesta cerca de US$ 0,33" })
     fireEvent.click(boton)
     await waitFor(() => expect(pedirVozAccion).toHaveBeenCalledWith("p1", 5, false))
   })
@@ -223,7 +224,7 @@ describe("VozParaFirmar", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Cuando Federico lo arregle, puedes intentarlo otra vez.")
     // Telling him comes first: the button sits before the paid try.
     const avisar = screen.getByRole("button", { name: "Avisar a Federico" })
-    const accion = screen.getByRole("button", { name: "Preparar mi voz, cuesta US$ 0,33" })
+    const accion = screen.getByRole("button", { name: "Preparar mi voz, cuesta cerca de US$ 0,33" })
     expect(avisar.compareDocumentPosition(accion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(accion).not.toHaveClass("bg-tinta")
     expect(accion).toHaveClass("bg-piedra")
@@ -243,7 +244,7 @@ describe("VozParaFirmar", () => {
         sinGuardar={false}
       />,
     )
-    expect(screen.getByRole("button", { name: "Preparar mi voz, cuesta US$ 0,33" })).toHaveClass("bg-tinta")
+    expect(screen.getByRole("button", { name: "Preparar mi voz, cuesta cerca de US$ 0,33" })).toHaveClass("bg-tinta")
   })
 
   it("offers trying again after a provider's passing refusal, while 'Preparar mi voz' is open", () => {
@@ -378,7 +379,7 @@ describe("GrabarDeNuevo", () => {
         sinGuardar={false}
       />,
     )
-    fireEvent.click(screen.getByRole("button", { name: "Grabar la voz de nuevo, cuesta US$ 0,33" }))
+    fireEvent.click(screen.getByRole("button", { name: "Grabar la voz de nuevo, cuesta cerca de US$ 0,33" }))
     await waitFor(() => expect(pedirVozAccion).toHaveBeenCalledWith("p1", 5, true))
     expect(screen.getByText("Detalle para WAV").closest("details")).toContainElement(screen.getByText(BOTONES.saldoVoz))
   })

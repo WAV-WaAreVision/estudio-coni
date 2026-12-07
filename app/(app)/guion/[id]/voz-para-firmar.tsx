@@ -164,7 +164,7 @@ export function VozParaFirmar({
                 variante={necesitaFederico ? "secundario" : "primario"}
                 tamano={necesitaFederico ? "chico" : "grande"}
                 className={necesitaFederico ? "w-full" : undefined}
-                precio={botones?.montoVoz}
+                precio={botones?.precioVoz}
                 cargando={pedir.pendiente}
                 deshabilitado={razon !== null}
                 aria-describedby={razon !== null ? idRazon : undefined}
@@ -208,7 +208,7 @@ export function GrabarDeNuevo({
         variante="secundario"
         tamano="chico"
         className="w-full"
-        precio={datos.botones?.montoVoz}
+        precio={datos.botones?.precioVoz}
         cargando={pedir.pendiente}
         deshabilitado={razon !== null}
         aria-describedby={razon !== null ? idRazon : undefined}

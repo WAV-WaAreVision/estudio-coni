@@ -98,7 +98,7 @@ describe("líneas", () => {
 
 describe("lineaDeFirma", () => {
   it("says what the signature does, what it costs and how long she has to undo it", () => {
-    expect(lineaDeFirma({ segundos: 52.4, usd: 3.48 })).toBe("Graba el video · US$ 3,48 · 8 s para deshacer")
+    expect(lineaDeFirma({ segundos: 52.4, usd: 3.48 })).toBe("Graba el video · cerca de US$ 3,48 · 8 s para deshacer")
   })
 
   it("still says what it does and the undo window when the cost cannot be read", () => {

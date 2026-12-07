@@ -1,3 +1,4 @@
+import { textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import { semanaDe } from "@/lib/dominio/fechas"
 import { NOMBRE_DE_RED, type PilarDeRed, type Red } from "@/lib/dominio/pilares"
 import { dolares } from "@/lib/formato"
@@ -26,7 +27,7 @@ export function estimarCostoDelMotor(costos: readonly number[]): number {
 }
 
 export function textoDeCosto(usd: number): string {
-  return `Cuesta cerca de ${dolares(usd)}`
+  return `Cuesta ${textoDePrecio(usd)}`
 }
 
 export const YA_PROPUSO = "El motor ya propuso ideas esta semana. Puedes pedir otras desde el lunes."
