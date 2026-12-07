@@ -44,6 +44,8 @@ export interface Puerta {
   estado: string
   /** The reel's gate 1 keeps the focus on «Deshacer» (The Undo Window Rule); the rest focus the confirmation. */
   deshacer: boolean
+  /** Its post-signature screen polls every 4 s (the render or the build is running); a scheduled piece does not. */
+  sondea: boolean
 }
 
 async function elegirEstudio(page: Page) {
@@ -68,6 +70,7 @@ export const GUION: Puerta = {
   confirmacion: /^Firmaste$/,
   estado: "en_render",
   deshacer: true,
+  sondea: true,
 }
 
 export const VIDEO: Puerta = {
@@ -83,6 +86,7 @@ export const VIDEO: Puerta = {
   confirmacion: /^Programado para el /,
   estado: "programado",
   deshacer: false,
+  sondea: false,
 }
 
 export const CARRUSEL_1: Puerta = {
@@ -94,6 +98,7 @@ export const CARRUSEL_1: Puerta = {
   confirmacion: new RegExp(`^${ARMANDO}`),
   estado: "armando_carrusel",
   deshacer: false,
+  sondea: true,
 }
 
 export const CARRUSEL_2: Puerta = {
@@ -108,6 +113,7 @@ export const CARRUSEL_2: Puerta = {
   confirmacion: /^Programado para el /,
   estado: "programado",
   deshacer: false,
+  sondea: false,
 }
 
 export const PUERTAS = [GUION, VIDEO, CARRUSEL_1, CARRUSEL_2] as const

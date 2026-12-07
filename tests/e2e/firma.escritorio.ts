@@ -62,9 +62,13 @@ for (const puerta of PUERTAS) {
     else await focoEn(page, puerta.confirmacion)
     expect(await leerFila(id)).toMatchObject({ estado: puerta.estado, version: vista + 1 })
 
-    await page.waitForTimeout(4_500)
-    await expect(page).toHaveURL(conFirmada(vista + 1))
-    await expect(siguienteA(page)).toBeVisible()
+    // A screen that polls redraws on its own address with `?v=`: the signed address and the view stay. A scheduled
+    // piece's screen does not poll, so there is no redraw to wait for.
+    if (puerta.sondea) {
+      await esperarRedibujos(page, 1)
+      await expect(page).toHaveURL(conFirmada(vista + 1))
+      await expect(siguienteA(page)).toBeVisible()
+    }
   })
 }
 
