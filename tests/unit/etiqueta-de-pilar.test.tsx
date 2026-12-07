@@ -1,5 +1,9 @@
 import { render, screen, within } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+// «Volver» reads the screen from the router.
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useSearchParams: () => new URLSearchParams() }))
+
 import { FilaDeTemas } from "@/app/(app)/biblioteca/temas/fila-de-temas"
 import { EstadoSencillo } from "@/components/estado-sencillo"
 import { FilaPieza } from "@/components/fila-pieza"

@@ -1,6 +1,13 @@
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+const navegacion = vi.hoisted(() => ({ ruta: "/guion/p1", busqueda: "" }))
+vi.mock("next/navigation", () => ({
+  usePathname: () => navegacion.ruta,
+  useSearchParams: () => new URLSearchParams(navegacion.busqueda),
+}))
+
 import { VolverInteligente } from "@/components/ui/volver-inteligente"
 
 const desde = (anterior: string | null, ruta = "/guion/p1") =>
@@ -8,7 +15,8 @@ const desde = (anterior: string | null, ruta = "/guion/p1") =>
 
 beforeEach(() => {
   sessionStorage.clear()
-  window.history.replaceState({}, "", "/guion/p1")
+  navegacion.ruta = "/guion/p1"
+  navegacion.busqueda = ""
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -38,10 +46,17 @@ describe("VolverInteligente (change 28a)", () => {
   })
 
   it("goes to Inicio from a notice, even after navigating inside the app", () => {
-    window.history.replaceState({}, "", "/guion/p1?desde=aviso")
+    navegacion.busqueda = "desde=aviso"
     desde("/calendario")
     render(<VolverInteligente />)
     expect(screen.getByRole("link", { name: "Inicio" })).toHaveAttribute("href", "/")
+  })
+
+  it("reads the screen from the router, not the address, which Next updates after drawing the new screen", () => {
+    window.history.replaceState({}, "", "/calendario")
+    desde("/calendario?vista=agenda")
+    render(<VolverInteligente />)
+    expect(screen.getByRole("link", { name: "Volver" })).toHaveAttribute("href", "/calendario?vista=agenda")
   })
 
   it("switches to Volver once the tracker writes the trail after it mounted", () => {
