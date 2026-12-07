@@ -115,6 +115,7 @@ describe("PantallaPuerta2Carrusel", () => {
     render(<PantallaPuerta2Carrusel datos={DATOS} />)
     expect(screen.getByRole("button", { name: "Ver texto completo" })).toHaveAttribute("aria-expanded", "false")
     fireEvent.click(screen.getByText("Pedir cambio"))
+    expect(screen.getByRole("button", { name: "Pedir este cambio, cuesta cerca de US$ 0,50" })).toBeInTheDocument()
     expect(screen.getByRole("radio", { name: /El texto/ })).toBeInTheDocument()
     expect(screen.getByRole("radio", { name: /El diseño/ })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Descartar esta pieza" })).toBeInTheDocument()
