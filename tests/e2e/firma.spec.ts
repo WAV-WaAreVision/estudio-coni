@@ -115,6 +115,7 @@ test("a signature with no network says each retry, drops calmly, and signs once 
 
 test("«Volver a la pieza» closes the dropped block and sliding again signs", async ({ page }) => {
   const id = await CARRUSEL_1.sembrar()
+  const vista = (await leerFila(id)).version
   let caida = true
   await page.route(esLaFirma(id), (ruta) =>
     ruta.request().method() === "POST" && caida ? ruta.abort("internetdisconnected") : ruta.fallback(),
@@ -128,6 +129,8 @@ test("«Volver a la pieza» closes the dropped block and sliding again signs", a
   caida = false
   await firmar(page)
   await expect(page.getByText(ARMANDO)).toBeVisible()
+  // Signed exactly once: one version step and one build started.
+  expect(await leerFila(id)).toMatchObject({ estado: "armando_carrusel", version: vista + 1 })
   expect(armados()).toHaveLength(1)
 })
 
