@@ -21,7 +21,9 @@ export function EstadoDeFirma({
 }) {
   return (
     <>
-      <p data-testid="anuncio-de-firma" aria-live="polite" className="text-meta text-apagado empty:hidden">
+      {/* Empty, it takes no room but stays in the accessibility tree (sr-only, never display none), so VoiceOver
+          already tracks it when the first retry is written into it. */}
+      <p data-testid="anuncio-de-firma" aria-live="polite" className="text-meta text-apagado empty:sr-only">
         {firma.anuncio}
       </p>
       {firma.caida ? (

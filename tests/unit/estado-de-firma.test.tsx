@@ -19,6 +19,15 @@ describe("EstadoDeFirma", () => {
     expect(region).toBeEmptyDOMElement()
   })
 
+  it("keeps that region in the accessibility tree while it is empty: never display none", () => {
+    render(<EstadoDeFirma firma={firma()} idDelTitulo="titulo" />)
+    const region = screen.getByTestId("anuncio-de-firma")
+    // VoiceOver often misses the first change of a region that enters the tree and changes at once.
+    expect(region.className).not.toMatch(/(^|\s)([\w-]+:)*hidden(\s|$)/)
+    expect(region).not.toHaveAttribute("hidden")
+    expect(region).not.toHaveAttribute("aria-hidden")
+  })
+
   it("says the retry in that region", () => {
     render(<EstadoDeFirma firma={firma({ anuncio: "Reintentando solo · 2 de 3" })} idDelTitulo="titulo" />)
     expect(screen.getByTestId("anuncio-de-firma")).toHaveTextContent("Reintentando solo · 2 de 3")
