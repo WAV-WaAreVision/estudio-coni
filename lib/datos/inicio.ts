@@ -2,9 +2,11 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { leerPausasDeInicio } from "@/lib/datos/pausas"
 import { destinosDe, pendientesDe } from "@/lib/dominio/destinos"
 import { tipoDePieza } from "@/lib/dominio/estados"
+import { diaCorto } from "@/lib/dominio/fechas"
 import type { IdeaDelBanco } from "@/lib/dominio/ideas"
 import type { MotivoDePausa, ProveedorConPausa } from "@/lib/dominio/pausas"
-import type { PiezaDeInicio } from "@/lib/inicio/modelo"
+import { etiquetaDeSiguiente, rutaDeFirma, siguientePorFirmar } from "@/lib/dominio/siguiente-por-firmar"
+import { ESPERAN_FIRMA, type PiezaDeInicio } from "@/lib/inicio/modelo"
 import type { Database } from "@/lib/supabase/database.types"
 
 type Db = SupabaseClient<Database>
@@ -91,4 +93,35 @@ export async function leerDatosDeInicio(db: Db, ahora: number): Promise<DatosDeI
     zona: ajustes.data?.zona ?? "America/Santiago",
     motorSemanalActivo: ajustes.data?.motor_semanal_activo ?? true,
   }
+}
+
+/** «Siguiente: …» after a signature: where to go and what it says, or null when nothing else waits (change 28b). */
+export async function leerSiguientePorFirmar(
+  db: Db,
+  firmadaId: string,
+): Promise<{ href: string; etiqueta: string } | null> {
+  const [piezas, ajustes] = await Promise.all([
+    db
+      .from("piezas")
+      .select("id, tipo, estado, creada_en, fechas_propuestas(publicar_en)")
+      .in("estado", [...ESPERAN_FIRMA])
+      .neq("id", firmadaId),
+    db.from("ajustes").select("zona").maybeSingle(),
+  ])
+  if (piezas.error) throw fallo("No pude leer las piezas por firmar", piezas.error)
+  if (ajustes.error) throw fallo("No pude leer los ajustes", ajustes.error)
+  const siguiente = siguientePorFirmar(
+    piezas.data.map((fila) => ({
+      id: fila.id,
+      tipo: tipoDePieza(fila.tipo),
+      estado: fila.estado,
+      creadaEn: fila.creada_en,
+      fechaPropuesta: fila.fechas_propuestas?.publicar_en ?? null,
+    })),
+    firmadaId,
+  )
+  if (siguiente === null) return null
+  const zona = ajustes.data?.zona ?? "America/Santiago"
+  const dia = siguiente.fechaPropuesta ? diaCorto(siguiente.fechaPropuesta, zona) : null
+  return { href: rutaDeFirma(siguiente), etiqueta: etiquetaDeSiguiente(siguiente, dia) }
 }
