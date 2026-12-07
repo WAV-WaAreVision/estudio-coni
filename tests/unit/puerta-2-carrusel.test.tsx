@@ -8,7 +8,11 @@ vi.mock("@/app/(app)/piezas/acciones", () => ({
   pedirCambioDeCarruselAccion: vi.fn(),
   descartarAccion: vi.fn(),
 }))
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}))
 
 import { PantallaPuerta2Carrusel } from "@/app/(app)/guion/[id]/puerta-2-carrusel"
 

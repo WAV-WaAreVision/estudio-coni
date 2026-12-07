@@ -5,6 +5,7 @@ import { MomentoDeCierre } from "@/components/momento-de-cierre"
 import { ExplicacionParaConi } from "@/components/ui/detalle-para-wav"
 import { LineaDeEstado } from "@/components/ui/linea-de-estado"
 import { urlParaVer } from "@/lib/acciones/medios"
+import { seguirMarcaDeAviso } from "@/lib/avisos/tipos"
 import {
   leerContextoDeFechas,
   leerCostoDeGrabar,
@@ -30,15 +31,22 @@ import { PorSubir } from "./por-subir"
 
 const segundosDe = (guion: string | null) => (guion ? Math.round(estimarSegundos(guion)) : undefined)
 
-export default async function PaginaDeVideo({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
+export default async function PaginaDeVideo({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ desde?: string }>
+}) {
+  const [{ id }, { desde }] = await Promise.all([params, searchParams])
   if (!z.uuid().safeParse(id).success) notFound()
   const { db } = await exigirConi()
   const [pantalla, pilares] = await Promise.all([leerPantallaDePieza(db, id), leerPilares(db)])
   if (!pantalla) notFound()
   const { fila, idea } = pantalla
-  // Every carousel state lives on /guion/<id> (plan amendment 13); the shared links of Inicio may land here.
-  if (fila.tipo === "carrusel") redirect(`/guion/${fila.id}`)
+  // Every carousel state lives on /guion/<id> (plan amendment 13); the shared links of Inicio may land here, and a
+  // notice's mark comes along (change 28a).
+  if (fila.tipo === "carrusel") redirect(seguirMarcaDeAviso(`/guion/${fila.id}`, desde))
   const pilar = pilarVisible(pilares, idea?.pilar, idea?.angulo_id)
 
   switch (fila.estado) {
@@ -185,7 +193,7 @@ export default async function PaginaDeVideo({ params }: { params: Promise<{ id: 
     case "en_render":
     case "subtitulando":
     case "error_produccion":
-      return redirect(`/guion/${fila.id}`)
+      return redirect(seguirMarcaDeAviso(`/guion/${fila.id}`, desde))
     default:
       return (
         <EstadoSencillo titulo={fila.titulo} pilar={pilar} segundos={segundosDe(fila.guion)}>

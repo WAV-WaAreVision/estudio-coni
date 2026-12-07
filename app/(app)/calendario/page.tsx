@@ -7,7 +7,7 @@ import { RitmoDelCalendario } from "@/components/ritmo-del-calendario"
 import { Seccion } from "@/components/seccion"
 import { clasesDeBoton } from "@/components/ui/clases-de-boton"
 import { Grupo } from "@/components/ui/grupo"
-import { Volver } from "@/components/ui/volver"
+import { VolverInteligente } from "@/components/ui/volver-inteligente"
 import { esVista, VistasDelCalendario } from "@/components/vistas-del-calendario"
 import { construirCalendario } from "@/lib/calendario/modelo"
 import { leerDatosDeCalendario } from "@/lib/datos/calendario"
@@ -31,7 +31,7 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
   return (
     <div data-ancho="pagina">
       <header className="grid gap-1">
-        <Volver href="/">Inicio</Volver>
+        <VolverInteligente />
         <h1 data-snapshot="varia" className="text-pantalla capitalize">
           {calendario.mes.nombre}
         </h1>

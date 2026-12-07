@@ -20,7 +20,11 @@ const { aprobarGuionAccion, editarGuionAccion, pedirCambiosAccion, pedirVozAccio
 
 // Next hands back the same router on every render, as here.
 const ROUTER = { push: vi.fn(), refresh: vi.fn(), replace }
-vi.mock("next/navigation", () => ({ useRouter: () => ROUTER }))
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ROUTER,
+}))
 vi.mock("@/app/(app)/acciones-avisar", () => ({ avisarAFedericoAccion: vi.fn() }))
 vi.mock("@/app/(app)/piezas/acciones", () => ({
   aprobarGuionAccion,

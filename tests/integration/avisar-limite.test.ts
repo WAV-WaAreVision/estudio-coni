@@ -68,7 +68,7 @@ describe("avisarLimite", () => {
   })
 
   it("opens Ajustes, Presupuesto", () => {
-    expect(rutaDeAviso({ tipo: "limite_alcanzado" })).toBe("/ajustes/presupuesto")
+    expect(rutaDeAviso({ tipo: "limite_alcanzado" })).toBe("/ajustes/presupuesto?desde=aviso")
   })
 
   it("lets a failed notice fail the caller, so the run shows it", async () => {

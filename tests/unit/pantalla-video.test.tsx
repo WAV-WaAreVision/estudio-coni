@@ -13,7 +13,11 @@ const { aprobarVideoAccion, editarTextoLinkedinAccion, regrabarAccion } = vi.hoi
   regrabarAccion: vi.fn(),
 }))
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn() }),
+}))
 vi.mock("@/app/(app)/piezas/acciones", () => ({
   aprobarVideoAccion,
   editarTextoLinkedinAccion,

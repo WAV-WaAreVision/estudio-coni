@@ -1,14 +1,18 @@
 "use client"
 
 import { ErrorDePantalla, type PropiedadesDeError } from "@/components/error-de-pantalla"
+import { TEXTOS_DE_SISTEMA } from "@/lib/dominio/pantallas-de-sistema"
 
-export default function ErrorDeLaApp({ error, unstable_retry }: PropiedadesDeError) {
+// Any app screen outside the Biblioteca that could not load (change 28a: it says what is safe and the way to Inicio).
+export default function ErrorDeLaApp({ error, retry }: PropiedadesDeError) {
   return (
     <ErrorDePantalla
       error={error}
-      titulo="No pude cargar esta pantalla."
+      titulo={TEXTOS_DE_SISTEMA.pantallaFallida}
       registro="Una pantalla no pudo cargar"
-      reintentar={unstable_retry}
+      reintentar={retry}
+      calma={TEXTOS_DE_SISTEMA.nadaPerdido}
+      irAInicio
     />
   )
 }

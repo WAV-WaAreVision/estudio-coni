@@ -18,7 +18,7 @@ import { FilaMeta } from "@/components/ui/fila-meta"
 import { LineaDeEstado } from "@/components/ui/linea-de-estado"
 import { MarcaRevision } from "@/components/ui/marca-revision"
 import { MasOpciones } from "@/components/ui/mas-opciones"
-import { Volver } from "@/components/ui/volver"
+import { VolverInteligente } from "@/components/ui/volver-inteligente"
 import { useAccion } from "@/components/use-accion"
 import { TEXTO_ALGO_FALLO } from "@/lib/diseno/para-coni"
 import { type Destino, nombreDeDestinos } from "@/lib/dominio/destinos"
@@ -148,7 +148,7 @@ export function PantallaVideo({ datos }: { datos: DatosDeVideo }) {
     <div data-ancho="puerta" className="@container">
       <div className={cn(COLUMNAS_DE_PUERTA, "dos-columnas:grid-rows-[auto_auto_auto_1fr_auto]")}>
         {/* Placed by the grid in the first free cell: the top of the left column. */}
-        <Volver href="/">Inicio</Volver>
+        <VolverInteligente />
         <div className="mt-3 dos-columnas:col-start-1 dos-columnas:[grid-row:2/5]">
           <ReproductorVideo
             src={datos.videoUrl}

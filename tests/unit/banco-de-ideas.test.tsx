@@ -12,7 +12,11 @@ const todasEmpezadas = (ids: string[]) => ({
   resultados: ids.map((ideaId) => ({ ideaId, tipo: "empezada" as const, piezaId: `p-${ideaId}` })),
 })
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }))
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
+}))
 
 function idea(parcial: Partial<IdeaDeBanco> & { id: string }): IdeaDeBanco {
   return {
@@ -133,6 +137,14 @@ describe("BancoDeIdeas: composition", () => {
   it("raises the idea as the one high card of the screen", () => {
     mostrar()
     expect(screen.getByRole("article")).toHaveClass("bg-piedra", "shadow-relieve-alto", "rounded-panel")
+  })
+
+  it("floats the two actions above the bottom nav on a phone, keeping their room (change 28a)", () => {
+    mostrar({}, [{ ...NUEVA_PARA_ORDEN }])
+    const par = screen.getByRole("button", { name: "Usar esta" }).parentElement
+    expect(par).toHaveAttribute("data-barra-flotante")
+    expect(par).toHaveClass("acciones-de-idea", "bg-piedra")
+    expect(par).toContainElement(screen.getByRole("button", { name: "Después" }))
   })
 })
 

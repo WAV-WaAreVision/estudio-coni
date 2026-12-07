@@ -59,7 +59,7 @@
   --hundido-marcado: inset 2px 2px 5px rgb(60 60 60 / 0.18);
 
   /* ---------- Type: rem on the iOS body size, so the system text size scales text and targets together ---------- */
-  --letra: var(--font-geist-sans), ui-sans-serif, -apple-system, system-ui, "Segoe UI", sans-serif;
+  --letra: var(--font-geist-sans, ui-sans-serif), ui-sans-serif, -apple-system, system-ui, "Segoe UI", sans-serif;
   --t-pantalla: 2rem; /* screen title */
   --i-pantalla: 1.125;
   --tr-pantalla: -0.022em;
@@ -107,7 +107,12 @@
   --pulgar-firma: 3rem;
   --pista-firma: 3.5rem;
   --hueco-etiqueta: 1rem;
-  --alto-nav: calc(3.5rem + 32px + env(safe-area-inset-bottom));
+  /* A tab of the nav: its icon (ICONO.grande, 1.45em) over its label line, both at --t-meta, plus its 8 px above and
+     below and the 2 px between them; never shorter than its 3.5rem floor (min-h-nav). Measured in
+     tests/e2e/barras-no-tapan-foco.spec.ts and .escritorio.ts. */
+  --alto-pestana: max(3.5rem, calc(var(--t-meta) * (1.45 + var(--i-meta)) + 18px));
+  --alto-nav: calc(var(--alto-pestana) + 32px + env(safe-area-inset-bottom));
+  --alto-nav-arriba: calc(var(--alto-pestana) + 16px); /* from md the nav has no safe-area padding: 8 px above and below */
 
   /* ---------- Motion: only in response to touch ---------- */
   --dur-corta: 150ms; /* press: relief to sunken */
@@ -149,7 +154,7 @@
   --color-video: var(--video);
   --color-velo-video: var(--velo-video);
 
-  --font-sans: var(--font-geist-sans), ui-sans-serif, -apple-system, system-ui, sans-serif;
+  --font-sans: var(--font-geist-sans, ui-sans-serif), ui-sans-serif, -apple-system, system-ui, sans-serif;
 
   --text-pantalla: var(--t-pantalla);
   --text-pantalla--line-height: var(--i-pantalla);
@@ -340,8 +345,10 @@ body {
     transform var(--dur-media) var(--curva-salida),
     opacity var(--dur-media) var(--curva-salida);
 }
+/* Change 28a: above a floating bar too (the batch bar, the idea's actions), 8 px over its room, so the toast never
+   covers the actions she just used. */
 .aviso[data-lugar="nav"] {
-  bottom: calc(var(--alto-nav) + 12px);
+  bottom: max(calc(var(--alto-nav) + 12px), calc(var(--hueco-flotante, 0px) + 8px));
 }
 .aviso[data-lugar="arriba"] {
   top: calc(env(safe-area-inset-top) + 12px);
@@ -349,7 +356,7 @@ body {
 /* From md the nav moves to the top: the toast sits at the bottom. */
 @media (min-width: 768px) {
   .aviso[data-lugar="nav"] {
-    bottom: calc(16px + env(safe-area-inset-bottom));
+    bottom: max(calc(16px + env(safe-area-inset-bottom)), calc(var(--hueco-flotante, 0px) + 8px));
   }
 }
 @starting-style {
@@ -370,6 +377,19 @@ body {
   }
 }
 html[data-letra="grande"] .barra-de-lote {
+  position: static;
+}
+
+/* Change 28a: on a phone the idea's two actions float 8 px above the bottom nav while the card scrolls under them, so
+   the nav never cuts them; in the card from md (the nav is at the top) and at large text, where nothing is pinned. */
+@media (max-width: 767.98px) {
+  .acciones-de-idea {
+    position: sticky;
+    bottom: calc(var(--alto-nav) + 8px);
+    z-index: var(--capa-barra);
+  }
+}
+html[data-letra="grande"] .acciones-de-idea {
   position: static;
 }
 
@@ -659,6 +679,22 @@ body:has([data-superficie="marca"]) {
    no end padding for it. */
 main:has([data-barra-de-firma]) {
   padding-bottom: 0;
+}
+/* Change 28a, WCAG 2.4.11: the control the Tab key reaches scrolls in clear of the pinned bars, never under them, with
+   8 px more for its focus ring. On a phone the nav is pinned to the bottom, with the batch bar or the idea's actions
+   floating above it (HuecoFlotante measures them); from md the nav sticks to the top and a floating bar sits at the
+   bottom. At large text nothing is pinned. A screen that signs has its own rule below, and these never apply there,
+   whatever their specificity (0,3,1 against 0,1,1). */
+@media (max-width: 767.98px) {
+  html:not([data-letra="grande"]):has(.nav-inferior):not(:has([data-barra-de-firma])) {
+    scroll-padding-bottom: max(calc(var(--alto-nav) + 8px), calc(var(--hueco-flotante, 0px) + 8px));
+  }
+}
+@media (min-width: 768px) {
+  html:not([data-letra="grande"]):has(.nav-inferior):not(:has([data-barra-de-firma])) {
+    scroll-padding-top: calc(var(--alto-nav-arriba) + 8px);
+    scroll-padding-bottom: calc(var(--hueco-flotante, 0px) + 8px);
+  }
 }
 /* While the bar is pinned to the bottom, the control the Tab key reaches scrolls in above it, never under it (WCAG
    2.4.11, issue #78). HuecoDeFirma measures the bar, and says 0 when it sticks to the top or sits in the flow. */

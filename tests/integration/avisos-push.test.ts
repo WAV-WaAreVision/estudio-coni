@@ -71,7 +71,7 @@ describe("notificadorPush", () => {
     await suscribir("https://push.test/a")
     const { notificador, envios } = armar()
     await notificador.aConi(TEXTO, false, { ...DATOS, piezaId: "7c9e6679-7425-40de-944b-e07fc1f90ae7" })
-    expect(envios[0]?.mensaje.url).toBe("/guion/7c9e6679-7425-40de-944b-e07fc1f90ae7")
+    expect(envios[0]?.mensaje.url).toBe("/guion/7c9e6679-7425-40de-944b-e07fc1f90ae7?desde=aviso")
   })
 
   it("passes the urgency on to the push service", async () => {

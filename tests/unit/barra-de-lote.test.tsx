@@ -15,6 +15,7 @@ describe("BarraDeLote", () => {
     )
     const barra = screen.getByRole("region", { name: "Ideas elegidas" })
     expect(barra).toHaveAttribute("data-barra-de-lote")
+    expect(barra).toHaveAttribute("data-barra-flotante")
     expect(barra).toHaveClass("barra-de-lote", "sticky", "shadow-relieve-alto")
     expect(screen.getByRole("button", { name: "Hacer los guiones (2)" })).toBeInTheDocument()
   })

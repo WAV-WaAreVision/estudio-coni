@@ -186,7 +186,7 @@ test.describe("Avisos en Inicio", () => {
     await capturarPantalla(page, "avisos-inicio")
 
     await seccion.getByRole("link", { name: /Prueba/ }).click()
-    await expect(page).toHaveURL(new RegExp(`/guion/${id}$`))
+    await expect(page).toHaveURL(new RegExp(`/guion/${id}\\?desde=aviso$`))
     const { rows } = await pool.query("select leido_en from public.avisos where tipo = 'guion_listo'")
     expect(rows[0]?.leido_en).not.toBeNull()
 

@@ -94,6 +94,21 @@ describe("design rules", () => {
     expect(CSS).not.toContain("prefers-color-scheme")
   })
 
+  it("follows the light theme only, even when the iPhone is dark: no dark: class and no dark media query", () => {
+    const hojas = archivos("app", [".css"])
+    expect(CODIGO.filter((ruta) => /(^|[\s"'`])dark:[a-z[]/.test(leer(ruta)))).toEqual([])
+    expect(hojas.filter((ruta) => /prefers-color-scheme\s*:\s*dark/.test(leer(ruta)))).toEqual([])
+    expect(hojas.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it("writes down change 28a's two rules in DESIGN.md", () => {
+    const diseno = leer("docs/DESIGN.md")
+    expect(diseno).toContain("**The Always Light Rule.**")
+    expect(diseno).toContain("**The Undo Window Rule.**")
+    expect(diseno).toContain("El «Deshacer» de 8 s")
+    expect(diseno).not.toContain("\u2014")
+  })
+
   it("keeps error apart from the signature, and every text pair at AA on the three stones", () => {
     expect(valor("error")).not.toBe(valor("firma"))
     for (const superficie of ["piedra", "piedra-alta", "piedra-honda"]) {
