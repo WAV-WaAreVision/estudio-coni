@@ -858,7 +858,19 @@ export function aprobarVideo(
     const destinos = canonicos(destinosElegidos)
     const conLinkedin = destinos.includes("linkedin")
     const fila = await leerObligatoria(deps.db, piezaId)
-    exigirVersion(fila, versionVista, new ArtefactoCambio())
+    // A repeat of this same approval: the same video, words, destinations and time are already stored.
+    const repetida = await yaFirmada(fila, versionVista, "programado", () => {
+      const puerta2 = piezaDesdeFila(fila).puerta2
+      if (puerta2 === null || fila.texto === null || puerta2.videoId === undefined) return false
+      const hash = hashTextoDePuerta2(2, { texto: fila.texto, textoLinkedin: fila.texto_linkedin, destinos })
+      return (
+        puerta2.videoId === fila.video_id &&
+        puerta2.formula === 2 &&
+        puerta2.hashTexto === hash &&
+        puerta2.publicarEn === instanteEstricto(publicarEn)
+      )
+    })
+    if (repetida) return { version: fila.version }
     if (fila.estado !== "video_por_aprobar") throw new TransicionInvalida(fila.estado, "aprobar_video")
     if (fila.video_id === null || fila.texto === null) {
       throw new Error(`La pieza ${fila.id} está por aprobar sin video o sin texto.`)
@@ -877,7 +889,7 @@ export function aprobarVideo(
     exigirAnticipacion(publicarEn, ahora)
     await exigirHorarioLibre(deps.db, fila.id, publicarEn)
     const hash = hashTextoDePuerta2(2, { texto: fila.texto, textoLinkedin: fila.texto_linkedin, destinos })
-    await guardarEvento(
+    const programada = await guardarEvento(
       deps.db,
       fila,
       {
@@ -892,8 +904,9 @@ export function aprobarVideo(
       },
       { destinos },
     )
-    // Nothing to start: `publicar-pendientes` takes the piece when its approved time arrives.
-    return {}
+    // Nothing to start: `publicar-pendientes` takes the piece when its approved time arrives. The screen opens its
+    // post-signature view at this version (change 28b).
+    return { version: programada.version }
   })
 }
 
