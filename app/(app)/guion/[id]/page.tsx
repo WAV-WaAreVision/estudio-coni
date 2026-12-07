@@ -11,6 +11,7 @@ import { ExplicacionParaConi } from "@/components/ui/detalle-para-wav"
 import { ICONO } from "@/components/ui/icono"
 import { tieneVersionDeClaude } from "@/lib/acciones/guion"
 import { urlParaVer } from "@/lib/acciones/medios"
+import { seguirMarcaDeAviso } from "@/lib/avisos/tipos"
 import { ocupadasEnLaPuerta, propuestaVigente } from "@/lib/calendario/propuestas"
 import { leerAvisoAFederico, leerAvisoDeSaldo } from "@/lib/datos/aviso-a-federico"
 import { type BotonesDeGrabacion, leerDatosDeGrabacion, vozVigente } from "@/lib/datos/grabacion"
@@ -55,9 +56,9 @@ export default async function PaginaDeGuion({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ deshecho?: string; firmada?: string }>
+  searchParams: Promise<{ deshecho?: string; firmada?: string; desde?: string }>
 }) {
-  const [{ id }, { deshecho, firmada }] = await Promise.all([params, searchParams])
+  const [{ id }, { deshecho, firmada, desde }] = await Promise.all([params, searchParams])
   if (!z.uuid().safeParse(id).success) notFound()
   const { db } = await exigirConi()
   const [pantalla, pilares, pausas] = await Promise.all([
@@ -222,7 +223,7 @@ export default async function PaginaDeGuion({
     case "publicado":
     case "publicado_a_mano":
     case "error_publicacion":
-      return redirect(`/video/${fila.id}`)
+      return redirect(seguirMarcaDeAviso(`/video/${fila.id}`, desde))
     default:
       return (
         <EstadoSencillo titulo={fila.titulo} pilar={pilar} segundos={segundosDe(fila.guion)}>
