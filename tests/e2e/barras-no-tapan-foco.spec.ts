@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { vaciarPiezasEIdeas } from "../integration/siembra"
 import { bloquearRedExterna, configurarServicios, simularMedios } from "./ayudas"
-import { PANTALLAS, sembrarParaTabular, tapadosAlTabular } from "./barras-no-tapan-foco-comun"
+import { altoDeLaNav, PANTALLAS, sembrarParaTabular, tapadosAlTabular } from "./barras-no-tapan-foco-comun"
 
 // Change 28a, WCAG 2.2 SC 2.4.11, on the phone (390 x 844): the nav is pinned to the bottom.
 test.beforeEach(async ({ page }) => {
@@ -20,3 +20,12 @@ for (const pantalla of PANTALLAS) {
     expect(await tapadosAlTabular(page, "adelante")).toEqual([])
   })
 }
+
+test.describe("the nav at 375 x 667", () => {
+  test.use({ viewport: { width: 375, height: 667 } })
+
+  test("--alto-nav is the bottom nav's real height", async ({ page }) => {
+    const { real, constante } = await altoDeLaNav(page, "--alto-nav")
+    expect(constante).toBeCloseTo(real, 0)
+  })
+})

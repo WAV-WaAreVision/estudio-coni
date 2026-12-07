@@ -107,8 +107,12 @@
   --pulgar-firma: 3rem;
   --pista-firma: 3.5rem;
   --hueco-etiqueta: 1rem;
-  --alto-nav: calc(3.5rem + 32px + env(safe-area-inset-bottom));
-  --alto-nav-arriba: calc(3.5rem + 16px); /* from md the nav has no safe-area padding: its links plus 8 px above and below */
+  /* A tab of the nav: its icon (ICONO.grande, 1.45em) over its label line, both at --t-meta, plus its 8 px above and
+     below and the 2 px between them; never shorter than its 3.5rem floor (min-h-nav). Measured in
+     tests/e2e/barras-no-tapan-foco.spec.ts and .escritorio.ts. */
+  --alto-pestana: max(3.5rem, calc(var(--t-meta) * (1.45 + var(--i-meta)) + 18px));
+  --alto-nav: calc(var(--alto-pestana) + 32px + env(safe-area-inset-bottom));
+  --alto-nav-arriba: calc(var(--alto-pestana) + 16px); /* from md the nav has no safe-area padding: 8 px above and below */
 
   /* ---------- Motion: only in response to touch ---------- */
   --dur-corta: 150ms; /* press: relief to sunken */

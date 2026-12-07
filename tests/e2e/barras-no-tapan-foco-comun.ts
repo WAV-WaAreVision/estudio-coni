@@ -80,6 +80,25 @@ export async function tapadosAlTabular(page: Page, hacia: "adelante" | "atras"):
   return tapados
 }
 
+/**
+ * The nav's real height next to the constant globals.css keeps for it (`--alto-nav` on a phone, `--alto-nav-arriba`
+ * from md), measured through a probe as tall as the constant.
+ */
+export async function altoDeLaNav(page: Page, variable: "--alto-nav" | "--alto-nav-arriba") {
+  await page.goto("/")
+  await expect(page.getByRole("status", { name: "Cargando" })).toHaveCount(0)
+  return page.evaluate((nombre) => {
+    const nav = document.querySelector<HTMLElement>(".nav-inferior")
+    if (!nav) throw new Error("the nav is not on Inicio")
+    const sonda = document.createElement("div")
+    sonda.style.height = `var(${nombre})`
+    document.body.append(sonda)
+    const constante = sonda.getBoundingClientRect().height
+    sonda.remove()
+    return { real: nav.getBoundingClientRect().height, constante }
+  }, variable)
+}
+
 /** The scene, plus enough ideas that «Elegir varias» scrolls under its batch bar. */
 export async function sembrarParaTabular(): Promise<void> {
   await sembrarEscena()

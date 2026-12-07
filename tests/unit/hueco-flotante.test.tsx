@@ -79,8 +79,12 @@ describe("tapaAlFoco", () => {
 })
 
 describe("the pinned bars' room in globals.css (change 28a)", () => {
-  it("knows the nav's height at the top", () => {
-    expect(CSS).toMatch(/--alto-nav-arriba:\s*calc\(3\.5rem \+ 16px\);/)
+  it("knows the nav's height from its tab: the icon over its label line, never shorter than the 3.5rem floor", () => {
+    expect(CSS).toMatch(
+      /--alto-pestana:\s*max\(3\.5rem, calc\(var\(--t-meta\) \* \(1\.45 \+ var\(--i-meta\)\) \+ 18px\)\);/,
+    )
+    expect(CSS).toMatch(/--alto-nav:\s*calc\(var\(--alto-pestana\) \+ 32px \+ env\(safe-area-inset-bottom\)\);/)
+    expect(CSS).toMatch(/--alto-nav-arriba:\s*calc\(var\(--alto-pestana\) \+ 16px\);/)
   })
 
   it("keeps the bottom nav and the floating bar's room below md, where the nav is shown and pinned", () => {
