@@ -65,16 +65,40 @@ const CUERPO_DE_PUSH: Record<TipoDeAviso, string> = {
   pausa_cerrada: "Ya puedes seguir con lo que estaba en pausa",
 }
 
-/**
- * Where tapping a notice leads: the piece it is about, the register for the yearly review, the budget for the month's
- * limit, Temas for an angle that falls short, or Inicio. Never an approve action.
- */
-export function rutaDeAviso(aviso: { tipo: TipoDeAviso; piezaId?: string | null }): string {
+/** The mark a notice's route carries (change 28a): on that screen «Volver» goes to Inicio, not back. */
+export const MARCA_DE_AVISO = { parametro: "desde", valor: "aviso" } as const
+
+/** `ruta` with the notice's mark. Inicio stays bare: it has no «Volver». */
+export function conMarcaDeAviso(ruta: string): string {
+  if (ruta === "/") return ruta
+  const separador = ruta.includes("?") ? "&" : "?"
+  return `${ruta}${separador}${MARCA_DE_AVISO.parametro}=${MARCA_DE_AVISO.valor}`
+}
+
+/** Whether a query (`location.search`, with or without its `?`) carries the notice's mark. */
+export function vieneDeAviso(busqueda: string): boolean {
+  return new URLSearchParams(busqueda).get(MARCA_DE_AVISO.parametro) === MARCA_DE_AVISO.valor
+}
+
+/** A redirect's destination keeps the mark when the request had it (`desde` is the request's own parameter). */
+export function seguirMarcaDeAviso(ruta: string, desde: string | undefined): string {
+  return desde === MARCA_DE_AVISO.valor ? conMarcaDeAviso(ruta) : ruta
+}
+
+function pantallaDeAviso(aviso: { tipo: TipoDeAviso; piezaId?: string | null }): string {
   if (aviso.tipo === "revision_de_inventario") return "/ajustes/datos-personales"
   if (aviso.tipo === "limite_alcanzado") return "/ajustes/presupuesto"
   if (aviso.tipo === "equilibrio_de_angulo") return "/biblioteca/temas"
   if (!aviso.piezaId) return "/"
   return aviso.tipo === "guion_listo" ? `/guion/${aviso.piezaId}` : `/video/${aviso.piezaId}`
+}
+
+/**
+ * Where tapping a notice leads: the piece it is about, the register for the yearly review, the budget for the month's
+ * limit, Temas for an angle that falls short, or Inicio. Never an approve action. Marked as a notice's (change 28a).
+ */
+export function rutaDeAviso(aviso: { tipo: TipoDeAviso; piezaId?: string | null }): string {
+  return conMarcaDeAviso(pantallaDeAviso(aviso))
 }
 
 export function mensajePush(aviso: { tipo: TipoDeAviso; piezaId?: string | null }): MensajePush {

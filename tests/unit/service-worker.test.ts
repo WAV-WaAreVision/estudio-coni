@@ -156,6 +156,23 @@ describe("service worker", () => {
     expect(abiertas).toEqual([])
   })
 
+  it("keeps the notice's mark when it opens the piece", async () => {
+    const navegadas: string[] = []
+    const { manejadores } = cargarWorker([
+      {
+        url: "https://estudio.test/ajustes",
+        focus: async () => {},
+        navigate: async (url) => {
+          navegadas.push(url)
+        },
+      },
+    ])
+    const clic = eventoDeClic("/guion/abc?desde=aviso")
+    manejadores.get("notificationclick")?.(clic.evento)
+    await Promise.all(clic.esperas)
+    expect(navegadas).toEqual(["/guion/abc?desde=aviso"])
+  })
+
   it("only ever opens a path of its own app, whatever the push said", async () => {
     for (const intruso of ["https://malo.example/x", "//malo.example", "javascript:alert(1)", 7, undefined]) {
       const { manejadores, abiertas } = cargarWorker()

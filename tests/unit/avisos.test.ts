@@ -1,7 +1,16 @@
 // @vitest-environment node
 import { HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
-import { esTipoDeAviso, mensajePush, rutaDeAviso, TITULO_DE_PUSH } from "@/lib/avisos/tipos"
+import {
+  conMarcaDeAviso,
+  esTipoDeAviso,
+  mensajePush,
+  rutaDeAviso,
+  seguirMarcaDeAviso,
+  TIPOS_DE_AVISO,
+  TITULO_DE_PUSH,
+  vieneDeAviso,
+} from "@/lib/avisos/tipos"
 import { Falla, FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { avisosReales, canalReal, notificadorEnMemoria, notificadorResend } from "@/lib/proveedores/avisos"
 import { servidor } from "../msw"
@@ -48,8 +57,8 @@ function esReintentable(error: Error): boolean {
 describe("avisos de subir a mano", () => {
   it("opens the video screen of the piece and says it in the push without naming the reel", () => {
     const aviso = { tipo: "listo_para_subir", piezaId: "p1" } as const
-    expect(rutaDeAviso(aviso)).toBe("/video/p1")
-    expect(mensajePush(aviso)).toMatchObject({ cuerpo: "Tu reel está listo para subir", url: "/video/p1" })
+    expect(rutaDeAviso(aviso)).toBe("/video/p1?desde=aviso")
+    expect(mensajePush(aviso)).toMatchObject({ cuerpo: "Tu reel está listo para subir", url: "/video/p1?desde=aviso" })
     expect(esTipoDeAviso("listo_para_subir")).toBe(true)
   })
 })
@@ -252,10 +261,10 @@ describe("aviso de la revisión anual", () => {
   it("opens the register in Ajustes and says it in the push without detail", () => {
     const aviso = { tipo: "revision_de_inventario" } as const
     expect(esTipoDeAviso("revision_de_inventario")).toBe(true)
-    expect(rutaDeAviso(aviso)).toBe("/ajustes/datos-personales")
+    expect(rutaDeAviso(aviso)).toBe("/ajustes/datos-personales?desde=aviso")
     expect(mensajePush(aviso)).toMatchObject({
       cuerpo: "Te toca revisar tus datos personales",
-      url: "/ajustes/datos-personales",
+      url: "/ajustes/datos-personales?desde=aviso",
     })
   })
 })
@@ -264,10 +273,10 @@ describe("aviso del límite del mes", () => {
   it("opens Ajustes, Presupuesto and says it in the push without the amount", () => {
     const aviso = { tipo: "limite_alcanzado" } as const
     expect(esTipoDeAviso("limite_alcanzado")).toBe(true)
-    expect(rutaDeAviso(aviso)).toBe("/ajustes/presupuesto")
+    expect(rutaDeAviso(aviso)).toBe("/ajustes/presupuesto?desde=aviso")
     expect(mensajePush(aviso)).toMatchObject({
       cuerpo: "Llegaste a tu límite de gasto de este mes",
-      url: "/ajustes/presupuesto",
+      url: "/ajustes/presupuesto?desde=aviso",
     })
   })
 })
@@ -276,10 +285,10 @@ describe("aviso del equilibrio de un ángulo", () => {
   it("opens Temas and says it in the push without naming the pillar", () => {
     const aviso = { tipo: "equilibrio_de_angulo" } as const
     expect(esTipoDeAviso("equilibrio_de_angulo")).toBe(true)
-    expect(rutaDeAviso(aviso)).toBe("/biblioteca/temas")
+    expect(rutaDeAviso(aviso)).toBe("/biblioteca/temas?desde=aviso")
     expect(mensajePush(aviso)).toMatchObject({
       cuerpo: "Un ángulo de tus pilares necesita piezas",
-      url: "/biblioteca/temas",
+      url: "/biblioteca/temas?desde=aviso",
     })
   })
 })
@@ -292,5 +301,37 @@ describe("aviso de pausa cerrada", () => {
       cuerpo: "Ya puedes seguir con lo que estaba en pausa",
       url: "/",
     })
+  })
+})
+
+describe("la marca de aviso (cambio 28a)", () => {
+  it("marks every notice route that opens a screen, so its «Volver» goes to Inicio", () => {
+    for (const tipo of TIPOS_DE_AVISO) {
+      const ruta = rutaDeAviso({ tipo, piezaId: "p1" })
+      expect(vieneDeAviso(new URL(ruta, "https://conidolly.test").search), `${tipo}: ${ruta}`).toBe(true)
+    }
+  })
+
+  it("leaves Inicio bare: it has no «Volver»", () => {
+    expect(rutaDeAviso({ tipo: "guion_listo" })).toBe("/")
+    expect(conMarcaDeAviso("/")).toBe("/")
+  })
+
+  it("adds the mark after a query the route already has", () => {
+    expect(conMarcaDeAviso("/guion/p1")).toBe("/guion/p1?desde=aviso")
+    expect(conMarcaDeAviso("/calendario?vista=agenda")).toBe("/calendario?vista=agenda&desde=aviso")
+  })
+
+  it("reads the mark from a query, and nothing else counts", () => {
+    expect(vieneDeAviso("?desde=aviso")).toBe(true)
+    expect(vieneDeAviso("?vista=agenda&desde=aviso")).toBe(true)
+    expect(vieneDeAviso("")).toBe(false)
+    expect(vieneDeAviso("?desde=calendario")).toBe(false)
+  })
+
+  it("keeps the mark through a redirect only when the request had it", () => {
+    expect(seguirMarcaDeAviso("/guion/p1", "aviso")).toBe("/guion/p1?desde=aviso")
+    expect(seguirMarcaDeAviso("/guion/p1", undefined)).toBe("/guion/p1")
+    expect(seguirMarcaDeAviso("/guion/p1", "otra")).toBe("/guion/p1")
   })
 })
