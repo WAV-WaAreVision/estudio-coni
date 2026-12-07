@@ -11,7 +11,7 @@ interface PropiedadesDeBoton extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   cargando?: boolean
   /** The icon that says what happens next, on the right of the label. Replaced by the working dot while loading. */
   icono?: ReactNode
-  /** What the action costs, on the right in place of the icon (v6 `.btn .precio`). */
+  /** What the action costs (textoDePrecio), on the right in place of the icon (v6 `.btn .precio`). */
   precio?: string
   ref?: Ref<HTMLButtonElement>
 }
@@ -41,10 +41,16 @@ export function Boton({
     onClick?.(evento)
   }
 
+  const conPrecio = precio !== undefined && precio !== "" && !cargando
+
   const derecha = cargando ? (
     <PuntoTrabajando />
-  ) : precio ? (
-    <span className={cn("text-meta font-medium tabular-nums", sobreTinta ? "text-luz" : "text-apagado")}>{precio}</span>
+  ) : conPrecio ? (
+    <span
+      className={cn("text-meta font-medium tabular-nums whitespace-nowrap", sobreTinta ? "text-luz" : "text-apagado")}
+    >
+      {precio}
+    </span>
   ) : (
     icono
   )
@@ -57,11 +63,13 @@ export function Boton({
       aria-disabled={inactivo || undefined}
       aria-busy={cargando || undefined}
       onClick={alTocar}
-      className={cn(clasesDeBoton({ variante, tamano }), className)}
+      // A long label pushes the price to its own line instead of past the edge (375 px phones).
+      className={cn(clasesDeBoton({ variante, tamano }), conPrecio && "flex-wrap gap-y-0.5", className)}
     >
       <span className="etiqueta-de-boton inline-flex items-center gap-2">{children}</span>
-      {/* A space, so a price joins the accessible name as "Preparar mi voz US$ 0,33"; a flex row does not draw it. */}{" "}
-      {derecha}
+      {/* The name reads «Hacer los guiones (3), cuesta cerca de US$ 1,50»: children are nodes, not a string, so an
+          aria-label cannot be built here, and it would replace the content's name. */}
+      {conPrecio ? <span className="sr-only">, cuesta</span> : null} {derecha}
     </button>
   )
 }
