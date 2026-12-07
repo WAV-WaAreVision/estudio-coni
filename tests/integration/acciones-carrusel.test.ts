@@ -233,6 +233,35 @@ describe("firmarCarrusel", () => {
     expect(disparos.filter((disparo) => disparo.tarea === "armar")).toHaveLength(1)
   })
 
+  it("still refuses a repeat when the signed text is not the one this call would sign", async () => {
+    const id = await carrusel()
+    const { deps, disparos } = armar()
+    expect((await firmarCarrusel(deps, id, await versionDe(id))).ok).toBe(true)
+    // Still at armando_carrusel, one version past the one this call saw, but signed on another text. The database
+    // keeps `puerta1_hash` equal to the carousel's own, so its guards are switched off for this one write.
+    const cliente = await pool.connect()
+    try {
+      await cliente.query("begin")
+      await cliente.query("set local session_replication_role = replica")
+      await cliente.query("update public.piezas set puerta1_hash = 'otro-texto' where id = $1", [id])
+      await cliente.query("commit")
+    } catch (error) {
+      await cliente.query("rollback")
+      throw error
+    } finally {
+      cliente.release()
+    }
+    const vista = (await versionDe(id)) - 1
+
+    expect(await firmarCarrusel(deps, id, vista)).toEqual({ ok: false, error: CAMBIO })
+    expect(await leerFila(id)).toMatchObject({
+      estado: "armando_carrusel",
+      version: vista + 1,
+      puerta1_hash: "otro-texto",
+    })
+    expect(disparos.filter((disparo) => disparo.tarea === "armar")).toHaveLength(1)
+  })
+
   it("still refuses a screen one version old when the carousel changed without her signature", async () => {
     const id = await carrusel()
     const vista = await versionDe(id)
