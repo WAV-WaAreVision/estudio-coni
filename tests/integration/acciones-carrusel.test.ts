@@ -26,7 +26,7 @@ import { LAMINAS_DE_PRUEBA, TEXTO_POST_DE_PRUEBA } from "../fixtures/carrusel"
 import { CONI, pool } from "./db"
 import { clienteDeServicio } from "./servicio"
 import { clienteDeConi } from "./sesion-coni"
-import { borrarSembrado, leerFila, sembrarCarrusel, sembrarIdea } from "./siembra"
+import { ajustarPieza, borrarSembrado, leerFila, sembrarCarrusel, sembrarIdea } from "./siembra"
 
 type Db = SupabaseClient<Database>
 let coni: Db
@@ -217,6 +217,29 @@ describe("firmarCarrusel", () => {
     const id = await carrusel("guion_por_aprobar", BLOQUEA)
     const resultado = await firmarCarrusel(armar().deps, id, await versionDe(id))
     expect(resultado).toEqual({ ok: false, error: `Todavía no puedes aprobar. ${BLOQUEA[0]?.mensaje}` })
+  })
+
+  const CAMBIO = "Esto cambió mientras lo revisabas y no quedó aprobado. Vuelve a revisarlo."
+
+  it("answers a repeat of her signature as signed, without signing or starting the render twice", async () => {
+    const id = await carrusel()
+    const { deps, disparos } = armar()
+    const vista = await versionDe(id)
+    expect(await firmarCarrusel(deps, id, vista)).toEqual({ ok: true, version: vista + 1 })
+
+    expect(await firmarCarrusel(deps, id, vista)).toEqual({ ok: true, version: vista + 1 })
+
+    expect(await leerFila(id)).toMatchObject({ estado: "armando_carrusel", version: vista + 1, puerta1_hash: HASH })
+    expect(disparos.filter((disparo) => disparo.tarea === "armar")).toHaveLength(1)
+  })
+
+  it("still refuses a screen one version old when the carousel changed without her signature", async () => {
+    const id = await carrusel()
+    const vista = await versionDe(id)
+    await ajustarPieza(id, { explicacion: "No pude hacer ese cambio. Puedes pedir otro o firmarlo como está." })
+
+    expect(await firmarCarrusel(armar().deps, id, vista)).toEqual({ ok: false, error: CAMBIO })
+    expect(await leerFila(id)).toMatchObject({ estado: "guion_por_aprobar", puerta1_hash: null })
   })
 })
 

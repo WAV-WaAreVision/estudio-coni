@@ -491,8 +491,14 @@ export function deshacerAprobacion(deps: DepsAcciones, piezaId: string, versionV
 export function firmarCarrusel(deps: DepsAcciones, piezaId: string, versionVista: number) {
   return aResultado("firmarCarrusel", async () => {
     const fila = await leerObligatoria(deps.db, piezaId)
-    exigirVersion(fila, versionVista, new ArtefactoCambio())
-    if (fila.tipo !== "carrusel" || fila.estado !== "guion_por_aprobar") {
+    if (fila.tipo !== "carrusel") throw new TransicionInvalida(fila.estado, "firmar_carrusel")
+    // A repeat of this same signature changes nothing and starts nothing: the first call already started the render.
+    const repetida = await yaFirmada(fila, versionVista, "armando_carrusel", async () => {
+      const vigente = await leerCarruselVigente(deps.db, fila.id)
+      return vigente !== null && fila.puerta1_hash === hashTextoDeCarrusel(vigente)
+    })
+    if (repetida) return { version: fila.version }
+    if (fila.estado !== "guion_por_aprobar") {
       throw new TransicionInvalida(fila.estado, "firmar_carrusel")
     }
     // Its only destination is LinkedIn, so the post's findings count too.
