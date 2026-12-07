@@ -6,11 +6,11 @@ import { Boton } from "@/components/ui/boton"
 import { LineaDeEstado } from "@/components/ui/linea-de-estado"
 import { TEXTO_LE_AVISE } from "@/lib/dominio/avisar-a-federico"
 
-/** What an error.tsx receives from Next 16.2. */
+/** What an error.tsx receives from Next 16.4: `retry` became stable in 16.3 and `unstable_retry` is no longer passed. */
 export interface PropiedadesDeError {
   error: Error & { digest?: string }
   reset: () => void
-  unstable_retry: () => void
+  retry: () => void
 }
 
 interface Propiedades {
@@ -22,7 +22,7 @@ interface Propiedades {
 }
 
 // A screen that could not load says why in one sentence and offers the way forward (brandkit 9.6). "Intentar de
-// nuevo" uses unstable_retry, which fetches the segment again: reset() alone re-renders the same failed server read.
+// nuevo" uses retry, which fetches the segment again: reset() alone re-renders the same failed server read.
 export function ErrorDePantalla({ error, titulo, registro, reintentar }: Propiedades) {
   // The error WAV's email went out for: a retry that fails again brings a new error, told (or not) on its own.
   const [avisadoDe, setAvisadoDe] = useState<Error | null>(null)
