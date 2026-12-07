@@ -1,29 +1,54 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
-import { destinoDeVolver, leerRastro, rastroAlLlegar, TEXTOS_DE_VOLVER } from "@/lib/dominio/volver"
+import { destinoDeVolver, leerRastro, type Rastro, rastroAlLlegar, TEXTOS_DE_VOLVER } from "@/lib/dominio/volver"
 
 const DESDE_EL_CALENDARIO = { ruta: "/guion/p1", anterior: "/calendario" }
 
 describe("the trail of a tab", () => {
-  it("remembers the screen she came from inside the app", () => {
-    expect(rastroAlLlegar({ ruta: "/guion/p1", previa: "/calendario", porHistorial: false })).toEqual(
-      DESDE_EL_CALENDARIO,
-    )
+  const llegar = (ruta: string, previo: { rastro: Rastro; direccion: string } | null, porHistorial = false) =>
+    rastroAlLlegar({ ruta, previo, porHistorial })
+
+  it("remembers the screen she came from inside the app, with its query (the calendar's view)", () => {
+    const calendario = { rastro: { ruta: "/calendario", anterior: null }, direccion: "/calendario?vista=agenda" }
+    expect(llegar("/guion/p1", calendario)).toEqual({ ruta: "/guion/p1", anterior: "/calendario?vista=agenda" })
   })
 
   it("has nothing behind the first screen of the tab (opened directly, a new tab, a reload)", () => {
-    expect(rastroAlLlegar({ ruta: "/guion/p1", previa: null, porHistorial: false })).toEqual({
-      ruta: "/guion/p1",
-      anterior: null,
-    })
+    expect(llegar("/guion/p1", null)).toEqual({ ruta: "/guion/p1", anterior: null })
   })
 
   it("forgets what is behind when the browser's back or forward button brought her", () => {
-    expect(rastroAlLlegar({ ruta: "/calendario", previa: "/guion/p1", porHistorial: true }).anterior).toBeNull()
+    expect(llegar("/calendario", { rastro: DESDE_EL_CALENDARIO, direccion: "/guion/p1" }, true).anterior).toBeNull()
   })
 
   it("does not count the same screen twice (React runs a mount effect twice in development)", () => {
-    expect(rastroAlLlegar({ ruta: "/guion/p1", previa: "/guion/p1", porHistorial: false }).anterior).toBeNull()
+    expect(llegar("/guion/p1", { rastro: { ruta: "/guion/p1", anterior: null }, direccion: "/guion/p1" })).toEqual({
+      ruta: "/guion/p1",
+      anterior: null,
+    })
+    expect(llegar("/guion/p1", { rastro: DESDE_EL_CALENDARIO, direccion: "/guion/p1" }).anterior).toBe("/calendario")
+  })
+
+  it("keeps Inicio when a piece opened directly sends her to its other screen (a redirect replaces the entry)", () => {
+    expect(llegar("/video/A", { rastro: { ruta: "/guion/A", anterior: null }, direccion: "/guion/A" })).toEqual({
+      ruta: "/video/A",
+      anterior: null,
+    })
+    expect(
+      llegar("/guion/A", { rastro: { ruta: "/video/A", anterior: null }, direccion: "/video/A?v=1" }).anterior,
+    ).toBeNull()
+  })
+
+  it("keeps the screen before the piece when the piece moves to its other screen", () => {
+    expect(llegar("/video/A", { rastro: { ruta: "/guion/A", anterior: "/" }, direccion: "/guion/A" }).anterior).toBe(
+      "/",
+    )
+  })
+
+  it("counts another piece's screen as a screen before, like any other", () => {
+    expect(llegar("/video/B", { rastro: { ruta: "/guion/A", anterior: "/" }, direccion: "/guion/A" }).anterior).toBe(
+      "/guion/A",
+    )
   })
 
   it("reads back what it wrote, and nothing it did not", () => {

@@ -32,7 +32,8 @@ test("a piece opened from the calendar goes back to the calendar", async ({ page
     new RegExp(`/guion/${guion}$`),
   )
   const volver = volverDe(page, "Volver")
-  await expect(volver).toHaveAttribute("href", "/calendario")
+  // With the view she left it in, for a new tab too.
+  await expect(volver).toHaveAttribute("href", "/calendario?vista=agenda")
   await volver.click()
   await expect(page).toHaveURL(/\/calendario\?vista=agenda$/)
 })
@@ -91,4 +92,14 @@ test("a carousel's notice on /video lands on its screen with the mark, and so do
 
   await page.goto(`/guion/${video}?desde=aviso`)
   await expect(page).toHaveURL(new RegExp(`/video/${video}\\?desde=aviso$`))
+})
+
+test("a piece opened directly on its other screen still goes to Inicio once it lands on its own", async ({ page }) => {
+  const { video } = await sembrarEscena()
+  await page.goto(`/guion/${video}`)
+  await expect(page).toHaveURL(new RegExp(`/video/${video}$`))
+  await rastroEs(page, `/video/${video}`, null)
+  await expect(volverDe(page, "Volver")).toHaveCount(0)
+  await volverDe(page, "Inicio").click()
+  await expect(page).toHaveURL((url) => url.pathname === "/")
 })

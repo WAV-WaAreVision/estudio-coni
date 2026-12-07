@@ -3,8 +3,12 @@ import { act } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const navegacion = vi.hoisted(() => ({ ruta: "/calendario" }))
-vi.mock("next/navigation", () => ({ usePathname: () => navegacion.ruta, redirect: vi.fn() }))
+const navegacion = vi.hoisted(() => ({ ruta: "/calendario", busqueda: "" }))
+vi.mock("next/navigation", () => ({
+  usePathname: () => navegacion.ruta,
+  useSearchParams: () => new URLSearchParams(navegacion.busqueda),
+  redirect: vi.fn(),
+}))
 vi.mock("@/lib/sesion/coni", () => ({ leerSesion: async () => ({ estado: "coni" }) }))
 vi.mock("@/components/nav-inferior", () => ({ NavInferior: () => null }))
 vi.mock("@/components/barra-sin-conexion", () => ({ BarraSinConexion: () => null }))
@@ -18,7 +22,16 @@ beforeEach(() => {
   sessionStorage.clear()
   window.history.replaceState({}, "", "/calendario")
   navegacion.ruta = "/calendario"
+  navegacion.busqueda = ""
 })
+
+/** A push inside the app, as Next does it: the address first, then the new path and query. */
+function ir(rerender: (ui: React.ReactElement) => void, ruta: string, busqueda = "") {
+  navegacion.ruta = ruta
+  navegacion.busqueda = busqueda
+  window.history.pushState({}, "", busqueda ? `${ruta}?${busqueda}` : ruta)
+  rerender(<RastroDeNavegacion />)
+}
 
 describe("RastroDeNavegacion (change 28a)", () => {
   it("writes, per tab, the screen she came from inside the app", () => {
@@ -29,6 +42,27 @@ describe("RastroDeNavegacion (change 28a)", () => {
     window.history.pushState({}, "", "/guion/p1")
     rerender(<RastroDeNavegacion />)
     expect(rastro()).toEqual({ ruta: "/guion/p1", anterior: "/calendario" })
+  })
+
+  it("remembers the screen before with the query she left it with (the calendar's view)", () => {
+    const { rerender } = render(<RastroDeNavegacion />)
+    ir(rerender, "/calendario", "vista=agenda")
+    ir(rerender, "/guion/p1")
+    expect(rastro()).toEqual({ ruta: "/guion/p1", anterior: "/calendario?vista=agenda" })
+  })
+
+  it("keeps Inicio when a piece opened directly is sent to its other screen", () => {
+    navegacion.ruta = "/guion/p1"
+    const { rerender } = render(<RastroDeNavegacion />)
+    ir(rerender, "/video/p1")
+    expect(rastro()).toEqual({ ruta: "/video/p1", anterior: null })
+  })
+
+  it("keeps the screen before the piece when the piece is sent to its other screen", () => {
+    const { rerender } = render(<RastroDeNavegacion />)
+    ir(rerender, "/guion/p1")
+    ir(rerender, "/video/p1")
+    expect(rastro()).toEqual({ ruta: "/video/p1", anterior: "/calendario" })
   })
 
   it("tells «Volver» the trail changed", () => {

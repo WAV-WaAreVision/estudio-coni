@@ -21,7 +21,7 @@ test("on a computer too, a piece opened from the calendar goes back to the calen
     new RegExp(`/guion/${guion}$`),
   )
   const volver = page.locator("main").getByRole("link", { name: "Volver", exact: true })
-  await expect(volver).toHaveAttribute("href", "/calendario")
+  await expect(volver).toHaveAttribute("href", "/calendario?vista=agenda")
   await volver.click()
   await expect(page).toHaveURL(/\/calendario\?vista=agenda$/)
 })
