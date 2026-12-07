@@ -98,9 +98,11 @@ async function capturaDe(page: Page, nombre: string, ocultar: Locator[] = []) {
   await page.waitForLoadState("networkidle")
   await expect(page.locator("output[aria-label^='Revisando']")).toHaveCount(0)
   await page.evaluate(() => document.fonts.ready)
-  // A full-page capture would stop the sticky nav and bar halfway down: let them take their place at the end.
+  // A full-page capture would stop the sticky nav and bars halfway down (the idea's actions too): let them take their
+  // place in the flow.
   await page.addStyleTag({
-    content: "nav[aria-label='Secciones'], [data-barra-de-firma], [data-barra-de-lote] { position: static !important }",
+    content:
+      "nav[aria-label='Secciones'], [data-barra-de-firma], [data-barra-de-lote], [data-barra-flotante] { position: static !important }",
   })
   if (!PARA_LA_HOJA && !CARPETA_FINALES) {
     // Inicio's week is masked, but a week across two months ("26 de octubre al 1 de noviembre") wraps under the
