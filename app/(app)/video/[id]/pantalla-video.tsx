@@ -1,7 +1,9 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { useCallback, useId, useState } from "react"
 import { DeslizarParaAprobar } from "@/components/deslizar-para-aprobar"
+import { EstadoDeFirma } from "@/components/estado-de-firma"
 import { MensajeDePrimeraVez } from "@/components/mensaje-primera-vez"
 import { COLUMNAS_DE_PUERTA, FIRMA_EN_COLUMNA } from "@/components/puerta-en-columnas"
 import { ReproductorVideo } from "@/components/reproductor-video"
@@ -20,6 +22,7 @@ import { MarcaRevision } from "@/components/ui/marca-revision"
 import { MasOpciones } from "@/components/ui/mas-opciones"
 import { VolverInteligente } from "@/components/ui/volver-inteligente"
 import { useAccion } from "@/components/use-accion"
+import { useFirma } from "@/components/use-firma"
 import { TEXTO_ALGO_FALLO } from "@/lib/diseno/para-coni"
 import { type Destino, nombreDeDestinos } from "@/lib/dominio/destinos"
 import { textoDeLinkedinDesdeInstagram } from "@/lib/dominio/linkedin"
@@ -94,10 +97,12 @@ export function PantallaVideo({ datos }: { datos: DatosDeVideo }) {
   const [aviso, setAviso] = useState<string | null>(null)
   // Stable, so a re-render while the toast is up does not restart its 8 s.
   const cerrarAviso = useCallback(() => setAviso(null), [])
-  const aprobacion = useAccion()
+  const router = useRouter()
+  const aprobacion = useFirma()
   const regrabacion = useAccion()
   const idFalta = useId()
   const idConsecuencia = useId()
+  const idTitulo = useId()
 
   const conLinkedin = destinos.includes("linkedin")
   const conInstagram = destinos.includes("instagram")
@@ -165,7 +170,9 @@ export function PantallaVideo({ datos }: { datos: DatosDeVideo }) {
             pilar={datos.pilar ? etiquetaDePilar(datos.pilar) : undefined}
             largo={`${datos.segundos} s`}
           />
-          <h1 className="mt-1.5 text-pieza text-balance">{datos.titulo}</h1>
+          <h1 id={idTitulo} tabIndex={-1} className="mt-1.5 text-pieza text-balance outline-none">
+            {datos.titulo}
+          </h1>
           {visto ? <LineaDeEstado tipo="exito" titulo="Lo viste completo" className="mt-3" /> : null}
           <div className="mt-3">
             <Casilla etiqueta="Revisé labios, nombre, subtítulos y cortes" marcada={revisado} alCambiar={setRevisado} />
@@ -297,6 +304,7 @@ export function PantallaVideo({ datos }: { datos: DatosDeVideo }) {
           consecuenciaVaria
           arriba={
             <>
+              <EstadoDeFirma firma={aprobacion} idDelTitulo={idTitulo} />
               {errorDeAccion ? <Bloque tipo="error" titulo={errorDeAccion} /> : null}
               {falta.tipo === "falta" ? <LineaDeFalta id={idFalta} cosas={falta.cosas} /> : null}
               {falta.tipo === "nada" ? <ResumenListo id={idFalta} cosas={LISTO_PARA_FIRMAR} /> : null}
@@ -309,7 +317,10 @@ export function PantallaVideo({ datos }: { datos: DatosDeVideo }) {
             describidoPor={fechaElegida ? `${idFalta} ${idConsecuencia}` : idFalta}
             alFirmar={() => {
               if (fechaElegida) {
-                aprobacion.ejecutar(() => aprobarVideoAccion(datos.id, datos.version, fechaElegida.iso, destinos))
+                aprobacion.firmar(
+                  () => aprobarVideoAccion(datos.id, datos.version, fechaElegida.iso, destinos),
+                  (programada) => router.replace(`/video/${datos.id}?firmada=${programada.version}`),
+                )
               }
             }}
           />
