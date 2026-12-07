@@ -1,12 +1,15 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { render } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { HuecoFlotante, huecoDeBarra } from "@/components/ui/hueco-flotante"
 
 const CSS = readFileSync(join(process.cwd(), "app/globals.css"), "utf-8")
 
-afterEach(() => document.documentElement.style.removeProperty("--hueco-flotante"))
+afterEach(() => {
+  document.documentElement.style.removeProperty("--hueco-flotante")
+  vi.restoreAllMocks()
+})
 
 describe("huecoDeBarra", () => {
   it("is the bar's offset from the bottom plus its height while it is pinned", () => {
@@ -31,6 +34,34 @@ describe("HuecoFlotante", () => {
     expect(document.documentElement.style.getPropertyValue("--hueco-flotante")).toBe("0px")
     unmount()
     expect(document.documentElement.style.getPropertyValue("--hueco-flotante")).toBe("")
+  })
+
+  it("keeps the room of the bar still on the page when another one goes", () => {
+    // jsdom has no layout: each bar says its height in data-alto.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(0, 0, 100, Number(this.dataset.alto ?? 0))
+    })
+    function Pagina({ conLote }: { conLote: boolean }) {
+      return (
+        <>
+          <div data-barra-flotante data-alto="60" style={{ position: "sticky", bottom: "100px" }}>
+            <HuecoFlotante />
+          </div>
+          {conLote ? (
+            <section data-barra-flotante data-alto="120" style={{ position: "sticky", bottom: "100px" }}>
+              <HuecoFlotante />
+            </section>
+          ) : null}
+        </>
+      )
+    }
+    const { rerender, unmount } = render(<Pagina conLote />)
+    const hueco = () => document.documentElement.style.getPropertyValue("--hueco-flotante")
+    expect(hueco()).toBe("220px")
+    rerender(<Pagina conLote={false} />)
+    expect(hueco()).toBe("160px")
+    unmount()
+    expect(hueco()).toBe("")
   })
 })
 

@@ -9,6 +9,23 @@ export function huecoDeBarra(estilo: { position: string; bottom: string }, alto:
   return Number.isFinite(abajo) ? Math.ceil(abajo + alto) : 0
 }
 
+const BARRA = "[data-barra-flotante]"
+
+// Every HuecoFlotante on the page writes the same property: the last one to go is the one that takes it away.
+let montados = 0
+
+/** Writes the room of the floating bars on the page now. */
+function medirHueco(): void {
+  const raiz = document.documentElement
+  const hueco = Math.max(
+    0,
+    ...[...document.querySelectorAll<HTMLElement>(BARRA)].map((barra) =>
+      huecoDeBarra(getComputedStyle(barra), barra.getBoundingClientRect().height),
+    ),
+  )
+  raiz.style.setProperty("--hueco-flotante", `${hueco}px`)
+}
+
 /**
  * WCAG 2.4.11 (change 28a): while a bar floats at the bottom of the window (the batch bar of Ideas, the idea's two
  * actions), the page keeps its room as `--hueco-flotante`, which globals.css adds to the scroll padding, so the control
@@ -16,23 +33,18 @@ export function huecoDeBarra(estilo: { position: string; bottom: string }, alto:
  */
 export function HuecoFlotante() {
   useEffect(() => {
-    const raiz = document.documentElement
-    const barras = [...document.querySelectorAll<HTMLElement>("[data-barra-flotante]")]
-    const medir = () => {
-      const hueco = Math.max(
-        0,
-        ...barras.map((barra) => huecoDeBarra(getComputedStyle(barra), barra.getBoundingClientRect().height)),
-      )
-      raiz.style.setProperty("--hueco-flotante", `${hueco}px`)
-    }
+    montados++
+    const medir = () => medirHueco()
     medir()
     const observador = new ResizeObserver(medir)
-    for (const barra of barras) observador.observe(barra)
+    for (const barra of document.querySelectorAll<HTMLElement>(BARRA)) observador.observe(barra)
     window.addEventListener("resize", medir)
     return () => {
       observador.disconnect()
       window.removeEventListener("resize", medir)
-      raiz.style.removeProperty("--hueco-flotante")
+      montados--
+      if (montados === 0) document.documentElement.style.removeProperty("--hueco-flotante")
+      else medirHueco()
     }
   }, [])
 
