@@ -51,12 +51,19 @@ afterEach(() => {
 })
 
 describe("IdeasSemana", () => {
+  it("prices «Escribir N guiones» once she picks, and shows no price while nothing is picked", () => {
+    render(<IdeasSemana ideas={IDEAS} alElegir={vi.fn()} />)
+    expect(screen.getByRole("button", { name: "Escribir guiones" })).toBeInTheDocument()
+    elegir(IDEAS[0].gancho, IDEAS[1].gancho)
+    expect(screen.getByRole("button", { name: "Escribir 2 guiones, cuesta cerca de US$ 1,00" })).toBeInTheDocument()
+  })
+
   it("keeps the toast's 8 s while she picks again: a re-render does not restart its timer", async () => {
     vi.useFakeTimers()
     render(<IdeasSemana ideas={IDEAS} alElegir={vi.fn(async () => ({ ok: true as const, piezas: ["p1"] }))} />)
     elegir(IDEAS[0].gancho)
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Escribir 1 guion" }))
+      fireEvent.click(screen.getByRole("button", { name: "Escribir 1 guion, cuesta cerca de US$ 0,50" }))
     })
     const aviso = "Escribiendo 1 guiones. Te aviso cuando estén."
     expect(screen.getByText(aviso)).toBeInTheDocument()
@@ -87,7 +94,10 @@ describe("IdeasSemana", () => {
 
     elegir(IDEAS[0].gancho)
 
-    expect(screen.getByRole("button", { name: "Escribir 1 guion" })).not.toHaveAttribute("aria-disabled", "true")
+    expect(screen.getByRole("button", { name: "Escribir 1 guion, cuesta cerca de US$ 0,50" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    )
   })
 
   it("says how many more she can add, and does not claim anything was sent", () => {
@@ -104,7 +114,10 @@ describe("IdeasSemana", () => {
 
     elegir(IDEAS[0].gancho, IDEAS[1].gancho)
 
-    expect(screen.getByRole("button", { name: "Escribir 2 guiones" })).not.toHaveAttribute("aria-disabled", "true")
+    expect(screen.getByRole("button", { name: "Escribir 2 guiones, cuesta cerca de US$ 1,00" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    )
   })
 
   it("does not let her pick a sixth idea and says she reached the maximum", () => {
@@ -127,7 +140,7 @@ describe("IdeasSemana", () => {
     render(<IdeasSemana ideas={IDEAS} alElegir={alElegir} />)
     elegir(IDEAS[0].gancho, IDEAS[2].gancho, IDEAS[4].gancho)
 
-    fireEvent.click(screen.getByRole("button", { name: "Escribir 3 guiones" }))
+    fireEvent.click(screen.getByRole("button", { name: "Escribir 3 guiones, cuesta cerca de US$ 1,50" }))
 
     await waitFor(() => expect(alElegir).toHaveBeenCalledWith(["i1", "i3", "i5"]))
     expect(await screen.findByText("Escribiendo 3 guiones. Te aviso cuando estén.")).toBeInTheDocument()
@@ -138,7 +151,7 @@ describe("IdeasSemana", () => {
     render(<IdeasSemana ideas={IDEAS} alElegir={alElegir} />)
     elegir(IDEAS[0].gancho)
 
-    fireEvent.click(screen.getByRole("button", { name: "Escribir 1 guion" }))
+    fireEvent.click(screen.getByRole("button", { name: "Escribir 1 guion, cuesta cerca de US$ 0,50" }))
 
     await waitFor(() => expect(redibujar).toHaveBeenCalledTimes(1))
     expect(redibujar.mock.calls[0][0]).toMatch(/[?&]v=\d+/)
@@ -149,7 +162,7 @@ describe("IdeasSemana", () => {
     render(<IdeasSemana ideas={IDEAS} alElegir={alElegir} />)
     elegir(IDEAS[0].gancho)
 
-    fireEvent.click(screen.getByRole("button", { name: "Escribir 1 guion" }))
+    fireEvent.click(screen.getByRole("button", { name: "Escribir 1 guion, cuesta cerca de US$ 0,50" }))
 
     expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo.")
     expect(redibujar).not.toHaveBeenCalled()
@@ -162,7 +175,7 @@ describe("IdeasSemana", () => {
     render(<IdeasSemana ideas={IDEAS} alElegir={alElegir} />)
     elegir(IDEAS[0].gancho, IDEAS[1].gancho, IDEAS[2].gancho)
 
-    fireEvent.click(screen.getByRole("button", { name: "Escribir 3 guiones" }))
+    fireEvent.click(screen.getByRole("button", { name: "Escribir 3 guiones, cuesta cerca de US$ 1,50" }))
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Una de esas ideas ya no está disponible.")
     expect(screen.getByRole("checkbox", { name: new RegExp(IDEAS[0].gancho.slice(0, 20)) })).toBeChecked()
