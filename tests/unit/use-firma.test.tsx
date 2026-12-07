@@ -83,4 +83,25 @@ describe("useFirma", () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith("/ingreso"))
     expect(result.current.error).toBeNull()
   })
+
+  it("stops when the screen goes away during a wait: no more tries, no callback, no navigation", async () => {
+    let soltar: () => void = () => undefined
+    const esperar = () =>
+      new Promise<void>((listo) => {
+        soltar = listo
+      })
+    const accion = vi.fn().mockRejectedValueOnce(red()).mockResolvedValue({ ok: false, error: ERROR_SESION_VENCIDA })
+    const alFirmar = vi.fn()
+    const { result, unmount } = renderHook(() => useFirma({ esperar }))
+
+    act(() => result.current.firmar(accion, alFirmar))
+    await waitFor(() => expect(result.current.anuncio).toBe("Reintentando solo · 1 de 3"))
+    unmount()
+    await act(async () => soltar())
+    await act(() => new Promise<void>((listo) => setTimeout(listo, 0)))
+
+    expect(accion).toHaveBeenCalledTimes(1)
+    expect(alFirmar).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+  })
 })

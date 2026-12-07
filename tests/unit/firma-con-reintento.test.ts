@@ -88,4 +88,20 @@ describe("firmarConReintento", () => {
     await firmarConReintento(firmar, vi.fn(), esperar)
     expect(esperar).toHaveBeenCalledWith(1000)
   })
+
+  it("stops without another try once its signal is aborted during a wait", async () => {
+    const firmar = vi.fn().mockRejectedValueOnce(red()).mockResolvedValue(firmada)
+    const avisar = vi.fn()
+    const controlador = new AbortController()
+    const esperar = vi.fn(async () => controlador.abort())
+
+    expect(await firmarConReintento(firmar, avisar, esperar, controlador.signal)).toEqual({ tipo: "cancelada" })
+    expect(firmar).toHaveBeenCalledTimes(1)
+  })
+
+  it("never tries when its signal is already aborted", async () => {
+    const firmar = vi.fn().mockResolvedValue(firmada)
+    expect(await firmarConReintento(firmar, vi.fn(), esperarReal, AbortSignal.abort())).toEqual({ tipo: "cancelada" })
+    expect(firmar).not.toHaveBeenCalled()
+  })
 })

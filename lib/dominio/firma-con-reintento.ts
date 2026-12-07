@@ -17,14 +17,20 @@ export const TEXTO_FIRMA_CAIDA = "No se pudo guardar tu firma. Todavía no se pu
 export const TEXTO_REINTENTAR_AHORA = "Reintentar ahora"
 export const TEXTO_VOLVER_A_LA_PIEZA = "Volver a la pieza"
 
-export type SalidaDeFirma<T extends object> = { tipo: "respuesta"; resultado: Resultado<T> } | { tipo: "caida" }
+/** `cancelada`: the screen went away (its signal aborted), so nothing is tried again and nothing is shown. */
+export type SalidaDeFirma<T extends object> =
+  | { tipo: "respuesta"; resultado: Resultado<T> }
+  | { tipo: "caida" }
+  | { tipo: "cancelada" }
 
 export async function firmarConReintento<T extends object>(
   firmar: () => Promise<Resultado<T>>,
   avisar: (reintento: number) => void,
   esperar: (ms: number) => Promise<void>,
+  senal?: AbortSignal,
 ): Promise<SalidaDeFirma<T>> {
   for (let reintento = 0; ; reintento += 1) {
+    if (senal?.aborted) return { tipo: "cancelada" }
     try {
       return { tipo: "respuesta", resultado: await firmar() }
     } catch (error) {
