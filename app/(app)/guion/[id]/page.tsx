@@ -2,6 +2,7 @@ import { House } from "@phosphor-icons/react/dist/ssr"
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { z } from "zod"
+import { DespuesDeFirmar } from "@/components/despues-de-firmar"
 import { EstadoSencillo } from "@/components/estado-sencillo"
 import { RefrescoAutomatico } from "@/components/refresco-automatico"
 import { Seccion } from "@/components/seccion"
@@ -15,6 +16,7 @@ import { seguirMarcaDeAviso } from "@/lib/avisos/tipos"
 import { ocupadasEnLaPuerta, propuestaVigente } from "@/lib/calendario/propuestas"
 import { leerAvisoAFederico, leerAvisoDeSaldo } from "@/lib/datos/aviso-a-federico"
 import { type BotonesDeGrabacion, leerDatosDeGrabacion, vozVigente } from "@/lib/datos/grabacion"
+import { leerSiguientePorFirmar } from "@/lib/datos/inicio"
 import { leerAvataresElegibles, leerContextoDeFechas, leerPantallaDePieza } from "@/lib/datos/pantallas"
 import { leerPausasAbiertas } from "@/lib/datos/pausas"
 import { piezaDesdeFila } from "@/lib/datos/piezas"
@@ -27,6 +29,7 @@ import { piezaTrabajando } from "@/lib/dominio/estados"
 import { estimarSegundos } from "@/lib/dominio/estimaciones"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { etiquetaDeFecha, proponerFechas } from "@/lib/dominio/fechas"
+import { ESTADOS_TRAS_FIRMAR, firmaReciente } from "@/lib/dominio/firma-reciente"
 import { lineaDeFuente } from "@/lib/dominio/fuente"
 import { explicacionAnteLaPausa, textoDePausa } from "@/lib/dominio/pausas"
 import { angulosDelPilar, pilarVisible } from "@/lib/dominio/pilares"
@@ -81,7 +84,7 @@ export default async function PaginaDeGuion({
     ) : null
   // A carousel has its own gate 1 (design 2026-10-26): no script, voice or avatar.
   if (fila.tipo === "carrusel") {
-    return <VistaDeCarrusel db={db} fila={fila} pilar={pilar} angulo={angulo} pausas={pausas} />
+    return <VistaDeCarrusel db={db} fila={fila} pilar={pilar} angulo={angulo} pausas={pausas} firmada={firmada} />
   }
   const pausaDeClaude = textoDePausa(pausas, "claude")
   const pausaDeHeygen = textoDePausa(pausas, "heygen")
@@ -156,13 +159,23 @@ export default async function PaginaDeGuion({
         firmada,
         new Date().toISOString(),
       )
+      const deshacer = <DeshacerFirma piezaId={fila.id} version={ventana.version} quedanMs={ventana.quedanMs} />
       return (
         <EstadoSencillo titulo={fila.titulo} pilar={pilar} segundos={segundosDe(fila.guion)}>
-          <DeshacerFirma piezaId={fila.id} version={ventana.version} quedanMs={ventana.quedanMs} />
-          <Link href="/" className={clasesDeBoton({ variante: "secundario", className: "mt-2" })}>
-            Volver a Inicio
-            <House aria-hidden="true" size={ICONO.medio} />
-          </Link>
+          {firmaReciente(firmada, fila, ESTADOS_TRAS_FIRMAR.guion) ? (
+            // «Deshacer» keeps the focus for its 8 s (The Undo Window Rule); «Siguiente» waits under it.
+            <DespuesDeFirmar siguiente={await leerSiguientePorFirmar(db, fila.id)} tomarFoco={false}>
+              {deshacer}
+            </DespuesDeFirmar>
+          ) : (
+            <>
+              {deshacer}
+              <Link href="/" className={clasesDeBoton({ variante: "secundario", className: "mt-2" })}>
+                Volver a Inicio
+                <House aria-hidden="true" size={ICONO.medio} />
+              </Link>
+            </>
+          )}
           <RefrescoAutomatico activo={piezaTrabajando(fila)} cadaMs={4000} />
         </EstadoSencillo>
       )
