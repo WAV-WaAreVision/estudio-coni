@@ -33,6 +33,11 @@ describe("EditorDeGuion", () => {
     volver.mockReset()
   })
 
+  it("prices «Guardar cambios» with Claude's review of the edit", () => {
+    montar()
+    expect(screen.getByRole("button", { name: "Guardar cambios, cuesta cerca de US$ 0,10" })).toBeInTheDocument()
+  })
+
   it("shows both texts prefilled in labelled boxes with their length limits", () => {
     montar()
 
@@ -120,7 +125,7 @@ describe("EditorDeGuion", () => {
 
     fireEvent.change(cajaGuion(), { target: { value: "Hola otra vez." } })
 
-    expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Guardar cambios, cuesta cerca de US$ 0,10" })).toBeInTheDocument()
   })
 
   it("shows the blocking findings when the review refuses the edit", async () => {

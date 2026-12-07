@@ -14,6 +14,7 @@ import { MarcaRevision } from "@/components/ui/marca-revision"
 import { useAutoAlto } from "@/components/use-auto-alto"
 import type { ResultadoDeGuion } from "@/lib/acciones/guion"
 import { ERROR_SESION_VENCIDA } from "@/lib/acciones/resultado"
+import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import { contarPalabras, estadoDeLargo, estimarSegundos } from "@/lib/dominio/duracion"
 import { type Hallazgo, MAXIMO_DEL_GUION } from "@/lib/dominio/revision"
 
@@ -182,6 +183,7 @@ export function EditorDeGuion({
           variante="secundario"
           cargando={pendiente && guardando}
           deshabilitado={!sinGuardar || pendiente}
+          precio={textoDePrecio(costoDeAccion({ tipo: "revisar-edicion" }))}
           onClick={guardar}
         >
           {pendiente && guardando ? "Guardando…" : "Guardar cambios"}
