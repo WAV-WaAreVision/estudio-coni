@@ -8,6 +8,7 @@ import { AYUDA_DE_MARCAS_EN_LECTURA } from "@/components/ayuda-de-marcas"
 import { DeslizarParaAprobar } from "@/components/deslizar-para-aprobar"
 import { EditorDeGuion, type GuionGuardado } from "@/components/editor-de-guion"
 import { type AvatarParaElegir, ElegirAvatar, TEXTO_SIN_AVATARES } from "@/components/elegir-avatar"
+import { EstadoDeFirma } from "@/components/estado-de-firma"
 import { GuionEnLectura } from "@/components/guion-en-lectura"
 import { LineaDeFuente } from "@/components/linea-de-fuente"
 import { CABECERA_EN_COLUMNAS, COLUMNAS_DE_PUERTA, FIRMA_EN_COLUMNA } from "@/components/puerta-en-columnas"
@@ -27,6 +28,7 @@ import { MasOpciones } from "@/components/ui/mas-opciones"
 import { Panel } from "@/components/ui/panel"
 import { VolverInteligente } from "@/components/ui/volver-inteligente"
 import { useAccion } from "@/components/use-accion"
+import { useFirma } from "@/components/use-firma"
 import type { DatosDeGrabacion } from "@/lib/datos/grabacion"
 import { separarParaConi, TEXTO_ALGO_FALLO } from "@/lib/diseno/para-coni"
 import { resaltarFrases } from "@/lib/diseno/resaltado"
@@ -142,13 +144,14 @@ function PuertaUno({ datos, angulo, elecciones }: { datos: DatosDeGuion; angulo?
   const [aviso, setAviso] = useState<string | null>(datos.avisoInicial)
   // The take she heard to the end: another take (a new text, or "Grabar la voz de nuevo") asks again.
   const [escuchada, setEscuchada] = useState<string | null>(null)
-  const aprobacion = useAccion()
+  const aprobacion = useFirma()
   const cambios = useAccion()
   const editor = useRef<HTMLDetailsElement>(null)
   const idSinCambios = useId()
   const idPausaDeCambios = useId()
   const idFalta = useId()
   const idConsecuencia = useId()
+  const idTitulo = useId()
 
   const { grabacion } = datos
   const preparando = grabacion.estado === "grabando_voz"
@@ -221,7 +224,9 @@ function PuertaUno({ datos, angulo, elecciones }: { datos: DatosDeGuion; angulo?
             pilar={datos.pilar ? etiquetaDePilar(datos.pilar) : undefined}
             largo={`${datos.formato ? `${datos.formato} · ` : ""}${datos.segundos} s`}
           />
-          <h1 className="text-pieza text-balance">{datos.titulo}</h1>
+          <h1 id={idTitulo} tabIndex={-1} className="text-pieza text-balance outline-none">
+            {datos.titulo}
+          </h1>
           {datos.salida ? (
             <LineaDeEstado
               tipo="fecha"
@@ -430,6 +435,7 @@ function PuertaUno({ datos, angulo, elecciones }: { datos: DatosDeGuion; angulo?
           consecuencia={grabacion.lineaDeFirma}
           arriba={
             <>
+              <EstadoDeFirma firma={aprobacion} idDelTitulo={idTitulo} />
               {errorDeAccion ? <Bloque tipo="error" titulo={errorDeAccion} /> : null}
               {falta.tipo === "bloqueo" ? (
                 <Bloque tipo="aviso">
@@ -445,7 +451,7 @@ function PuertaUno({ datos, angulo, elecciones }: { datos: DatosDeGuion; angulo?
             enviando={aprobacion.pendiente}
             describidoPor={falta.tipo === "nada" ? idConsecuencia : `${idFalta} ${idConsecuencia}`}
             alFirmar={() =>
-              aprobacion.ejecutar(
+              aprobacion.firmar(
                 () => aprobarGuionAccion(datos.id, version, avatarElegido),
                 // The undo on the video screen sends the version she signed at, never one a refresh brought later.
                 (firmada) => router.replace(`/guion/${datos.id}?firmada=${firmada.version}`),

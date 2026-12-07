@@ -106,6 +106,12 @@ const escuchar = () => fireEvent.click(screen.getByRole("button", { name: "Termi
 const editor = () => screen.getByText("Editar el guion", { selector: "summary" }).closest("details") as HTMLElement
 /** The slider's description joins the "Falta:" line or block, the consequence and the hint: match one part. */
 const contiene = (texto: string) => new RegExp(texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+/** Opens the track: the avatar chosen and her voice listened to. */
+function prepararFirma() {
+  render(<PantallaGuion datos={datos()} />)
+  elegirEstudio()
+  escuchar()
+}
 
 beforeEach(() => {
   aprobarGuionAccion.mockReset().mockResolvedValue({ ok: true, version: 6 })
@@ -349,6 +355,25 @@ describe("PantallaGuion: la firma", () => {
     firmar()
     await waitFor(() => expect(aprobarGuionAccion).toHaveBeenCalledWith("p1", 5, "look-a"))
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/guion/p1?firmada=6"))
+  })
+
+  it("retries a script signature that got no answer, then offers to retry it now", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    aprobarGuionAccion.mockRejectedValue(new TypeError("Failed to fetch"))
+    prepararFirma()
+    firmar()
+
+    expect(await screen.findByText("Reintentando solo · 1 de 3")).toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(7000))
+    expect(
+      await screen.findByText("No se pudo guardar tu firma. Todavía no se publicó nada y tu texto está intacto."),
+    ).toBeInTheDocument()
+
+    aprobarGuionAccion.mockResolvedValue({ ok: true, version: 6 })
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar ahora" }))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/guion/p1?firmada=6"))
+    vi.useRealTimers()
   })
 
   it("asks her to listen again when another take of her voice arrives", () => {
