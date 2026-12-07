@@ -1,15 +1,17 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { actualizarPieza, type FilaDePieza } from "@/lib/datos/repositorio"
-import { MAXIMO_DEL_GUION } from "@/lib/dominio/revision"
 import type { Database } from "@/lib/supabase/database.types"
 
-/** `gastos.estimado_usd` must be positive, so a (hypothetical) empty estimate still reserves the minimum. */
-export const MINIMO_USD = 0.0001
-
-/** The precision of `gastos.estimado_usd` and `real_usd`. */
-export function aCuatroDecimales(usd: number): number {
-  return Math.round(usd * 10_000) / 10_000
-}
+// The estimates live in a pure module so client screens can price their buttons; the runs keep importing them here.
+export {
+  aCuatroDecimales,
+  ESTIMADO_ACORTAR_CLAUDE_USD,
+  ESTIMADO_CARRUSEL_CLAUDE_USD,
+  ESTIMADO_GUION_CLAUDE_USD,
+  ESTIMADO_POR_GUION_USD,
+  estimarCostoVoz,
+  MINIMO_USD,
+} from "@/lib/dominio/estimados"
 
 /** A plain Error: Trigger.dev retries the run, which reads the piece again and finds what changed. */
 export function piezaCambio(): Error {
@@ -25,30 +27,3 @@ export async function explicar(
   const guardada = await actualizarPieza(deps.db, fila.id, fila.version, { version: fila.version + 1, explicacion })
   if (!guardada) throw piezaCambio()
 }
-
-/**
- * ASSUMPTION, to be replaced with the rate of Coni's plan: US$ 0.30 per 1,000 characters, the overage price of
- * ElevenLabs' Creator plan for Multilingual v2 at the time of writing. The API does not return a cost; the
- * confirmed amount is this same estimate until the plan reads the `character-cost` header.
- */
-const USD_POR_CARACTER_ELEVENLABS = 0.0003
-
-/** `gastos.estimado_usd` must be positive, so a (hypothetical) empty text still reserves the minimum. */
-export function estimarCostoVoz(texto: string): number {
-  return Math.max(MINIMO_USD, aCuatroDecimales(texto.length * USD_POR_CARACTER_ELEVENLABS))
-}
-
-/** What writing and reviewing one script reserves with Claude; the real cost is confirmed afterwards. */
-export const ESTIMADO_GUION_CLAUDE_USD = 0.5
-/** What writing and reviewing one carousel reserves with Claude (no voice); the real cost is confirmed afterwards. */
-export const ESTIMADO_CARRUSEL_CLAUDE_USD = 0.5
-/** What one automatic shortening of a carousel's slides reserves with Claude (plan 2026-10-27, amendment 3). */
-export const ESTIMADO_ACORTAR_CLAUDE_USD = 0.2
-
-/**
- * The most one script can hold against the limit: Claude's draft and review, then her voice of the longest script
- * allowed. The batch on Ideas checks the month with it before starting anything (decision 23, amendment A2).
- */
-export const ESTIMADO_POR_GUION_USD = aCuatroDecimales(
-  ESTIMADO_GUION_CLAUDE_USD + estimarCostoVoz("x".repeat(MAXIMO_DEL_GUION)),
-)

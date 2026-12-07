@@ -14,6 +14,7 @@ import {
 } from "@/lib/datos/repositorio"
 import { leerRespaldo } from "@/lib/datos/respaldo"
 import { esJuicioDeClaude, leerRevision } from "@/lib/datos/revision"
+import { ESTIMADO_REVISION_USD } from "@/lib/dominio/estimados"
 import { Falla, FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
 import { claveIdempotencia, hashTexto } from "@/lib/dominio/puertas"
@@ -62,9 +63,6 @@ export type MotivoDeGuion = "revision_bloquea" | "limite" | "sin_version_de_clau
 export type ResultadoDeGuion =
   | { ok: true; version: number; revision: Hallazgo[] }
   | { ok: false; error: string; motivo?: MotivoDeGuion; hallazgos?: Hallazgo[] }
-
-// The review is one short call with the guide cached; the real cost is confirmed afterwards.
-const ESTIMADO_REVISION_USD = 0.1
 
 const ERROR_NO_ES_CONI = "Esta app es solo para Coni."
 const ERROR_BLOQUEA = "Todavía no se puede guardar así: la revisión tiene algo que corregir."
