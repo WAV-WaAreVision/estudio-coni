@@ -59,7 +59,7 @@
   --hundido-marcado: inset 2px 2px 5px rgb(60 60 60 / 0.18);
 
   /* ---------- Type: rem on the iOS body size, so the system text size scales text and targets together ---------- */
-  --letra: var(--font-geist-sans), ui-sans-serif, -apple-system, system-ui, "Segoe UI", sans-serif;
+  --letra: var(--font-geist-sans, ui-sans-serif), ui-sans-serif, -apple-system, system-ui, "Segoe UI", sans-serif;
   --t-pantalla: 2rem; /* screen title */
   --i-pantalla: 1.125;
   --tr-pantalla: -0.022em;
@@ -149,7 +149,7 @@
   --color-video: var(--video);
   --color-velo-video: var(--velo-video);
 
-  --font-sans: var(--font-geist-sans), ui-sans-serif, -apple-system, system-ui, sans-serif;
+  --font-sans: var(--font-geist-sans, ui-sans-serif), ui-sans-serif, -apple-system, system-ui, sans-serif;
 
   --text-pantalla: var(--t-pantalla);
   --text-pantalla--line-height: var(--i-pantalla);

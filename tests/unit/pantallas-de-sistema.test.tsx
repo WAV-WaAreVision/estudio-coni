@@ -2,6 +2,10 @@ import { readFileSync } from "node:fs"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
+
+// next/font only runs under Next's compiler: the class it hands out stands in for it.
+vi.mock("geist/font/sans", () => ({ GeistSans: { variable: "clase-de-geist" } }))
+
 import NoEncontradaEnLaApp from "@/app/(app)/not-found"
 import ErrorGeneral from "@/app/global-error"
 import NoEncontrada from "@/app/not-found"
@@ -56,7 +60,7 @@ describe("the not-found pages (change 28a)", () => {
 describe("global-error (change 28a)", () => {
   it("brings its own light document in Chilean Spanish, since it replaces the root layout", () => {
     const html = renderToStaticMarkup(<ErrorGeneral error={new Error("boom")} reset={vi.fn()} retry={vi.fn()} />)
-    expect(html).toMatch(/^<html lang="es-CL">/)
+    expect(html).toMatch(/^<html lang="es-CL" class="clase-de-geist">/)
     expect(html).toContain("<body")
     expect(html).toContain("<title>Conidolly</title>")
     expect(html).toContain("No pude cargar Conidolly.")
@@ -71,11 +75,17 @@ describe("global-error (change 28a)", () => {
     expect(screen.getByRole("link", { name: "Ir a Inicio" })).toHaveAttribute("href", "/")
   })
 
-  it("uses plain markup only: no Link, no LineaDeEstado, no font loader, no inline words", () => {
+  it("keeps the app's sans letter where the root layout's class is missing", () => {
+    const estilos = readFileSync("app/globals.css", "utf-8")
+    const usos = estilos.match(/var\(--font-geist-sans[^)]*\)/g) ?? []
+    expect(usos.length).toBeGreaterThan(0)
+    for (const uso of usos) expect(uso).toBe("var(--font-geist-sans, ui-sans-serif)")
+  })
+
+  it("uses plain markup only: no Link, no LineaDeEstado, no inline words", () => {
     const pagina = readFileSync("app/global-error.tsx", "utf-8")
     const contenido = readFileSync("components/fallo-de-la-app.tsx", "utf-8")
     expect(pagina).toContain('import "./globals.css"')
-    expect(pagina).not.toContain("geist")
     expect(contenido).not.toContain("next/link")
     expect(contenido).not.toContain("LineaDeEstado")
     expect(contenido).not.toContain("No pude cargar")
