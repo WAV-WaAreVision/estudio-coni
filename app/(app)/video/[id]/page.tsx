@@ -193,7 +193,7 @@ export default async function PaginaDeVideo({
     case "en_render":
     case "subtitulando":
     case "error_produccion":
-      return redirect(`/guion/${fila.id}`)
+      return redirect(seguirMarcaDeAviso(`/guion/${fila.id}`, desde))
     default:
       return (
         <EstadoSencillo titulo={fila.titulo} pilar={pilar} segundos={segundosDe(fila.guion)}>

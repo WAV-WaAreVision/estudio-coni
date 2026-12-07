@@ -94,6 +94,13 @@ test("a carousel's notice on /video lands on its screen with the mark, and so do
   await expect(page).toHaveURL(new RegExp(`/video/${video}\\?desde=aviso$`))
 })
 
+test("a script's notice on /video lands on its script with the mark", async ({ page }) => {
+  const { guion } = await sembrarEscena()
+  await page.goto(`/video/${guion}?desde=aviso`)
+  await expect(page).toHaveURL(new RegExp(`/guion/${guion}\\?desde=aviso$`))
+  await expect(volverDe(page, "Inicio")).toBeVisible()
+})
+
 test("a piece opened directly on its other screen still goes to Inicio once it lands on its own", async ({ page }) => {
   const { video } = await sembrarEscena()
   await page.goto(`/guion/${video}`)
