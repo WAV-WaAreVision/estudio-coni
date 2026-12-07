@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation"
 import { BarraSinConexion } from "@/components/barra-sin-conexion"
 import { NavInferior } from "@/components/nav-inferior"
+import { RastroDeNavegacion } from "@/components/rastro-de-navegacion"
 import { leerSesion } from "@/lib/sesion/coni"
 import { RUTA_DE_INGRESO } from "@/lib/sesion/rutas"
 import { SoloParaConi } from "./solo-para-coni"
@@ -20,6 +21,7 @@ export default async function DisenoDeLaApp({ children }: Readonly<{ children: R
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[560px] flex-col md:flex-col-reverse md:justify-end md:has-[[data-ancho=biblioteca]]:max-w-[76rem] md:has-[[data-ancho=puerta]]:max-w-[70rem] md:has-[[data-ancho=inicio]]:max-w-[70rem] md:has-[[data-ancho=pagina]]:max-w-[70rem]">
+      <RastroDeNavegacion />
       <BarraSinConexion />
       <main className="flex-1 px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[var(--final-pagina)]">{children}</main>
       <NavInferior />

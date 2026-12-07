@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest"
 const { exigirConi } = vi.hoisted(() => ({ exigirConi: vi.fn(async () => ({ estado: "coni" })) }))
 vi.mock("@/lib/sesion/coni", () => ({ leerSesion: async () => ({ estado: "coni" }), exigirConi }))
 vi.mock("@/components/nav-inferior", () => ({ NavInferior: () => null }))
+vi.mock("@/components/rastro-de-navegacion", () => ({ RastroDeNavegacion: () => null }))
 vi.mock("@/components/barra-sin-conexion", () => ({ BarraSinConexion: () => null }))
 vi.mock("@/app/(app)/solo-para-coni", () => ({ SoloParaConi: () => null }))
 vi.mock("next/navigation", () => ({ redirect: vi.fn(), notFound: vi.fn() }))
