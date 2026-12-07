@@ -36,4 +36,12 @@ describe("the Biblioteca's own pages, in plain Spanish (4m)", () => {
     expect(screen.getByRole("heading", { name: "No encontré lo que buscabas", level: 1 })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Materiales" })).toHaveAttribute("href", "/biblioteca")
   })
+
+  it("keeps the Biblioteca's error page as it was: no calm line and no Ir a Inicio", () => {
+    const registro = vi.spyOn(console, "error").mockImplementation(() => {})
+    render(<ErrorDeLaBiblioteca error={new Error("boom")} reset={vi.fn()} retry={vi.fn()} />)
+    expect(screen.queryByText("No se perdió nada de lo que ya firmaste.")).not.toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "Ir a Inicio" })).not.toBeInTheDocument()
+    registro.mockRestore()
+  })
 })

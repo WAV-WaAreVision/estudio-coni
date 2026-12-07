@@ -60,4 +60,24 @@ describe("ErrorDePantalla", () => {
     await waitFor(() => expect(avisar).toHaveBeenCalledTimes(2))
     expect(screen.getByRole("alert")).not.toHaveTextContent("Federico")
   })
+
+  it("says nothing she signed was lost and offers Inicio as a full load, under the retry (change 28a)", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    avisar.mockResolvedValue({ ok: true })
+    render(<ErrorDePantalla error={new Error("boom")} reset={vi.fn()} retry={vi.fn()} />)
+
+    expect(screen.getByText("No se perdió nada de lo que ya firmaste.")).toBeInTheDocument()
+    const inicio = screen.getByRole("link", { name: "Ir a Inicio" })
+    expect(inicio).toHaveAttribute("href", "/")
+    expect(inicio).not.toHaveAttribute("data-next-link")
+    const reintentar = screen.getByRole("button", { name: "Intentar de nuevo" })
+    expect(reintentar.compareDocumentPosition(inicio) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it("takes its words from the domain module, never inline", async () => {
+    const { readFileSync } = await import("node:fs")
+    const fuente = readFileSync("app/(app)/error.tsx", "utf-8")
+    expect(fuente).toContain("TEXTOS_DE_SISTEMA.pantallaFallida")
+    expect(fuente).not.toContain("No pude cargar esta pantalla.")
+  })
 })
