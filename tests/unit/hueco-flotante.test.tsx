@@ -85,20 +85,20 @@ describe("the pinned bars' room in globals.css (change 28a)", () => {
 
   it("keeps the bottom nav and the floating bar's room below md, where the nav is shown and pinned", () => {
     expect(CSS).toMatch(
-      /@media \(max-width: 767\.98px\)\s*\{\s*html:not\(\[data-letra="grande"\]\):has\(\.nav-inferior\)\s*\{\s*scroll-padding-bottom:\s*max\(calc\(var\(--alto-nav\) \+ 8px\), calc\(var\(--hueco-flotante, 0px\) \+ 8px\)\);/,
+      /@media \(max-width: 767\.98px\)\s*\{\s*html:not\(\[data-letra="grande"\]\):has\(\.nav-inferior\):not\(:has\(\[data-barra-de-firma\]\)\)\s*\{\s*scroll-padding-bottom:\s*max\(calc\(var\(--alto-nav\) \+ 8px\), calc\(var\(--hueco-flotante, 0px\) \+ 8px\)\);/,
     )
   })
 
   it("keeps the top nav's room from md, and the floating bar's at the bottom", () => {
     expect(CSS).toMatch(
-      /@media \(min-width: 768px\)\s*\{\s*html:not\(\[data-letra="grande"\]\):has\(\.nav-inferior\)\s*\{\s*scroll-padding-top:\s*calc\(var\(--alto-nav-arriba\) \+ 8px\);\s*scroll-padding-bottom:\s*calc\(var\(--hueco-flotante, 0px\) \+ 8px\);/,
+      /@media \(min-width: 768px\)\s*\{\s*html:not\(\[data-letra="grande"\]\):has\(\.nav-inferior\):not\(:has\(\[data-barra-de-firma\]\)\)\s*\{\s*scroll-padding-top:\s*calc\(var\(--alto-nav-arriba\) \+ 8px\);\s*scroll-padding-bottom:\s*calc\(var\(--hueco-flotante, 0px\) \+ 8px\);/,
     )
   })
 
-  it("leaves the sign bar's rule last, so it still wins on the signing screens", () => {
-    expect(CSS.lastIndexOf("scroll-padding-bottom: var(--alto-firma-fija, 0px)")).toBeGreaterThan(
-      CSS.lastIndexOf("scroll-padding-top: calc(var(--alto-nav-arriba) + 8px)"),
-    )
+  it("never applies on a signing screen, so the sign bar's rule wins whatever the order or the specificity", () => {
+    const reglas = CSS.match(/html:not\(\[data-letra="grande"\]\):has\(\.nav-inferior\)[^{]*\{/g) ?? []
+    expect(reglas).toHaveLength(2)
+    for (const regla of reglas) expect(regla).toContain(":not(:has([data-barra-de-firma]))")
   })
 })
 

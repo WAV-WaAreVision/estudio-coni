@@ -679,14 +679,15 @@ main:has([data-barra-de-firma]) {
 /* Change 28a, WCAG 2.4.11: the control the Tab key reaches scrolls in clear of the pinned bars, never under them, with
    8 px more for its focus ring. On a phone the nav is pinned to the bottom, with the batch bar or the idea's actions
    floating above it (HuecoFlotante measures them); from md the nav sticks to the top and a floating bar sits at the
-   bottom. At large text nothing is pinned. The screens that sign hide the nav: the sign bar's rule below is theirs. */
+   bottom. At large text nothing is pinned. A screen that signs has its own rule below, and these never apply there,
+   whatever their specificity (0,3,1 against 0,1,1). */
 @media (max-width: 767.98px) {
-  html:not([data-letra="grande"]):has(.nav-inferior) {
+  html:not([data-letra="grande"]):has(.nav-inferior):not(:has([data-barra-de-firma])) {
     scroll-padding-bottom: max(calc(var(--alto-nav) + 8px), calc(var(--hueco-flotante, 0px) + 8px));
   }
 }
 @media (min-width: 768px) {
-  html:not([data-letra="grande"]):has(.nav-inferior) {
+  html:not([data-letra="grande"]):has(.nav-inferior):not(:has([data-barra-de-firma])) {
     scroll-padding-top: calc(var(--alto-nav-arriba) + 8px);
     scroll-padding-bottom: calc(var(--hueco-flotante, 0px) + 8px);
   }
