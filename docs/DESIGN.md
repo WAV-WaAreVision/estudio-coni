@@ -195,6 +195,10 @@ Gris neutro casi monocromo, con una sola nota de color: la frambuesa que firma.
 
 **The Relief Is Not A Boundary Rule.** El relieve es decorativo. Lo que identifica un control es su forma, su texto o su ícono, y en modo de alto contraste lleva contorno `campo`.
 
+**The Always Light Rule.** Conidolly y la Biblioteca van siempre en tema claro (decidido por Coni el 31-10-2026):
+`color-scheme: light`, sin clases `dark:` ni `prefers-color-scheme: dark`, aunque el iPhone esté en modo oscuro.
+`tests/unit/diseno-reglas.test.ts` lo revisa en todo `app/`, `components/` y las hojas de estilo.
+
 ## 3. Typography
 
 **Display Font:** Geist (con -apple-system, system-ui)
@@ -291,11 +295,20 @@ píldora hundida en piedra honda, en texto tinta 600; las demás, en apagado. En
 superior. Con letra grande queda al final del contenido en una sola fila compacta: ícono arriba y etiqueta
 corta debajo, achicada al tamaño de cuerpo normal para que las tres quepan, cada pestaña de 44 px o más.
 
+Lo que el teclado enfoca nunca queda bajo una barra fija (WCAG 2.2, 2.4.11): la página reserva el alto de la barra
+inferior (arriba desde md), el de la barra que flota sobre ella (la de lote o las acciones de la carta de idea) y el de
+la barra de firma. «Volver» en las piezas, el Calendario y el banco de ideas vuelve a la pantalla anterior si Coni
+llegó navegando en la app; si llegó desde un aviso, o abrió la pantalla directo, lleva a Inicio.
+
 ### Avisos y estados
 Planos, sin sombra: píldoras de 32 px en piedra honda, ícono a la izquierda y
 texto en su tinta (con letra grande, si el texto se parte, el radio pasa a `bloque`, 18 px). Nunca con el relieve ni el peso de un botón. Las casillas vacías llevan anillo
 `campo` (3,01:1) sobre cualquier fondo. Con `prefers-contrast: more`, todo control suma contorno
 `campo`. El toast flota en tinta sobre piedra, 8 s, con "Deshacer" después de firmar o gastar.
+
+**The Undo Window Rule.** Ninguna cuenta regresiva exige actuar a tiempo. Si hay una ventana, es para deshacer lo que
+ya se hizo. El «Deshacer» de 8 s después de firmar o gastar se queda: deshace, no le pide a Coni que actúe. Protege
+los cambios 22 y 23; la aprobación diferida de 10 s de PostIA la descartó Coni el 31-10-2026.
 
 ### Pestañas
 Control segmentado: pista hundida en piedra honda y la opción activa en piedra con relieve.
@@ -354,3 +367,4 @@ los avisos del celular; nunca un proveedor.
 - **Don't** apilar más de tres niveles de relieve ni anidar paneles.
 - **Don't** usar bordes laterales de color, texto con degradado ni glassmorphism.
 - **Don't** usar `#fff` ni `#000`: la luz es #fbfbfa y la tinta #262626.
+- **Don't** poner una cuenta regresiva que exija actuar antes de que termine, ni seguir el modo oscuro del sistema.
