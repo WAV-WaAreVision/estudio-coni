@@ -1,8 +1,11 @@
 import { readFileSync } from "node:fs"
-import { render, screen } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { fireEvent, render, screen } from "@testing-library/react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it, vi } from "vitest"
 import NoEncontradaEnLaApp from "@/app/(app)/not-found"
+import ErrorGeneral from "@/app/global-error"
 import NoEncontrada from "@/app/not-found"
+import { FalloDeLaApp } from "@/components/fallo-de-la-app"
 import { TEXTOS_DE_SISTEMA } from "@/lib/dominio/pantallas-de-sistema"
 
 // Built from its code point: a literal or escaped em dash would itself break the repo's no-em-dash rule.
@@ -47,5 +50,34 @@ describe("the not-found pages (change 28a)", () => {
     for (const texto of ["No encontré esta página.", "Puede que la pieza", "Ir a Inicio"]) {
       expect(fuente).not.toContain(texto)
     }
+  })
+})
+
+describe("global-error (change 28a)", () => {
+  it("brings its own light document in Chilean Spanish, since it replaces the root layout", () => {
+    const html = renderToStaticMarkup(<ErrorGeneral error={new Error("boom")} reset={vi.fn()} retry={vi.fn()} />)
+    expect(html).toMatch(/^<html lang="es-CL">/)
+    expect(html).toContain("<body")
+    expect(html).toContain("<title>Conidolly</title>")
+    expect(html).toContain("No pude cargar Conidolly.")
+  })
+
+  it("tries again with retry and goes to Inicio with a full load", () => {
+    const retry = vi.fn()
+    render(<FalloDeLaApp reintentar={retry} />)
+    expect(screen.getByRole("heading", { level: 1, name: "No pude cargar Conidolly." })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Intentar de nuevo" }))
+    expect(retry).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole("link", { name: "Ir a Inicio" })).toHaveAttribute("href", "/")
+  })
+
+  it("uses plain markup only: no Link, no LineaDeEstado, no font loader, no inline words", () => {
+    const pagina = readFileSync("app/global-error.tsx", "utf-8")
+    const contenido = readFileSync("components/fallo-de-la-app.tsx", "utf-8")
+    expect(pagina).toContain('import "./globals.css"')
+    expect(pagina).not.toContain("geist")
+    expect(contenido).not.toContain("next/link")
+    expect(contenido).not.toContain("LineaDeEstado")
+    expect(contenido).not.toContain("No pude cargar")
   })
 })
