@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { render } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { HuecoFlotante, huecoDeBarra } from "@/components/ui/hueco-flotante"
+import { HuecoFlotante, huecoDeBarra, tapaAlFoco } from "@/components/ui/hueco-flotante"
 
 const CSS = readFileSync(join(process.cwd(), "app/globals.css"), "utf-8")
 
@@ -62,6 +62,19 @@ describe("HuecoFlotante", () => {
     expect(hueco()).toBe("160px")
     unmount()
     expect(hueco()).toBe("")
+  })
+})
+
+describe("tapaAlFoco", () => {
+  const caja = (arriba: number, abajo: number) => new DOMRect(0, arriba, 300, abajo - arriba)
+
+  it("says a focused control that a pinned bar covers, even in part", () => {
+    expect(tapaAlFoco(caja(500, 560), [caja(540, 640)])).toBe(true)
+  })
+
+  it("leaves a focused control clear of every bar", () => {
+    expect(tapaAlFoco(caja(400, 460), [caja(540, 640)])).toBe(false)
+    expect(tapaAlFoco(caja(400, 460), [])).toBe(false)
   })
 })
 
