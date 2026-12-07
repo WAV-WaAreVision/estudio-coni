@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { ANTELACION_DE_AGENDA_MS, ESTADOS_FECHADOS, fechasTomadas, propuestaVigente } from "@/lib/calendario/propuestas"
 import { leerPausasDeInicio } from "@/lib/datos/pausas"
 import { destinosDe, pendientesDe } from "@/lib/dominio/destinos"
 import { tipoDePieza } from "@/lib/dominio/estados"
@@ -95,28 +96,47 @@ export async function leerDatosDeInicio(db: Db, ahora: number): Promise<DatosDeI
   }
 }
 
-/** «Siguiente: …» after a signature: where to go and what it says, or null when nothing else waits (change 28b). */
+/**
+ * «Siguiente: …» after a signature: where to go and what it says, or null when nothing else waits (change 28b). A stored
+ * proposal counts only while it holds, by the Agenda's rule: at least its margin ahead and on no signed piece's time.
+ * One that passed or was taken is no date, so it is neither named nor sorted first.
+ */
 export async function leerSiguientePorFirmar(
   db: Db,
   firmadaId: string,
+  ahora: number = Date.now(),
 ): Promise<{ href: string; etiqueta: string } | null> {
-  const [piezas, ajustes] = await Promise.all([
+  const [piezas, firmadas, ajustes] = await Promise.all([
     db
       .from("piezas")
       .select("id, tipo, estado, creada_en, fechas_propuestas(publicar_en)")
       .in("estado", [...ESPERAN_FIRMA])
       .neq("id", firmadaId),
+    db
+      .from("piezas")
+      .select("estado, puerta2_publicar_en")
+      .in("estado", [...ESTADOS_FECHADOS]),
     db.from("ajustes").select("zona").maybeSingle(),
   ])
   if (piezas.error) throw fallo("No pude leer las piezas por firmar", piezas.error)
+  if (firmadas.error) throw fallo("No pude leer las horas firmadas", firmadas.error)
   if (ajustes.error) throw fallo("No pude leer los ajustes", ajustes.error)
+  const tomadas = new Set(
+    fechasTomadas(firmadas.data.map((fila) => ({ estado: fila.estado, publicarEn: fila.puerta2_publicar_en }))).map(
+      (iso) => Date.parse(iso),
+    ),
+  )
   const siguiente = siguientePorFirmar(
     piezas.data.map((fila) => ({
       id: fila.id,
       tipo: tipoDePieza(fila.tipo),
       estado: fila.estado,
       creadaEn: fila.creada_en,
-      fechaPropuesta: fila.fechas_propuestas?.publicar_en ?? null,
+      fechaPropuesta: propuestaVigente(fila.fechas_propuestas?.publicar_en ?? null, {
+        ahora,
+        tomadas,
+        antelacionMs: ANTELACION_DE_AGENDA_MS,
+      }),
     })),
     firmadaId,
   )

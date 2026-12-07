@@ -39,7 +39,10 @@ Cambio 28b (#41, pedido de Coni del 31-10-2026, cambio 28, puntos 1, 3 y 4). Cad
 - Sin nada por firmar: «No queda nada por firmar.» y un solo «Ir a Inicio». Pruebas: `tests/e2e/firma.spec.ts` («after
   signing the last piece…»), `tests/e2e/firma.escritorio.ts` («nothing left to sign on a computer…»).
 - El orden: la que sale primero, después la más antigua; el rótulo nombra el carrusel de LinkedIn o la puerta del reel.
-  Prueba: `tests/unit/siguiente-por-firmar.test.ts`.
+  Solo cuenta una fecha propuesta vigente, con la regla de la Agenda (al menos 2 horas adelante y no en la hora de una
+  pieza ya firmada): una propuesta pasada o tomada cuenta como sin fecha, no se nombra y va después de las con fecha.
+  Pruebas: `tests/unit/siguiente-por-firmar.test.ts`, `tests/integration/siguiente-por-firmar-datos.test.ts` («reads a
+  proposal that no longer holds as no date…», «reads a proposal less than the Agenda's margin ahead…»).
 - El «Deshacer» de 8 s del reel sigue donde estaba y con el foco, también después de un refresco; deshace; al cerrarse
   la ventana el foco pasa a «Estoy grabando tu video.». Pruebas: `tests/unit/deshacer-firma.test.tsx`,
   `tests/e2e/guion.spec.ts` («she listens to her voice, signs, undoes inside the window…»), `tests/e2e/firma.spec.ts`

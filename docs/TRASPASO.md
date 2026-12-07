@@ -402,7 +402,8 @@ extracción.
   nada por firmar.» e «Ir a Inicio». El refresco cada 4 s agrega `?v=` y conserva `firmada`.
 - La siguiente pieza (`lib/dominio/siguiente-por-firmar.ts`, leída por `leerSiguientePorFirmar` en
   `lib/datos/inicio.ts`): los estados de `ESPERAN_FIRMA` de Inicio, la que sale primero según
-  `fechas_propuestas.publicar_en` y después la más antigua. Incluye piezas con explicación (Inicio las muestra como
+  `fechas_propuestas.publicar_en` vigente (`propuestaVigente` con la regla de la Agenda: una propuesta pasada o en la
+  hora de una pieza firmada cuenta como sin fecha) y después la más antigua. Incluye piezas con explicación (Inicio las muestra como
   aviso). «Guarda dónde quedé» espera la sesión guiada del cambio 25; la línea de plazo espera la fecha flexible del
   cambio 23.
 - Límites aceptados: si la pieza avanzó dos veces antes del reintento (el render del reel o el armado del carrusel ya
