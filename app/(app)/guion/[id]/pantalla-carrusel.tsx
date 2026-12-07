@@ -11,7 +11,7 @@ import { FilaMeta } from "@/components/ui/fila-meta"
 import { MarcaRevision } from "@/components/ui/marca-revision"
 import { MasOpciones } from "@/components/ui/mas-opciones"
 import { Panel } from "@/components/ui/panel"
-import { Volver } from "@/components/ui/volver"
+import { VolverInteligente } from "@/components/ui/volver-inteligente"
 import { useAccion } from "@/components/use-accion"
 import { useRedibujar } from "@/components/use-redibujar"
 import { type Lamina, MAXIMO_DEL_PEDIDO, TEXTO_SIN_CAMBIOS_DE_TEXTO } from "@/lib/dominio/carrusel"
@@ -89,7 +89,7 @@ export function PantallaCarrusel({ datos, angulo }: { datos: DatosDeCarrusel; an
     <div data-ancho="puerta" className="@container">
       <div className={cn(COLUMNAS_DE_PUERTA, "dos-columnas:grid-rows-[auto_auto_auto_1fr]")}>
         <header data-pilar={datos.pilar?.slug} className={cn("grid gap-y-3", CABECERA_EN_COLUMNAS)}>
-          <Volver href="/">Inicio</Volver>
+          <VolverInteligente />
           <FilaMeta
             className="mt-2"
             pilar={datos.pilar ? etiquetaDePilar(datos.pilar) : undefined}

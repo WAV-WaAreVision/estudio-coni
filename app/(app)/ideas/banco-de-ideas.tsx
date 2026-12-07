@@ -10,7 +10,7 @@ import { clasesDeBoton } from "@/components/ui/clases-de-boton"
 import { ICONO } from "@/components/ui/icono"
 import { LineaDeEstado } from "@/components/ui/linea-de-estado"
 import { MasOpciones } from "@/components/ui/mas-opciones"
-import { Volver } from "@/components/ui/volver"
+import { VolverInteligente } from "@/components/ui/volver-inteligente"
 import type { MotivoDeDescarte } from "@/lib/acciones/ideas"
 import type { Resultado } from "@/lib/acciones/resultado"
 import type { PilarDeEleccion } from "@/lib/dominio/pilares"
@@ -193,7 +193,7 @@ export function BancoDeIdeas({
   return (
     <div data-ancho="pagina" className="grid gap-4">
       <header className="grid gap-1">
-        <Volver href="/">Inicio</Volver>
+        <VolverInteligente />
         <div className="flex items-center justify-between gap-3">
           <h1 ref={titulo} tabIndex={-1} className="text-pantalla outline-none">
             {vista === "varias" ? "Elegir varias" : buscando ? "Buscar ideas" : "Ideas"}

@@ -25,7 +25,7 @@ import { LineaDeEstado } from "@/components/ui/linea-de-estado"
 import { MarcaRevision } from "@/components/ui/marca-revision"
 import { MasOpciones } from "@/components/ui/mas-opciones"
 import { Panel } from "@/components/ui/panel"
-import { Volver } from "@/components/ui/volver"
+import { VolverInteligente } from "@/components/ui/volver-inteligente"
 import { useAccion } from "@/components/use-accion"
 import type { DatosDeGrabacion } from "@/lib/datos/grabacion"
 import { separarParaConi, TEXTO_ALGO_FALLO } from "@/lib/diseno/para-coni"
@@ -214,7 +214,7 @@ function PuertaUno({ datos, angulo, elecciones }: { datos: DatosDeGuion; angulo?
     <div data-ancho="puerta" className="@container">
       <div className={cn(COLUMNAS_DE_PUERTA, "dos-columnas:grid-rows-[auto_repeat(5,auto)_1fr]")}>
         <header data-pilar={datos.pilar?.slug} className={cn("grid gap-y-3", CABECERA_EN_COLUMNAS)}>
-          <Volver href="/">Inicio</Volver>
+          <VolverInteligente />
           {/* The short name keeps pillar, format and length on one line. */}
           <FilaMeta
             className="mt-2"

@@ -10,7 +10,7 @@ import { Boton } from "@/components/ui/boton"
 import { FilaMeta } from "@/components/ui/fila-meta"
 import { Eleccion } from "@/components/ui/filas"
 import { MasOpciones } from "@/components/ui/mas-opciones"
-import { Volver } from "@/components/ui/volver"
+import { VolverInteligente } from "@/components/ui/volver-inteligente"
 import { useAccion } from "@/components/use-accion"
 import { useRedibujar } from "@/components/use-redibujar"
 import { TEXTOS_DE_PROGRAMAR } from "@/lib/diseno/deslizador"
@@ -94,7 +94,7 @@ export function PantallaPuerta2Carrusel({ datos }: { datos: DatosDePuerta2Carrus
     <div data-ancho="puerta" className="@container">
       <div className={cn(COLUMNAS_DE_PUERTA, "dos-columnas:grid-rows-[auto_auto_auto_1fr]")}>
         <header data-pilar={datos.pilar?.slug} className={cn("grid gap-y-3", CABECERA_EN_COLUMNAS)}>
-          <Volver href="/">Inicio</Volver>
+          <VolverInteligente />
           <FilaMeta
             className="mt-2"
             pilar={datos.pilar ? etiquetaDePilar(datos.pilar) : undefined}

@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 import { etiquetaDePilar, type PilarVisible } from "@/lib/dominio/pilares"
 import { cn } from "@/lib/utils"
 import { COLUMNAS_DE_PUERTA } from "./puerta-en-columnas"
-import { Volver } from "./ui/volver"
+import { VolverInteligente } from "./ui/volver-inteligente"
 
 /**
  * The screen of a piece that has nothing to sign. On a phone, one column: the way back, its title, what is happening
@@ -28,7 +28,7 @@ export function EstadoSencillo({
       {/* The last row takes the main column's extra height, so the card and the side actions stay together. */}
       <div className={cn("grid gap-3", COLUMNAS_DE_PUERTA, "dos-columnas:grid-rows-[auto_auto_1fr]")}>
         <div className="dos-columnas:col-span-full">
-          <Volver href="/">Inicio</Volver>
+          <VolverInteligente />
         </div>
         <header
           data-testid="estado-pieza"
