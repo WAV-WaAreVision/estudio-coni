@@ -22,6 +22,7 @@ import { enlaceDeInstagram } from "@/lib/dominio/enlace-instagram"
 import { enlaceDeLinkedIn } from "@/lib/dominio/enlace-linkedin"
 import {
   ArtefactoCambio,
+  type Estado,
   type Evento,
   instanteEstricto,
   MARGEN_DE_RELOJ_MS,
@@ -35,6 +36,7 @@ import {
 } from "@/lib/dominio/estados"
 import { Falla } from "@/lib/dominio/falla"
 import { ANTICIPACION_MINIMA_MS, MOTIVOS_DE_HORA } from "@/lib/dominio/fechas"
+import { esReintentoDeFirma } from "@/lib/dominio/firma-repetida"
 import { MAXIMO_DE_IDEAS } from "@/lib/dominio/ideas"
 import { cuantasAlcanzan } from "@/lib/dominio/lote"
 import { hashPuerta1, hashTextoDeCarrusel, hashTextoDePuerta2 } from "@/lib/dominio/puertas"
@@ -85,6 +87,23 @@ async function leerObligatoria(db: Db, piezaId: string): Promise<FilaDePieza> {
 
 function exigirVersion(fila: FilaDePieza, versionVista: number, error: Falla = new PantallaVencida()): void {
   if (fila.version !== versionVista) throw error
+}
+
+/**
+ * The version check of a signature (change 28b). Her screen may send the same signature twice when the first answer
+ * got lost on the network: that call finds the row one version on, in the state the signature leaves and holding what
+ * this call would sign, and answers as signed instead of «Esto cambió». Anything else is a real change and is refused.
+ * True means "already signed, answer ok with the stored version"; false means "the version matches, go on and sign".
+ */
+async function yaFirmada(
+  fila: FilaDePieza,
+  versionVista: number,
+  estadoFirmado: Estado,
+  mismaFirma: () => boolean | Promise<boolean>,
+): Promise<boolean> {
+  if (fila.version === versionVista) return false
+  if (esReintentoDeFirma(fila, versionVista, estadoFirmado) && (await mismaFirma())) return true
+  throw new ArtefactoCambio()
 }
 
 /**
@@ -403,7 +422,17 @@ export function aprobarGuion(deps: DepsAcciones, piezaId: string, versionVista: 
     const fila = await leerObligatoria(deps.db, piezaId)
     // A reel's gate 1 never signs, voices or rewrites a carousel (plan amendment 2).
     if (fila.tipo !== "reel") throw new TransicionInvalida(fila.estado, "aprobar_guion")
-    exigirVersion(fila, versionVista, new ArtefactoCambio())
+    // A repeat of this same signature changes nothing and starts nothing: the first call already started the video.
+    const repetida = await yaFirmada(fila, versionVista, "en_render", () => {
+      const elegido = avatarId?.trim()
+      if (!elegido || fila.guion === null || fila.texto === null || fila.puerta1_formula !== 3) return false
+      const respaldo = huellaDeRespaldo(leerRespaldo(fila.respaldo))
+      return (
+        fila.puerta1_hash ===
+        hashPuerta1({ formula: 3, guion: fila.guion, texto: fila.texto, avatarId: elegido, respaldo })
+      )
+    })
+    if (repetida) return { version: fila.version }
     await exigirSinPausa(deps.db, "heygen")
     // `versionVista` is the version of the screen she signed, and the write below only matches that version, so the
     // hash recomputed from this row is the hash of exactly what she saw.

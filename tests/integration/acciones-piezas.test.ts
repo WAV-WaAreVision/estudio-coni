@@ -527,6 +527,41 @@ describe("aprobarGuion", () => {
     expect(disparos).toEqual([])
   })
 
+  const CAMBIO = "Esto cambió mientras lo revisabas y no quedó aprobado. Vuelve a revisarlo."
+
+  it("answers a repeat of her signature as signed, without signing or starting the video twice", async () => {
+    const id = await paraAprobar()
+    const { deps, disparos } = armar()
+    const versionVista = await versionDe(id)
+    expect(await aprobarGuion(deps, id, versionVista, "look-a")).toEqual({ ok: true, version: versionVista + 1 })
+
+    // The answer got lost on the way: the screen sends the same signature again.
+    expect(await aprobarGuion(deps, id, versionVista, "look-a")).toEqual({ ok: true, version: versionVista + 1 })
+
+    expect(await fila(id)).toMatchObject({ estado: "en_render", version: versionVista + 1, puerta1_por: CONI })
+    expect(disparos.filter((disparo) => disparo.tarea === "grabar")).toHaveLength(1)
+  })
+
+  it("still refuses a repeat that is not her same signature: another avatar, or a signature she took back", async () => {
+    const id = await paraAprobar()
+    const { deps } = armar()
+    const versionVista = await versionDe(id)
+    await aprobarGuion(deps, id, versionVista, "look-a")
+
+    expect(await aprobarGuion(deps, id, versionVista, "look-b")).toEqual({ ok: false, error: CAMBIO })
+    expect(await deshacerAprobacion(deps, id, versionVista + 1)).toEqual({ ok: true })
+    expect(await aprobarGuion(deps, id, versionVista, "look-a")).toEqual({ ok: false, error: CAMBIO })
+    expect(await fila(id)).toMatchObject({ estado: "guion_por_aprobar", puerta1_hash: null })
+  })
+
+  it("still refuses a screen one version old when somebody else edited the caption", async () => {
+    const id = await paraAprobar()
+    const versionVista = await versionDe(id)
+    await ajustarComoPostgres(id, { texto: `${TEXTO_VALIDO} Editado.` })
+
+    expect(await aprobarGuion(armar().deps, id, versionVista, "look-a")).toEqual({ ok: false, error: CAMBIO })
+  })
+
   it("approves the script even when the LinkedIn text has a blocking finding: it is not part of gate 1", async () => {
     const id = await paraAprobar()
     await ajustarComoPostgres(id, {
