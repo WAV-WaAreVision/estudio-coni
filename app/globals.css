@@ -374,6 +374,19 @@ html[data-letra="grande"] .barra-de-lote {
   position: static;
 }
 
+/* Change 28a: on a phone the idea's two actions float 8 px above the bottom nav while the card scrolls under them, so
+   the nav never cuts them; in the card from md (the nav is at the top) and at large text, where nothing is pinned. */
+@media (max-width: 767.98px) {
+  .acciones-de-idea {
+    position: sticky;
+    bottom: calc(var(--alto-nav) + 8px);
+    z-index: var(--capa-barra);
+  }
+}
+html[data-letra="grande"] .acciones-de-idea {
+  position: static;
+}
+
 /* An in-line confirmation rises 8 px and fades in, like the toast. */
 .confirmacion {
   transition:

@@ -7,6 +7,7 @@ import { PRINCIPAL_Y_PANEL } from "@/components/pagina-en-columnas"
 import { Aviso } from "@/components/ui/aviso"
 import { Boton } from "@/components/ui/boton"
 import { clasesDeBoton } from "@/components/ui/clases-de-boton"
+import { HuecoFlotante } from "@/components/ui/hueco-flotante"
 import { ICONO } from "@/components/ui/icono"
 import { LineaDeEstado } from "@/components/ui/linea-de-estado"
 import { MasOpciones } from "@/components/ui/mas-opciones"
@@ -286,14 +287,18 @@ export function BancoDeIdeas({
                 alElegir={(elegido) => setFormatos((previos) => ({ ...previos, [actual.id]: elegido }))}
               />
               {/* Side by side at 390 px, one per row at large text; neither label wraps inside its pill. "Hacer el
-                  carrusel" is too long to sit beside "Después" at 390 px: one per row then. */}
+                  carrusel" is too long to sit beside "Después" at 390 px: one per row then. On a phone the pair floats
+                  above the bottom nav while the card scrolls under it (change 28a; globals.css places it). */}
               <div
-                className={
+                data-barra-flotante
+                className={cn(
+                  "acciones-de-idea -my-2 bg-piedra py-2",
                   formato === "carrusel"
                     ? "grid gap-2"
-                    : "grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2"
-                }
+                    : "grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2",
+                )}
               >
+                <HuecoFlotante />
                 <Boton variante="secundario" className={PAR_DE_BOTONES} onClick={() => despues(actual)}>
                   Después
                 </Boton>

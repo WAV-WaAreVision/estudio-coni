@@ -138,6 +138,14 @@ describe("BancoDeIdeas: composition", () => {
     mostrar()
     expect(screen.getByRole("article")).toHaveClass("bg-piedra", "shadow-relieve-alto", "rounded-panel")
   })
+
+  it("floats the two actions above the bottom nav on a phone, keeping their room (change 28a)", () => {
+    mostrar({}, [{ ...NUEVA_PARA_ORDEN }])
+    const par = screen.getByRole("button", { name: "Usar esta" }).parentElement
+    expect(par).toHaveAttribute("data-barra-flotante")
+    expect(par).toHaveClass("acciones-de-idea", "bg-piedra")
+    expect(par).toContainElement(screen.getByRole("button", { name: "Después" }))
+  })
 })
 
 describe("BancoDeIdeas: una idea a la vez", () => {

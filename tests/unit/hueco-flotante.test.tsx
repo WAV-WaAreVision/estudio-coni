@@ -57,3 +57,12 @@ describe("the pinned bars' room in globals.css (change 28a)", () => {
     )
   })
 })
+
+describe("the idea's actions in globals.css (change 28a)", () => {
+  it("float 8 px above the bottom nav below md, and stay in the card at large text", () => {
+    expect(CSS).toMatch(
+      /@media \(max-width: 767\.98px\)\s*\{\s*\.acciones-de-idea\s*\{\s*position:\s*sticky;\s*bottom:\s*calc\(var\(--alto-nav\) \+ 8px\);\s*z-index:\s*var\(--capa-barra\);/,
+    )
+    expect(CSS).toMatch(/html\[data-letra="grande"\] \.acciones-de-idea\s*\{\s*position:\s*static;/)
+  })
+})
