@@ -569,8 +569,22 @@ export function aprobarCarrusel(
 ) {
   return aResultado("aprobarCarrusel", async () => {
     const fila = await leerObligatoria(deps.db, piezaId)
-    exigirVersion(fila, versionVista, new ArtefactoCambio())
-    if (fila.tipo !== "carrusel" || fila.estado !== "carrusel_por_aprobar") {
+    if (fila.tipo !== "carrusel") throw new TransicionInvalida(fila.estado, "aprobar_carrusel")
+    // A repeat of this same scheduling: the same version, the same words and the same time are already stored.
+    const repetida = await yaFirmada(fila, versionVista, "programado", async () => {
+      const puerta2 = piezaDesdeFila(fila).puerta2
+      const vigente = await leerVersionVigente(deps.db, fila.id)
+      return (
+        puerta2 !== null &&
+        vigente !== null &&
+        puerta2.carruselId === carruselVisto &&
+        vigente.id === carruselVisto &&
+        puerta2.hashTexto === hashTextoDeCarrusel(vigente) &&
+        puerta2.publicarEn === instanteEstricto(publicarEn)
+      )
+    })
+    if (repetida) return { version: fila.version }
+    if (fila.estado !== "carrusel_por_aprobar") {
       throw new TransicionInvalida(fila.estado, "aprobar_carrusel")
     }
     const version = await leerVersionVigente(deps.db, fila.id)
@@ -581,7 +595,7 @@ export function aprobarCarrusel(
     const ahora = deps.ahora()
     exigirAnticipacion(publicarEn, ahora)
     await exigirHorarioLibre(deps.db, fila.id, publicarEn, "carrusel")
-    await guardarEvento(deps.db, fila, {
+    const programada = await guardarEvento(deps.db, fila, {
       tipo: "aprobar_carrusel",
       actor: "coni",
       carruselVisto,
@@ -591,7 +605,8 @@ export function aprobarCarrusel(
       publicarEn,
       en: ahora,
     })
-    return {}
+    // The screen opens its post-signature view at this version (change 28b).
+    return { version: programada.version }
   })
 }
 

@@ -359,8 +359,9 @@ describe("aprobarCarrusel", () => {
     const { id, version } = await enPuerta2()
     const { deps, disparos } = armar()
     const publicarEn = MANIANA()
+    const vista = await versionDe(id)
 
-    expect(await aprobarCarrusel(deps, id, await versionDe(id), version.id, publicarEn)).toEqual({ ok: true })
+    expect(await aprobarCarrusel(deps, id, vista, version.id, publicarEn)).toEqual({ ok: true, version: vista + 1 })
 
     const fila = await leerFila(id)
     expect(fila).toMatchObject({
@@ -395,7 +396,10 @@ describe("aprobarCarrusel", () => {
     const reloj = { ...deps, ahora: () => new Date(ahora).toISOString() }
     const publicarEn = new Date(ahora + 20 * 60 * 1000).toISOString()
 
-    expect(await aprobarCarrusel(reloj, id, await versionDe(id), version.id, publicarEn)).toEqual({ ok: true })
+    expect(await aprobarCarrusel(reloj, id, await versionDe(id), version.id, publicarEn)).toEqual({
+      ok: true,
+      version: expect.any(Number),
+    })
     expect((await leerFila(id)).estado).toBe("programado")
   })
 
@@ -408,7 +412,10 @@ describe("aprobarCarrusel", () => {
     const reloj = { ...deps, ahora: () => lecturas.shift() ?? new Date(ahora + 60 * 60 * 1000).toISOString() }
     const publicarEn = new Date(ahora + 20 * 60 * 1000).toISOString()
 
-    expect(await aprobarCarrusel(reloj, id, await versionDe(id), version.id, publicarEn)).toEqual({ ok: true })
+    expect(await aprobarCarrusel(reloj, id, await versionDe(id), version.id, publicarEn)).toEqual({
+      ok: true,
+      version: expect.any(Number),
+    })
     expect(new Date((await leerFila(id)).puerta2_en).toISOString()).toBe(new Date(ahora).toISOString())
   })
 
@@ -437,6 +444,36 @@ describe("aprobarCarrusel", () => {
       ok: false,
       error: "Ese horario ya lo tiene otra pieza. Elige otro.",
     })
+  })
+
+  const CAMBIO = "Esto cambió mientras lo revisabas y no quedó aprobado. Vuelve a revisarlo."
+
+  it("answers a repeat of her scheduling as scheduled, once", async () => {
+    const { id, version } = await enPuerta2()
+    const { deps } = armar()
+    const publicarEn = MANIANA()
+    const vista = await versionDe(id)
+    expect(await aprobarCarrusel(deps, id, vista, version.id, publicarEn)).toEqual({ ok: true, version: vista + 1 })
+
+    expect(await aprobarCarrusel(deps, id, vista, version.id, publicarEn)).toEqual({ ok: true, version: vista + 1 })
+
+    expect(await leerFila(id)).toMatchObject({
+      estado: "programado",
+      version: vista + 1,
+      puerta2_carrusel_id: version.id,
+    })
+  })
+
+  it("still refuses a repeat at another time: that is another signature", async () => {
+    const { id, version } = await enPuerta2()
+    const { deps } = armar()
+    const vista = await versionDe(id)
+    const publicarEn = MANIANA()
+    await aprobarCarrusel(deps, id, vista, version.id, publicarEn)
+    const otraHora = new Date(Date.parse(publicarEn) + 60 * 60 * 1000).toISOString()
+
+    expect(await aprobarCarrusel(deps, id, vista, version.id, otraHora)).toEqual({ ok: false, error: CAMBIO })
+    expect(new Date((await leerFila(id)).puerta2_publicar_en).toISOString()).toBe(new Date(publicarEn).toISOString())
   })
 })
 
