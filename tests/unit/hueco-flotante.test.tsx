@@ -1,0 +1,59 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { render } from "@testing-library/react"
+import { afterEach, describe, expect, it } from "vitest"
+import { HuecoFlotante, huecoDeBarra } from "@/components/ui/hueco-flotante"
+
+const CSS = readFileSync(join(process.cwd(), "app/globals.css"), "utf-8")
+
+afterEach(() => document.documentElement.style.removeProperty("--hueco-flotante"))
+
+describe("huecoDeBarra", () => {
+  it("is the bar's offset from the bottom plus its height while it is pinned", () => {
+    expect(huecoDeBarra({ position: "sticky", bottom: "100.5px" }, 60.2)).toBe(161)
+    expect(huecoDeBarra({ position: "fixed", bottom: "16px" }, 80)).toBe(96)
+  })
+
+  it("is 0 in the flow (a computer for the idea's actions, large text for both)", () => {
+    expect(huecoDeBarra({ position: "static", bottom: "100px" }, 60)).toBe(0)
+    expect(huecoDeBarra({ position: "sticky", bottom: "auto" }, 60)).toBe(0)
+  })
+})
+
+describe("HuecoFlotante", () => {
+  it("keeps the floating bar's room on the page and gives it back when the bar goes", () => {
+    const { unmount } = render(
+      <section data-barra-flotante>
+        <HuecoFlotante />
+      </section>,
+    )
+    // jsdom has no layout: a static bar of 0 px leaves 0 px of room.
+    expect(document.documentElement.style.getPropertyValue("--hueco-flotante")).toBe("0px")
+    unmount()
+    expect(document.documentElement.style.getPropertyValue("--hueco-flotante")).toBe("")
+  })
+})
+
+describe("the pinned bars' room in globals.css (change 28a)", () => {
+  it("knows the nav's height at the top", () => {
+    expect(CSS).toMatch(/--alto-nav-arriba:\s*calc\(3\.5rem \+ 16px\);/)
+  })
+
+  it("keeps the bottom nav and the floating bar's room below md, where the nav is shown and pinned", () => {
+    expect(CSS).toMatch(
+      /@media \(max-width: 767\.98px\)\s*\{\s*html:not\(\[data-letra="grande"\]\):has\(\.nav-inferior\)\s*\{\s*scroll-padding-bottom:\s*max\(calc\(var\(--alto-nav\) \+ 8px\), calc\(var\(--hueco-flotante, 0px\) \+ 8px\)\);/,
+    )
+  })
+
+  it("keeps the top nav's room from md, and the floating bar's at the bottom", () => {
+    expect(CSS).toMatch(
+      /@media \(min-width: 768px\)\s*\{\s*html:not\(\[data-letra="grande"\]\):has\(\.nav-inferior\)\s*\{\s*scroll-padding-top:\s*calc\(var\(--alto-nav-arriba\) \+ 8px\);\s*scroll-padding-bottom:\s*calc\(var\(--hueco-flotante, 0px\) \+ 8px\);/,
+    )
+  })
+
+  it("leaves the sign bar's rule last, so it still wins on the signing screens", () => {
+    expect(CSS.lastIndexOf("scroll-padding-bottom: var(--alto-firma-fija, 0px)")).toBeGreaterThan(
+      CSS.lastIndexOf("scroll-padding-top: calc(var(--alto-nav-arriba) + 8px)"),
+    )
+  })
+})
