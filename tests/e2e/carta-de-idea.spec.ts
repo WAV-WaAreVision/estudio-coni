@@ -109,7 +109,7 @@ for (const viewport of [
       await expect.poll(() => loQueTapaLaEleccion(page, "Carrusel de LinkedIn")).toEqual([])
     })
 
-    test("with an angle, the toast after «Usar esta» clears the pair, pinned or not", async ({ page }) => {
+    test("with an angle, the toast after «Usar esta» clears the place of the pinned pair", async ({ page }) => {
       await conAngulo()
       await page.goto("/ideas")
       const carta = page.getByTestId("idea-actual")
@@ -122,19 +122,15 @@ for (const viewport of [
       const aviso = page.locator('.aviso[data-lugar="nav"]')
       await expect(aviso).toContainText("La sumé a las ideas de la semana.")
       await expect(carta.getByRole("button", { name: "Usar esta" })).toBeVisible()
-      // The next card may be short enough that its pair sits in the card: the toast clears the pair where it is and
-      // the place where it floats when pinned, 8 px over the nav.
+      // The next card may be short enough that its pair sits in the card, above where it floats: the toast clears the
+      // place where the pair floats when pinned, 8 px over the nav. A pair in the card can still sit under the toast
+      // for its 8 s (accepted, change 28a review).
       const [caja, delPar, delaNav] = [await cajaDe(aviso), await cajaDe(par), await cajaDe(nav)]
       const fijado = { ...delPar, bottom: delaNav.top - 8, top: delaNav.top - 8 - delPar.height }
-      for (const [donde, lugar] of [
-        ["el par", delPar],
-        ["el par fijado", fijado],
-      ] as const) {
-        expect(
-          seCruzan(caja, lugar),
-          `toast ${Math.round(caja.top)}..${Math.round(caja.bottom)}, ${donde} ${Math.round(lugar.top)}..${Math.round(lugar.bottom)}`,
-        ).toBe(false)
-      }
+      expect(
+        seCruzan(caja, fijado),
+        `toast ${Math.round(caja.top)}..${Math.round(caja.bottom)}, pinned pair ${Math.round(fijado.top)}..${Math.round(fijado.bottom)}`,
+      ).toBe(false)
     })
 
     test("measure the card against the bottom nav (diagnostic, MEDIR_CARTA=1)", async ({ page }) => {
