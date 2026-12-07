@@ -321,6 +321,51 @@ extracción.
   `tests/e2e/listas.spec.ts` y `listas.escritorio.ts` (con `CAPTURAS_DE_LISTAS=1` guarda capturas a 375, 768, 1024 y
   1280). Las pruebas que escriben restauran las listas con `restaurarListas()` (`tests/integration/listas-comun.ts`).
 
+## Pantallas de sistema, barras y «Volver» (issue 41, cambio 28, entrega 28a)
+
+- Pantallas de sistema en español: `app/(app)/not-found.tsx` (con la navegación de la app) y `app/not-found.tsx` (una
+  dirección fuera de toda ruta) dicen «No encontré esta página.» con «Ir a Inicio». `app/global-error.tsx` trae su
+  propio documento (`lang="es-CL"`, `globals.css` y la clase de la letra Geist, sin proveedores; `--letra` cae a
+  `ui-sans-serif` si la variable de la fuente falta). `app/(app)/error.tsx` suma «No se perdió nada de lo que ya
+  firmaste.» e «Ir a Inicio» (un `<a>`: carga completa). Los textos viven en `lib/dominio/pantallas-de-sistema.ts`.
+  Con `loading.tsx`, un `notFound()` responde 200: las pruebas miran el texto.
+- Next 16.4 pasa `retry` a `error.tsx` y `global-error.tsx`, ya no `unstable_retry`: «Intentar de nuevo» no hacía
+  nada desde que subimos a 16.4.5 (#71). `PropiedadesDeError` y las dos pantallas de error usan `retry`.
+- Barras fijas (WCAG 2.4.11): `scroll-padding` en `html` reserva la barra inferior (abajo en el celular, arriba desde
+  md) y la barra que flota sobre ella (`[data-barra-flotante]`: la de lote y las acciones de la carta de idea, que
+  `HuecoFlotante` mide en `--hueco-flotante`). En las puertas la nav no está y manda la regla de la barra de firma
+  (#78). Con letra grande nada queda fijo.
+- Carta de idea: en el celular lo que va sobre «Después» y «Usar esta» (gancho, fuente y formato) terminaba bajo el
+  borde de la barra inferior (medido con `MEDIR_CARTA=1` en `tests/e2e/carta-de-idea.spec.ts`: a 375 x 667 el
+  formato termina en 605 y la barra empieza en 573, así que el par quedaba en 621..740; a 390 x 844 cabía). Ahora el
+  par flota 8 px sobre la barra mientras la carta pasa debajo (`.acciones-de-idea`); desde md y con letra grande queda
+  en la carta. Una carta sin «Por qué» termina en el par, que no puede flotar más allá del final de la carta.
+- «Volver» inteligente (`components/ui/volver-inteligente.tsx`, lee la pantalla con `usePathname` y
+  `useSearchParams`) solo en las piezas (guion, carrusel en las puertas 1 y 2, video y los estados sin firma de
+  `EstadoSencillo`), el Calendario y el banco de ideas; el resto mantiene su padre fijo. `RastroDeNavegacion` (en el
+  layout de la app) anota por pestaña en `sessionStorage` (`conidolly:rastro`) de qué pantalla llegó, con ruta y
+  búsqueda; las dos pantallas de una misma pieza conservan el rastro. Regla (`lib/dominio/volver.ts`): con
+  `?desde=aviso`, Inicio; si llegó navegando en la app, vuelve con el historial y dice «Volver»; abierta directo,
+  recargada o con el botón atrás del navegador, Inicio. El servidor dibuja «Inicio» y el cliente cambia después de
+  montar.
+- Límites aceptados: los `router.replace` dentro de la misma pantalla (cerrar un aviso, `?firmada=`, `?deshecho=1`)
+  borran `?desde=aviso`; no hace daño, porque esa pestaña llegó con carga completa y «Volver» igual lleva a Inicio. El
+  `anterior` del rastro puede guardar parámetros de paso como `?v=`.
+- `rutaDeAviso` agrega `?desde=aviso` a toda ruta menos Inicio; `/video/<id>` de un carrusel y `/guion/<id>` de un
+  reel ya grabado lo conservan al redirigir. Los push que mandan las tareas de Trigger lo llevarán desde el próximo
+  despliegue de Trigger; mientras, un push abre la app con carga completa y «Volver» ya lleva a Inicio.
+- `docs/DESIGN.md`: The Always Light Rule (sin `dark:` ni `prefers-color-scheme: dark`, revisado en
+  `tests/unit/diseno-reglas.test.ts`) y The Undo Window Rule (el «Deshacer» de 8 s se queda).
+- Pendiente con Coni: si la barra inferior vuelve a Guion y Video. Siguen después 28b (firma), 28c (gasto) y 28d
+  (autoguardado).
+- Pruebas: unit `pantallas-de-sistema`, `error-de-pantalla`, `volver`, `volver-inteligente`, `volver-en-pantallas`,
+  `rastro-de-navegacion`, `hueco-flotante`, `avisos`, `diseno-reglas`; e2e `pantallas-de-sistema.spec.ts` y
+  `.escritorio.ts`, `volver.spec.ts` y `.escritorio.ts`, `barras-no-tapan-foco.spec.ts` y `.escritorio.ts`,
+  `carta-de-idea.spec.ts`. El error forzado de las pruebas quita y devuelve `select` sobre `public.consultas`.
+- Ojo al correr e2e justo después de cambiar `app/globals.css`: dos veces el `next build` del `webServer` de
+  Playwright sirvió el CSS anterior (la regla nueva no estaba en `.next/static/chunks/*.css`). Un `pnpm exec next
+  build` a mano lo arregló; si una prueba de CSS falla sin razón, revisa el chunk antes de tocar el código.
+
 ## Siguiente
 
 - **Cambio 7 (reprocesar la Biblioteca):** debe conservar los ids de las afirmaciones, o se pierden los favoritos de
