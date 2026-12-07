@@ -109,6 +109,34 @@ for (const viewport of [
       await expect.poll(() => loQueTapaLaEleccion(page, "Carrusel de LinkedIn")).toEqual([])
     })
 
+    test("with an angle, the toast after «Usar esta» clears the pair, pinned or not", async ({ page }) => {
+      await conAngulo()
+      await page.goto("/ideas")
+      const carta = page.getByTestId("idea-actual")
+      await expect(carta.getByRole("button", { name: "Usar esta" })).toBeVisible()
+      const par = carta.locator("[data-barra-flotante]")
+      const nav = page.getByRole("navigation", { name: "Secciones" })
+      // The card is taller than the window with its angle: at the top of the page the pair is pinned above the nav.
+      expect((await cajaDe(par)).bottom).toBeCloseTo((await cajaDe(nav)).top - 8, 0)
+      await carta.getByRole("button", { name: "Usar esta" }).click()
+      const aviso = page.locator('.aviso[data-lugar="nav"]')
+      await expect(aviso).toContainText("La sumé a las ideas de la semana.")
+      await expect(carta.getByRole("button", { name: "Usar esta" })).toBeVisible()
+      // The next card may be short enough that its pair sits in the card: the toast clears the pair where it is and
+      // the place where it floats when pinned, 8 px over the nav.
+      const [caja, delPar, delaNav] = [await cajaDe(aviso), await cajaDe(par), await cajaDe(nav)]
+      const fijado = { ...delPar, bottom: delaNav.top - 8, top: delaNav.top - 8 - delPar.height }
+      for (const [donde, lugar] of [
+        ["el par", delPar],
+        ["el par fijado", fijado],
+      ] as const) {
+        expect(
+          seCruzan(caja, lugar),
+          `toast ${Math.round(caja.top)}..${Math.round(caja.bottom)}, ${donde} ${Math.round(lugar.top)}..${Math.round(lugar.bottom)}`,
+        ).toBe(false)
+      }
+    })
+
     test("measure the card against the bottom nav (diagnostic, MEDIR_CARTA=1)", async ({ page }) => {
       test.skip(!MEDIR, "diagnostic only")
       await page.goto("/ideas")

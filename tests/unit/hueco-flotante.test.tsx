@@ -110,3 +110,17 @@ describe("the idea's actions in globals.css (change 28a)", () => {
     expect(CSS).toMatch(/html\[data-letra="grande"\] \.acciones-de-idea\s*\{\s*position:\s*static;/)
   })
 })
+
+describe("the toast above a floating bar in globals.css (change 28a)", () => {
+  it("rises over the floating bar's room on a phone, never lower than above the nav", () => {
+    expect(CSS).toMatch(
+      /\.aviso\[data-lugar="nav"\]\s*\{\s*bottom:\s*max\(calc\(var\(--alto-nav\) \+ 12px\), calc\(var\(--hueco-flotante, 0px\) \+ 8px\)\);/,
+    )
+  })
+
+  it("rises over the floating bar's room from md too, never lower than 16 px from the bottom", () => {
+    expect(CSS).toMatch(
+      /@media \(min-width: 768px\)\s*\{\s*\.aviso\[data-lugar="nav"\]\s*\{\s*bottom:\s*max\(calc\(16px \+ env\(safe-area-inset-bottom\)\), calc\(var\(--hueco-flotante, 0px\) \+ 8px\)\);/,
+    )
+  })
+})

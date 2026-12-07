@@ -341,8 +341,10 @@ body {
     transform var(--dur-media) var(--curva-salida),
     opacity var(--dur-media) var(--curva-salida);
 }
+/* Change 28a: above a floating bar too (the batch bar, the idea's actions), 8 px over its room, so the toast never
+   covers the actions she just used. */
 .aviso[data-lugar="nav"] {
-  bottom: calc(var(--alto-nav) + 12px);
+  bottom: max(calc(var(--alto-nav) + 12px), calc(var(--hueco-flotante, 0px) + 8px));
 }
 .aviso[data-lugar="arriba"] {
   top: calc(env(safe-area-inset-top) + 12px);
@@ -350,7 +352,7 @@ body {
 /* From md the nav moves to the top: the toast sits at the bottom. */
 @media (min-width: 768px) {
   .aviso[data-lugar="nav"] {
-    bottom: calc(16px + env(safe-area-inset-bottom));
+    bottom: max(calc(16px + env(safe-area-inset-bottom)), calc(var(--hueco-flotante, 0px) + 8px));
   }
 }
 @starting-style {
