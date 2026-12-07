@@ -527,6 +527,41 @@ describe("aprobarGuion", () => {
     expect(disparos).toEqual([])
   })
 
+  const CAMBIO = "Esto cambió mientras lo revisabas y no quedó aprobado. Vuelve a revisarlo."
+
+  it("answers a repeat of her signature as signed, without signing or starting the video twice", async () => {
+    const id = await paraAprobar()
+    const { deps, disparos } = armar()
+    const versionVista = await versionDe(id)
+    expect(await aprobarGuion(deps, id, versionVista, "look-a")).toEqual({ ok: true, version: versionVista + 1 })
+
+    // The answer got lost on the way: the screen sends the same signature again.
+    expect(await aprobarGuion(deps, id, versionVista, "look-a")).toEqual({ ok: true, version: versionVista + 1 })
+
+    expect(await fila(id)).toMatchObject({ estado: "en_render", version: versionVista + 1, puerta1_por: CONI })
+    expect(disparos.filter((disparo) => disparo.tarea === "grabar")).toHaveLength(1)
+  })
+
+  it("still refuses a repeat that is not her same signature: another avatar, or a signature she took back", async () => {
+    const id = await paraAprobar()
+    const { deps } = armar()
+    const versionVista = await versionDe(id)
+    await aprobarGuion(deps, id, versionVista, "look-a")
+
+    expect(await aprobarGuion(deps, id, versionVista, "look-b")).toEqual({ ok: false, error: CAMBIO })
+    expect(await deshacerAprobacion(deps, id, versionVista + 1)).toEqual({ ok: true })
+    expect(await aprobarGuion(deps, id, versionVista, "look-a")).toEqual({ ok: false, error: CAMBIO })
+    expect(await fila(id)).toMatchObject({ estado: "guion_por_aprobar", puerta1_hash: null })
+  })
+
+  it("still refuses a screen one version old when somebody else edited the caption", async () => {
+    const id = await paraAprobar()
+    const versionVista = await versionDe(id)
+    await ajustarComoPostgres(id, { texto: `${TEXTO_VALIDO} Editado.` })
+
+    expect(await aprobarGuion(armar().deps, id, versionVista, "look-a")).toEqual({ ok: false, error: CAMBIO })
+  })
+
   it("approves the script even when the LinkedIn text has a blocking finding: it is not part of gate 1", async () => {
     const id = await paraAprobar()
     await ajustarComoPostgres(id, {
@@ -840,7 +875,7 @@ describe("aprobarVideo", () => {
 
     const resultado = await aprobarVideo(reloj, id, (await fila(id)).version, "2099-10-09T21:45:00.000Z", ["instagram"])
 
-    expect(resultado).toEqual({ ok: true })
+    expect(resultado).toEqual({ ok: true, version: expect.any(Number) })
     expect(new Date((await fila(id)).puerta2_en).toISOString()).toBe("2099-10-09T21:25:00.000Z")
   })
 
@@ -940,6 +975,36 @@ describe("aprobarVideo", () => {
     )
     const { rows } = await pool.query("select publicar_en from public.fechas_propuestas where pieza_id = $1", [id])
     expect(rows[0].publicar_en.toISOString()).toBe(propuesta)
+  })
+
+  const CAMBIO = "Esto cambió mientras lo revisabas y no quedó aprobado. Vuelve a revisarlo."
+
+  it("answers a repeat of her approval as scheduled, with its version, once", async () => {
+    const id = await paraAprobar()
+    const { deps } = armar()
+    // Its own time: earlier tests of this block already scheduled a reel at FUTURO.
+    const hora = "2096-04-14T19:00:00-03:00"
+    const vista = (await fila(id)).version
+    expect(await aprobarVideo(deps, id, vista, hora, ["instagram"])).toEqual({ ok: true, version: vista + 1 })
+
+    expect(await aprobarVideo(deps, id, vista, hora, ["instagram"])).toEqual({ ok: true, version: vista + 1 })
+
+    expect(await fila(id)).toMatchObject({ estado: "programado", version: vista + 1, puerta2_video_id: VIDEO })
+  })
+
+  it("still refuses a repeat with other destinations or another time", async () => {
+    const id = await paraAprobar()
+    const { deps } = armar()
+    const hora = "2096-04-15T19:00:00-03:00"
+    const vista = (await fila(id)).version
+    await aprobarVideo(deps, id, vista, hora, ["instagram"])
+
+    expect(await aprobarVideo(deps, id, vista, hora, ["instagram", "linkedin"])).toEqual({ ok: false, error: CAMBIO })
+    expect(await aprobarVideo(deps, id, vista, "2096-04-16T19:00:00-03:00", ["instagram"])).toEqual({
+      ok: false,
+      error: CAMBIO,
+    })
+    expect(await fila(id)).toMatchObject({ estado: "programado", version: vista + 1, destinos: ["instagram"] })
   })
 })
 

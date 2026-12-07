@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  diaCorto,
   etiquetaDeDia,
   etiquetaDeFecha,
   horaElegida,
@@ -208,5 +209,13 @@ describe("horaEnBloques", () => {
 
   it("is empty for an unreadable hour", () => {
     expect(horaEnBloques("")).toBe("")
+  })
+})
+
+describe("diaCorto", () => {
+  it("names the weekday and the day in Chile, without month or time", () => {
+    expect(diaCorto("2026-10-08T22:00:00.000Z", ZONA)).toBe("jueves 8")
+    // 23:30 in Chile is already the next day in UTC: the Chilean day counts.
+    expect(diaCorto("2026-10-09T02:30:00.000Z", ZONA)).toBe("jueves 8")
   })
 })

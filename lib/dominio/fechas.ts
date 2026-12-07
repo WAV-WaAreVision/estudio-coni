@@ -224,6 +224,14 @@ export function etiquetaDeFecha(instante: string, zona: string, estilo: "larga" 
     : `${f.diaDeLaSemana} ${f.dia} · ${f.hora}`
 }
 
+/** "jueves 8": the day a piece goes out, for the line after a signature (change 28b). */
+export function diaCorto(instante: string, zona: string): string {
+  const ms = Date.parse(instante)
+  if (Number.isNaN(ms)) throw new Error(`Instante ilegible: ${instante}`)
+  const f = nombresDeFecha(ms, zona)
+  return `${f.diaDeLaSemana} ${f.dia}`
+}
+
 /** The calendar day in `zona` as `2026-10-07`, to tell whether two instants fall on the same day. */
 export function diaLocal(ms: number, zona: string): string {
   const p = partesLocales(ms, zona)

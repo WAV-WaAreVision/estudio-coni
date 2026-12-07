@@ -369,8 +369,8 @@ extracción.
   despliegue de Trigger; mientras, un push abre la app con carga completa y «Volver» ya lleva a Inicio.
 - `docs/DESIGN.md`: The Always Light Rule (sin `dark:` ni `prefers-color-scheme: dark`, revisado en
   `tests/unit/diseno-reglas.test.ts`) y The Undo Window Rule (el «Deshacer» de 8 s se queda).
-- Pendiente con Coni: si la barra inferior vuelve a Guion y Video. Siguen después 28b (firma), 28c (gasto) y 28d
-  (autoguardado).
+- Pendiente con Coni: si la barra inferior vuelve a Guion y Video. 28b (firma) está en la sección siguiente; siguen
+  28c (gasto) y 28d (autoguardado).
 - Pruebas: unit `pantallas-de-sistema`, `error-de-pantalla`, `volver`, `volver-inteligente`, `volver-en-pantallas`,
   `rastro-de-navegacion`, `hueco-flotante`, `avisos`, `diseno-reglas`; e2e `pantallas-de-sistema.spec.ts` y
   `.escritorio.ts`, `volver.spec.ts` y `.escritorio.ts`, `barras-no-tapan-foco.spec.ts` (390 x 844 y 375 x 667, Tab y
@@ -380,6 +380,44 @@ extracción.
 - Ojo al correr e2e justo después de cambiar `app/globals.css`: dos veces el `next build` del `webServer` de
   Playwright sirvió el CSS anterior (la regla nueva no estaba en `.next/static/chunks/*.css`). Un `pnpm exec next
   build` a mano lo arregló; si una prueba de CSS falla sin razón, revisa el chunk antes de tocar el código.
+
+## Firma que reintenta y la siguiente pieza (issue 41, cambio 28, entrega 28b)
+
+- Firmar dos veces no hace daño: las cuatro funciones de firma de `lib/acciones/piezas.ts` (`aprobarGuion`,
+  `firmarCarrusel`, `aprobarCarrusel`, `aprobarVideo`) usan `yaFirmada`: si la versión guardada es la vista más uno,
+  el estado es el que deja esa firma y el hash guardado (y en la puerta 2 el video o la versión del carrusel y la
+  fecha) es el que firmaría esta llamada, responden ok con la versión guardada y no disparan nada de nuevo. Cualquier
+  otra diferencia sigue en «Esto cambió mientras lo revisabas…». Sin migración ni columnas nuevas.
+- `aprobarCarrusel` y `aprobarVideo` ahora devuelven `{ version }`, como las puertas 1.
+- La firma reintenta sola (`lib/dominio/firma-con-reintento.ts`, `components/use-firma.ts`): solo un error lanzado
+  (la petición no tuvo respuesta) se reintenta, tres veces después del primer intento, a 1, 2 y 4 s; un `Resultado`
+  vuelve de inmediato. La barra lo anuncia en una región `aria-live="polite"` (`components/estado-de-firma.tsx`) y,
+  si todo falla, muestra el bloque con «Reintentar ahora» y «Volver a la pieza» (foco al título, que ahora es
+  `tabIndex={-1}`).
+- Después de firmar, las cuatro pantallas reemplazan la dirección por `?firmada=<versión>`. La página la acepta si es
+  un entero no mayor que la versión guardada, el estado es el que deja esa firma y no hay explicación
+  (`lib/dominio/firma-reciente.ts`); no se exige igualdad porque el render del reel toma la pieza unos 10 s después y
+  una subida a mano mueve la versión de un programado. `DespuesDeFirmar` pone primero la confirmación (con el foco,
+  salvo en la puerta 1 del reel, donde «Deshacer» lo conserva), luego «Siguiente: …» y «Listo por ahora», o «No queda
+  nada por firmar.» e «Ir a Inicio». El refresco cada 4 s agrega `?v=` y conserva `firmada`.
+- La siguiente pieza (`lib/dominio/siguiente-por-firmar.ts`, leída por `leerSiguientePorFirmar` en
+  `lib/datos/inicio.ts`): los estados de `ESPERAN_FIRMA` de Inicio, la que sale primero según
+  `fechas_propuestas.publicar_en` vigente (`propuestaVigente` con la regla de la Agenda: una propuesta pasada o en la
+  hora de una pieza firmada cuenta como sin fecha) y después la más antigua. Incluye piezas con explicación (Inicio las muestra como
+  aviso). «Guarda dónde quedé» espera la sesión guiada del cambio 25; la línea de plazo espera la fecha flexible del
+  cambio 23.
+- Límites aceptados: si la pieza avanzó dos veces antes del reintento (el render del reel o el armado del carrusel ya
+  la tomó), el reintento todavía dice «Esto cambió…» aunque la firma quedó guardada, y «Reintentar ahora» no lo
+  arregla; al recargar se ve el estado real. Con 7 s de espera contra los 10 s del render es raro. Un `?firmada=`
+  abierto en otro dispositivo mientras la pieza sigue en ese estado muestra «Siguiente» otra vez; no firma nada.
+- Criterios de aceptación de la firma, con la prueba de cada uno y lo que solo se confirma en el iPhone:
+  `docs/diseno/criterios-de-aceptacion-firma.md`.
+- Pruebas: unit `firma-repetida`, `firma-con-reintento`, `use-firma`, `estado-de-firma`, `firma-reciente`,
+  `siguiente-por-firmar`, `despues-de-firmar`, `fechas` y las cuatro pantallas; integración `acciones-piezas`,
+  `acciones-carrusel`, `siguiente-por-firmar-datos`; e2e `firma.spec.ts` y `firma.escritorio.ts` (las cuatro puertas
+  hasta la vista después de firmar, el foco de cada una y de «Deshacer», y cortan la petición de la Server Action con
+  `page.route` sobre la dirección de la pantalla; `route.fetch()` y luego `abort` simula la respuesta perdida después
+  de firmar). Lo común de las dos está en `tests/e2e/firma-puertas.ts`.
 
 ## Siguiente
 

@@ -1,9 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { LAMINAS_DE_PRUEBA, TEXTO_POST_DE_PRUEBA } from "../fixtures/carrusel"
 
+const { aprobar, replace } = vi.hoisted(() => ({ aprobar: vi.fn(), replace: vi.fn() }))
 vi.mock("@/app/(app)/piezas/acciones", () => ({
-  aprobarCarruselAccion: vi.fn(),
+  aprobarCarruselAccion: aprobar,
   cambiarDisenoAccion: vi.fn(),
   pedirCambioDeCarruselAccion: vi.fn(),
   descartarAccion: vi.fn(),
@@ -11,7 +12,7 @@ vi.mock("@/app/(app)/piezas/acciones", () => ({
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
   useSearchParams: () => new URLSearchParams(),
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace }),
 }))
 
 import { PantallaPuerta2Carrusel } from "@/app/(app)/guion/[id]/puerta-2-carrusel"
@@ -37,6 +38,18 @@ const DATOS = {
 afterEach(() => {
   vi.useRealTimers()
 })
+
+beforeEach(() => {
+  aprobar.mockReset().mockResolvedValue({ ok: true, version: 8 })
+  replace.mockReset()
+})
+
+const programar = () => screen.getByRole("slider", { name: "Desliza para programar" })
+function verTodas() {
+  for (let i = 1; i < LAMINAS_DE_PRUEBA.length; i += 1) {
+    fireEvent.click(screen.getByRole("button", { name: "Lámina siguiente" }))
+  }
+}
 
 describe("PantallaPuerta2Carrusel", () => {
   it("says under the date that it posts by itself while LinkedIn will be connected", () => {
@@ -112,5 +125,29 @@ describe("PantallaPuerta2Carrusel", () => {
       <PantallaPuerta2Carrusel datos={{ ...DATOS, explicacion: "Ese cambio no cabe en la lámina. Prueba otro." }} />,
     )
     expect(screen.getByText("Ese cambio no cabe en la lámina. Prueba otro.")).toBeInTheDocument()
+  })
+})
+
+describe("PantallaPuerta2Carrusel: la firma", () => {
+  it("schedules the version she saw and opens the screen after the signature", async () => {
+    render(<PantallaPuerta2Carrusel datos={DATOS} />)
+    verTodas()
+    fireEvent.keyDown(programar(), { key: "Enter" })
+    await waitFor(() => expect(aprobar).toHaveBeenCalledWith("p", 7, DATOS.carruselId, "2026-10-29T22:00:00.000Z"))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/guion/p?firmada=8"))
+  })
+
+  it("retries a request with no answer and then shows the dropped block", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    aprobar.mockRejectedValue(new TypeError("Failed to fetch"))
+    render(<PantallaPuerta2Carrusel datos={DATOS} />)
+    verTodas()
+    fireEvent.keyDown(programar(), { key: "Enter" })
+
+    expect(await screen.findByText("Reintentando solo · 1 de 3")).toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(7000))
+    expect(await screen.findByRole("button", { name: "Reintentar ahora" })).toBeInTheDocument()
+    expect(aprobar).toHaveBeenCalledTimes(4)
   })
 })

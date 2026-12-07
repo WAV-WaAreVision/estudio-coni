@@ -1,7 +1,9 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { useCallback, useId, useState } from "react"
 import { DeslizarParaAprobar } from "@/components/deslizar-para-aprobar"
+import { EstadoDeFirma } from "@/components/estado-de-firma"
 import { CABECERA_EN_COLUMNAS, COLUMNAS_DE_PUERTA, FIRMA_EN_COLUMNA } from "@/components/puerta-en-columnas"
 import { Seccion } from "@/components/seccion"
 import { BarraDeFirma, LineaDeFalta, ResumenListo } from "@/components/ui/barra-de-firma"
@@ -12,6 +14,7 @@ import { Eleccion } from "@/components/ui/filas"
 import { MasOpciones } from "@/components/ui/mas-opciones"
 import { VolverInteligente } from "@/components/ui/volver-inteligente"
 import { useAccion } from "@/components/use-accion"
+import { useFirma } from "@/components/use-firma"
 import { useRedibujar } from "@/components/use-redibujar"
 import { TEXTOS_DE_PROGRAMAR } from "@/lib/diseno/deslizador"
 import { type Lamina, MAXIMO_DEL_PEDIDO, TEXTO_SIN_CAMBIOS_DE_TEXTO } from "@/lib/dominio/carrusel"
@@ -67,7 +70,8 @@ export interface DatosDePuerta2Carrusel {
  */
 export function PantallaPuerta2Carrusel({ datos }: { datos: DatosDePuerta2Carrusel }) {
   const redibujar = useRedibujar()
-  const firma = useAccion()
+  const router = useRouter()
+  const firma = useFirma()
   const cambio = useAccion()
   const [vioTodas, setVioTodas] = useState(false)
   const verTodas = useCallback(() => setVioTodas(true), [])
@@ -83,6 +87,7 @@ export function PantallaPuerta2Carrusel({ datos }: { datos: DatosDePuerta2Carrus
   const idConsecuencia = useId()
   const idPedido = useId()
   const idAyuda = useId()
+  const idTitulo = useId()
 
   const falta = faltaParaProgramarCarrusel({ vioTodas, hayFecha: fechaElegida !== null })
   const errorDeAccion = firma.error ?? cambio.error
@@ -100,7 +105,9 @@ export function PantallaPuerta2Carrusel({ datos }: { datos: DatosDePuerta2Carrus
             pilar={datos.pilar ? etiquetaDePilar(datos.pilar) : undefined}
             largo={`${TEXTO_CARRUSEL_DE_LINKEDIN} · ${datos.laminas.length} láminas`}
           />
-          <h1 className="text-pieza text-balance">{datos.titulo}</h1>
+          <h1 id={idTitulo} tabIndex={-1} className="text-pieza text-balance outline-none">
+            {datos.titulo}
+          </h1>
         </header>
 
         {datos.explicacion ? (
@@ -203,6 +210,7 @@ export function PantallaPuerta2Carrusel({ datos }: { datos: DatosDePuerta2Carrus
           consecuenciaVaria
           arriba={
             <>
+              <EstadoDeFirma firma={firma} idDelTitulo={idTitulo} />
               {errorDeAccion ? <Bloque tipo="error" titulo={errorDeAccion} /> : null}
               {falta.tipo === "falta" ? <LineaDeFalta id={idFalta} cosas={falta.cosas} /> : null}
               {falta.tipo === "nada" ? <ResumenListo id={idFalta} cosas={["Láminas vistas", "Fecha"]} /> : null}
@@ -216,9 +224,9 @@ export function PantallaPuerta2Carrusel({ datos }: { datos: DatosDePuerta2Carrus
             describidoPor={fechaElegida ? `${idFalta} ${idConsecuencia}` : idFalta}
             alFirmar={() => {
               if (fechaElegida) {
-                firma.ejecutar(
+                firma.firmar(
                   () => aprobarCarruselAccion(datos.id, datos.version, datos.carruselId, fechaElegida.iso),
-                  redibujar,
+                  (programada) => router.replace(`/guion/${datos.id}?firmada=${programada.version}`),
                 )
               }
             }}

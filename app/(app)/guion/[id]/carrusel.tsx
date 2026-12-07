@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import type { ReactNode } from "react"
+import { DespuesDeFirmar } from "@/components/despues-de-firmar"
 import { EstadoSencillo } from "@/components/estado-sencillo"
 import { MomentoDeCierre } from "@/components/momento-de-cierre"
 import { RefrescoAutomatico } from "@/components/refresco-automatico"
@@ -9,10 +10,12 @@ import { ExplicacionParaConi } from "@/components/ui/detalle-para-wav"
 import { LineaDeEstado } from "@/components/ui/linea-de-estado"
 import { urlParaVer } from "@/lib/acciones/medios"
 import { contarCambiosDeTexto, leerCarruselVigente, leerVersion, leerVersionVigente } from "@/lib/datos/carrusel"
+import { leerSiguientePorFirmar } from "@/lib/datos/inicio"
 import { type FilaDePieza, leerPublicaciones, leerVencimientoLinkedin } from "@/lib/datos/repositorio"
 import { leerRevision } from "@/lib/datos/revision"
 import { cambiosQuedan } from "@/lib/dominio/carrusel"
 import { etiquetaDeFecha } from "@/lib/dominio/fechas"
+import { ESTADOS_TRAS_FIRMAR, firmaReciente } from "@/lib/dominio/firma-reciente"
 import { explicacionAnteLaPausa, type ProveedorConPausa, textoDePausa } from "@/lib/dominio/pausas"
 import type { PilarVisible } from "@/lib/dominio/pilares"
 import type { Database } from "@/lib/supabase/database.types"
@@ -43,6 +46,7 @@ export async function VistaDeCarrusel({
   pilar,
   angulo,
   pausas,
+  firmada,
 }: {
   db: SupabaseClient<Database>
   fila: FilaDePieza
@@ -51,6 +55,8 @@ export async function VistaDeCarrusel({
   angulo?: ReactNode
   /** The providers paused right now: a paused Claude closes «Reintentar» of the carousel's text. */
   pausas: readonly ProveedorConPausa[]
+  /** `?firmada=<version>` after a signature (change 28b). */
+  firmada?: string
 }) {
   switch (fila.estado) {
     case "guion_en_proceso": {
@@ -124,9 +130,14 @@ export async function VistaDeCarrusel({
     }
     case "armando_carrusel": {
       const carrusel = await leerCarruselVigente(db, fila.id)
+      const trabajando = <Trabajando titulo={TEXTO_ARMANDO} detalle={TEXTO_ARMANDO_DETALLE} />
       return (
         <EstadoSencillo titulo={fila.titulo} pilar={pilar}>
-          <Trabajando titulo={TEXTO_ARMANDO} detalle={TEXTO_ARMANDO_DETALLE} />
+          {firmaReciente(firmada, fila, ESTADOS_TRAS_FIRMAR.carrusel) ? (
+            <DespuesDeFirmar siguiente={await leerSiguientePorFirmar(db, fila.id)}>{trabajando}</DespuesDeFirmar>
+          ) : (
+            trabajando
+          )}
           {carrusel ? (
             <Seccion titulo={TEXTO_ASI_QUEDO_FIRMADO} id="firmado">
               <LaminasEnLectura laminas={carrusel.laminas} />
@@ -179,6 +190,7 @@ export async function VistaDeCarrusel({
       const detalle = fila.puerta2_publicar_en
         ? detalleDeProgramado(linkedinExpiraEn, fila.puerta2_publicar_en)
         : TEXTO_PROGRAMADO_CARRUSEL
+      const linea = <LineaDeEstado tipo="exito" titulo={`Programado para el ${cuando}`} detalle={detalle} />
       return (
         <EstadoSencillo
           titulo={fila.titulo}
@@ -187,7 +199,11 @@ export async function VistaDeCarrusel({
             <AccionesDeEstado piezaId={fila.id} version={fila.version} acciones={["cambiarFecha", "descartar"]} />
           }
         >
-          <LineaDeEstado tipo="exito" titulo={`Programado para el ${cuando}`} detalle={detalle} />
+          {firmaReciente(firmada, fila, ESTADOS_TRAS_FIRMAR.puerta2) ? (
+            <DespuesDeFirmar siguiente={await leerSiguientePorFirmar(db, fila.id)}>{linea}</DespuesDeFirmar>
+          ) : (
+            linea
+          )}
         </EstadoSencillo>
       )
     }

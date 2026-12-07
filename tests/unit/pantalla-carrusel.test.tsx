@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { type DatosDeCarrusel, PantallaCarrusel } from "@/app/(app)/guion/[id]/pantalla-carrusel"
 import { FUENTE_DEL_CARRUSEL, LAMINAS_DE_PRUEBA, TEXTO_POST_DE_PRUEBA } from "../fixtures/carrusel"
 
@@ -64,11 +64,11 @@ describe("PantallaCarrusel", () => {
     expect(screen.getByText("Firmas las láminas y el texto. Todavía no se publica nada.")).toBeInTheDocument()
   })
 
-  it("signs the version she sees and refreshes into the waiting screen", async () => {
+  it("signs the version she sees and opens the screen after the signature at its new version", async () => {
     montar()
     fireEvent.keyDown(deslizador(), { key: "Enter" })
     await waitFor(() => expect(firmar).toHaveBeenCalledWith("p1", 4))
-    await waitFor(() => expect(redibujar).toHaveBeenCalledWith(expect.stringMatching(/\?v=\d+$/), { scroll: false }))
+    await waitFor(() => expect(redibujar).toHaveBeenCalledWith("/guion/p1?firmada=5"))
   })
 
   it("says so when the change she asked for could not be made, and still lets her sign", () => {
@@ -122,5 +122,41 @@ describe("PantallaCarrusel", () => {
     expect(
       await screen.findByText("Esto cambió mientras lo revisabas y no quedó aprobado. Vuelve a revisarlo."),
     ).toBeInTheDocument()
+  })
+})
+
+describe("PantallaCarrusel: a signature that gets no answer", () => {
+  afterEach(() => vi.useRealTimers())
+
+  it("says it retries, then shows the dropped block, and «Reintentar ahora» signs", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    firmar.mockRejectedValue(new TypeError("Failed to fetch"))
+    montar()
+    fireEvent.keyDown(deslizador(), { key: "Enter" })
+
+    expect(await screen.findByText("Reintentando solo · 1 de 3")).toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(7000))
+    expect(
+      await screen.findByText("No se pudo guardar tu firma. Todavía no se publicó nada y tu texto está intacto."),
+    ).toBeInTheDocument()
+    expect(deslizador()).toHaveAttribute("aria-disabled", "false")
+
+    firmar.mockResolvedValue({ ok: true, version: 5 })
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar ahora" }))
+    await waitFor(() => expect(redibujar).toHaveBeenCalledWith("/guion/p1?firmada=5"))
+  })
+
+  it("«Volver a la pieza» closes the block and focuses the title", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    firmar.mockRejectedValue(new TypeError("Failed to fetch"))
+    montar()
+    fireEvent.keyDown(deslizador(), { key: "Enter" })
+    await act(() => vi.advanceTimersByTimeAsync(7000))
+
+    fireEvent.click(await screen.findByRole("button", { name: "Volver a la pieza" }))
+    expect(screen.queryByRole("button", { name: "Reintentar ahora" })).toBeNull()
+    expect(screen.getByRole("heading", { level: 1, name: DATOS.titulo })).toHaveFocus()
   })
 })

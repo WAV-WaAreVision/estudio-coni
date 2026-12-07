@@ -1,7 +1,9 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { type ReactNode, useId, useState } from "react"
 import { DeslizarParaAprobar } from "@/components/deslizar-para-aprobar"
+import { EstadoDeFirma } from "@/components/estado-de-firma"
 import { CABECERA_EN_COLUMNAS, COLUMNAS_DE_PUERTA, FIRMA_EN_COLUMNA } from "@/components/puerta-en-columnas"
 import { Seccion } from "@/components/seccion"
 import { BarraDeFirma, LineaDeFalta } from "@/components/ui/barra-de-firma"
@@ -13,6 +15,7 @@ import { MasOpciones } from "@/components/ui/mas-opciones"
 import { Panel } from "@/components/ui/panel"
 import { VolverInteligente } from "@/components/ui/volver-inteligente"
 import { useAccion } from "@/components/use-accion"
+import { useFirma } from "@/components/use-firma"
 import { useRedibujar } from "@/components/use-redibujar"
 import { type Lamina, MAXIMO_DEL_PEDIDO, TEXTO_SIN_CAMBIOS_DE_TEXTO } from "@/lib/dominio/carrusel"
 import { etiquetaDePilar, type PilarVisible } from "@/lib/dominio/pilares"
@@ -57,7 +60,8 @@ const claveDe = (hallazgo: Hallazgo) => `${hallazgo.regla}|${hallazgo.frase ?? "
 export function PantallaCarrusel({ datos, angulo }: { datos: DatosDeCarrusel; angulo?: ReactNode }) {
   // Not `router.refresh()`: it loses the race with this address's prefetches (see `useRedibujar`).
   const redibujar = useRedibujar()
-  const firma = useAccion()
+  const router = useRouter()
+  const firma = useFirma()
   const cambio = useAccion()
   const [confirmadas, setConfirmadas] = useState<ReadonlySet<string>>(new Set())
   const [pedido, setPedido] = useState("")
@@ -65,6 +69,7 @@ export function PantallaCarrusel({ datos, angulo }: { datos: DatosDeCarrusel; an
   const idConsecuencia = useId()
   const idAyuda = useId()
   const idPedido = useId()
+  const idTitulo = useId()
 
   const bloqueos = datos.revision.filter((hallazgo) => hallazgo.tipo === "bloquea")
   const sinRevisar = datos.revision.filter(
@@ -95,7 +100,9 @@ export function PantallaCarrusel({ datos, angulo }: { datos: DatosDeCarrusel; an
             pilar={datos.pilar ? etiquetaDePilar(datos.pilar) : undefined}
             largo={`${TEXTO_CARRUSEL_DE_LINKEDIN} · ${datos.laminas.length} láminas`}
           />
-          <h1 className="text-pieza text-balance">{datos.titulo}</h1>
+          <h1 id={idTitulo} tabIndex={-1} className="text-pieza text-balance outline-none">
+            {datos.titulo}
+          </h1>
         </header>
 
         {angulo ? <div className="mt-4 dos-columnas:col-start-2 dos-columnas:mt-8">{angulo}</div> : null}
@@ -172,6 +179,7 @@ export function PantallaCarrusel({ datos, angulo }: { datos: DatosDeCarrusel; an
           consecuencia={TEXTO_CONSECUENCIA_CARRUSEL}
           arriba={
             <>
+              <EstadoDeFirma firma={firma} idDelTitulo={idTitulo} />
               {errorDeAccion ? <Bloque tipo="error" titulo={errorDeAccion} /> : null}
               {falta.tipo === "falta" ? <LineaDeFalta id={idFalta} cosas={falta.cosas} /> : null}
             </>
@@ -181,7 +189,13 @@ export function PantallaCarrusel({ datos, angulo }: { datos: DatosDeCarrusel; an
             habilitado={falta.tipo === "nada"}
             enviando={firma.pendiente}
             describidoPor={falta.tipo === "nada" ? idConsecuencia : `${idFalta} ${idConsecuencia}`}
-            alFirmar={() => firma.ejecutar(() => firmarCarruselAccion(datos.id, datos.version), redibujar)}
+            alFirmar={() =>
+              firma.firmar(
+                () => firmarCarruselAccion(datos.id, datos.version),
+                // A new address, not a redraw of this one: the page shows the post-signature view at this version.
+                (firmada) => router.replace(`/guion/${datos.id}?firmada=${firmada.version}`),
+              )
+            }
           />
         </BarraDeFirma>
       </div>

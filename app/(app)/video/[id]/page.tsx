@@ -1,11 +1,13 @@
 import { notFound, redirect } from "next/navigation"
 import { z } from "zod"
+import { DespuesDeFirmar } from "@/components/despues-de-firmar"
 import { EstadoSencillo } from "@/components/estado-sencillo"
 import { MomentoDeCierre } from "@/components/momento-de-cierre"
 import { ExplicacionParaConi } from "@/components/ui/detalle-para-wav"
 import { LineaDeEstado } from "@/components/ui/linea-de-estado"
 import { urlParaVer } from "@/lib/acciones/medios"
 import { seguirMarcaDeAviso } from "@/lib/avisos/tipos"
+import { leerSiguientePorFirmar } from "@/lib/datos/inicio"
 import {
   leerContextoDeFechas,
   leerCostoDeGrabar,
@@ -19,6 +21,7 @@ import { leerRevision } from "@/lib/datos/revision"
 import { type Destino, destinosDe, destinosPorDefecto, nombreDeDestino, nombreDeDestinos } from "@/lib/dominio/destinos"
 import { estimarSegundos } from "@/lib/dominio/estimaciones"
 import { etiquetaDeFecha } from "@/lib/dominio/fechas"
+import { ESTADOS_TRAS_FIRMAR, firmaReciente } from "@/lib/dominio/firma-reciente"
 import { pilarVisible } from "@/lib/dominio/pilares"
 import { dolares } from "@/lib/formato"
 import { exigirConi } from "@/lib/sesion/coni"
@@ -36,9 +39,9 @@ export default async function PaginaDeVideo({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ desde?: string }>
+  searchParams: Promise<{ desde?: string; firmada?: string }>
 }) {
-  const [{ id }, { desde }] = await Promise.all([params, searchParams])
+  const [{ id }, { desde, firmada }] = await Promise.all([params, searchParams])
   if (!z.uuid().safeParse(id).success) notFound()
   const { db } = await exigirConi()
   const [pantalla, pilares] = await Promise.all([leerPantallaDePieza(db, id), leerPilares(db)])
@@ -65,6 +68,13 @@ export default async function PaginaDeVideo({
           (p) => p.estado === "esperando" && (p.destino === "linkedin" ? !linkedinConectado : !instagramConectado),
         )
         .map((p) => p.destino)
+      const linea = (
+        <LineaDeEstado
+          tipo="exito"
+          titulo={`Programado para el ${fila.puerta2_publicar_en ? etiquetaDeFecha(fila.puerta2_publicar_en, zona, "larga") : "día aprobado"}`}
+          detalle={detalleDeProgramado(destinos, { instagramConectado, linkedinConectado })}
+        />
+      )
       return (
         <EstadoSencillo
           titulo={fila.titulo}
@@ -74,11 +84,11 @@ export default async function PaginaDeVideo({
             <AccionesDeEstado piezaId={fila.id} version={fila.version} acciones={["cambiarFecha", "descartar"]} />
           }
         >
-          <LineaDeEstado
-            tipo="exito"
-            titulo={`Programado para el ${fila.puerta2_publicar_en ? etiquetaDeFecha(fila.puerta2_publicar_en, zona, "larga") : "día aprobado"}`}
-            detalle={detalleDeProgramado(destinos, { instagramConectado, linkedinConectado })}
-          />
+          {firmaReciente(firmada, fila, ESTADOS_TRAS_FIRMAR.puerta2) ? (
+            <DespuesDeFirmar siguiente={await leerSiguientePorFirmar(db, fila.id)}>{linea}</DespuesDeFirmar>
+          ) : (
+            linea
+          )}
           {fila.texto !== null ? (
             <PorSubir
               piezaId={fila.id}

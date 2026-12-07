@@ -26,7 +26,7 @@ import { LAMINAS_DE_PRUEBA, TEXTO_POST_DE_PRUEBA } from "../fixtures/carrusel"
 import { CONI, pool } from "./db"
 import { clienteDeServicio } from "./servicio"
 import { clienteDeConi } from "./sesion-coni"
-import { borrarSembrado, leerFila, sembrarCarrusel, sembrarIdea } from "./siembra"
+import { ajustarPieza, borrarSembrado, leerFila, sembrarCarrusel, sembrarIdea } from "./siembra"
 
 type Db = SupabaseClient<Database>
 let coni: Db
@@ -218,6 +218,58 @@ describe("firmarCarrusel", () => {
     const resultado = await firmarCarrusel(armar().deps, id, await versionDe(id))
     expect(resultado).toEqual({ ok: false, error: `Todavía no puedes aprobar. ${BLOQUEA[0]?.mensaje}` })
   })
+
+  const CAMBIO = "Esto cambió mientras lo revisabas y no quedó aprobado. Vuelve a revisarlo."
+
+  it("answers a repeat of her signature as signed, without signing or starting the render twice", async () => {
+    const id = await carrusel()
+    const { deps, disparos } = armar()
+    const vista = await versionDe(id)
+    expect(await firmarCarrusel(deps, id, vista)).toEqual({ ok: true, version: vista + 1 })
+
+    expect(await firmarCarrusel(deps, id, vista)).toEqual({ ok: true, version: vista + 1 })
+
+    expect(await leerFila(id)).toMatchObject({ estado: "armando_carrusel", version: vista + 1, puerta1_hash: HASH })
+    expect(disparos.filter((disparo) => disparo.tarea === "armar")).toHaveLength(1)
+  })
+
+  it("still refuses a repeat when the signed text is not the one this call would sign", async () => {
+    const id = await carrusel()
+    const { deps, disparos } = armar()
+    expect((await firmarCarrusel(deps, id, await versionDe(id))).ok).toBe(true)
+    // Still at armando_carrusel, one version past the one this call saw, but signed on another text. The database
+    // keeps `puerta1_hash` equal to the carousel's own, so its guards are switched off for this one write.
+    const cliente = await pool.connect()
+    try {
+      await cliente.query("begin")
+      await cliente.query("set local session_replication_role = replica")
+      await cliente.query("update public.piezas set puerta1_hash = 'otro-texto' where id = $1", [id])
+      await cliente.query("commit")
+    } catch (error) {
+      await cliente.query("rollback")
+      throw error
+    } finally {
+      cliente.release()
+    }
+    const vista = (await versionDe(id)) - 1
+
+    expect(await firmarCarrusel(deps, id, vista)).toEqual({ ok: false, error: CAMBIO })
+    expect(await leerFila(id)).toMatchObject({
+      estado: "armando_carrusel",
+      version: vista + 1,
+      puerta1_hash: "otro-texto",
+    })
+    expect(disparos.filter((disparo) => disparo.tarea === "armar")).toHaveLength(1)
+  })
+
+  it("still refuses a screen one version old when the carousel changed without her signature", async () => {
+    const id = await carrusel()
+    const vista = await versionDe(id)
+    await ajustarPieza(id, { explicacion: "No pude hacer ese cambio. Puedes pedir otro o firmarlo como está." })
+
+    expect(await firmarCarrusel(armar().deps, id, vista)).toEqual({ ok: false, error: CAMBIO })
+    expect(await leerFila(id)).toMatchObject({ estado: "guion_por_aprobar", puerta1_hash: null })
+  })
 })
 
 describe("pedirCambioDeCarrusel", () => {
@@ -336,8 +388,9 @@ describe("aprobarCarrusel", () => {
     const { id, version } = await enPuerta2()
     const { deps, disparos } = armar()
     const publicarEn = MANIANA()
+    const vista = await versionDe(id)
 
-    expect(await aprobarCarrusel(deps, id, await versionDe(id), version.id, publicarEn)).toEqual({ ok: true })
+    expect(await aprobarCarrusel(deps, id, vista, version.id, publicarEn)).toEqual({ ok: true, version: vista + 1 })
 
     const fila = await leerFila(id)
     expect(fila).toMatchObject({
@@ -372,7 +425,10 @@ describe("aprobarCarrusel", () => {
     const reloj = { ...deps, ahora: () => new Date(ahora).toISOString() }
     const publicarEn = new Date(ahora + 20 * 60 * 1000).toISOString()
 
-    expect(await aprobarCarrusel(reloj, id, await versionDe(id), version.id, publicarEn)).toEqual({ ok: true })
+    expect(await aprobarCarrusel(reloj, id, await versionDe(id), version.id, publicarEn)).toEqual({
+      ok: true,
+      version: expect.any(Number),
+    })
     expect((await leerFila(id)).estado).toBe("programado")
   })
 
@@ -385,7 +441,10 @@ describe("aprobarCarrusel", () => {
     const reloj = { ...deps, ahora: () => lecturas.shift() ?? new Date(ahora + 60 * 60 * 1000).toISOString() }
     const publicarEn = new Date(ahora + 20 * 60 * 1000).toISOString()
 
-    expect(await aprobarCarrusel(reloj, id, await versionDe(id), version.id, publicarEn)).toEqual({ ok: true })
+    expect(await aprobarCarrusel(reloj, id, await versionDe(id), version.id, publicarEn)).toEqual({
+      ok: true,
+      version: expect.any(Number),
+    })
     expect(new Date((await leerFila(id)).puerta2_en).toISOString()).toBe(new Date(ahora).toISOString())
   })
 
@@ -414,6 +473,36 @@ describe("aprobarCarrusel", () => {
       ok: false,
       error: "Ese horario ya lo tiene otra pieza. Elige otro.",
     })
+  })
+
+  const CAMBIO = "Esto cambió mientras lo revisabas y no quedó aprobado. Vuelve a revisarlo."
+
+  it("answers a repeat of her scheduling as scheduled, once", async () => {
+    const { id, version } = await enPuerta2()
+    const { deps } = armar()
+    const publicarEn = MANIANA()
+    const vista = await versionDe(id)
+    expect(await aprobarCarrusel(deps, id, vista, version.id, publicarEn)).toEqual({ ok: true, version: vista + 1 })
+
+    expect(await aprobarCarrusel(deps, id, vista, version.id, publicarEn)).toEqual({ ok: true, version: vista + 1 })
+
+    expect(await leerFila(id)).toMatchObject({
+      estado: "programado",
+      version: vista + 1,
+      puerta2_carrusel_id: version.id,
+    })
+  })
+
+  it("still refuses a repeat at another time: that is another signature", async () => {
+    const { id, version } = await enPuerta2()
+    const { deps } = armar()
+    const vista = await versionDe(id)
+    const publicarEn = MANIANA()
+    await aprobarCarrusel(deps, id, vista, version.id, publicarEn)
+    const otraHora = new Date(Date.parse(publicarEn) + 60 * 60 * 1000).toISOString()
+
+    expect(await aprobarCarrusel(deps, id, vista, version.id, otraHora)).toEqual({ ok: false, error: CAMBIO })
+    expect(new Date((await leerFila(id)).puerta2_publicar_en).toISOString()).toBe(new Date(publicarEn).toISOString())
   })
 })
 

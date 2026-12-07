@@ -7,16 +7,17 @@ import { AVISO_AVATAR, AVISO_AVATAR_LINKEDIN, type Hallazgo } from "@/lib/domini
 const consecuencia = (texto: string) => (_: string, nodo: Element | null) =>
   nodo?.tagName === "P" && nodo.textContent === texto
 
-const { aprobarVideoAccion, editarTextoLinkedinAccion, regrabarAccion } = vi.hoisted(() => ({
+const { aprobarVideoAccion, editarTextoLinkedinAccion, regrabarAccion, replace } = vi.hoisted(() => ({
   aprobarVideoAccion: vi.fn(),
   editarTextoLinkedinAccion: vi.fn(),
   regrabarAccion: vi.fn(),
+  replace: vi.fn(),
 }))
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
   useSearchParams: () => new URLSearchParams(),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace }),
 }))
 vi.mock("@/app/(app)/piezas/acciones", () => ({
   aprobarVideoAccion,
@@ -90,7 +91,8 @@ const revisar = () => fireEvent.click(screen.getByRole("checkbox", { name: /Revi
 const destino = (nombre: string) => screen.getByRole("checkbox", { name: nombre })
 
 beforeEach(() => {
-  aprobarVideoAccion.mockReset().mockResolvedValue({ ok: true })
+  aprobarVideoAccion.mockReset().mockResolvedValue({ ok: true, version: 6 })
+  replace.mockReset()
   editarTextoLinkedinAccion.mockReset().mockResolvedValue({ ok: true })
   regrabarAccion.mockReset()
 })
@@ -338,5 +340,27 @@ describe("PantallaVideo: firmar y regrabar", () => {
       vi.advanceTimersByTime(3000)
     })
     expect(screen.queryByText("Regrabo sin tu voz.")).toBeNull()
+  })
+})
+
+describe("PantallaVideo: la firma", () => {
+  it("opens the screen after the signature at its new version", async () => {
+    abrir()
+    revisar()
+    fireEvent.keyDown(firma(), { key: "Enter" })
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/video/p1?firmada=6"))
+  })
+
+  it("retries a request with no answer and then shows the dropped block above the track", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    aprobarVideoAccion.mockRejectedValue(new TypeError("Failed to fetch"))
+    abrir()
+    revisar()
+    fireEvent.keyDown(firma(), { key: "Enter" })
+
+    expect(await within(barra()).findByText("Reintentando solo · 1 de 3")).toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(7000))
+    expect(await within(barra()).findByRole("button", { name: "Reintentar ahora" })).toBeInTheDocument()
   })
 })

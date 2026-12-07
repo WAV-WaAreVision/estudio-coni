@@ -107,7 +107,7 @@ const DIAS_DE_CELEBRACION_MS = 2 * 24 * 60 * 60 * 1000
 const EXPLICACION_GENERICA = "Algo no salió como esperábamos con esta pieza."
 
 /** Only what she can sign now counts: a voice being made waits apart (critique v3, P2). */
-const ESPERAN_FIRMA: readonly Estado[] = ["guion_por_aprobar", "video_por_aprobar", "carrusel_por_aprobar"]
+export const ESPERAN_FIRMA: readonly Estado[] = ["guion_por_aprobar", "video_por_aprobar", "carrusel_por_aprobar"]
 
 /** A carousel lives on /guion/<id> in every state (plan amendment 13); a reel's later states on /video/<id>. */
 const rutaDe = (pieza: PiezaDeInicio, deUnReel: "guion" | "video") =>
