@@ -208,3 +208,24 @@ export function habituales(perfil: Pick<Perfil, "pares">): Map<string, string> {
   }
   return mapa
 }
+
+/** Under this many reactions in the Taller, the options keep Claude's order. */
+export const MINIMO_DE_REACCIONES_PARA_ORDENAR = 5
+/** An angle she never reacted to sits in the middle. */
+const SIN_DATOS = 0.5
+
+/**
+ * The visible options of a ready round, the angles she keeps first; ties keep Claude's order. Display only: the stored
+ * `orden` does not change. `puntuar` is the seam for change 16's recipe per network.
+ */
+export function ordenarOpciones<T extends { enfoque: Enfoque }>(
+  opciones: readonly T[],
+  aprendizaje: Aprendizaje,
+  puntuar: (opcion: T) => number = (o) => aprendizaje.angulos.get(o.enfoque) ?? SIN_DATOS,
+): T[] {
+  if (aprendizaje.reaccionadas < MINIMO_DE_REACCIONES_PARA_ORDENAR) return [...opciones]
+  return opciones
+    .map((opcion, i) => ({ opcion, i, puntaje: puntuar(opcion) }))
+    .sort((x, y) => y.puntaje - x.puntaje || x.i - y.i)
+    .map((x) => x.opcion)
+}
