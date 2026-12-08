@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { EntradaDeRender, Render } from "@/lib/carrusel/render"
 import { leerVersionVigente } from "@/lib/datos/carrusel"
 import { hashTextoDeCarrusel } from "@/lib/dominio/puertas"
+import { barrerGastos } from "@/lib/mantenimiento/gastos"
 import { armarCarrusel, type DepsArmado } from "@/lib/produccion/armar-carrusel"
 import { almacenEnMemoria } from "@/lib/proveedores/almacen"
 import { notificadorEnMemoria } from "@/lib/proveedores/avisos"
@@ -95,9 +96,25 @@ const RESPUESTA_DE_ACORTADO = {
   usage: { input_tokens: 1000, output_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
 }
 
+/** The failed run lands in error_produccion and Coni presses Reintentar: a new attempt of the same version. */
+async function reintentar(id: string, explicacion: string) {
+  const c = await pool.connect()
+  try {
+    await c.query("begin")
+    await aplicar(c, id, comoServicio, { tipo: "falla_produccion", explicacion })
+    await aplicar(c, id, comoConi, { tipo: "reintentar", ahora: new Date().toISOString() })
+    await c.query("commit")
+  } catch (error) {
+    await c.query("rollback")
+    throw error
+  } finally {
+    c.release()
+  }
+}
+
 async function gastosDelCarrusel(id: string) {
   const { rows } = await pool.query(
-    "select estado, real_usd::float8 as real from public.gastos where pieza_id = $1 and paso = 'carrusel' order by id",
+    "select estado, real_usd::float8 as real, sin_cobro from public.gastos where pieza_id = $1 and paso = 'carrusel' order by id",
     [id],
   )
   return rows
@@ -285,13 +302,14 @@ describe("armarCarrusel", () => {
     })
 
     expect(pedidos).toBe(1)
+    // A refusal keeps the «do not ask again» marker: released without sin_cobro, so it never reopens.
     expect(await gastosDelCarrusel(id)).toEqual([
-      { estado: "liberado", real: null },
-      { estado: "confirmado", real: 0.006 },
+      { estado: "liberado", real: null, sin_cobro: false },
+      { estado: "confirmado", real: 0.006, sin_cobro: false },
     ])
   })
 
-  it("confirms what an answer without the slides asked for cost and leaves the reservation for the retry", async () => {
+  it("confirms what an answer without the slides asked for cost and releases the key for Reintentar, not as a refusal", async () => {
     const id = await carrusel()
     servidor.use(
       http.post("https://api.anthropic.com/v1/messages", () =>
@@ -307,8 +325,44 @@ describe("armarCarrusel", () => {
     )
 
     expect(await gastosDelCarrusel(id)).toEqual([
-      { estado: "reservado", real: null },
-      { estado: "confirmado", real: 0.006 },
+      { estado: "liberado", real: null, sin_cobro: true },
+      { estado: "confirmado", real: 0.006, sin_cobro: false },
+    ])
+  })
+
+  it("counts a billed failed shortening once through the sweep, and Reintentar asks Claude again", async () => {
+    const id = await carrusel()
+    let pedidos = 0
+    servidor.use(
+      http.post("https://api.anthropic.com/v1/messages", () => {
+        pedidos += 1
+        if (pedidos === 1) {
+          return HttpResponse.json({
+            ...RESPUESTA_DE_ACORTADO,
+            content: [{ type: "text", text: JSON.stringify({ laminas: [{ numero: 9, texto: "Otra." }] }) }],
+          })
+        }
+        return HttpResponse.json(RESPUESTA_DE_ACORTADO)
+      }),
+    )
+    await expect(armarCarrusel(doble([{ tipo: "desborda", laminas: [3] }]).deps, id)).rejects.toThrow()
+
+    // The sweep runs past the hour: the round's key must not add its estimate to what was already confirmed.
+    await barrerGastos({ db: clienteDeServicio(), ahora: () => new Date(Date.now() + 2 * 3_600_000).toISOString() })
+    expect(await gastosDelCarrusel(id)).toEqual([
+      { estado: "liberado", real: null, sin_cobro: true },
+      { estado: "confirmado", real: 0.006, sin_cobro: false },
+    ])
+
+    await reintentar(id, "No pude acortar las láminas.")
+    const reintento = doble([{ tipo: "desborda", laminas: [3] }])
+    expect(await armarCarrusel(reintento.deps, id)).toEqual({ resultado: "acortado" })
+
+    expect(pedidos).toBe(2)
+    expect(reintento.avisos.aWavEnviados).toEqual([])
+    expect(await gastosDelCarrusel(id)).toEqual([
+      { estado: "confirmado", real: 0.006, sin_cobro: false },
+      { estado: "confirmado", real: 0.006, sin_cobro: false },
     ])
   })
 
