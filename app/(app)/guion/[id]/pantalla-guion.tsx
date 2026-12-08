@@ -355,6 +355,7 @@ function PuertaUno({ datos, angulo, elecciones }: { datos: DatosDeGuion; angulo?
                   guion={datos.guion}
                   texto={datos.texto}
                   tieneVersionDeClaude={datos.tieneVersionDeClaude}
+                  modeloDeVoz={grabacion.botones?.modeloDeVoz ?? null}
                   alGuardar={alGuardar}
                   alCambiarSinGuardar={setSinGuardar}
                 />

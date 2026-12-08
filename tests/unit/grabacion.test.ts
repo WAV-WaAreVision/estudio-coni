@@ -100,6 +100,7 @@ describe("presentarGrabacion con marcas de tono", () => {
       unidadVoz: `~${v4.length} caracteres`,
       montoVoz: `US$ ${estimarCostoVoz(v4).toFixed(2).replace(".", ",")}`,
       precioVoz: `cerca de US$ ${estimarCostoVoz(v4).toFixed(2).replace(".", ",")}`,
+      modeloDeVoz: "eleven_v4",
     })
     expect(presentarGrabacion(entrada("eleven_multilingual_v2")).unidadVoz).toBe(`~${v2.length} caracteres`)
   })

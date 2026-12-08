@@ -36,6 +36,8 @@ export interface BotonesDeGrabacion {
   unidadVoz: string
   /** The voice's price on its buttons: «cerca de US$ 0,33». `montoVoz` stays for the email to Federico. */
   precioVoz: string
+  /** The ElevenLabs model: the editor prices a new voice of an edited script with it. */
+  modeloDeVoz: string
   saldoVoz: string
   /** A paused ElevenLabs, or what to top up when its balance or the month's cap does not reach; null lets it work. */
   bloqueoVoz: string | null
@@ -101,6 +103,7 @@ export function presentarGrabacion(entrada: {
     montoVoz: costoVozPartido.monto,
     unidadVoz: costoVozPartido.unidad,
     precioVoz: textoDePrecio(usdVoz),
+    modeloDeVoz: entrada.modeloDeVoz,
     saldoVoz: lineaDeSaldoVoz(saldos.elevenlabs, entrada.zona),
     saldoVideo: lineaDeSaldoVideo(saldos.heygen),
     montoVideo: dolares(usdVideo),

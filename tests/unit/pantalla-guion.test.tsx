@@ -4,7 +4,10 @@ import { type DatosDeGuion, PantallaGuion } from "@/app/(app)/guion/[id]/pantall
 import { AYUDA_DE_MARCAS_EN_LECTURA } from "@/components/ayuda-de-marcas"
 import { TEXTO_SIN_AVATARES } from "@/components/elegir-avatar"
 import type { DatosDeGrabacion } from "@/lib/datos/grabacion"
+import { ESTIMADO_REVISION_USD, estimarCostoVoz } from "@/lib/dominio/estimados"
+import { textoParaVoz } from "@/lib/dominio/etiquetas"
 import type { Hallazgo } from "@/lib/dominio/revision"
+import { dolares } from "@/lib/formato"
 
 /** The consequence line under the track: its parts are separate spans, so it is matched by its whole text. */
 const consecuencia = (texto: string) => (_: string, nodo: Element | null) =>
@@ -48,6 +51,7 @@ const VOZ = { url: "https://almacen.test/voces/p1/t-x-0.mp3", clave: "voces/p1/t
 const BOTONES = {
   montoVoz: "US$ 0,33",
   precioVoz: "cerca de US$ 0,33",
+  modeloDeVoz: "eleven_multilingual_v2",
   unidadVoz: "~1.100 caracteres",
   saldoVoz: "ElevenLabs: te quedan 23.400 de 100.000 caracteres.",
   saldoVideo: "Saldo de API de HeyGen: US$ 12,00. Es aparte de tu plan de HeyGen.",
@@ -237,6 +241,16 @@ describe("PantallaGuion: el orden de v6", () => {
     render(<PantallaGuion datos={datos()} />)
     expect(
       within(editor()).getByRole("button", { name: "Pedir cambios, cuesta cerca de US$ 0,50" }),
+    ).toBeInTheDocument()
+  })
+
+  it("hands the voice model to the editor, so «Guardar cambios» prices her new voice", () => {
+    render(<PantallaGuion datos={datos()} />)
+    const editado = "Hola, soy Coni. Hoy hablamos del deseo y de lo que lo apaga."
+    fireEvent.change(within(editor()).getByRole("textbox", { name: "Guion" }), { target: { value: editado } })
+    const conVoz = dolares(ESTIMADO_REVISION_USD + estimarCostoVoz(textoParaVoz(editado, "eleven_multilingual_v2")))
+    expect(
+      within(editor()).getByRole("button", { name: `Guardar cambios, cuesta cerca de ${conVoz}` }),
     ).toBeInTheDocument()
   })
 

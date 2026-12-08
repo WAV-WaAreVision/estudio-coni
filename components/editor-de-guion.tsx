@@ -35,6 +35,8 @@ interface PropiedadesDelEditor {
   guion: string
   texto: string
   tieneVersionDeClaude: boolean
+  /** The ElevenLabs model, to price her new voice when the edit changes what it reads; null when the setup does not read. */
+  modeloDeVoz: string | null
   alGuardar: (guardado: GuionGuardado) => void
   alCambiarSinGuardar: (sinGuardar: boolean) => void
 }
@@ -51,6 +53,7 @@ export function EditorDeGuion({
   guion,
   texto,
   tieneVersionDeClaude,
+  modeloDeVoz,
   alGuardar,
   alCambiarSinGuardar,
 }: PropiedadesDelEditor) {
@@ -183,7 +186,9 @@ export function EditorDeGuion({
           variante="secundario"
           cargando={pendiente && guardando}
           deshabilitado={!sinGuardar || pendiente}
-          precio={textoDePrecio(costoDeAccion({ tipo: "revisar-edicion" }))}
+          precio={textoDePrecio(
+            costoDeAccion({ tipo: "revisar-edicion", guardado: base.guion, editado: borrador.guion, modeloDeVoz }),
+          )}
           onClick={guardar}
         >
           {pendiente && guardando ? "Guardando…" : "Guardar cambios"}
