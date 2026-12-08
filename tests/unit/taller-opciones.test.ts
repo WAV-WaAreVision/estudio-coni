@@ -161,6 +161,24 @@ describe("revisarOpciones", () => {
     })
   })
 
+  it.each([
+    "Los pacientes con TDAH suelen llegar tarde al diagnóstico.",
+    "Sus pacientes le dicen lo mismo.",
+    "Trabajando con consultantes se ve seguido.",
+    "En consulta lo veo todas las semanas.",
+  ])("handles clinical framing when the option says «%s»: rejected for patients", (desarrollo) => {
+    const [r] = revisar([opcion({ desarrollo })])
+    expect(r).toMatchObject({ visible: false, motivoRechazo: MOTIVO.pacientes })
+  })
+
+  it("handles two options in a row with patients: the shared pattern keeps no state between them", () => {
+    const r = revisar([
+      opcion({ desarrollo: "Mis pacientes lo repiten." }),
+      opcion({ desarrollo: "Mis pacientes lo repiten.", enfoque: "caso" }),
+    ])
+    expect(r.map((x) => x.motivoRechazo)).toEqual([MOTIVO.pacientes, MOTIVO.pacientes])
+  })
+
   it("accepts one author when the topics have only one", () => {
     const soloAna = CANDIDATAS.filter((c) => c.autor === "Ana Pérez")
     const [r] = revisar(

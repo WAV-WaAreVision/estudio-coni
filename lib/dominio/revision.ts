@@ -346,7 +346,7 @@ const patron = (fuente: string, banderas = "giu") => new RegExp(fuente, banderas
 // Phrases that make a consultation or a patient the source of what Coni says. The editorial line forbids patient
 // anecdotes, and implying one counts. Third person only: the second-person invitations ("me cuentas", "me escribes")
 // are not anecdotes, and the trailing boundary keeps "consultar" and "consultas médicas" out.
-const SUGIERE_CONSULTA = patron(
+export const SUGIERE_CONSULTA = patron(
   `${ANTES}(?:me\\s+(?:cuentan|contaron|dicen|dijo|dijeron|escriben|escribieron)|en\\s+(?:mi\\s+)?consulta|mis\\s+(?:pacientes|consultantes)|una?\\s+(?:paciente|consultante)|me\\s+ha\\s+tocado\\s+(?:ver|acompañar))${DESPUES}`,
 )
 

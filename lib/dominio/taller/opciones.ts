@@ -1,4 +1,4 @@
-import { ANTES, DESPUES } from "@/lib/dominio/revision"
+import { ANTES, DESPUES, SUGIERE_CONSULTA } from "@/lib/dominio/revision"
 import {
   type Enfoque,
   FORMATOS_DEL_TALLER,
@@ -70,7 +70,13 @@ export const MOTIVO = {
   sobra: "sobraba: ya había seis",
 } as const
 
-const PACIENTES = /\b(?:mi|mis|una|un|la|el)\s+pacientes?\b/i
+// The scripts' review only warns, so it keeps the shared pattern narrow; an option is blocked, so it also stops a
+// patient group in the third person («los pacientes», «sus consultantes»). No `g` flag: `test` keeps no state.
+const PACIENTES = [
+  new RegExp(SUGIERE_CONSULTA.source, "iu"),
+  new RegExp(`${ANTES}(?:mi|mis|una|un|la|el)\\s+pacientes?${DESPUES}`, "iu"),
+  new RegExp(`${ANTES}(?:los|las|sus|tus|nuestr[oa]s|con)\\s+(?:pacientes|consultantes)${DESPUES}`, "iu"),
+]
 // A number with thousands grouped by a point or a space («1.000», «1 000») or with decimals by either mark.
 const NUMERO = "\\d{1,3}(?:[. \\u00A0\\u202F]\\d{3})+(?:,\\d+)?|\\d+(?:[.,]\\d+)?"
 const MILES = /^\d{1,3}(?:[. \u00A0\u202F]\d{3})+(?:,\d+)?$/u
@@ -200,7 +206,7 @@ export function revisarOpciones(
       if (pilar.red !== null && pilar.red !== red) return MOTIVO.pilarDeOtraRed
       if (citadas.length === 0) return MOTIVO.sinRespaldo
       if (autoresCitados.size < minimoAutores) return MOTIVO.pocosAutores
-      if (PACIENTES.test(texto)) return MOTIVO.pacientes
+      if (PACIENTES.some((patron) => patron.test(texto))) return MOTIVO.pacientes
       if (cifrasSinFuente(texto, citadas.map((c) => `${c.texto} ${c.cita}`).join(" "))) return MOTIVO.cifra
       if (nombraSinCitar(texto, autoresCitados, entrada.candidatas)) return MOTIVO.credito
       if ([...tramos(texto)].some((t) => tramosDeFuentes.has(t))) return MOTIVO.copia
