@@ -35,7 +35,9 @@ export function TarjetaDeMaterial({
           {subidoHace(material.creado_en, ahora, ZONA_DE_LA_BIBLIOTECA)}
         </span>
       </div>
-      {sePuedeReintentar(material) ? <BotonReintentar materialId={material.id} pausa={pausa} /> : null}
+      {sePuedeReintentar(material) ? (
+        <BotonReintentar materialId={material.id} pausa={pausa} costoUsd={material.costo_estimado_usd} />
+      ) : null}
     </li>
   )
 }

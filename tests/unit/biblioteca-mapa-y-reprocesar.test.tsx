@@ -106,4 +106,14 @@ describe("BotonReprocesar", () => {
     expect(PREGUNTA_REPROCESAR_ESTRATEGIA).toMatch(/editaste/)
     expect(screen.queryByText(PREGUNTA_REPROCESAR)).toBeNull()
   })
+
+  it("with an estimate, prices the button and says the figure instead of «más o menos lo mismo»", () => {
+    render(<BotonReprocesar materialId="m-1" rol="referente" costoUsd={0.84} />)
+    fireEvent.click(screen.getByRole("button", { name: "Reprocesar, cuesta cerca de US$ 0,84" }))
+    expect(
+      screen.getByText(
+        "Reprocesar cuesta cerca de US$ 0,84. Se borran las ideas sacadas de este material y se vuelven a sacar, y se pierde lo que corregiste en sus etiquetas.",
+      ),
+    ).toBeInTheDocument()
+  })
 })

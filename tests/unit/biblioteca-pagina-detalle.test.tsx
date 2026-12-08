@@ -221,13 +221,14 @@ describe("the material detail page", () => {
         ...MATERIAL,
         estado: "procesando",
         motivo_fallo: "Paré de procesarlo porque lo borraste. Toca Reintentar para seguir.",
+        costo_estimado_usd: 0.4,
       },
       ficha: null,
     })
     const arbol = elementos(await DetalleDeMaterial(conId(ID)))
     expect(arbol.filter((elemento) => elemento.type === BotonReintentar).map((b) => b.props)).toEqual([
-      { materialId: ID, pausa: null },
-      { materialId: ID, pausa: null },
+      { materialId: ID, pausa: null, costoUsd: 0.4 },
+      { materialId: ID, pausa: null, costoUsd: 0.4 },
     ])
   })
 

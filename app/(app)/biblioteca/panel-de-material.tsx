@@ -83,7 +83,9 @@ export function PanelDeMaterial({ panel, filtros, ahora, pausa = null, avisoAFed
         </p>
         <p className="text-meta text-apagado">{etiquetaDeRol(material.rol)}</p>
       </Seccion>
-      {sePuedeReintentar(material) ? <BotonReintentar materialId={material.id} pausa={pausa} /> : null}
+      {sePuedeReintentar(material) ? (
+        <BotonReintentar materialId={material.id} pausa={pausa} costoUsd={material.costo_estimado_usd} />
+      ) : null}
       <DetalleParaWav lineas={lineasParaWav(material, evidencia)} proveedor={null} />
       <BotonBorrar tipo="material" id={material.id} />
       <Link

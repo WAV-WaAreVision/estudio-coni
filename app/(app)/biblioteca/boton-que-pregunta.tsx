@@ -10,6 +10,8 @@ import type { Resultado } from "@/lib/acciones/resultado"
 
 interface Propiedades {
   etiqueta: string
+  /** What confirming costs (textoDePrecio), shown on the button when known. */
+  precio?: string
   pregunta: string
   confirmar: string
   alConfirmar: () => Promise<Resultado>
@@ -21,6 +23,7 @@ interface Propiedades {
 /** An action that spends (D11): the question appears in line, and a refusal is said under it. */
 export function BotonQuePregunta({
   etiqueta,
+  precio,
   pregunta,
   confirmar,
   alConfirmar,
@@ -47,6 +50,7 @@ export function BotonQuePregunta({
         variante="secundario"
         tamano="chico"
         className="w-fit"
+        precio={precio}
         deshabilitado={deshabilitado}
         aria-describedby={deshabilitado ? idDeLaRazon : undefined}
         onClick={() => setPreguntando(true)}
