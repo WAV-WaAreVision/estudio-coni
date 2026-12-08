@@ -4938,8 +4938,8 @@ export type Database = {
       }
       reaccionar_opcion: {
         Args: {
-          p_gancho: string
-          p_motivo: string
+          p_gancho?: string
+          p_motivo?: string
           p_opcion: string
           p_reaccion: string
         }

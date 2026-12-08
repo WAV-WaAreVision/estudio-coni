@@ -15,7 +15,11 @@ language sql immutable set search_path = '' as $$
   end
 $$;
 
-create function public.reaccionar_opcion(p_opcion uuid, p_reaccion text, p_motivo text, p_gancho text)
+-- p_motivo and p_gancho default to null: the generated client types take no null for a parameter without a default,
+-- so the app leaves them out instead.
+create function public.reaccionar_opcion(
+  p_opcion uuid, p_reaccion text, p_motivo text default null, p_gancho text default null
+)
 returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare

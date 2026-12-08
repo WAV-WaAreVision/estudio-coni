@@ -65,6 +65,8 @@ export interface DisparosDeBiblioteca {
   material(materialId: string, intento?: string): Promise<void>
   /** `intento`: the `creada_en` of the failed or stale run a retry replaces; none on a week with no run yet. */
   motor(semana: string, intento?: string): Promise<void>
+  /** One attempt of one Taller round; `intento` is part of the key, so a retry is never answered with the failed run. */
+  taller(rondaId: string, intento: number): Promise<void>
 }
 
 /** Ingesta's key (`lib/ingesta/disparo.ts`): ten minutes per material, plus the attempt when there is one. */
@@ -78,4 +80,9 @@ export function claveProcesarMaterial(materialId: string, intento?: string): str
  */
 export function claveMotor(semana: string, intento?: string): string {
   return `motor:${semana}${intento ? `:${intento}` : ""}`
+}
+
+/** The Taller: one run per round and attempt. */
+export function claveTaller(rondaId: string, intento: number): string {
+  return `taller:${rondaId}:${intento}`
 }

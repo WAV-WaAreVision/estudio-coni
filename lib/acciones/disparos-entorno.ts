@@ -9,7 +9,8 @@ import type { grabarVozTask } from "@/trigger/grabar-voz"
 import type { motorManualTask } from "@/trigger/motor-semanal"
 import type { procesarMaterialTask } from "@/trigger/procesar-material"
 import type { producirPiezaTask } from "@/trigger/producir-pieza"
-import { claveMotor, claveProcesarMaterial, type Disparos, type DisparosDeBiblioteca } from "./disparos"
+import type { tallerCombinarTask } from "@/trigger/taller-combinar"
+import { claveMotor, claveProcesarMaterial, claveTaller, type Disparos, type DisparosDeBiblioteca } from "./disparos"
 
 type Entorno = Record<string, string | undefined>
 
@@ -102,6 +103,13 @@ function disparosDeBibliotecaReales(): DisparosDeBiblioteca {
         { idempotencyKey: await claveGlobal(claveMotor(semana, intento)), idempotencyKeyTTL: "10m" },
       )
     },
+    async taller(rondaId, intento) {
+      await tasks.trigger<typeof tallerCombinarTask>(
+        "taller-combinar",
+        { rondaId, intento },
+        { idempotencyKey: await claveGlobal(claveTaller(rondaId, intento)), idempotencyKeyTTL: "10m" },
+      )
+    },
   }
 }
 
@@ -111,6 +119,8 @@ function disparosDeBibliotecaDePrueba(archivo: string): DisparosDeBiblioteca {
     material: async (materialId, intento) =>
       anotar({ tarea: "procesar-material", materialId, clave: claveProcesarMaterial(materialId, intento) }),
     motor: async (semana, intento) => anotar({ tarea: "motor-manual", semana, clave: claveMotor(semana, intento) }),
+    taller: async (rondaId, intento) =>
+      anotar({ tarea: "taller-combinar", rondaId, intento, clave: claveTaller(rondaId, intento) }),
   }
 }
 
