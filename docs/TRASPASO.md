@@ -369,8 +369,8 @@ extracción.
   despliegue de Trigger; mientras, un push abre la app con carga completa y «Volver» ya lleva a Inicio.
 - `docs/DESIGN.md`: The Always Light Rule (sin `dark:` ni `prefers-color-scheme: dark`, revisado en
   `tests/unit/diseno-reglas.test.ts`) y The Undo Window Rule (el «Deshacer» de 8 s se queda).
-- Pendiente con Coni: si la barra inferior vuelve a Guion y Video. 28b (firma) está en la sección siguiente; siguen
-  28c (gasto) y 28d (autoguardado).
+- Pendiente con Coni: si la barra inferior vuelve a Guion y Video. 28b (firma) está en la sección siguiente; 28c
+  (gasto) está más abajo; sigue 28d (autoguardado).
 - Pruebas: unit `pantallas-de-sistema`, `error-de-pantalla`, `volver`, `volver-inteligente`, `volver-en-pantallas`,
   `rastro-de-navegacion`, `hueco-flotante`, `avisos`, `diseno-reglas`; e2e `pantallas-de-sistema.spec.ts` y
   `.escritorio.ts`, `volver.spec.ts` y `.escritorio.ts`, `barras-no-tapan-foco.spec.ts` (390 x 844 y 375 x 667, Tab y
@@ -418,6 +418,40 @@ extracción.
   hasta la vista después de firmar, el foco de cada una y de «Deshacer», y cortan la petición de la Server Action con
   `page.route` sobre la dirección de la pantalla; `route.fetch()` y luego `abort` simula la respuesta perdida después
   de firmar). Lo común de las dos está en `tests/e2e/firma-puertas.ts`.
+
+## Costo en cada botón que gasta y el gasto del mes (issue 41, cambio 28, entrega 28c)
+
+- Las estimaciones de cada reserva viven en `lib/dominio/estimados.ts` (puro, para que las pantallas las lean);
+  `lib/produccion/comun.ts` las reexporta. `ESTIMADO_REVISION_USD` y `ESTIMADO_CLASIFICAR_USD` salieron de
+  `lib/acciones/guion.ts` e `ideas.ts`. Mismos valores.
+- `lib/dominio/costo-de-accion.ts`: `costoDeAccion` lleva cada botón a la estimación que reserva su camino y
+  `textoDePrecio` dice «cerca de US$ 0,50». `Boton` nombra un botón de texto con precio en un solo `aria-label`
+  («Hacer el carrusel, cuesta cerca de US$ 0,50»): Chrome y Safari separan con un espacio los hijos de un flex y
+  dejaban «Hacer el carrusel , cuesta». Solo una etiqueta hecha de nodos usa el `sr-only` «, cuesta». El precio baja
+  de línea si no cabe, y un botón con precio no lleva su flecha (el precio ocupa ese lugar).
+- Con precio: «Hacer los guiones (N)» y «Escribir N guiones» (US$ 0,50 por guion: solo Claude; la voz tiene su propio
+  precio), «Hacer el carrusel», «Proponer pilar y alertas», «Pedir cambios», «Pedir este cambio», «Guardar cambios»,
+  «Reintentar» del guion, del carrusel que no se escribió y del video, y en la Biblioteca «Reprocesar» y «Reintentar»
+  con `costo_estimado_usd`. Sin precio porque no gastan: «Usar esta», «Rehacer el diseño», la firma del carrusel (su
+  consecuencia dice que acortar una lámina que no cabe cuesta cerca de US$ 0,20), «Reintentar (no se cobra)» y los
+  reintentos de publicación. «Subir» no tiene precio: la estimación llega después, en «Lo estoy procesando».
+- Indicador (`lib/presupuesto/indicador.ts`, `components/indicador-de-gasto.tsx`, leído una vez por petición con
+  `cache` en `lib/datos/indicador-de-gasto.ts`): Inicio siempre («US$ 12 de 40», bajo «Hola, Coni»); las demás
+  pantallas desde el 80% del tope («Va en el 85% · …», «Pasaste el tope · …», o el texto del límite). Va dentro de
+  `main` y se esconde con `group-has-[[data-sin-indicador]]/main:hidden` donde la página ya lo dice: Inicio, Ajustes ›
+  Presupuesto y el texto del límite en `ExplicacionParaConi` y en la voz. Su nombre accesible es un solo
+  `aria-label` («Gasto del mes: …»), por la misma razón que `Boton`. Con tope 0 no hay indicador. Si la lectura
+  falla, se registra y la pantalla sigue sin la línea.
+- La copia escondida sigue en el DOM: `getByRole` no la ve, pero `getByLabel` sí, y «Tu límite de este mes» calza
+  dentro de «Llegaste a tu límite de este mes». Por eso esas pruebas usan `exact: true`. Mientras carga una pantalla
+  (`app/(app)/loading.tsx`) ya se ve la copia del layout; en Inicio, al cargar, la línea pasa bajo el saludo.
+- Tono y monto: `tonoDelGasto` y `montoContraElTope` en `lib/presupuesto/presentar.ts`, los mismos del panel y de la
+  fila de Ajustes. Pasado el tope, la línea usa `text-error`, como la barra del panel (permitido en
+  `diseno-reglas.test.ts`).
+- Pruebas: unit `estimados`, `costo-de-accion`, `indicador-de-gasto`, `indicador-de-gasto-componente`,
+  `presentar-presupuesto`, `ui-boton` y las pantallas de cada botón; e2e `gasto.spec.ts` (nombres exactos de los
+  botones con precio, 375 px) y `gasto.escritorio.ts` (la línea arriba del título y en una línea a 768, 1024 y
+  1280 px).
 
 ## Siguiente
 

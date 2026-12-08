@@ -121,12 +121,12 @@ test("at large text a priced button keeps every word of its label whole", async 
   try {
     await page.goto(`/guion/${guion}`)
     await conLetraGrande(page)
-    await expect(page.getByRole("button", { name: /^Preparar mi voz US\$ \d+,\d\d$/ })).toBeVisible()
+    await expect(page.getByRole("button", { name: /^Preparar mi voz, cuesta cerca de US\$ \d+,\d\d$/ })).toBeVisible()
   } finally {
     await pool.query("update public.ajustes set produccion = '{}'::jsonb")
   }
 
-  const boton = page.getByRole("button", { name: /^Preparar mi voz US\$ \d+,\d\d$/ })
+  const boton = page.getByRole("button", { name: /^Preparar mi voz, cuesta cerca de US\$ \d+,\d\d$/ })
   // One line box per word: a word cut in two ("Prepar" / "ar") draws two.
   const lineasPorPalabra = await boton.evaluate((nodo) => {
     const etiqueta = nodo.firstElementChild
