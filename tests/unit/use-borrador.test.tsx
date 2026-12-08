@@ -214,3 +214,49 @@ describe("useBorrador brings a draft back", () => {
     expect(almacenado()).toBeNull()
   })
 })
+
+describe("useBorrador when storage fails", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("keeps the field working and says it once when storage refuses to write", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("lleno", "QuotaExceededError")
+    })
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const { rerender } = montar()
+    rerender({ valor: "Uno.", guardado: GUARDADO })
+    esperar(1_000)
+    rerender({ valor: "Uno. Dos.", guardado: GUARDADO })
+    esperar(1_000)
+    expect(error).toHaveBeenCalledTimes(1)
+  })
+
+  it("offers nothing and keeps the field working when storage cannot be read", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("bloqueado", "SecurityError")
+    })
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const { result } = montar()
+    expect(result.current.recuperado).toBeNull()
+    expect(error).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("useBorrador sweeps", () => {
+  it("removes only the drafts older than seven days, and what is not a draft under its prefix", () => {
+    window.localStorage.setItem(
+      "borrador:otro:1",
+      JSON.stringify({ texto: "Viejo.", en: AHORA - VIGENCIA_DEL_BORRADOR_MS - 1, base: "" }),
+    )
+    window.localStorage.setItem("borrador:otro:2", JSON.stringify({ texto: "Reciente.", en: AHORA - 60_000, base: "" }))
+    window.localStorage.setItem("borrador:otro:3", "{roto")
+    window.localStorage.setItem("visto:video-1", "1")
+    montar()
+    expect(window.localStorage.getItem("borrador:otro:1")).toBeNull()
+    expect(window.localStorage.getItem("borrador:otro:2")).not.toBeNull()
+    expect(window.localStorage.getItem("borrador:otro:3")).toBeNull()
+    expect(window.localStorage.getItem("visto:video-1")).toBe("1")
+  })
+})

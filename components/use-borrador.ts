@@ -4,11 +4,13 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import {
   type Borrador,
   type BorradorVigente,
+  borradorVencido,
   borradorVigente,
   claveDeBorrador,
   ESPERA_DEL_BORRADOR_MS,
   leerBorrador,
   mismoTexto,
+  PREFIJO_DEL_BORRADOR,
 } from "@/lib/dominio/borrador"
 
 export interface OpcionesDeBorrador {
@@ -35,6 +37,18 @@ export interface BorradorDelCampo {
   limpiar: () => void
 }
 
+/** Old drafts of any field go when any field mounts: a few keys, read once. */
+function barrerBorradores(almacen: Storage, ahora: number): void {
+  const viejas: string[] = []
+  for (let indice = 0; indice < almacen.length; indice++) {
+    const clave = almacen.key(indice)
+    if (clave === null || !clave.startsWith(PREFIJO_DEL_BORRADOR)) continue
+    const borrador = leerBorrador(almacen.getItem(clave))
+    if (borrador === null || borradorVencido(borrador, ahora)) viejas.push(clave)
+  }
+  for (const clave of viejas) almacen.removeItem(clave)
+}
+
 /** Spec 28d: what she types in a long field survives an interruption, on this device, for 7 days. */
 export function useBorrador({ campo, id, valor, guardado, caja }: OpcionesDeBorrador): BorradorDelCampo {
   const clave = claveDeBorrador(campo, id)
@@ -48,6 +62,21 @@ export function useBorrador({ campo, id, valor, guardado, caja }: OpcionesDeBorr
   // While the notice shows she has not decided: what she types meanwhile must not overwrite what came back.
   const decidiendo = useRef(false)
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const avisado = useRef(false)
+
+  // Storage is a convenience: a private window, a full quota or blocked site data must never break the field. The
+  // failure is logged once per mount and the field goes on without drafts.
+  const conAlmacen = useCallback(function conAlmacen<T>(trabajo: (almacen: Storage) => T, siFalla: T): T {
+    try {
+      return trabajo(window.localStorage)
+    } catch (error) {
+      if (!avisado.current) {
+        avisado.current = true
+        console.error("No pude usar el borrador de este dispositivo", error)
+      }
+      return siFalla
+    }
+  }, [])
 
   // First, so the effects below and the timer read this render's values.
   useEffect(() => {
@@ -68,22 +97,24 @@ export function useBorrador({ campo, id, valor, guardado, caja }: OpcionesDeBorr
     const guardadoAhora = guardadoActual.current
     if (mismoTexto(texto, guardadoAhora)) {
       base.current = null
-      window.localStorage.removeItem(clave)
+      conAlmacen((almacen) => almacen.removeItem(clave), undefined)
       return
     }
     base.current ??= guardadoAhora
     const borrador: Borrador = { texto, en: Date.now(), base: base.current }
-    window.localStorage.setItem(clave, JSON.stringify(borrador))
-  }, [clave, cancelar])
+    conAlmacen((almacen) => almacen.setItem(clave, JSON.stringify(borrador)), undefined)
+  }, [clave, cancelar, conAlmacen])
 
   // Once per field: what an interruption left. Not on every render: she decides once.
   useEffect(() => {
     decidiendo.current = false
     leido.current = null
     base.current = null
-    const crudo = window.localStorage.getItem(clave)
+    const ahora = Date.now()
+    conAlmacen((almacen) => barrerBorradores(almacen, ahora), undefined)
+    const crudo = conAlmacen((almacen) => almacen.getItem(clave), null)
     const borrador = leerBorrador(crudo)
-    const vigente = borradorVigente(borrador, guardadoActual.current, Date.now())
+    const vigente = borradorVigente(borrador, guardadoActual.current, ahora)
     if (vigente !== null && borrador !== null) {
       leido.current = borrador
       decidiendo.current = true
@@ -91,8 +122,8 @@ export function useBorrador({ campo, id, valor, guardado, caja }: OpcionesDeBorr
       return
     }
     setRecuperado(null)
-    if (crudo !== null) window.localStorage.removeItem(clave)
-  }, [clave])
+    if (crudo !== null) conAlmacen((almacen) => almacen.removeItem(clave), undefined)
+  }, [clave, conAlmacen])
 
   // Only a change she makes writes: the first render is what the screen brought.
   useEffect(() => {
@@ -156,8 +187,8 @@ export function useBorrador({ campo, id, valor, guardado, caja }: OpcionesDeBorr
     base.current = null
     decidiendo.current = false
     setRecuperado(null)
-    window.localStorage.removeItem(clave)
-  }, [clave, cancelar])
+    conAlmacen((almacen) => almacen.removeItem(clave), undefined)
+  }, [clave, cancelar, conAlmacen])
 
   return { recuperado, usar, descartar, limpiar }
 }
