@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { ZONA_DE_LA_BIBLIOTECA } from "@/lib/dominio/biblioteca/fechas"
 import { lunesDeLaSemana } from "@/lib/dominio/metricas"
 import { CONI, como, comoConi, comoMantenedor, comoOtra, fallaCon, pool } from "./db"
-import { LUNES, limpiarTaller, sembrarPar, sugerencia } from "./taller-siembra"
+import { LUNES, limpiarTaller, sembrarPar, sugerencia, tema } from "./taller-siembra"
 
 beforeEach(limpiarTaller)
 afterEach(limpiarTaller)
@@ -39,6 +39,39 @@ describe("taller_sugerencias", () => {
       expect(rows).toEqual([{ semana: lunes }])
       expect((await c.query("select public.semana_del_taller()::text as s")).rows[0].s).toBe(lunes)
     })
+  })
+
+  it("stores every suggestion as learned, whatever origin the client sends", async () => {
+    const { impostor, tdah } = await sembrarPar()
+    const lista = JSON.stringify([{ temas: [impostor, tdah], razon: "r", origen: "vigilancia" }])
+    await como(comoConi, async (c) => {
+      await c.query(GUARDAR, [lista])
+      expect((await c.query("select origen from public.taller_sugerencias")).rows).toEqual([{ origen: "aprendizaje" }])
+    })
+  })
+
+  it("refuses the whole list when a pair has a merged or unknown topic, or is not two different topics", async () => {
+    const { impostor, tdah } = await sembrarPar()
+    const fusionado = await tema("Tema tres", 4, [{ slug: "mujeres-lideres", fuerza: "baja" }])
+    await pool.query("update public.temas set fusionado_en = $1 where id = $2", [tdah, fusionado])
+    const desconocido = "00000000-0000-4000-8000-000000000099"
+    const pares = [
+      [impostor, fusionado],
+      [impostor, desconocido],
+      [impostor, impostor],
+      [impostor],
+      [impostor, tdah, fusionado],
+    ]
+    for (const temas of pares) {
+      const lista = JSON.stringify([
+        { temas: [impostor, tdah], razon: "buena" },
+        { temas, razon: "mala" },
+      ])
+      const error = await como(comoConi, (c) => fallaCon(c, GUARDAR, [lista]))
+      expect({ temas, mensaje: error.message }).toEqual({ temas, mensaje: "sugerencias_invalidas" })
+    }
+    const { rows } = await pool.query("select count(*)::int as n from public.taller_sugerencias")
+    expect(rows[0].n).toBe(0)
   })
 
   it("refuses the maintainer when she saves suggestions, and a direct insert from Coni", async () => {

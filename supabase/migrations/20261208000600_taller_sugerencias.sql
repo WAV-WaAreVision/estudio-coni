@@ -46,7 +46,8 @@ language sql stable set search_path = '' as $$
 $$;
 
 -- The current week's suggestions, sorted pair by pair here; a pair already stored that week is skipped. Returns how
--- many rows it inserted.
+-- many rows it inserted. Every pair must be two different live topics, or nothing is stored. The origin is always
+-- `aprendizaje`: `vigilancia` belongs to change 24's own writer, never to the client.
 create function public.guardar_sugerencias(p_sugerencias jsonb)
 returns int
 language plpgsql security definer set search_path = '' as $$
@@ -56,12 +57,27 @@ begin
   if not public.es_coni() then
     raise exception using errcode = '42501', message = 'sin_permiso';
   end if;
+  -- A case, not an or: it checks the shape before jsonb_array_length can fail on a value that is not an array.
+  if exists (
+    select 1
+      from jsonb_array_elements(p_sugerencias) as s
+     where case
+             when jsonb_typeof(s -> 'temas') is distinct from 'array' then true
+             when jsonb_array_length(s -> 'temas') <> 2 then true
+             else (select count(distinct t.id)
+                     from jsonb_array_elements_text(s -> 'temas') as x (id)
+                     join public.temas t on t.id = x.id::uuid
+                    where t.fusionado_en is null) <> 2
+           end
+  ) then
+    raise exception 'sugerencias_invalidas';
+  end if;
   insert into public.taller_sugerencias (semana, temas, razon, exploracion, origen, puntaje)
   select public.semana_del_taller(),
          array(select x::uuid from jsonb_array_elements_text(s -> 'temas') as x order by x::uuid),
          s ->> 'razon',
          coalesce((s ->> 'exploracion')::boolean, false),
-         coalesce(s ->> 'origen', 'aprendizaje'),
+         'aprendizaje',
          coalesce((s ->> 'puntaje')::real, 0)
     from jsonb_array_elements(p_sugerencias) as s
   on conflict (semana, temas) do nothing;
