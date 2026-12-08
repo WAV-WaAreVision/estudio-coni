@@ -1,9 +1,14 @@
-/** The data may hold a closing tag; `<\\/` is still `</` to a JSON reader but cannot end the data block. */
+/**
+ * The data may hold a closing tag; `<\\/` is still `</` to a JSON reader but cannot end the data block. The Taller's
+ * blocks sit side by side, so their opening tags are defused too: `\\u003c` is still `<` to a JSON reader.
+ */
 export function sinCierre(texto: string): string {
-  return texto.replace(
-    /<\/(fuente|ficha_base|candidatas|fichas|cruces|estrategia|voz_propia|respaldo|guion|texto_de_publicacion|texto_linkedin|elementos)/gi,
-    "<\\/$1",
-  )
+  return texto
+    .replace(
+      /<\/(fuente|ficha_base|candidatas|fichas|cruces|estrategia|voz_propia|respaldo|guion|texto_de_publicacion|texto_linkedin|elementos|temas|afirmaciones|ya_propuestas)/gi,
+      "<\\/$1",
+    )
+    .replace(/<(temas|afirmaciones|ya_propuestas)/gi, "\\u003c$1")
 }
 
 /** Typographic quotes become plain ones and whitespace runs one space, so a quote survives cosmetic differences. */
