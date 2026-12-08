@@ -190,7 +190,7 @@ export default async function PaginaDeGuion({
     case "error_produccion": {
       const voz = await vozParaEscuchar(db, fila)
       // A retry back to the render pays HeyGen again; one back to subtitling reuses the stored render.
-      const vuelveA = fila.estado_antes_del_error
+      const vuelveA = piezaDesdeFila(fila).estadoAntesDelError
       const costoDelVideo =
         fila.guion === null || vuelveA === "subtitulando"
           ? null

@@ -1,3 +1,4 @@
+import type { EstadoAntesDelError } from "@/lib/dominio/estados"
 import {
   aCuatroDecimales,
   ESTIMADO_ACORTAR_CLAUDE_USD,
@@ -70,7 +71,7 @@ export function costoDeAccion(accion: Accion): number {
  * render it creates a new video at `estimadoUsd`, which is null when the setup cannot say: no price rather than a guess.
  */
 export function precioDeReintentarVideo(entrada: {
-  vuelveA: string | null
+  vuelveA: EstadoAntesDelError | null
   estimadoUsd: number | null
 }): string | undefined {
   if (entrada.vuelveA === "subtitulando" || entrada.estimadoUsd === null) return undefined
