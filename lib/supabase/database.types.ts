@@ -4952,7 +4952,12 @@ export type Database = {
         }
       }
       pedir_combinacion: {
-        Args: { p_entrada: string; p_idea_origen?: string; p_temas: string[] }
+        Args: {
+          p_entrada: string
+          p_idea_origen?: string
+          p_sugerencia?: string
+          p_temas: string[]
+        }
         Returns: Json
       }
       pedir_mas_opciones: { Args: { p_combinacion: string }; Returns: string }
