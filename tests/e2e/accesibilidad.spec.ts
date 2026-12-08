@@ -407,7 +407,7 @@ test("Presupuesto with Reactivar open and a refused limit passes WCAG 2.x AA", a
   try {
     await page.goto("/ajustes/presupuesto")
     await page.getByRole("button", { name: "Reactivar" }).click()
-    await page.getByLabel("Tu límite de este mes", { exact: true }).fill("70")
+    await page.getByLabel("Tu límite de este mes").fill("70")
     await page.getByRole("button", { name: "Confirmar" }).click()
     await expect(alerta(page, "Ese límite no alcanza: ya gastaste US$ 80,00 este mes. Elige uno mayor.")).toBeVisible()
     expect(await hallazgosDeAxe(page, "presupuesto reactivar")).toEqual([])

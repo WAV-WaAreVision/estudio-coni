@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
-import { IndicadorDeGasto, IndicadorFueraDeInicio } from "@/components/indicador-de-gasto"
+import { IndicadorDeGasto } from "@/components/indicador-de-gasto"
 
 describe("IndicadorDeGasto", () => {
   it("links to the budget panel and names the month for a screen reader", () => {
@@ -25,30 +25,5 @@ describe("IndicadorDeGasto", () => {
       <IndicadorDeGasto indicador={{ texto: "Pasaste el tope · US$ 41 de 40", tono: "pasado", fueraDeInicio: true }} />,
     )
     expect(screen.getByRole("link", { name: /Pasaste el tope/ })).toHaveClass("text-error")
-  })
-
-  it("marks Inicio's own copy so the layout's copy hides", () => {
-    render(<IndicadorDeGasto propio indicador={{ texto: "US$ 1 de 40", tono: "tinta", fueraDeInicio: false }} />)
-    expect(screen.getByRole("link")).toHaveAttribute("data-sin-indicador", "")
-  })
-})
-
-describe("IndicadorFueraDeInicio", () => {
-  it("shows nothing under 80% or without a reading", () => {
-    const { container, rerender } = render(<IndicadorFueraDeInicio indicador={null} />)
-    expect(container).toBeEmptyDOMElement()
-    rerender(<IndicadorFueraDeInicio indicador={{ texto: "US$ 1 de 40", tono: "tinta", fueraDeInicio: false }} />)
-    expect(container).toBeEmptyDOMElement()
-  })
-
-  it("from 80% shows the line, hiding itself where the page already says it", () => {
-    render(
-      <IndicadorFueraDeInicio
-        indicador={{ texto: "Va en el 85% · US$ 34 de 40", tono: "aviso", fueraDeInicio: true }}
-      />,
-    )
-    const enlace = screen.getByRole("link", { name: /Va en el 85%/ })
-    expect(enlace).not.toHaveAttribute("data-sin-indicador")
-    expect(enlace.parentElement).toHaveClass("group-has-[[data-sin-indicador]]/main:hidden")
   })
 })

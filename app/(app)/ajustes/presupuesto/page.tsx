@@ -12,7 +12,7 @@ export default async function Presupuesto() {
   const presupuesto = await leerPresupuestoDelMes(db, Date.now())
 
   return (
-    <div data-sin-indicador="">
+    <div>
       <Volver href="/ajustes">Ajustes</Volver>
       <h1 className="mt-5 text-pantalla text-balance">Presupuesto</h1>
       <p className={cn("mt-1.5 text-meta text-apagado", INTRO_DE_PAGINA)}>

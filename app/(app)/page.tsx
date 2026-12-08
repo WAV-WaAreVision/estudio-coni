@@ -99,7 +99,7 @@ export default async function Inicio() {
               {inicio.semana}
             </span>
           </p>
-          {indicador ? <IndicadorDeGasto indicador={indicador} propio /> : null}
+          {indicador ? <IndicadorDeGasto indicador={indicador} /> : null}
           <h1 className="mt-6 text-pantalla text-balance">{inicio.titulo}</h1>
           {inicio.linea ? <p className="text-meta text-apagado">{inicio.linea}</p> : null}
         </header>

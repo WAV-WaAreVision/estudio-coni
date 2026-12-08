@@ -61,7 +61,7 @@ test("at the limit she reactivates the month with one confirmation, and a short 
   ).toBeVisible()
 
   await page.getByRole("button", { name: "Reactivar" }).click()
-  const campo = page.getByLabel("Tu límite de este mes", { exact: true })
+  const campo = page.getByLabel("Tu límite de este mes")
   await expect(campo).toHaveValue("120")
   await campo.fill("70")
   await page.getByRole("button", { name: "Confirmar" }).click()
