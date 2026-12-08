@@ -109,6 +109,8 @@ interface OpcionesSimulacion {
   cortaEscritura?: boolean
   /** The review answers a JSON that breaks its schema. */
   revisionRota?: boolean
+  /** The review gets a 5xx: Claude never answered it. */
+  revisionCaida?: boolean
   /** The ElevenLabs answer to the n-th call (0 based); the default is a good audio. */
   voz?: (n: number) => Response | Promise<Response>
   /** Runs while Claude is "writing", after the spend was reserved. */
@@ -125,6 +127,7 @@ function simular(opciones: OpcionesSimulacion = {}): Simulacion {
         sim.revisiones.push(cuerpo)
         if (opciones.rechazaRevision)
           return HttpResponse.json(mensajeClaude({}, USO_REVISION, { content: [], stop_reason: "refusal" }))
+        if (opciones.revisionCaida) return HttpResponse.json({ error: "caida" }, { status: 500 })
         if (opciones.revisionRota) return HttpResponse.json(mensajeClaude({ hallazgos: "ninguno" }, USO_REVISION))
         return HttpResponse.json(mensajeClaude({ hallazgos: opciones.hallazgos ?? [] }, USO_REVISION))
       }
@@ -548,6 +551,25 @@ describe("producirPieza", () => {
     expect(await gastosConMarca(id)).toEqual([
       { estado: "liberado", real: null, sin_cobro: true },
       { estado: "confirmado", real: 0.05, sin_cobro: false },
+    ])
+  })
+
+  it("confirms the paid script when the review never answers, and the retry counts only its own round", async () => {
+    const id = await crearPiezaEnProduccion()
+    simular({ revisionCaida: true })
+
+    await expect(producirPieza(deps(), id)).rejects.toThrow()
+
+    expect(await gastosConMarca(id)).toEqual([
+      { estado: "liberado", real: null, sin_cobro: true },
+      { estado: "confirmado", real: COSTO_ESCRITURA, sin_cobro: false },
+    ])
+    const sim = simular()
+    expect(await producirPieza(deps(), id)).toEqual({ resultado: "producida" })
+    expect(sim.escrituras).toHaveLength(1)
+    expect((await gastosConMarca(id)).filter((g) => g.estado === "confirmado").map((g) => g.real)).toEqual([
+      0.05,
+      COSTO_ESCRITURA,
     ])
   })
 
