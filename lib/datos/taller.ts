@@ -4,10 +4,12 @@ import type { CatalogoDePilares } from "@/lib/dominio/pilares"
 import { type ComunCrudo, type ComunPresentado, ESQUEMA_COMUN, presentarComun } from "@/lib/dominio/taller/comun"
 import { lineaDeRechazadas, type NivelDeEvidencia } from "@/lib/dominio/taller/opciones"
 import {
+  aprendizajeParaOrdenar,
   type CombinacionRegistrada,
   ESTADOS_DE_IDEA,
   type IdeaDelMotor,
   type OpcionRegistrada,
+  ordenarOpciones,
 } from "@/lib/dominio/taller/perfil"
 import { ESTADOS_DE_RONDA, type EstadoDeRonda, rondaEnCurso, rondaReintentable } from "@/lib/dominio/taller/rondas"
 import {
@@ -176,6 +178,20 @@ export async function leerCombinacion(db: Db, id: string, ahora: number): Promis
       entrada: ENTRADAS_DEL_TALLER.find((e) => e === data.entrada) ?? "taller",
       ideaOrigen: data.idea_origen,
     },
+  }
+}
+
+/**
+ * The combination with each round's options in the order she tends to keep, learned from her other combinations
+ * (Claude's order while she has fewer than 5 reactions). Display only: `orden` is not touched.
+ */
+export async function leerCombinacionOrdenada(db: Db, id: string, ahora: number): Promise<CombinacionDelTaller | null> {
+  const [combinacion, historial] = await Promise.all([leerCombinacion(db, id, ahora), leerHistorialDelTaller(db)])
+  if (!combinacion) return null
+  const aprendizaje = aprendizajeParaOrdenar(historial, id)
+  return {
+    ...combinacion,
+    rondas: combinacion.rondas.map((ronda) => ({ ...ronda, opciones: ordenarOpciones(ronda.opciones, aprendizaje) })),
   }
 }
 

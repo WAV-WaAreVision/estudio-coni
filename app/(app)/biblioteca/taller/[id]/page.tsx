@@ -5,7 +5,7 @@ import { clasesDeBoton } from "@/components/ui/clases-de-boton"
 import { Volver } from "@/components/ui/volver"
 import { leerPresupuesto } from "@/lib/datos/pantallas"
 import { leerPausasAbiertas } from "@/lib/datos/pausas"
-import { leerCombinacion } from "@/lib/datos/taller"
+import { leerCombinacionOrdenada } from "@/lib/datos/taller"
 import { ESTIMADO_COMBINAR_USD } from "@/lib/dominio/estimados"
 import { textoDePausa } from "@/lib/dominio/pausas"
 import { MAXIMO_DE_TEMAS, RUTA_DEL_TALLER, rutaDelTaller } from "@/lib/dominio/taller/seleccion"
@@ -17,14 +17,17 @@ import { BloqueDeRonda } from "./rondas"
 const CADA_MS = 4000
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** One combination: its rounds in order, polling while the last one writes; more options or a third topic after it. */
+/**
+ * One combination: its rounds in order, polling while the last one writes; options in the order she tends to keep
+ * (21b); more options or a third topic after it.
+ */
 export default async function Combinacion({ params }: { params: Promise<{ id: string }> }) {
   const [{ db }, { id }] = await Promise.all([exigirConi(), params])
   // Not an id: the database would refuse the cast; it is simply not a combination.
   if (!UUID.test(id)) notFound()
   const ahora = Date.now()
   const [combinacion, pausas, presupuesto] = await Promise.all([
-    leerCombinacion(db, id, ahora),
+    leerCombinacionOrdenada(db, id, ahora),
     leerPausasAbiertas(db),
     leerPresupuesto(db, ahora),
   ])
