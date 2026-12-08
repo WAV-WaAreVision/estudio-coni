@@ -78,11 +78,15 @@ create index opcion_afirmaciones_afirmacion on public.opcion_afirmaciones (afirm
 alter table public.ideas add column combinacion_id uuid references public.combinaciones (id) on delete set null;
 create index ideas_combinacion on public.ideas (combinacion_id);
 
+-- not valid + validate: adding the check skips the scan, and validate scans under a lock that lets reads and writes
+-- go on. Inside one migration transaction the add's exclusive lock still lasts until commit.
 alter table public.ideas drop constraint ideas_origen_check;
 alter table public.ideas
-  add constraint ideas_origen_check check (origen in ('importada', 'propuesta', 'propia', 'motor', 'taller'));
+  add constraint ideas_origen_check check (origen in ('importada', 'propuesta', 'propia', 'motor', 'taller')) not valid;
+alter table public.ideas validate constraint ideas_origen_check;
 alter table public.teorias drop constraint teorias_origen_check;
-alter table public.teorias add constraint teorias_origen_check check (origen in ('manual', 'motor', 'taller'));
+alter table public.teorias add constraint teorias_origen_check check (origen in ('manual', 'motor', 'taller')) not valid;
+alter table public.teorias validate constraint teorias_origen_check;
 
 alter table public.combinaciones enable row level security;
 alter table public.rondas_taller enable row level security;
