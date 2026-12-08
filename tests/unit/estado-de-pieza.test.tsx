@@ -92,6 +92,19 @@ describe("AccionesDeEstado", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reintentar (no se cobra)" }))
     await waitFor(() => expect(reintentarAccion).toHaveBeenCalledWith("p", 5))
   })
+
+  it("prices a retry that spends and leaves the other buttons as they were", () => {
+    render(
+      <AccionesDeEstado piezaId="p" version={1} acciones={["reintentar", "descartar"]} precio="cerca de US$ 3,48" />,
+    )
+    expect(screen.getByRole("button", { name: "Reintentar, cuesta cerca de US$ 3,48" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Descartar esta pieza" })).toBeInTheDocument()
+  })
+
+  it("never prices the carousel's free retry", () => {
+    render(<AccionesDeEstado piezaId="p" version={1} acciones={["reintentarCarrusel"]} precio="cerca de US$ 0,50" />)
+    expect(screen.getByRole("button", { name: "Reintentar (no se cobra)" })).toBeInTheDocument()
+  })
 })
 
 describe("AccionesDeEstado con un proveedor en pausa", () => {

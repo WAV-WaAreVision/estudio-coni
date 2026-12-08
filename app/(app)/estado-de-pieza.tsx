@@ -42,6 +42,8 @@ interface PropiedadesDeEstado {
   enUnError?: boolean
   /** A paused provider: its retry buttons are disabled and this text sits under them. */
   bloqueo?: string | null
+  /** What a retry that spends costs (textoDePrecio). Only `reintentar` and `reintentarGuion` show it. */
+  precio?: string
 }
 
 const esReintento = (que: Que) => que === "reintentar" || que === "reintentarGuion" || que === "reintentarCarrusel"
@@ -53,6 +55,7 @@ export function AccionesDeEstado({
   acciones,
   enUnError = false,
   bloqueo = null,
+  precio,
 }: PropiedadesDeEstado) {
   const { pendiente, error, ejecutar, limpiarError } = useAccion()
   const idDelBloqueo = useId()
@@ -100,6 +103,7 @@ export function AccionesDeEstado({
             key={que}
             variante={indice === 0 ? "primario" : "callado"}
             cargando={pendiente}
+            precio={que === "reintentar" || que === "reintentarGuion" ? precio : undefined}
             deshabilitado={bloqueo !== null && esReintento(que)}
             aria-describedby={bloqueo !== null && esReintento(que) ? idDelBloqueo : undefined}
             icono={esReintento(que) ? <ArrowCounterClockwise aria-hidden="true" size={ICONO.medio} /> : undefined}

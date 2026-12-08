@@ -14,6 +14,7 @@ import { leerSiguientePorFirmar } from "@/lib/datos/inicio"
 import { type FilaDePieza, leerPublicaciones, leerVencimientoLinkedin } from "@/lib/datos/repositorio"
 import { leerRevision } from "@/lib/datos/revision"
 import { cambiosQuedan } from "@/lib/dominio/carrusel"
+import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import { etiquetaDeFecha } from "@/lib/dominio/fechas"
 import { ESTADOS_TRAS_FIRMAR, firmaReciente } from "@/lib/dominio/firma-reciente"
 import { explicacionAnteLaPausa, type ProveedorConPausa, textoDePausa } from "@/lib/dominio/pausas"
@@ -88,6 +89,7 @@ export async function VistaDeCarrusel({
                   acciones={["reintentarGuion"]}
                   enUnError
                   bloqueo={pausaDeClaude}
+                  precio={textoDePrecio(costoDeAccion({ tipo: "reintentar-guion", formato: "carrusel" }))}
                 />
               }
             >
