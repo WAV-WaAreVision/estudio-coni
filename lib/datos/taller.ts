@@ -4,11 +4,13 @@ import { lineaDeRechazadas, type NivelDeEvidencia } from "@/lib/dominio/taller/o
 import { ESTADOS_DE_RONDA, type EstadoDeRonda, rondaEnCurso, rondaReintentable } from "@/lib/dominio/taller/rondas"
 import {
   ENFOQUES,
+  ENTRADAS_DEL_TALLER,
   type Enfoque,
   FORMATOS_DEL_TALLER,
   type FormatoDelTaller,
   MOTIVOS_DE_DESCARTE,
   type MotivoDeDescarte,
+  type OrigenDelTaller,
   REDES_DEL_TALLER,
   type RedDelTaller,
 } from "@/lib/dominio/taller/seleccion"
@@ -87,10 +89,12 @@ export interface CombinacionDelTaller {
   rondas: RondaDelTaller[]
   /** The last round is waiting or writing: the screen polls. */
   enCurso: boolean
+  /** Where it started; «Sumar un tercer tema» carries it to the next combination. */
+  origen: OrigenDelTaller
 }
 
 const SELECCION_DE_COMBINACION =
-  "id, temas, rondas_taller(id, numero, estado, motivo_fallo, pedida_en, tomada_en, opciones_taller(id, orden, enfoque, red, formato, pilar, gancho, desarrollo, nivel_evidencia, advertencias, visible, motivo_rechazo, reaccion, motivo_descarte, idea_id, opcion_afirmaciones(afirmacion_id, afirmaciones(texto, autores(nombre)))))"
+  "id, temas, entrada, idea_origen, rondas_taller(id, numero, estado, motivo_fallo, pedida_en, tomada_en, opciones_taller(id, orden, enfoque, red, formato, pilar, gancho, desarrollo, nivel_evidencia, advertencias, visible, motivo_rechazo, reaccion, motivo_descarte, idea_id, opcion_afirmaciones(afirmacion_id, afirmaciones(texto, autores(nombre)))))"
 
 export async function leerCombinacion(db: Db, id: string, ahora: number): Promise<CombinacionDelTaller | null> {
   const { data, error } = await db.from("combinaciones").select(SELECCION_DE_COMBINACION).eq("id", id).maybeSingle()
@@ -157,5 +161,10 @@ export async function leerCombinacion(db: Db, id: string, ahora: number): Promis
     temas: data.temas.flatMap((temaId) => temas.filter((t) => t.id === temaId)),
     rondas,
     enCurso: ultima ? rondaEnCurso(ultima.estado) : false,
+    origen: {
+      // The table also takes the Taller's future doors (buscador, cerebro, sugerencia): they read as the Taller.
+      entrada: ENTRADAS_DEL_TALLER.find((e) => e === data.entrada) ?? "taller",
+      ideaOrigen: data.idea_origen,
+    },
   }
 }

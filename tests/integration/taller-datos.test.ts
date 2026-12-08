@@ -62,5 +62,6 @@ describe("Taller reads", () => {
     expect(c?.rondas[0]?.opciones[0]?.respaldo[0]?.afirmacionId).toMatch(/^[0-9a-f-]{36}$/)
     expect(c?.rondas[0]?.lineaDeRechazadas).toBe("Dejé fuera 1 opción porque hablaba de pacientes.")
     expect(c?.enCurso).toBe(false)
+    expect(c?.origen).toEqual({ entrada: "temas", ideaOrigen: null })
   })
 })

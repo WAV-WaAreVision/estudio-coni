@@ -36,7 +36,10 @@ export function ModoCombinar({ temas }: { temas: readonly { id: string; nombre: 
       {marcados.length > 0 ? (
         <BarraDeLote titulo="Temas marcados">
           {validarSeleccion(marcados).ok ? (
-            <Link href={`${rutaDelTaller(marcados)}&desde=temas`} className={clasesDeBoton({ variante: "primario" })}>
+            <Link
+              href={rutaDelTaller(marcados, { entrada: "temas", ideaOrigen: null })}
+              className={clasesDeBoton({ variante: "primario" })}
+            >
               Ver qué comparten
               <ArrowRight aria-hidden="true" size={ICONO.medio} />
             </Link>

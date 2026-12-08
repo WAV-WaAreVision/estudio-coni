@@ -47,7 +47,7 @@ export default async function Combinacion({ params }: { params: Promise<{ id: st
         <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
           <BotonPedirMas combinacionId={combinacion.id} bloqueo={bloqueo} />
           {ids.length < MAXIMO_DE_TEMAS ? (
-            <Link href={rutaDelTaller(ids)} className={clasesDeBoton({ variante: "callado" })}>
+            <Link href={rutaDelTaller(ids, combinacion.origen)} className={clasesDeBoton({ variante: "callado" })}>
               Sumar un tercer tema
             </Link>
           ) : null}

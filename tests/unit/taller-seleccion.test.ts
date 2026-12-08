@@ -47,6 +47,19 @@ describe("routes", () => {
     expect(rutaDelTaller([A, B])).toBe(`/biblioteca/taller?temas=${A},${B}`)
     expect(rutaDeCombinacion(A)).toBe(`/biblioteca/taller/${A}`)
   })
+
+  it("keeps where a combination came from when she adds a third topic, so the new one records its origin too", () => {
+    const IDEA = "77777777-2222-4333-8444-555555555555"
+    expect(rutaDelTaller([A, B], { entrada: "idea", ideaOrigen: IDEA })).toBe(
+      `/biblioteca/taller?temas=${A},${B}&idea=${IDEA}`,
+    )
+    expect(rutaDelTaller([A, B], { entrada: "temas", ideaOrigen: null })).toBe(
+      `/biblioteca/taller?temas=${A},${B}&desde=temas`,
+    )
+    expect(rutaDelTaller([A, B], { entrada: "taller", ideaOrigen: null })).toBe(`/biblioteca/taller?temas=${A},${B}`)
+    // An idea deleted since (idea_origen on delete set null) leaves nothing to carry.
+    expect(rutaDelTaller([A, B], { entrada: "idea", ideaOrigen: null })).toBe(`/biblioteca/taller?temas=${A},${B}`)
+  })
 })
 
 describe("labels", () => {

@@ -60,15 +60,26 @@ export function validarSeleccion(temas: readonly string[]): ResultadoDeSeleccion
   return { ok: true }
 }
 
-export function rutaDelTaller(temas: readonly string[]): string {
-  return temas.length === 0 ? RUTA_DEL_TALLER : `${RUTA_DEL_TALLER}?temas=${temas.join(",")}`
+/** Where a combination started, which the Taller's address carries so the combination records it. */
+export interface OrigenDelTaller {
+  entrada: EntradaDelTaller
+  ideaOrigen: string | null
+}
+
+export function rutaDelTaller(temas: readonly string[], origen?: OrigenDelTaller): string {
+  if (temas.length === 0) return RUTA_DEL_TALLER
+  const ruta = `${RUTA_DEL_TALLER}?temas=${temas.join(",")}`
+  if (origen?.entrada === "idea" && origen.ideaOrigen) return `${ruta}&idea=${origen.ideaOrigen}`
+  if (origen?.entrada === "temas") return `${ruta}&desde=temas`
+  return ruta
 }
 
 export function rutaDeCombinacion(id: string): string {
   return `${RUTA_DEL_TALLER}/${id}`
 }
 
-export type EntradaDelTaller = "temas" | "idea" | "taller"
+export const ENTRADAS_DEL_TALLER = ["temas", "idea", "taller"] as const
+export type EntradaDelTaller = (typeof ENTRADAS_DEL_TALLER)[number]
 
 /** Where she came from: `?idea=<id>` from a bank card, `?desde=temas` from the Temas list, else the Taller. */
 export function origenDeLaDireccion(params: Record<string, string | string[] | undefined>): {
@@ -84,5 +95,5 @@ export function origenDeLaDireccion(params: Record<string, string | string[] | u
 /** The bank card's «Combinar con otro tema»: only when the idea's theory leaves room for one more topic. */
 export function enlaceParaCombinar(ideaId: string, temas: readonly string[]): string | null {
   if (temas.length === 0 || temas.length >= MAXIMO_DE_TEMAS) return null
-  return `${rutaDelTaller(temas)}&idea=${ideaId}`
+  return rutaDelTaller(temas, { entrada: "idea", ideaOrigen: ideaId })
 }
