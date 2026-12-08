@@ -69,7 +69,6 @@ export function combinar(
   entrada: { temas: string[]; entrada: "temas" | "idea" | "taller"; ideaOrigen: string | null },
 ): Promise<Resultado<{ combinacionId: string }>> {
   return aResultado("combinar", async () => {
-    await exigirConi(deps.db)
     const seleccion = validarSeleccion(entrada.temas)
     if (!seleccion.ok) throw new Falla(seleccion.motivo)
     await antesDePagar(deps)
