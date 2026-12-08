@@ -36,17 +36,12 @@ import { claveIdempotencia, hashTexto, hashTextoDeCarrusel, puedeArmar } from "@
 import { ajenoDelRespaldo } from "@/lib/dominio/respaldo"
 import { pideLineasDeAyuda, revisarCarrusel } from "@/lib/dominio/revision"
 import { type Almacen, claveLaminaDeCarrusel, clavePdfDeCarrusel } from "@/lib/proveedores/almacen"
-import {
-  acortarLaminas,
-  costoClaude,
-  costoDeFallaDeClaude,
-  MODELO_POR_TAREA,
-  RechazoDeClaude,
-} from "@/lib/proveedores/anthropic"
+import { acortarLaminas, costoClaude, MODELO_POR_TAREA, RechazoDeClaude } from "@/lib/proveedores/anthropic"
 import type { Notificador } from "@/lib/proveedores/avisos"
 import type { Database } from "@/lib/supabase/database.types"
 import {
   aCuatroDecimales,
+  cobroDeRondaFallida,
   confirmarCobroDeFalla,
   ESTIMADO_ACORTAR_CLAUDE_USD,
   piezaCambio,
@@ -195,7 +190,7 @@ async function acortar(deps: DepsArmado, fila: FilaDePieza, version: VersionDeCa
       piezaId: fila.id,
       paso: "carrusel",
       clave,
-      usd: costoDeFallaDeClaude(error),
+      usd: cobroDeRondaFallida(error, { gastadoUsd: 0, estimadoUsd: ESTIMADO_ACORTAR_CLAUDE_USD }),
       ahora: deps.ahora(),
     })
     if (error instanceof RechazoDeClaude) {

@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk"
-import { HttpResponse, http } from "msw"
+import { delay, HttpResponse, http } from "msw"
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { reservarGasto } from "@/lib/datos/repositorio"
 import { leerRespaldo } from "@/lib/datos/respaldo"
@@ -559,6 +559,27 @@ describe("producirPieza", () => {
 
     // Nothing waits for the sweep, which would release it after a day as if Claude had refused.
     expect(await gastosConMarca(id)).toEqual([{ estado: "liberado", real: null, sin_cobro: true }])
+    const sim = simular()
+    expect(await producirPieza(deps(), id)).toEqual({ resultado: "producida" })
+    expect(sim.escrituras).toHaveLength(1)
+  })
+
+  it("counts a timed-out writer call at the round's estimate, since Claude may have billed it, and asks again", async () => {
+    const id = await crearPiezaEnProduccion()
+    servidor.use(
+      http.post(URL_CLAUDE, async () => {
+        await delay(2_000)
+        return HttpResponse.json({ error: "tarde" }, { status: 500 })
+      }),
+    )
+    const lenta = { ...deps(), claude: new Anthropic({ apiKey: "sk-ant-de-prueba", maxRetries: 0, timeout: 200 }) }
+
+    await expect(producirPieza(lenta, id)).rejects.toBeInstanceOf(Anthropic.APIConnectionTimeoutError)
+
+    expect(await gastosConMarca(id)).toEqual([
+      { estado: "liberado", real: null, sin_cobro: true },
+      { estado: "confirmado", real: 0.5, sin_cobro: false },
+    ])
     const sim = simular()
     expect(await producirPieza(deps(), id)).toEqual({ resultado: "producida" })
     expect(sim.escrituras).toHaveLength(1)

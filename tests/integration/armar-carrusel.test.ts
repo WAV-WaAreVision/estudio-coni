@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk"
-import { HttpResponse, http } from "msw"
+import { delay, HttpResponse, http } from "msw"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { EntradaDeRender, Render } from "@/lib/carrusel/render"
 import { leerVersionVigente } from "@/lib/datos/carrusel"
@@ -392,6 +392,31 @@ describe("armarCarrusel", () => {
     expect(pedidos).toBe(4)
     expect(reintento.avisos.aWavEnviados).toEqual([])
     expect(await gastosDelCarrusel(id)).toEqual([{ estado: "confirmado", real: 0.006, sin_cobro: false }])
+  })
+
+  it("counts a timed-out shortening at its estimate, since Claude may have billed it, and Reintentar asks again", async () => {
+    const id = await carrusel()
+    let pedidos = 0
+    servidor.use(
+      http.post("https://api.anthropic.com/v1/messages", async () => {
+        pedidos += 1
+        if (pedidos === 1) await delay(2_000)
+        return HttpResponse.json(RESPUESTA_DE_ACORTADO)
+      }),
+    )
+    const primero = doble([{ tipo: "desborda", laminas: [3] }])
+    primero.deps.claude = async () => new Anthropic({ apiKey: "sk-ant-clave-de-prueba", maxRetries: 0, timeout: 200 })
+    await expect(armarCarrusel(primero.deps, id)).rejects.toBeInstanceOf(Anthropic.APIConnectionTimeoutError)
+
+    expect(await gastosDelCarrusel(id)).toEqual([
+      { estado: "liberado", real: null, sin_cobro: true },
+      { estado: "confirmado", real: 0.2, sin_cobro: false },
+    ])
+
+    await reintentar(id, "No pude acortar las láminas.")
+    const reintento = doble([{ tipo: "desborda", laminas: [3] }])
+    expect(await armarCarrusel(reintento.deps, id)).toEqual({ resultado: "acortado" })
+    expect(reintento.avisos.aWavEnviados).toEqual([])
   })
 
   it("releases the key without a charge when a pause stops the shortening before Claude answers", async () => {

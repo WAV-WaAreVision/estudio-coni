@@ -29,6 +29,7 @@ import { avisarLimite, TEXTO_LIMITE } from "@/lib/presupuesto/limite"
 import { producirCarrusel } from "@/lib/produccion/carrusel"
 import {
   aCuatroDecimales,
+  cobroDeRondaFallida,
   confirmarCobroDeFalla,
   ESTIMADO_GUION_CLAUDE_USD,
   explicar,
@@ -40,7 +41,6 @@ import { type Contexto, cargarContexto, claveDeGasto } from "@/lib/produccion/co
 import { asegurarVoz, type DepsVoz, leerLlaveDeVoz, TEXTO_SIN_VOZ } from "@/lib/produccion/voz"
 import {
   costoClaude,
-  costoDeFallaDeClaude,
   escribirGuion,
   MODELO_POR_TAREA,
   RechazoDeClaude,
@@ -260,7 +260,7 @@ export async function producirPieza(deps: DepsProduccion, piezaId: string): Prom
           piezaId: fila.id,
           paso: "guion",
           clave: claveClaude,
-          usd: gastado.usd + costoDeFallaDeClaude(error),
+          usd: cobroDeRondaFallida(error, { gastadoUsd: gastado.usd, estimadoUsd: ESTIMADO_GUION_CLAUDE_USD }),
           ahora: deps.ahora(),
         })
         if (!(error instanceof RechazoDeClaude)) {

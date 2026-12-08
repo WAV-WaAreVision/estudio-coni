@@ -156,6 +156,14 @@ export function cobroDeFalla(error: unknown): { uso: UsoClaude; modelo: ModeloCl
   return typeof error === "object" && error !== null ? (COBROS.get(error) ?? null) : null
 }
 
+/**
+ * A call that timed out or was aborted may have been answered, and billed, after we stopped waiting: nothing proves
+ * it either way, so a caller that confirms a spend counts it as charged. A refused connection or a 5xx was not.
+ */
+export function quizaCobrada(error: unknown): boolean {
+  return error instanceof Anthropic.APIConnectionTimeoutError || error instanceof Anthropic.APIUserAbortError
+}
+
 /** What a failure of `pedirJson` was billed, in USD; 0 when Claude never answered. */
 export function costoDeFallaDeClaude(error: unknown): number {
   const cobro = cobroDeFalla(error)

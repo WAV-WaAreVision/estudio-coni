@@ -16,6 +16,7 @@ import { bloquea, pideLineasDeAyuda, revisarCarrusel } from "@/lib/dominio/revis
 import { avisarLimite, TEXTO_LIMITE } from "@/lib/presupuesto/limite"
 import {
   aCuatroDecimales,
+  cobroDeRondaFallida,
   confirmarCobroDeFalla,
   ESTIMADO_CARRUSEL_CLAUDE_USD,
   explicar,
@@ -29,7 +30,6 @@ import type { DepsProduccion, ResultadoProduccion } from "@/lib/produccion/produ
 import {
   type CambioDeCarrusel,
   costoClaude,
-  costoDeFallaDeClaude,
   escribirCarrusel,
   MODELO_POR_TAREA,
   RechazoDeClaude,
@@ -171,7 +171,7 @@ export async function producirCarrusel(deps: DepsProduccion, leida: FilaDePieza)
           piezaId: fila.id,
           paso: "carrusel",
           clave,
-          usd: gastado.usd + costoDeFallaDeClaude(error),
+          usd: cobroDeRondaFallida(error, { gastadoUsd: gastado.usd, estimadoUsd: ESTIMADO_CARRUSEL_CLAUDE_USD }),
           ahora: deps.ahora(),
         })
         if (!(error instanceof RechazoDeClaude)) {

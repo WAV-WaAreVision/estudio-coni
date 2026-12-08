@@ -7,6 +7,7 @@ import {
   reservarGastoFirmado,
 } from "@/lib/datos/repositorio"
 import { aCuatroDecimales } from "@/lib/dominio/estimados"
+import { costoDeFallaDeClaude, quizaCobrada } from "@/lib/proveedores/anthropic"
 import type { Database } from "@/lib/supabase/database.types"
 
 // The estimates live in a pure module so client screens can price their buttons; the runs keep importing them here.
@@ -41,6 +42,15 @@ export async function explicar(
  */
 export interface Gastado {
   usd: number
+}
+
+/**
+ * What a failed round cost: what it paid before the failure plus the bill behind it. A call that timed out may have
+ * been billed with no answer to prove it, so the round is counted at no less than its estimate (conservative).
+ */
+export function cobroDeRondaFallida(error: unknown, ronda: { gastadoUsd: number; estimadoUsd: number }): number {
+  const cobrado = ronda.gastadoUsd + costoDeFallaDeClaude(error)
+  return quizaCobrada(error) ? Math.max(cobrado, ronda.estimadoUsd) : cobrado
 }
 
 /**
