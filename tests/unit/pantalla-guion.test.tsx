@@ -252,7 +252,9 @@ describe("PantallaGuion: el orden de v6", () => {
   it("asks before asking for changes, with today's question", async () => {
     render(<PantallaGuion datos={datos()} />)
     fireEvent.click(within(editor()).getByRole("button", { name: "Pedir cambios, cuesta cerca de US$ 0,50" }))
-    expect(screen.getByText("Se escribe un guion nuevo y este se descarta. ¿Seguro?")).toBeInTheDocument()
+    expect(
+      screen.getByText("Se escribe un guion nuevo y este se descarta. Cuesta cerca de US$ 0,50. ¿Seguro?"),
+    ).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Sí, pedir cambios" }))
     await waitFor(() => expect(pedirCambiosAccion).toHaveBeenCalledWith("p1", 5))
   })

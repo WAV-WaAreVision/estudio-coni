@@ -370,7 +370,7 @@ function PuertaUno({ datos, angulo, elecciones }: { datos: DatosDeGuion; angulo?
                 {pidiendoCambios ? (
                   <ConfirmacionEnLinea
                     trato="destructivo"
-                    pregunta="Se escribe un guion nuevo y este se descarta. ¿Seguro?"
+                    pregunta={`Se escribe un guion nuevo y este se descarta. Cuesta ${textoDePrecio(costoDeAccion({ tipo: "pedir-cambios-guion" }))}. ¿Seguro?`}
                     confirmar="Sí, pedir cambios"
                     volver="Volver"
                     cargando={cambios.pendiente}
