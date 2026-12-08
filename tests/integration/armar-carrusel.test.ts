@@ -3,6 +3,7 @@ import { HttpResponse, http } from "msw"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { EntradaDeRender, Render } from "@/lib/carrusel/render"
 import { leerVersionVigente } from "@/lib/datos/carrusel"
+import { PausaDeProveedor } from "@/lib/dominio/pausas"
 import { hashTextoDeCarrusel } from "@/lib/dominio/puertas"
 import { barrerGastos } from "@/lib/mantenimiento/gastos"
 import { armarCarrusel, type DepsArmado } from "@/lib/produccion/armar-carrusel"
@@ -364,6 +365,61 @@ describe("armarCarrusel", () => {
       { estado: "confirmado", real: 0.006, sin_cobro: false },
       { estado: "confirmado", real: 0.006, sin_cobro: false },
     ])
+  })
+
+  it("adds nothing through the sweep when Claude never answered any retry, and Reintentar asks her again", async () => {
+    const id = await carrusel()
+    let pedidos = 0
+    servidor.use(
+      http.post("https://api.anthropic.com/v1/messages", () => {
+        pedidos += 1
+        if (pedidos <= 3) return HttpResponse.json({ type: "error", error: { type: "api_error" } }, { status: 500 })
+        return HttpResponse.json(RESPUESTA_DE_ACORTADO)
+      }),
+    )
+    // Trigger's three attempts, all lost to an error Claude did not bill.
+    for (let intento = 0; intento < 3; intento += 1) {
+      await expect(armarCarrusel(doble([{ tipo: "desborda", laminas: [3] }]).deps, id)).rejects.toThrow()
+    }
+
+    await barrerGastos({ db: clienteDeServicio(), ahora: () => new Date(Date.now() + 2 * 3_600_000).toISOString() })
+    expect(await gastosDelCarrusel(id)).toEqual([{ estado: "liberado", real: null, sin_cobro: true }])
+
+    await reintentar(id, "No pude acortar las láminas.")
+    const reintento = doble([{ tipo: "desborda", laminas: [3] }])
+    expect(await armarCarrusel(reintento.deps, id)).toEqual({ resultado: "acortado" })
+
+    expect(pedidos).toBe(4)
+    expect(reintento.avisos.aWavEnviados).toEqual([])
+    expect(await gastosDelCarrusel(id)).toEqual([{ estado: "confirmado", real: 0.006, sin_cobro: false }])
+  })
+
+  it("releases the key without a charge when a pause stops the shortening before Claude answers", async () => {
+    const id = await carrusel()
+    servidor.use(
+      http.post("https://api.anthropic.com/v1/messages", () =>
+        HttpResponse.json({ type: "error", error: { type: "authentication_error" } }, { status: 401 }),
+      ),
+    )
+
+    await expect(armarCarrusel(doble([{ tipo: "desborda", laminas: [3] }]).deps, id)).rejects.toThrow(PausaDeProveedor)
+
+    expect(await gastosDelCarrusel(id)).toEqual([{ estado: "liberado", real: null, sin_cobro: true }])
+  })
+
+  it("releases the key without a charge when there is no editorial guide to shorten with", async () => {
+    const id = await carrusel()
+    const { rows } = await pool.query<{ version: number }>("select version from public.guias where vigente")
+    await pool.query("update public.guias set vigente = false where vigente")
+    try {
+      await expect(armarCarrusel(doble([{ tipo: "desborda", laminas: [3] }]).deps, id)).rejects.toThrow(
+        "No hay una guía editorial vigente.",
+      )
+    } finally {
+      await pool.query("update public.guias set vigente = true where version = any($1)", [rows.map((r) => r.version)])
+    }
+
+    expect(await gastosDelCarrusel(id)).toEqual([{ estado: "liberado", real: null, sin_cobro: true }])
   })
 
   it("never pays Claude twice for one version when Reintentar starts a new attempt after a failed save", async () => {

@@ -38,7 +38,6 @@ import { pideLineasDeAyuda, revisarCarrusel } from "@/lib/dominio/revision"
 import { type Almacen, claveLaminaDeCarrusel, clavePdfDeCarrusel } from "@/lib/proveedores/almacen"
 import {
   acortarLaminas,
-  cobroDeFalla,
   costoClaude,
   costoDeFallaDeClaude,
   MODELO_POR_TAREA,
@@ -165,10 +164,10 @@ async function acortar(deps: DepsArmado, fila: FilaDePieza, version: VersionDeCa
     estimadoUsd: ESTIMADO_ACORTAR_CLAUDE_USD,
     clave,
     ahora: deps.ahora(),
-    // A billed failure that was not a refusal released it with sin_cobro: Reintentar asks Claude again.
+    // A failure that was not a refusal released it with sin_cobro: Reintentar asks Claude again.
     reabrir: true,
   })
-  // Only a refusal leaves it released here (a billed failure released it with sin_cobro, which `reabrir` reopens):
+  // Only a refusal leaves it released here (any other failure released it with sin_cobro, which `reabrir` reopens):
   // asking again would only be refused again, and cost money. A confirmed one means Claude already answered and the save failed: asking again would pay
   // twice for the one shortening.
   if (gasto.estado !== "reservado") {
@@ -181,10 +180,10 @@ async function acortar(deps: DepsArmado, fila: FilaDePieza, version: VersionDeCa
     return devolver(deps, fila, version, textoMuyLarga(largas))
   }
 
-  const guia = await leerGuiaVigente(db)
-  if (!guia) throw new FallaDeConfiguracion("No hay una guía editorial vigente.")
   let respuesta: Awaited<ReturnType<typeof acortarLaminas>>
   try {
+    const guia = await leerGuiaVigente(db)
+    if (!guia) throw new FallaDeConfiguracion("No hay una guía editorial vigente.")
     respuesta = await acortarLaminas({
       cliente: await deps.claude(),
       guia: guia.texto,
@@ -203,9 +202,10 @@ async function acortar(deps: DepsArmado, fila: FilaDePieza, version: VersionDeCa
       await liberarGasto(db, clave)
       return devolver(deps, fila, version, textoMuyLarga(largas))
     }
-    // Trigger does not retry a billed failure: without this the sweep would confirm the key's estimate on top of the
-    // bill, and Reintentar would find it confirmed and never ask again.
-    if (cobroDeFalla(error)) await soltarParaReintentar(db, clave)
+    // Whatever Claude billed is confirmed on a key of its own above, so this key charged nothing. Left reserved after
+    // Trigger gives up, the sweep would confirm its estimate and Reintentar would find it confirmed and never ask again.
+    // Released with sin_cobro, the next attempt (Trigger's retry or Reintentar) reopens it and asks Claude again.
+    await soltarParaReintentar(db, clave)
     throw error
   }
   const realUsd = aCuatroDecimales(costoClaude(respuesta.uso, MODELO_POR_TAREA.acortarLaminas.modelo))
