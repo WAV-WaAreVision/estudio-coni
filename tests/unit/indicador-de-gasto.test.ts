@@ -1,6 +1,6 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest"
-import { indicadorDeGasto, porcentajeDelTope } from "@/lib/presupuesto/indicador"
+import { describe, expect, it, vi } from "vitest"
+import { indicadorDeGasto, indicadorLeido, porcentajeDelTope } from "@/lib/presupuesto/indicador"
 import { TEXTO_LIMITE } from "@/lib/presupuesto/texto-limite"
 
 const mes = (usado: number, extra: { tope?: number; limite?: number } = {}) => ({
@@ -53,5 +53,23 @@ describe("indicadorDeGasto", () => {
 
   it("has nothing to measure against a cap of zero", () => {
     expect(indicadorDeGasto(mes(3, { tope: 0 }))).toBeNull()
+  })
+})
+
+describe("indicadorLeido", () => {
+  it("builds the indicator from the month it reads", async () => {
+    expect(await indicadorLeido(async () => ({ tope: 40, limite: 80, usado: 34 }))).toEqual({
+      texto: "Va en el 85% · US$ 34 de 40",
+      tono: "aviso",
+      fueraDeInicio: true,
+    })
+  })
+
+  it("logs a failed read and shows no indicator, so a status line never breaks the screen", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    const fallo = new Error("sin base")
+    expect(await indicadorLeido(async () => Promise.reject(fallo))).toBeNull()
+    expect(error).toHaveBeenCalledWith("No pude leer el gasto del mes para el indicador", fallo)
+    error.mockRestore()
   })
 })
