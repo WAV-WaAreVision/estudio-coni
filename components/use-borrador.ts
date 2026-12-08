@@ -1,7 +1,15 @@
 "use client"
 
-import { useCallback, useEffect, useRef } from "react"
-import { type Borrador, claveDeBorrador, ESPERA_DEL_BORRADOR_MS, mismoTexto } from "@/lib/dominio/borrador"
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
+import {
+  type Borrador,
+  type BorradorVigente,
+  borradorVigente,
+  claveDeBorrador,
+  ESPERA_DEL_BORRADOR_MS,
+  leerBorrador,
+  mismoTexto,
+} from "@/lib/dominio/borrador"
 
 export interface OpcionesDeBorrador {
   /** A stable name per field: "guion", "idea-propia-gancho". */
@@ -12,20 +20,33 @@ export interface OpcionesDeBorrador {
   valor: string
   /** The saved value ("" in a create form). */
   guardado: string
+  /** The box «Usarlo» fills: it gets the focus, the cursor at the end. */
+  caja?: RefObject<HTMLTextAreaElement | null>
 }
 
 export interface BorradorDelCampo {
+  /** What came back from an interruption, until she uses or discards it. */
+  recuperado: BorradorVigente | null
+  /** Hands the draft's text to the screen (which sets its field) and hides the notice. Never saves. */
+  usar: () => string
+  /** Forgets the draft and hides the notice. */
+  descartar: () => void
   /** After a save that answered ok: the draft is gone. */
   limpiar: () => void
 }
 
 /** Spec 28d: what she types in a long field survives an interruption, on this device, for 7 days. */
-export function useBorrador({ campo, id, valor, guardado }: OpcionesDeBorrador): BorradorDelCampo {
+export function useBorrador({ campo, id, valor, guardado, caja }: OpcionesDeBorrador): BorradorDelCampo {
   const clave = claveDeBorrador(campo, id)
+  const [recuperado, setRecuperado] = useState<BorradorVigente | null>(null)
+  const [enfocar, setEnfocar] = useState(false)
   const valorActual = useRef(valor)
   const guardadoActual = useRef(guardado)
   const ultimoValor = useRef(valor)
   const base = useRef<string | null>(null)
+  const leido = useRef<Borrador | null>(null)
+  // While the notice shows she has not decided: what she types meanwhile must not overwrite what came back.
+  const decidiendo = useRef(false)
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // First, so the effects below and the timer read this render's values.
@@ -42,6 +63,7 @@ export function useBorrador({ campo, id, valor, guardado }: OpcionesDeBorrador):
 
   const escribir = useCallback(() => {
     cancelar()
+    if (decidiendo.current) return
     const texto = valorActual.current
     const guardadoAhora = guardadoActual.current
     if (mismoTexto(texto, guardadoAhora)) {
@@ -54,10 +76,29 @@ export function useBorrador({ campo, id, valor, guardado }: OpcionesDeBorrador):
     window.localStorage.setItem(clave, JSON.stringify(borrador))
   }, [clave, cancelar])
 
+  // Once per field: what an interruption left. Not on every render: she decides once.
+  useEffect(() => {
+    decidiendo.current = false
+    leido.current = null
+    base.current = null
+    const crudo = window.localStorage.getItem(clave)
+    const borrador = leerBorrador(crudo)
+    const vigente = borradorVigente(borrador, guardadoActual.current, Date.now())
+    if (vigente !== null && borrador !== null) {
+      leido.current = borrador
+      decidiendo.current = true
+      setRecuperado(vigente)
+      return
+    }
+    setRecuperado(null)
+    if (crudo !== null) window.localStorage.removeItem(clave)
+  }, [clave])
+
   // Only a change she makes writes: the first render is what the screen brought.
   useEffect(() => {
     if (valor === ultimoValor.current) return
     ultimoValor.current = valor
+    if (decidiendo.current) return
     cancelar()
     temporizador.current = setTimeout(escribir, ESPERA_DEL_BORRADOR_MS)
   }, [valor, cancelar, escribir])
@@ -79,11 +120,44 @@ export function useBorrador({ campo, id, valor, guardado }: OpcionesDeBorrador):
     }
   }, [escribir])
 
+  // After the commit that put the text in the box (the box may mount in that same commit).
+  useEffect(() => {
+    if (!enfocar) return
+    setEnfocar(false)
+    const elemento = caja?.current
+    if (!elemento) return
+    elemento.focus()
+    elemento.setSelectionRange(elemento.value.length, elemento.value.length)
+  }, [enfocar, caja])
+
+  const usar = useCallback(() => {
+    const texto = leido.current?.texto ?? ""
+    // The draft keeps the saved text she started from: a later write must still say it is from an older text.
+    base.current = leido.current?.base ?? null
+    leido.current = null
+    decidiendo.current = false
+    setRecuperado(null)
+    setEnfocar(true)
+    return texto
+  }, [])
+
+  const descartar = useCallback(() => {
+    leido.current = null
+    base.current = null
+    decidiendo.current = false
+    setRecuperado(null)
+    // What she typed while the notice showed is now the draft (or nothing, if it is the saved text).
+    escribir()
+  }, [escribir])
+
   const limpiar = useCallback(() => {
     cancelar()
+    leido.current = null
     base.current = null
+    decidiendo.current = false
+    setRecuperado(null)
     window.localStorage.removeItem(clave)
   }, [clave, cancelar])
 
-  return { limpiar }
+  return { recuperado, usar, descartar, limpiar }
 }

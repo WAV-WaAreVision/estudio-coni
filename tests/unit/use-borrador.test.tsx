@@ -1,7 +1,8 @@
 import { act, renderHook } from "@testing-library/react"
+import { createRef } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { useBorrador } from "@/components/use-borrador"
-import { claveDeBorrador, ESPERA_DEL_BORRADOR_MS } from "@/lib/dominio/borrador"
+import { claveDeBorrador, ESPERA_DEL_BORRADOR_MS, VIGENCIA_DEL_BORRADOR_MS } from "@/lib/dominio/borrador"
 
 const AHORA = Date.UTC(2026, 11, 8, 15)
 const CLAVE = claveDeBorrador("guion", "p1")
@@ -114,6 +115,102 @@ describe("useBorrador writes", () => {
     act(() => result.current.limpiar())
     esperar(5_000)
     unmount()
+    expect(almacenado()).toBeNull()
+  })
+})
+
+function sembrar(borrador: { texto: string; en?: number; base?: string }) {
+  window.localStorage.setItem(
+    CLAVE,
+    JSON.stringify({ texto: borrador.texto, en: borrador.en ?? AHORA - 60_000, base: borrador.base ?? GUARDADO }),
+  )
+}
+
+describe("useBorrador brings a draft back", () => {
+  it("offers the draft it finds on mount", () => {
+    sembrar({ texto: `${GUARDADO} Lo que escribí en el metro.` })
+    const { result } = montar()
+    expect(result.current.recuperado).toEqual({
+      texto: `${GUARDADO} Lo que escribí en el metro.`,
+      desactualizado: false,
+    })
+  })
+
+  it("says it is from an older text when the saved one changed since", () => {
+    sembrar({ texto: "Mi versión.", base: "Lo que había antes." })
+    expect(montar().result.current.recuperado).toEqual({ texto: "Mi versión.", desactualizado: true })
+  })
+
+  it("offers nothing, and forgets it, when it is old, equal to the saved text or unreadable", () => {
+    sembrar({ texto: "Muy viejo.", en: AHORA - VIGENCIA_DEL_BORRADOR_MS - 1 })
+    expect(montar().result.current.recuperado).toBeNull()
+    expect(almacenado()).toBeNull()
+
+    sembrar({ texto: `${GUARDADO} ` })
+    expect(montar().result.current.recuperado).toBeNull()
+    expect(almacenado()).toBeNull()
+
+    window.localStorage.setItem(CLAVE, "{roto")
+    expect(montar().result.current.recuperado).toBeNull()
+    expect(window.localStorage.getItem(CLAVE)).toBeNull()
+  })
+
+  it("does not overwrite the draft while she has not decided", () => {
+    sembrar({ texto: "Lo que escribí." })
+    const { rerender, unmount } = montar()
+    rerender({ valor: "Otra cosa.", guardado: GUARDADO })
+    esperar(5_000)
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"))
+    })
+    unmount()
+    expect(almacenado()?.texto).toBe("Lo que escribí.")
+  })
+
+  it("usar hands the text to the screen, hides the notice and keeps writing from the draft's base", () => {
+    sembrar({ texto: "Lo que escribí.", base: "Lo que había antes." })
+    const { result, rerender } = montar()
+    let texto = ""
+    act(() => {
+      texto = result.current.usar()
+    })
+    expect(texto).toBe("Lo que escribí.")
+    expect(result.current.recuperado).toBeNull()
+    rerender({ valor: "Lo que escribí. Y sigo.", guardado: GUARDADO })
+    esperar(1_000)
+    expect(almacenado()).toMatchObject({ texto: "Lo que escribí. Y sigo.", base: "Lo que había antes." })
+  })
+
+  it("usar puts the focus in the box with the cursor at the end", () => {
+    sembrar({ texto: "Lo que escribí." })
+    const caja = createRef<HTMLTextAreaElement>()
+    const elemento = document.createElement("textarea")
+    document.body.append(elemento)
+    Object.assign(caja, { current: elemento })
+    const { result } = renderHook(() =>
+      useBorrador({ campo: "guion", id: "p1", valor: GUARDADO, guardado: GUARDADO, caja }),
+    )
+    act(() => {
+      elemento.value = result.current.usar()
+    })
+    expect(elemento).toHaveFocus()
+    expect(elemento.selectionStart).toBe("Lo que escribí.".length)
+    elemento.remove()
+  })
+
+  it("descartar forgets the draft and keeps what she typed meanwhile as the new one", () => {
+    sembrar({ texto: "Lo que escribí." })
+    const { result, rerender } = montar()
+    rerender({ valor: "Lo de ahora.", guardado: GUARDADO })
+    act(() => result.current.descartar())
+    expect(result.current.recuperado).toBeNull()
+    expect(almacenado()).toMatchObject({ texto: "Lo de ahora.", base: GUARDADO })
+  })
+
+  it("descartar with nothing new typed leaves no draft", () => {
+    sembrar({ texto: "Lo que escribí." })
+    const { result } = montar()
+    act(() => result.current.descartar())
     expect(almacenado()).toBeNull()
   })
 })
