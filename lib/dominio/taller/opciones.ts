@@ -127,19 +127,24 @@ function cifrasSinFuente(texto: string, fuentes: string): boolean {
   return cifras(texto).some((c) => !c.esPalabra && !deFuentes.has(c.clave))
 }
 
+const sinTildes = (texto: string) => texto.normalize("NFD").replace(/\p{M}/gu, "")
+
+/** The surname keeps its capital, so «Ánimo» the author is not «ánimo» the word; accents are ignored either way. */
 function nombraSinCitar(
   texto: string,
   citados: ReadonlySet<string>,
   candidatas: readonly CandidataDeTaller[],
 ): boolean {
-  const enMinuscula = texto.toLowerCase()
+  const plano = sinTildes(texto)
+  const enMinuscula = plano.toLowerCase()
   for (const autor of new Set(candidatas.map((c) => c.autor))) {
     if (citados.has(autor)) continue
-    const apellido = autor.trim().split(/\s+/).at(-1) ?? ""
-    if (enMinuscula.includes(autor.toLowerCase())) return true
+    const nombre = sinTildes(autor.trim())
+    const apellido = nombre.split(/\s+/).at(-1) ?? ""
+    if (enMinuscula.includes(nombre.toLowerCase())) return true
     if (
       apellido.length >= 4 &&
-      new RegExp(`\\b${apellido.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "u").test(texto)
+      new RegExp(`${ANTES}${apellido.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}${DESPUES}`, "u").test(plano)
     ) {
       return true
     }

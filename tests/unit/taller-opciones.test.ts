@@ -142,6 +142,25 @@ describe("revisarOpciones", () => {
     })
   })
 
+  describe("credit", () => {
+    const conOrtega = [...CANDIDATAS, { id: "f6", autor: "Luis Órtega", texto: "t6", cita: "c6", evidencia: "opinion" }]
+
+    it.each([
+      ["with its accent", "Como dice Órtega, pasa más de lo que crees."],
+      ["without its accent", "Como dice Ortega, pasa más de lo que crees."],
+      ["by full name without accents", "Luis Ortega lo explica bien."],
+    ])("handles an accented surname named %s when its author is not cited", (_caso, desarrollo) => {
+      const [r] = revisar([opcion({ desarrollo })], conOrtega)
+      expect(r).toMatchObject({ visible: false, motivoRechazo: MOTIVO.credito })
+    })
+
+    it("accepts the lowercase word when it is not the surname", () => {
+      const conSoto = [...CANDIDATAS, { id: "f6", autor: "Luis Ánimo", texto: "t6", cita: "c6", evidencia: "opinion" }]
+      const [r] = revisar([opcion({ desarrollo: "Con ánimo y paciencia se sale de ahí." })], conSoto)
+      expect(r?.visible).toBe(true)
+    })
+  })
+
   it("accepts one author when the topics have only one", () => {
     const soloAna = CANDIDATAS.filter((c) => c.autor === "Ana Pérez")
     const [r] = revisar(
