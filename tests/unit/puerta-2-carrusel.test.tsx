@@ -192,4 +192,26 @@ describe("PantallaPuerta2Carrusel, the change's draft (28d)", () => {
     await waitFor(() => expect(replace).toHaveBeenCalled())
     expect(window.localStorage.getItem(CLAVE)).toBeNull()
   })
+
+  it("keeps what she typed while the request ran as the draft", async () => {
+    let responder: (resultado: { ok: true }) => void = () => undefined
+    pedir.mockReturnValueOnce(
+      new Promise((resolver) => {
+        responder = resolver
+      }),
+    )
+    render(<PantallaPuerta2Carrusel datos={DATOS} />)
+    fireEvent.click(screen.getByText("Pedir cambio"))
+    fireEvent.change(caja(), { target: { value: "Sin la palabra «chatbot»." } })
+    fireEvent.click(screen.getByRole("button", { name: "Pedir este cambio, cuesta cerca de US$ 0,50" }))
+    fireEvent.change(caja(), { target: { value: "Sin la palabra «chatbot». Y la 4." } })
+    await act(async () => {
+      responder({ ok: true })
+    })
+    expect(replace).toHaveBeenCalled()
+    expect(JSON.parse(window.localStorage.getItem(CLAVE) ?? "null")).toMatchObject({
+      texto: "Sin la palabra «chatbot». Y la 4.",
+      base: "",
+    })
+  })
 })

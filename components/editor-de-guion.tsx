@@ -111,6 +111,8 @@ export function EditorDeGuion({
   const segundos = Math.round(estimarSegundos(borrador.guion))
 
   function correr(accion: () => Promise<ResultadoDeGuion>, enviado?: { guion: string; texto: string }) {
+    // The boxes stay editable while it saves: what she types meanwhile is not in this save.
+    const enCaja = enviado ?? borrador
     setError(null)
     setEstado({ tipo: "nada" })
     empezar(async () => {
@@ -125,8 +127,8 @@ export function EditorDeGuion({
           return
         }
         if (enviado) setBase(enviado)
-        borradorDelGuion.limpiar()
-        borradorDelTexto.limpiar()
+        borradorDelGuion.limpiarSiSigue(enCaja.guion)
+        borradorDelTexto.limpiarSiSigue(enCaja.texto)
         setEstado({ tipo: "guardado", observaciones: r.revision.filter((h) => h.tipo === "advierte").length })
         alGuardar({ version: r.version, revision: r.revision })
       } finally {

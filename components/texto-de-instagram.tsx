@@ -88,11 +88,12 @@ export function TextoDeInstagram({ piezaId, version, texto, puedeEditar = true, 
       className="grid gap-3"
       onSubmit={(evento) => {
         evento.preventDefault()
+        const enviado = borrador
         ejecutar(
-          () => editarTextoAccion(piezaId, version, borrador),
+          () => editarTextoAccion(piezaId, version, enviado),
           () => {
-            borradorDelTexto.limpiar()
-            setEditando(false)
+            // The box stays editable while it saves: if she kept typing, the editor stays open with her text.
+            if (borradorDelTexto.limpiarSiSigue(enviado)) setEditando(false)
           },
         )
       }}

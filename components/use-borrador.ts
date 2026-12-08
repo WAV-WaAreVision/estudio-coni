@@ -35,6 +35,12 @@ export interface BorradorDelCampo {
   descartar: () => void
   /** After a save that answered ok: the draft is gone. */
   limpiar: () => void
+  /**
+   * After a save that answered ok, for a box that stays editable while it saves: clears only if the box still holds
+   * `enviado`. Otherwise what she typed meanwhile becomes the draft, on `guardadoAhora` (the field's saved value
+   * after this save; `enviado` unless the field saves elsewhere). Says whether it cleared.
+   */
+  limpiarSiSigue: (enviado: string, guardadoAhora?: string) => boolean
 }
 
 /** Old drafts of any field go when any field mounts: a few keys, read once. */
@@ -206,5 +212,24 @@ export function useBorrador({ campo, id, valor, guardado, caja }: OpcionesDeBorr
     conAlmacen((almacen) => almacen.removeItem(clave), undefined)
   }, [clave, cancelar, conAlmacen])
 
-  return { recuperado, usar, descartar, limpiar }
+  const limpiarSiSigue = useCallback(
+    (enviado: string, guardadoAhora: string = enviado) => {
+      if (valorActual.current === enviado) {
+        limpiar()
+        return true
+      }
+      // Leaving while deciding already keeps her latest work: the notice stays hers to answer.
+      if (decidiendo.current) return false
+      // Written now, not on the timer: `guardado` may reach this hook only after revalidation, and the draft must
+      // not say it is from an older text when it sits on top of what she just saved.
+      cancelar()
+      base.current = guardadoAhora
+      const borrador: Borrador = { texto: valorActual.current, en: Date.now(), base: guardadoAhora }
+      conAlmacen((almacen) => almacen.setItem(clave, JSON.stringify(borrador)), undefined)
+      return false
+    },
+    [clave, cancelar, conAlmacen, limpiar],
+  )
+
+  return { recuperado, usar, descartar, limpiar, limpiarSiSigue }
 }

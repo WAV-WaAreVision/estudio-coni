@@ -106,11 +106,12 @@ export function TextoLinkedin({
       onSubmit={(evento) => {
         evento.preventDefault()
         if (vacio || largo > MAXIMO_TEXTO_LINKEDIN) return
+        const enviado = borrador
         ejecutar(
-          () => alGuardar(piezaId, version, borrador),
+          () => alGuardar(piezaId, version, enviado),
           () => {
-            borradorDelTexto.limpiar()
-            setEditando(false)
+            // The box stays editable while it saves: if she kept typing, the editor stays open with her text.
+            if (borradorDelTexto.limpiarSiSigue(enviado)) setEditando(false)
           },
         )
       }}

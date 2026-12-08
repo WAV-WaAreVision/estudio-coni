@@ -203,4 +203,26 @@ describe("PantallaCarrusel, the change's draft (28d)", () => {
     await waitFor(() => expect(redibujar).toHaveBeenCalled())
     expect(window.localStorage.getItem(CLAVE)).toBeNull()
   })
+
+  it("keeps what she typed while the request ran as the draft", async () => {
+    let responder: (resultado: { ok: true }) => void = () => undefined
+    pedir.mockReturnValueOnce(
+      new Promise((resolver) => {
+        responder = resolver
+      }),
+    )
+    montar()
+    fireEvent.click(screen.getByText("Pedir cambio"))
+    fireEvent.change(caja(), { target: { value: "La lámina 3 más corta." } })
+    fireEvent.click(screen.getByRole("button", { name: "Pedir este cambio, cuesta cerca de US$ 0,50" }))
+    fireEvent.change(caja(), { target: { value: "La lámina 3 más corta. Y la 4." } })
+    await act(async () => {
+      responder({ ok: true })
+    })
+    expect(redibujar).toHaveBeenCalled()
+    expect(JSON.parse(window.localStorage.getItem(CLAVE) ?? "null")).toMatchObject({
+      texto: "La lámina 3 más corta. Y la 4.",
+      base: "",
+    })
+  })
 })

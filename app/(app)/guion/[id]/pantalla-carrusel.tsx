@@ -177,15 +177,17 @@ export function PantallaCarrusel({ datos, angulo }: { datos: DatosDeCarrusel; an
                     deshabilitado={pedido.trim() === ""}
                     cargando={cambio.pendiente}
                     precio={textoDePrecio(costoDeAccion({ tipo: "pedir-cambios-carrusel" }))}
-                    onClick={() =>
+                    onClick={() => {
+                      const enviado = pedido
                       cambio.ejecutar(
-                        () => pedirCambioDeCarruselAccion(datos.id, datos.version, pedido),
+                        () => pedirCambioDeCarruselAccion(datos.id, datos.version, enviado),
                         () => {
-                          borradorDelPedido.limpiar()
+                          // Nothing is saved in this box: what she typed while it ran stays a draft on "".
+                          borradorDelPedido.limpiarSiSigue(enviado, "")
                           redibujar()
                         },
                       )
-                    }
+                    }}
                   >
                     Pedir este cambio
                   </Boton>

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { TextoLinkedin } from "@/app/(app)/video/[id]/texto-linkedin"
 import { TEXTOS_DEL_BORRADOR } from "@/components/borrador-recuperado"
@@ -173,5 +173,27 @@ describe("TextoLinkedin, drafts (28d)", () => {
     expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }))
     expect(window.localStorage.getItem(CLAVE)).toBeNull()
+  })
+
+  it("keeps the editor open with what she typed while it saved, and keeps it as the draft", async () => {
+    let responder: (resultado: { ok: true }) => void = () => undefined
+    const alGuardar = vi.fn().mockReturnValueOnce(
+      new Promise((resolver) => {
+        responder = resolver
+      }),
+    )
+    render(<TextoLinkedin piezaId="p1" version={4} texto={TEXTO} guardado alGuardar={alGuardar} />)
+    fireEvent.click(screen.getByRole("button", { name: "Editar el texto para LinkedIn" }))
+    fireEvent.change(caja(), { target: { value: "Mi versión para LinkedIn." } })
+    fireEvent.click(screen.getByRole("button", { name: "Guardar el texto para LinkedIn" }))
+    fireEvent.change(caja(), { target: { value: "Mi versión para LinkedIn. Y más." } })
+    await act(async () => {
+      responder({ ok: true })
+    })
+    expect(caja()).toHaveValue("Mi versión para LinkedIn. Y más.")
+    expect(JSON.parse(window.localStorage.getItem(CLAVE) ?? "null")).toMatchObject({
+      texto: "Mi versión para LinkedIn. Y más.",
+      base: "Mi versión para LinkedIn.",
+    })
   })
 })

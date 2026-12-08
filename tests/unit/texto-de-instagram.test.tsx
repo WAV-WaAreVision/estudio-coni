@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const { editarTextoAccion } = vi.hoisted(() => ({
@@ -74,5 +74,27 @@ describe("TextoDeInstagram, drafts (28d)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Guardar el texto" }))
     await waitFor(() => expect(screen.queryByLabelText("Texto de la publicación")).toBeNull())
     expect(window.localStorage.getItem(CLAVE)).toBeNull()
+  })
+
+  it("keeps the editor open with what she typed while it saved, and keeps it as the draft", async () => {
+    let responder: (resultado: { ok: true }) => void = () => undefined
+    editarTextoAccion.mockReturnValueOnce(
+      new Promise((resolver) => {
+        responder = resolver
+      }),
+    )
+    montar()
+    fireEvent.click(screen.getByRole("button", { name: "Editar el texto" }))
+    fireEvent.change(caja(), { target: { value: `${TEXTO} Cuéntame.` } })
+    fireEvent.click(screen.getByRole("button", { name: "Guardar el texto" }))
+    fireEvent.change(caja(), { target: { value: `${TEXTO} Cuéntame más.` } })
+    await act(async () => {
+      responder({ ok: true })
+    })
+    expect(caja()).toHaveValue(`${TEXTO} Cuéntame más.`)
+    expect(JSON.parse(window.localStorage.getItem(CLAVE) ?? "null")).toMatchObject({
+      texto: `${TEXTO} Cuéntame más.`,
+      base: `${TEXTO} Cuéntame.`,
+    })
   })
 })

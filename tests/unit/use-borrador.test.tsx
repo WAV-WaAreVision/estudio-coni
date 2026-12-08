@@ -117,6 +117,29 @@ describe("useBorrador writes", () => {
     unmount()
     expect(almacenado()).toBeNull()
   })
+
+  it("limpiarSiSigue deletes the draft when the box still holds what was saved", () => {
+    const { result, rerender } = montar()
+    rerender({ valor: "Lo que guardó.", guardado: GUARDADO })
+    let limpio = false
+    act(() => {
+      limpio = result.current.limpiarSiSigue("Lo que guardó.")
+    })
+    expect(limpio).toBe(true)
+    esperar(5_000)
+    expect(almacenado()).toBeNull()
+  })
+
+  it("limpiarSiSigue keeps what she typed during the save, on top of what was saved", () => {
+    const { result, rerender } = montar()
+    rerender({ valor: "Lo que guardó. Y más.", guardado: GUARDADO })
+    let limpio = true
+    act(() => {
+      limpio = result.current.limpiarSiSigue("Lo que guardó.")
+    })
+    expect(limpio).toBe(false)
+    expect(almacenado()).toMatchObject({ texto: "Lo que guardó. Y más.", base: "Lo que guardó." })
+  })
 })
 
 function sembrar(borrador: { texto: string; en?: number; base?: string }) {

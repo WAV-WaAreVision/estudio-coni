@@ -325,4 +325,26 @@ describe("EditorDeGuion, drafts (28d)", () => {
     expect(await screen.findByText("Guardado")).toBeInTheDocument()
     expect(window.localStorage.getItem(CLAVE)).toBeNull()
   })
+
+  it("keeps what she typed while it saved as the draft", async () => {
+    let responder: (resultado: { ok: true; version: number; revision: [] }) => void = () => undefined
+    editar.mockReturnValueOnce(
+      new Promise((resolver) => {
+        responder = resolver
+      }),
+    )
+    montar()
+    fireEvent.change(cajaGuion(), { target: { value: `${GUION} Y algo más.` } })
+    fireEvent.click(guardar())
+    fireEvent.change(cajaGuion(), { target: { value: `${GUION} Y algo más. Y otra.` } })
+    await act(async () => {
+      responder({ ok: true, version: 4, revision: [] })
+    })
+    expect(await screen.findByText("Guardado")).toBeInTheDocument()
+    expect(cajaGuion()).toHaveValue(`${GUION} Y algo más. Y otra.`)
+    expect(JSON.parse(window.localStorage.getItem(CLAVE) ?? "null")).toMatchObject({
+      texto: `${GUION} Y algo más. Y otra.`,
+      base: `${GUION} Y algo más.`,
+    })
+  })
 })
