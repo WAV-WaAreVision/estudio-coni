@@ -32,13 +32,14 @@ begin
     if not found then
       raise exception 'sugerencia_no_disponible';
     end if;
-    -- Its two topics must be picked (resolved as the selection is); a third topic beside them is fine.
-    select array_agg(coalesce(t.fusionado_en, t.id)) into v_sugeridos
+    -- Its two topics must be picked (resolved as the selection is); a third topic beside them is fine. Two distinct
+    -- topics must survive: a deleted one drops out of the join and one merged into the other collapses the pair.
+    select array_agg(distinct coalesce(t.fusionado_en, t.id)) into v_sugeridos
       from public.taller_sugerencias s
       cross join unnest(s.temas) as x (id)
       join public.temas t on t.id = x.id
      where s.id = p_sugerencia;
-    if v_sugeridos is null or not (v_temas @> v_sugeridos) then
+    if v_sugeridos is null or cardinality(v_sugeridos) <> 2 or not (v_temas @> v_sugeridos) then
       raise exception 'sugerencia_no_disponible';
     end if;
   end if;

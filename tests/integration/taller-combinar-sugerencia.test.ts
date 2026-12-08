@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { como, comoConi, fallaCon } from "./db"
-import { limpiarTaller, sembrarCuatroTemas, sugerencia } from "./taller-siembra"
+import { como, comoConi, fallaCon, pool } from "./db"
+import { limpiarTaller, sembrarCuatroTemas, sugerencia, tema } from "./taller-siembra"
 
 beforeEach(limpiarTaller)
 afterEach(limpiarTaller)
@@ -44,6 +44,23 @@ describe("pedir_combinacion with a suggestion", () => {
   it("refuses a suggestion when its pair is not in the selection", async () => {
     const { impostor, tdah, liderazgo } = await sembrarCuatroTemas()
     const id = await sugerencia([impostor, liderazgo])
+    const error = await como(comoConi, (c) => fallaCon(c, PEDIR, [[impostor, tdah], id]))
+    expect(error.message).toBe("sugerencia_no_disponible")
+  })
+
+  it("refuses a suggestion when one of its topics was deleted", async () => {
+    const { impostor, tdah } = await sembrarCuatroTemas()
+    const tres = await tema("Tema tres", 4, [{ slug: "mujeres-lideres", fuerza: "baja" }])
+    const id = await sugerencia([impostor, tres])
+    await pool.query("delete from public.temas where id = $1", [tres])
+    const error = await como(comoConi, (c) => fallaCon(c, PEDIR, [[impostor, tdah], id]))
+    expect(error.message).toBe("sugerencia_no_disponible")
+  })
+
+  it("refuses a suggestion when one of its topics was merged into the other", async () => {
+    const { impostor, tdah, liderazgo } = await sembrarCuatroTemas()
+    const id = await sugerencia([impostor, liderazgo])
+    await pool.query("update public.temas set fusionado_en = $1 where id = $2", [impostor, liderazgo])
     const error = await como(comoConi, (c) => fallaCon(c, PEDIR, [[impostor, tdah], id]))
     expect(error.message).toBe("sugerencia_no_disponible")
   })
