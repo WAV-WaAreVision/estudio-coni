@@ -1,7 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
-import { ZONA_DE_LA_BIBLIOTECA } from "@/lib/dominio/biblioteca/fechas"
-import { lunesDeLaSemana, sumarDias } from "@/lib/dominio/metricas"
 import type { Database } from "@/lib/supabase/database.types"
 import { leerPanelDelTaller } from "@/lib/taller/panel"
 import { pool } from "./db"
@@ -9,18 +7,25 @@ import { clienteDeConi } from "./sesion-coni"
 import { limpiarTaller, sembrarCuatroTemas, sembrarHistorial } from "./taller-siembra"
 
 let coni: SupabaseClient<Database>
+/**
+ * The week is the database's (`semana_del_taller()`), so the test cannot move the clock: it expects the current week
+ * and fakes «last week» by moving stored rows back seven days. Both come from the database, so a Node clock that
+ * disagrees about Monday in Santiago cannot fail the test.
+ */
+let estaSemana: string
+let semanaPasada: string
 beforeAll(async () => {
   coni = await clienteDeConi()
+  const { rows } = await pool.query<{ esta: string; pasada: string }>(
+    "select public.semana_del_taller()::text as esta, (public.semana_del_taller() - 7)::text as pasada",
+  )
+  const semanas = rows[0]
+  if (!semanas) throw new Error("La base no dijo qué semana es")
+  estaSemana = semanas.esta
+  semanaPasada = semanas.pasada
 })
 beforeEach(limpiarTaller)
 afterEach(limpiarTaller)
-
-/**
- * The week is the database's (`semana_del_taller()`), so the test cannot move the clock: it expects the current week
- * and fakes «last week» by moving stored rows back seven days.
- */
-const ESTA_SEMANA = lunesDeLaSemana(Date.now(), ZONA_DE_LA_BIBLIOTECA)
-const SEMANA_PASADA = sumarDias(ESTA_SEMANA, -7)
 
 async function contar(): Promise<{ semana: string; n: number }[]> {
   const { rows } = await pool.query(
@@ -60,11 +65,11 @@ describe("leerPanelDelTaller", () => {
         .join("|"),
     )
     expect(pares).not.toContain([impostor, tdah].sort().join("|"))
-    expect(await contar()).toEqual([{ semana: ESTA_SEMANA, n: 4 }])
+    expect(await contar()).toEqual([{ semana: estaSemana, n: 4 }])
 
     const otraVez = await leerPanelDelTaller(coni, Date.now())
     expect(otraVez.sugerencias).toEqual(panel.sugerencias)
-    expect(await contar()).toEqual([{ semana: ESTA_SEMANA, n: 4 }])
+    expect(await contar()).toEqual([{ semana: estaSemana, n: 4 }])
   })
 
   it("never brings back a pair she discarded, the next week", async () => {
@@ -85,7 +90,7 @@ describe("leerPanelDelTaller", () => {
         .sort()
         .join("|")
     expect(siguiente.sugerencias.lista.map(clave)).not.toContain(clave(descartada))
-    expect((await contar()).map((f) => f.semana)).toEqual([SEMANA_PASADA, ESTA_SEMANA])
+    expect((await contar()).map((f) => f.semana)).toEqual([semanaPasada, estaSemana])
   })
 
   it("adds up to two balance lines once she has a combination, and none before", async () => {
