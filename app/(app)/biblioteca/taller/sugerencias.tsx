@@ -5,6 +5,9 @@ import { TarjetaDeSugerencia } from "./tarjeta-de-sugerencia"
 
 export const SIN_SUGERENCIAS = "No pude cargar las sugerencias de esta semana. Igual puedes elegir tus temas."
 export const SIN_MAS_SUGERENCIAS = "Esta semana no tengo más sugerencias para ti. El lunes te propongo otras."
+/** Nothing was stored, so the next open looks again (spec amendment 12). */
+export const SIN_SUGERENCIAS_ESTA_SEMANA =
+  "Esta semana no tengo sugerencias para ti. Vuelvo a buscar la próxima vez que abras el Taller."
 
 /**
  * Change 21b, above the picker: the week's suggestions (2 columns from md, 4 from xl) or how many combinations are
@@ -25,7 +28,9 @@ export function SugerenciasDelTaller({ panel }: { panel: PanelDelTaller }) {
               ))}
             </ul>
           ) : (
-            <p className="text-cuerpo text-apagado">{SIN_MAS_SUGERENCIAS}</p>
+            <p className="text-cuerpo text-apagado">
+              {sugerencias.huboSugerencias ? SIN_MAS_SUGERENCIAS : SIN_SUGERENCIAS_ESTA_SEMANA}
+            </p>
           )}
         </Seccion>
       )}

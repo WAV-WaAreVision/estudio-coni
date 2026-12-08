@@ -25,7 +25,10 @@ import type { Database } from "@/lib/supabase/database.types"
 
 type Db = SupabaseClient<Database>
 
-export type SugerenciasDelPanel = { tipo: "umbral"; texto: string } | { tipo: "listas"; lista: SugerenciaDelTaller[] }
+/** `huboSugerencias`: the week was computed and stored, so an empty `lista` means she went through every one. */
+export type SugerenciasDelPanel =
+  | { tipo: "umbral"; texto: string }
+  | { tipo: "listas"; lista: SugerenciaDelTaller[]; huboSugerencias: boolean }
 
 export interface PanelDelTaller {
   sugerencias: SugerenciasDelPanel
@@ -89,5 +92,5 @@ export async function leerPanelDelTaller(db: Db, ahora: number): Promise<PanelDe
       guardadas = await leerSugerenciasDeLaSemana(db)
     }
   }
-  return { sugerencias: { tipo: "listas", lista: guardadas.nuevas }, balance }
+  return { sugerencias: { tipo: "listas", lista: guardadas.nuevas, huboSugerencias: guardadas.hay }, balance }
 }

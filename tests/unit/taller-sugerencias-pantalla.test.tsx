@@ -1,6 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
-import { SIN_MAS_SUGERENCIAS, SugerenciasDelTaller } from "@/app/(app)/biblioteca/taller/sugerencias"
+import {
+  SIN_MAS_SUGERENCIAS,
+  SIN_SUGERENCIAS_ESTA_SEMANA,
+  SugerenciasDelTaller,
+} from "@/app/(app)/biblioteca/taller/sugerencias"
 import type { PanelDelTaller } from "@/lib/taller/panel"
 
 const { descartar } = vi.hoisted(() => ({
@@ -18,6 +22,7 @@ const C = { id: "33333333-3333-4333-8333-333333333333", nombre: "Autocuidado" }
 const LISTAS: PanelDelTaller = {
   sugerencias: {
     tipo: "listas",
+    huboSugerencias: true,
     lista: [
       {
         id: "s1",
@@ -80,9 +85,24 @@ describe("SugerenciasDelTaller", () => {
     expect(screen.getByRole("heading", { name: "Combinaciones que podrían interesarte" })).toHaveFocus()
   })
 
-  it("says there is nothing more this week when no suggestion is open", () => {
-    render(<SugerenciasDelTaller panel={{ sugerencias: { tipo: "listas", lista: [] }, balance: [] }} />)
+  it("says there is nothing more this week once she went through every suggestion", () => {
+    render(
+      <SugerenciasDelTaller
+        panel={{ sugerencias: { tipo: "listas", lista: [], huboSugerencias: true }, balance: [] }}
+      />,
+    )
     expect(screen.getByText(SIN_MAS_SUGERENCIAS)).toBeInTheDocument()
     expect(screen.queryByRole("list", { name: "Balance del mes" })).toBeNull()
+  })
+
+  it("does not say «más» when the week never had a suggestion", () => {
+    render(
+      <SugerenciasDelTaller
+        panel={{ sugerencias: { tipo: "listas", lista: [], huboSugerencias: false }, balance: [] }}
+      />,
+    )
+    expect(screen.getByText(SIN_SUGERENCIAS_ESTA_SEMANA)).toBeInTheDocument()
+    expect(screen.queryByText(SIN_MAS_SUGERENCIAS)).toBeNull()
+    expect(SIN_SUGERENCIAS_ESTA_SEMANA).toMatch(/^Esta semana no tengo sugerencias/)
   })
 })

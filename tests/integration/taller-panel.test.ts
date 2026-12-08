@@ -4,7 +4,7 @@ import type { Database } from "@/lib/supabase/database.types"
 import { leerPanelDelTaller } from "@/lib/taller/panel"
 import { pool } from "./db"
 import { clienteDeConi } from "./sesion-coni"
-import { limpiarTaller, sembrarCuatroTemas, sembrarHistorial } from "./taller-siembra"
+import { limpiarTaller, sembrarCuatroTemas, sembrarHistorial, sembrarPar } from "./taller-siembra"
 
 let coni: SupabaseClient<Database>
 /**
@@ -70,6 +70,30 @@ describe("leerPanelDelTaller", () => {
     const otraVez = await leerPanelDelTaller(coni, Date.now())
     expect(otraVez.sugerencias).toEqual(panel.sugerencias)
     expect(await contar()).toEqual([{ semana: estaSemana, n: 4 }])
+  })
+
+  it("tells a week that never had suggestions from one she already went through", async () => {
+    // Two topics only, combined 10 times: there is no free pair, so nothing is stored.
+    const { impostor, tdah } = await sembrarPar()
+    await sembrarHistorial([impostor, tdah], 10)
+    expect((await leerPanelDelTaller(coni, Date.now())).sugerencias).toEqual({
+      tipo: "listas",
+      lista: [],
+      huboSugerencias: false,
+    })
+    expect(await contar()).toEqual([])
+  })
+
+  it("says the week had suggestions once she dismissed every one", async () => {
+    const { impostor, tdah } = await sembrarCuatroTemas()
+    await sembrarHistorial([impostor, tdah], 10)
+    await leerPanelDelTaller(coni, Date.now())
+    await pool.query("update public.taller_sugerencias set estado = 'descartada'")
+    expect((await leerPanelDelTaller(coni, Date.now())).sugerencias).toEqual({
+      tipo: "listas",
+      lista: [],
+      huboSugerencias: true,
+    })
   })
 
   it("never brings back a pair she discarded, the next week", async () => {
