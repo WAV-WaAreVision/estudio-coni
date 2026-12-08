@@ -17,7 +17,13 @@ import { anguloPorSlug } from "@/lib/dominio/pilares"
 import { TIPOS_DE_ALERTA } from "@/lib/dominio/revision"
 import { abrirPausa } from "@/lib/pausas/abrir"
 import { TEXTO_LIMITE } from "@/lib/presupuesto/limite"
-import { clasificarIdea, costoClaude, MODELO_POR_TAREA, type PropuestaDeIdea } from "@/lib/proveedores/anthropic"
+import {
+  clasificarIdea,
+  costoClaude,
+  costoDeFallaDeClaude,
+  MODELO_POR_TAREA,
+  type PropuestaDeIdea,
+} from "@/lib/proveedores/anthropic"
 import type { Notificador } from "@/lib/proveedores/avisos"
 import type { Database } from "@/lib/supabase/database.types"
 import { aResultado, type Resultado } from "./resultado"
@@ -178,8 +184,11 @@ export function proponerIdea(deps: DepsIdeas, entrada: unknown): Promise<Resulta
       await confirmarGasto(servicio, clave, Number(costoClaude(uso, MODELO_POR_TAREA.clasificarIdea.modelo).toFixed(4)))
       return { propuesta }
     } catch (error) {
-      // Nothing was proposed, so nothing was spent that she should pay against the limit.
-      await liberarGasto(servicio, clave)
+      // An answer Claude could not give us (a refusal, a cut, out of the schema) was billed all the same: it counts
+      // against the limit. Nothing billed, nothing to pay.
+      const cobrado = costoDeFallaDeClaude(error)
+      if (cobrado > 0) await confirmarGasto(servicio, clave, Number(cobrado.toFixed(4)))
+      else await liberarGasto(servicio, clave)
       // A paused Claude: the pause opens (WAV emailed once) and she reads its text, not "try again".
       if (error instanceof PausaDeProveedor) {
         await abrirPausa({ db: servicio, avisos: deps.avisos() }, error)
