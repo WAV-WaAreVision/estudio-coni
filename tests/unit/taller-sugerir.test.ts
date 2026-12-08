@@ -68,7 +68,13 @@ const combinaciones = (temas: string[], n: number): CombinacionRegistrada[] =>
   }))
 
 const perfil = (lista: CombinacionRegistrada[], ideasDelMotor: IdeaDelMotor[] = []): Perfil =>
-  aprender({ combinaciones: lista, ideasDelMotor, sugerenciasDescartadas: [], puentes: new Map(), pilaresDeTema: new Map() })
+  aprender({
+    combinaciones: lista,
+    ideasDelMotor,
+    sugerenciasDescartadas: [],
+    puentes: new Map(),
+    pilaresDeTema: new Map(),
+  })
 
 const diez = () => perfil(combinaciones([IMP, TDAH], 10))
 const claves = (lista: Sugerencia[]) => lista.map((s) => clave(s.temas[0], s.temas[1]))
@@ -169,5 +175,34 @@ describe("sugerir", () => {
       [[IMP, LID], false],
       [[LID, AUTO], true],
     ])
+  })
+
+  it("returns nothing after 10 when every pair is combined or discarded", () => {
+    const lista = proponer({
+      pares: [par(IMP, TDAH, 2), par(LID, AUTO, 0)],
+      descartadas: new Set([clave(LID, AUTO)]),
+    })
+    expect(lista).toEqual([])
+  })
+
+  it("gives the same answer when the same pairs come in another order", () => {
+    const mezclados = [
+      par(TDAH, LID, 2),
+      par(IMP, TDAH, 2),
+      par(LID, AUTO, 0),
+      par(IMP, LID, 3),
+      par(TDAH, AUTO, 0),
+      par(IMP, AUTO, 1),
+    ]
+    expect(proponer({ pares: PARES.toReversed() })).toEqual(proponer())
+    expect(proponer({ pares: mezclados })).toEqual(proponer())
+  })
+
+  it("breaks a tie of scores by the pair's key", () => {
+    const empatados = [par(TDAH, LID, 0), par(IMP, AUTO, 0), par(TDAH, AUTO, 0), par(IMP, LID, 0)]
+    const lista = proponer({ pares: [...empatados, par(LID, AUTO, 0), par(IMP, TDAH, 0)] })
+    const porPuntaje = lista.filter((s) => !s.exploracion)
+    expect(new Set(porPuntaje.map((s) => s.puntaje)).size).toBe(1)
+    expect(claves(porPuntaje)).toEqual([clave(IMP, LID), clave(IMP, AUTO), clave(TDAH, LID)])
   })
 })

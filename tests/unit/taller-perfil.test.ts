@@ -164,6 +164,34 @@ describe("aprender: preferences", () => {
     expect(aprender(historial({ ...diezCombinaciones(0.9, 0.1), puentes: new Map() })).prefiereCercanos).toBeNull()
   })
 
+  it("has no preference when both sides keep options at the same rate", () => {
+    const h = diezCombinaciones(0.9, 0.1)
+    const todasGuardadas = h.combinaciones.map((c) => ({ ...c, opciones: [guardada()] }))
+    expect(aprender(historial({ ...h, combinaciones: todasGuardadas })).prefiereCercanos).toBeNull()
+  })
+
+  it("learns nothing from an empty history", () => {
+    const perfil = aprender(historial({}))
+    expect(perfil).toMatchObject({ deConi: 0, prefiereCercanos: null, prefiereMismoPilar: null, reaccionadas: 0 })
+    expect(perfil.pares.size).toBe(0)
+    expect(perfil.angulos.size).toBe(0)
+  })
+
+  it("leaves a combination out of «same pillar» when one of its topics has no pillar", () => {
+    const h = diezCombinaciones(0.5, 0.5)
+    const pilaresDeTema = new Map<string, ReadonlySet<string>>()
+    for (let i = 0; i < 5; i += 1) {
+      pilaresDeTema.set(`p${i}a`, new Set(["instagram:mi-nueva-partida"]))
+      pilaresDeTema.set(`p${i}b`, new Set(["instagram:mi-nueva-partida"]))
+      pilaresDeTema.set(`q${i}a`, new Set(["instagram:game-over-impostora"]))
+      // q4b has no pillar: four «different» combinations remain, under the five a preference needs.
+      if (i < 4) pilaresDeTema.set(`q${i}b`, new Set(["linkedin:mujeres-lideres"]))
+    }
+    expect(aprender(historial({ ...h, pilaresDeTema })).prefiereMismoPilar).toBeNull()
+    pilaresDeTema.set("q4b", new Set(["linkedin:mujeres-lideres"]))
+    expect(aprender(historial({ ...h, pilaresDeTema })).prefiereMismoPilar).toBe(true)
+  })
+
   it("prefers different pillars when pairs that share a pillar keep fewer options", () => {
     const h = diezCombinaciones(0.5, 0.5)
     const pilaresDeTema = new Map<string, ReadonlySet<string>>()
