@@ -2,12 +2,14 @@
 
 import { PencilSimple, Warning } from "@phosphor-icons/react"
 import { useEffect, useRef, useState } from "react"
+import { BorradorRecuperado } from "@/components/borrador-recuperado"
 import { Boton } from "@/components/ui/boton"
 import { ICONO } from "@/components/ui/icono"
 import { LineaDeEstado } from "@/components/ui/linea-de-estado"
 import { Panel } from "@/components/ui/panel"
 import { useAccion } from "@/components/use-accion"
 import { useAutoAlto } from "@/components/use-auto-alto"
+import { useBorrador } from "@/components/use-borrador"
 import type { Resultado } from "@/lib/acciones/resultado"
 import { MAXIMO_TEXTO_LINKEDIN } from "@/lib/dominio/revision"
 import { cn } from "@/lib/utils"
@@ -46,10 +48,32 @@ export function TextoLinkedin({
     return () => alEditar?.(false)
   }, [editando, alEditar])
   useAutoAlto(caja, borrador)
+  // Reading mode shows the saved text: only an open editor can hold a draft. The starting text of a piece from
+  // before LinkedIn is `guardado` too, so it writes nothing until she types.
+  const borradorDelTexto = useBorrador({
+    campo: "texto-linkedin",
+    id: piezaId,
+    valor: editando ? borrador : texto,
+    guardado: texto,
+    caja,
+  })
+  const aviso =
+    editable && borradorDelTexto.recuperado ? (
+      <BorradorRecuperado
+        recuperado={borradorDelTexto.recuperado}
+        alUsar={() => {
+          const recuperado = borradorDelTexto.usar()
+          setBorrador(recuperado)
+          setEditando(true)
+        }}
+        alDescartar={borradorDelTexto.descartar}
+      />
+    ) : null
 
   if (!editando) {
     return (
       <div className="grid gap-3">
+        {aviso}
         <Panel>
           <p className="whitespace-pre-line text-guion leading-prosa">{texto}</p>
         </Panel>
@@ -84,10 +108,14 @@ export function TextoLinkedin({
         if (vacio || largo > MAXIMO_TEXTO_LINKEDIN) return
         ejecutar(
           () => alGuardar(piezaId, version, borrador),
-          () => setEditando(false),
+          () => {
+            borradorDelTexto.limpiar()
+            setEditando(false)
+          },
         )
       }}
     >
+      {aviso}
       {guardado ? null : (
         <p className="text-cuerpo">
           Parte del texto de Instagram, sin los hashtags. Revísalo, ajústalo para LinkedIn y guárdalo para poder
@@ -124,6 +152,7 @@ export function TextoLinkedin({
             variante="callado"
             onClick={() => {
               limpiarError()
+              borradorDelTexto.limpiar()
               setBorrador(texto)
               setEditando(false)
             }}
