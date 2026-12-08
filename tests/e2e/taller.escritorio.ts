@@ -1,7 +1,12 @@
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { bloquearRedExterna, revisarConAxe } from "./ayudas"
 import { cajaDe, sobraDeAncho } from "./medidas-de-escritorio"
-import { escribirOpcionesComoLaTarea, limpiarEscenaDelTaller, sembrarEscenaDelTaller } from "./taller-escena"
+import {
+  escribirOpcionesComoLaTarea,
+  limpiarEscenaDelTaller,
+  sembrarEscenaDelTaller,
+  sembrarEscenaDeSugerencias,
+} from "./taller-escena"
 
 // Change 21a on a computer: the three Taller screens use the width (memory «Escritorio usa el ancho»), measured with
 // getBoundingClientRect at the widths where the layout changes (md 768, lg 1024, xl 1280).
@@ -80,5 +85,27 @@ for (const ancho of [768, 1024, 1280]) {
     expect(ultimaDeLaFila.right - primera.left).toBeGreaterThanOrEqual(util - 1)
     await noSeDesborda(page, "combinación")
     expect(await revisarConAxe(page, `combinación a ${ancho}`)).toEqual([])
+  })
+}
+
+for (const ancho of [768, 1024, 1280]) {
+  test(`the Taller's suggestions use the width at ${ancho} px and pass axe`, async ({ page }) => {
+    await sembrarEscenaDeSugerencias()
+    await page.setViewportSize({ width: ancho, height: 900 })
+    const util = Math.min(ancho, 76 * 17) - 2 * 20
+
+    await page.goto("/biblioteca/taller")
+    // The panel streams in after the picker (its own Suspense island): wait for the cards before measuring.
+    const tarjetas = page.getByRole("region", { name: "Combinaciones que podrían interesarte" }).getByRole("article")
+    await expect(tarjetas).toHaveCount(4)
+    expect(await anchoUtil(page)).toBeGreaterThanOrEqual(util - 1)
+    // Two columns from md, four from xl.
+    const porFila = ancho >= 1280 ? 4 : 2
+    expect(await columnas(tarjetas)).toBe(porFila)
+    const primera = await cajaDe(tarjetas.first())
+    const ultimaDeLaFila = await cajaDe(tarjetas.nth(porFila - 1))
+    expect(ultimaDeLaFila.right - primera.left).toBeGreaterThanOrEqual(util - 1)
+    await noSeDesborda(page, "sugerencias del taller")
+    expect(await revisarConAxe(page, `sugerencias del taller a ${ancho}`)).toEqual([])
   })
 }
