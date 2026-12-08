@@ -533,7 +533,8 @@ extracción.
   --project=app` (impostor + TDAH, cinco opciones, guarda dos, descarta una) y `tests/e2e/taller.escritorio.ts
   --project=escritorio` (anchos medidos a 768, 1024 y 1280 px, axe). La escena e2e usa la siembra de integración
   (`tests/integration/taller-siembra.ts`) y escribe las opciones como la tarea.
-- Pendiente: 21b en producción (ver la sección siguiente); 21c (retirar la selección de cruces del motor).
+- Pendiente: 21b en producción (ver la sección siguiente); 21c (aviso semanal con su control de silencio, el cambio
+  del motor del domingo y «Ver sugerencias»).
   Producción: migración con dry-run, merge y deploy de Trigger con OK de Federico. Hasta que corre el deploy de
   Trigger, «Combinar» deja rondas esperando sin cobrar, así que el deploy va justo después del merge.
 
@@ -554,8 +555,8 @@ extracción.
   `semana_del_taller`, `guardar_sugerencias`, `descartar_sugerencia`), `000700` (`taller_pares`) y `000800`
   (`pedir_combinacion` con `p_sugerencia`); `lib/dominio/taller/perfil.ts`, `sugerencias.ts`, `balance.ts`; lecturas en
   `lib/datos/taller.ts`; `lib/taller/panel.ts`; pantallas `app/(app)/biblioteca/taller/sugerencias.tsx`,
-  `tarjeta-de-sugerencia.tsx` y `panel-de-sugerencias.tsx` (isla propia en `<Suspense>`, con `sin-sugerencias.tsx`
-  como borde de error: si el panel falla queda una línea tranquila y el selector sigue).
+  `tarjeta-de-sugerencia.tsx` (la página lee el panel junto con lo demás, solo sin temas elegidos, como resultado
+  explícito: si falla, deja el error en el log, una línea tranquila arriba y el selector sigue).
 - Decisiones (ver «Ajustes a la spec» del plan `docs/superpowers/plans/2026-12-08-taller-21b.md`): las sugerencias se
   calculan la primera vez que abre el Taller en la semana (lunes, Santiago, `semana_del_taller()` de la base) y se
   guardan; `guardar_sugerencias` toma un candado por semana y no guarda nada si la semana ya tiene las suyas (dos
@@ -565,15 +566,19 @@ extracción.
   páginas (max_rows 1000). La lectura de la semana lleva su propio `AbortSignal`: el panel lee, guarda y vuelve a leer
   en el mismo render, y Next memoiza los GET idénticos de un render (sin eso, la primera apertura de la semana decía
   «no tengo más sugerencias»; solo el e2e lo ve).
-- Escritorio: tarjetas en 2 columnas desde md y 4 desde xl, a todo el ancho. El panel llega en streaming después del
-  selector, así que el selector baja cuando aparece (salto de diseño medido en el teléfono).
+- Escritorio: tarjetas en 2 columnas desde md y 4 desde xl, a todo el ancho. El panel se lee con la página (no llega
+  en streaming), así que el selector no se mueve al cargar: los e2e miden el salto de diseño (antes 0,50 en el
+  teléfono y 0,18 a 0,32 en escritorio; ahora bajo 0,01).
+- Balance: una combinación cuyo tema se fusionó después cuenta para el tema que quedó (`fusionado_en`), así una
+  fusión no inventa un «no combinaste nada». Con 10 combinaciones o más y ningún par libre no se guarda nada y dice
+  «Esta semana no tengo sugerencias para ti.» (sin «más», que queda para cuando ya las descartó o combinó todas).
 - Cómo probar: `pnpm test:db tests/integration/taller-` y `tests/integration/acciones-sugerencias.test.ts`,
   `pnpm exec playwright test tests/e2e/taller-sugerencias.spec.ts --project=app` (10 combinaciones sembradas: cuatro
   sugerencias, descarta una, combina otra) y `tests/e2e/taller.escritorio.ts --project=escritorio`.
 - Costuras vacías (null o lista vacía, nunca inventadas): interés y «territorio nuevo» por tema (cambio 3), vecinos de
   la vigilancia (cambio 24, origen `vigilancia` reservado), rendimiento de lo publicado (cambio 13, `rinde`), receta
   por red (cambio 16, `puntuar` de `ordenarOpciones`).
-- Pendiente: 21c (aviso semanal con silencio, el domingo del motor calcula sugerencias, «Ver sugerencias»).
+- Pendiente: 21c (aviso semanal con su control de silencio, el cambio del motor del domingo y «Ver sugerencias»).
   Producción: migración con dry-run y merge; sin deploy de Trigger.
 
 ## Siguiente
