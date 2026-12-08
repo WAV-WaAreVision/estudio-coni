@@ -93,7 +93,9 @@ export async function confirmarCobroDeFalla(
  * instead of confirming its estimate, and the next attempt reopens it (`reabrir`) and asks Claude again. A refusal is
  * released without `sin_cobro` and never reopens. A run that dies before its catch leaves the key reserved: the sweep
  * confirms its estimate when the step is over, or releases it with `sin_cobro` after a day so the next run asks again.
- * A failure releasing it is logged and never masks the one that brought us here.
+ * `liberar_gasto` does not check who holds the key: this relies on one run at a time per task (`queue: {
+ * concurrencyLimit: 1 }` of producir-pieza and armar-carrusel), so no other run of the round can be holding it. A
+ * failure releasing it is logged and never masks the one that brought us here.
  */
 export async function soltarParaReintentar(db: SupabaseClient<Database>, clave: string): Promise<void> {
   try {
