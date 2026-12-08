@@ -127,4 +127,12 @@ describe("reactions in the Taller", () => {
     const tarde = await como(comoConi, (c) => fallaCon(c, "select public.deshacer_reaccion($1)", [opcion]))
     expect(tarde.message).toBe("fuera_de_plazo")
   })
+
+  it("handles the bank's support when the idea comes from the Taller", async () => {
+    const { opcion } = await opcionLista()
+    const idea = await reaccionar(opcion, "guardada", null, null)
+    const { rows } = await pool.query("select public.respaldo_de_idea($1, 8) as r", [idea])
+    expect(rows[0].r.afirmaciones).toHaveLength(2)
+    expect(rows[0].r.teoria.titulo).toBe("No eres un fraude: tu cerebro funciona distinto")
+  })
 })
