@@ -305,6 +305,38 @@ describe("editarGuion", () => {
     expect(await leerFila(id)).toMatchObject({ guion, version })
   })
 
+  it("confirms what Claude billed when its review answer breaks the schema, and writes nothing", async () => {
+    const id = await pieza()
+    const { version, guion } = await leerFila(id)
+    servidor.use(
+      http.post(URL_CLAUDE, () =>
+        HttpResponse.json({
+          id: "msg_revision",
+          type: "message",
+          role: "assistant",
+          model: "claude-opus-5-5",
+          content: [{ type: "text", text: JSON.stringify({ hallazgos: "no es una lista" }) }],
+          stop_reason: "end_turn",
+          stop_sequence: null,
+          usage: USO,
+        }),
+      ),
+    )
+
+    const resultado = await editarGuion(deps(), { piezaId: id, version, guion: GUION_VALIDO, texto: TEXTO_VALIDO })
+
+    expect(resultado).toMatchObject({ ok: false, error: expect.stringContaining("revisar") })
+    expect(await gastosDe(id)).toEqual([
+      {
+        proveedor: "anthropic",
+        paso: "revision",
+        estado: "confirmado",
+        real: Number(costoClaude(USO, "claude-opus-5-5").toFixed(4)),
+      },
+    ])
+    expect(await leerFila(id)).toMatchObject({ guion, version })
+  })
+
   it("opens the Claude pause and shows its text when the review meets one", async () => {
     const id = await pieza()
     const { version, guion } = await leerFila(id)
