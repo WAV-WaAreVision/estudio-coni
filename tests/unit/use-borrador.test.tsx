@@ -155,15 +155,47 @@ describe("useBorrador brings a draft back", () => {
     expect(window.localStorage.getItem(CLAVE)).toBeNull()
   })
 
-  it("does not overwrite the draft while she has not decided", () => {
+  it("does not overwrite the draft on the wait while she has not decided", () => {
     sembrar({ texto: "Lo que escribí." })
-    const { rerender, unmount } = montar()
+    const { rerender } = montar()
     rerender({ valor: "Otra cosa.", guardado: GUARDADO })
     esperar(5_000)
+    expect(almacenado()?.texto).toBe("Lo que escribí.")
+  })
+
+  it("keeps what she typed while deciding when the page goes away, with the read draft's base", () => {
+    sembrar({ texto: "Lo que escribí.", base: "Lo que había antes." })
+    const { rerender, unmount } = montar()
+    rerender({ valor: `${GUARDADO} Lo nuevo.`, guardado: GUARDADO })
     act(() => {
       window.dispatchEvent(new Event("pagehide"))
     })
     unmount()
+    expect(almacenado()).toMatchObject({ texto: `${GUARDADO} Lo nuevo.`, base: "Lo que había antes." })
+    expect(montar().result.current.recuperado).toEqual({ texto: `${GUARDADO} Lo nuevo.`, desactualizado: true })
+  })
+
+  it("keeps what she typed while deciding when the screen closes", () => {
+    sembrar({ texto: "Lo que escribí." })
+    const { rerender, unmount } = montar()
+    rerender({ valor: `${GUARDADO} Lo nuevo.`, guardado: GUARDADO })
+    unmount()
+    expect(almacenado()?.texto).toBe(`${GUARDADO} Lo nuevo.`)
+  })
+
+  it("leaves the read draft alone on leaving when she typed nothing, or went back to the saved text", () => {
+    sembrar({ texto: "Lo que escribí." })
+    const primera = montar()
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"))
+    })
+    primera.unmount()
+    expect(almacenado()?.texto).toBe("Lo que escribí.")
+
+    const segunda = montar()
+    segunda.rerender({ valor: `${GUARDADO} Y`, guardado: GUARDADO })
+    segunda.rerender({ valor: `${GUARDADO} `, guardado: GUARDADO })
+    segunda.unmount()
     expect(almacenado()?.texto).toBe("Lo que escribí.")
   })
 

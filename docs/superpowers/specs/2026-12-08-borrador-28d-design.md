@@ -55,8 +55,11 @@ export function useBorrador(opciones: {
 }
 ```
 
-- On mount it reads the key once and computes `recuperado` with `borradorVigente`. While a notice is showing, typing
-  does not overwrite the stored draft (she has not decided yet); once she uses or discards it, writing resumes.
+- On mount it reads the key once and computes `recuperado` with `borradorVigente`. While a notice is showing, the 1 s
+  wait does not overwrite the stored draft (she has not decided yet). Her latest work wins on leaving: on `pagehide`,
+  `visibilitychange` to hidden or unmount, if the box differs from `guardado` and from what it showed when the notice
+  appeared, that text is written to the key, keeping the `base` of the draft that was read. Once she uses or discards
+  it, writing resumes as usual.
 - Writes `ESPERA_DEL_BORRADOR_MS` after the last change, and immediately on `pagehide` and on `visibilitychange` to
   hidden (iPhone app switch). When `valor` equals `guardado` it deletes the key instead of writing.
 - `base` is the `guardado` at the moment the first write of this draft happens; later writes keep it.
@@ -100,7 +103,7 @@ form with `id: "nuevo"` clears on success, so the next new item starts empty.
 - Unit, `borrador.ts`: key format; malformed JSON → null; expiry at 7 days; equal to saved → null; trailing spaces;
   `desactualizado` when base differs.
 - Unit, hook (fake timers, jsdom localStorage): writes after 1 s, not before; `pagehide` writes now; equal to saved
-  deletes; `limpiar` deletes; notice blocks overwrite until decided; localStorage throwing does not break and logs;
+  deletes; `limpiar` deletes; notice blocks the wait's overwrite until decided, leaving while deciding keeps what she typed; localStorage throwing does not break and logs;
   sweep removes old keys only.
 - Component, one per screen in the table: type, unmount, mount again → notice; [Usarlo] fills the field without
   calling the save action; [Descartar] removes it; a failed save keeps the draft, a successful one clears it.

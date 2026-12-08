@@ -59,8 +59,10 @@ export function useBorrador({ campo, id, valor, guardado, caja }: OpcionesDeBorr
   const ultimoValor = useRef(valor)
   const base = useRef<string | null>(null)
   const leido = useRef<Borrador | null>(null)
-  // While the notice shows she has not decided: what she types meanwhile must not overwrite what came back.
+  // While the notice shows she has not decided: the wait does not overwrite what came back. Leaving does (below).
   const decidiendo = useRef(false)
+  // What the box showed when the notice appeared: leaving with only that is not new work.
+  const valorAlAvisar = useRef<string | null>(null)
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null)
   const avisado = useRef(false)
 
@@ -105,6 +107,18 @@ export function useBorrador({ campo, id, valor, guardado, caja }: OpcionesDeBorr
     conAlmacen((almacen) => almacen.setItem(clave, JSON.stringify(borrador)), undefined)
   }, [clave, cancelar, conAlmacen])
 
+  // Her latest work wins: leaving while the notice shows keeps what she typed since, on the read draft's base. The
+  // notice stays as it is in this mount (she still decides on what she saw).
+  const guardarMientrasDecide = useCallback(() => {
+    const borradorLeido = leido.current
+    if (!decidiendo.current || borradorLeido === null) return
+    const texto = valorActual.current
+    if (mismoTexto(texto, guardadoActual.current)) return
+    if (valorAlAvisar.current !== null && mismoTexto(texto, valorAlAvisar.current)) return
+    const borrador: Borrador = { texto, en: Date.now(), base: borradorLeido.base }
+    conAlmacen((almacen) => almacen.setItem(clave, JSON.stringify(borrador)), undefined)
+  }, [clave, conAlmacen])
+
   // Once per field: what an interruption left. Not on every render: she decides once.
   useEffect(() => {
     decidiendo.current = false
@@ -118,6 +132,7 @@ export function useBorrador({ campo, id, valor, guardado, caja }: OpcionesDeBorr
     if (vigente !== null && borrador !== null) {
       leido.current = borrador
       decidiendo.current = true
+      valorAlAvisar.current = valorActual.current
       setRecuperado(vigente)
       return
     }
@@ -137,7 +152,8 @@ export function useBorrador({ campo, id, valor, guardado, caja }: OpcionesDeBorr
   // Leaving the page, the app or the screen must not lose the last second.
   useEffect(() => {
     const yaMismo = () => {
-      if (temporizador.current !== null) escribir()
+      if (decidiendo.current) guardarMientrasDecide()
+      else if (temporizador.current !== null) escribir()
     }
     const alCambiarDeVista = () => {
       if (document.visibilityState === "hidden") yaMismo()
@@ -149,7 +165,7 @@ export function useBorrador({ campo, id, valor, guardado, caja }: OpcionesDeBorr
       document.removeEventListener("visibilitychange", alCambiarDeVista)
       yaMismo()
     }
-  }, [escribir])
+  }, [escribir, guardarMientrasDecide])
 
   // After the commit that put the text in the box (the box may mount in that same commit).
   useEffect(() => {
