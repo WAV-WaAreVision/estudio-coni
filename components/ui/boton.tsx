@@ -42,6 +42,10 @@ export function Boton({
   }
 
   const conPrecio = precio !== undefined && precio !== "" && !cargando
+  // Chrome and Safari separate flex items with a space in the accessible name («Hacer el carrusel , cuesta»), so a
+  // text label gets its whole name in one string. Only a label made of nodes falls back to the hidden «, cuesta».
+  const etiqueta = conPrecio ? textoPlano(children) : null
+  const nombre = conPrecio && etiqueta !== null ? `${etiqueta}, cuesta ${precio}` : undefined
 
   const derecha = cargando ? (
     <PuntoTrabajando />
@@ -60,6 +64,7 @@ export function Boton({
       {...resto}
       ref={ref}
       type={type}
+      aria-label={nombre ?? resto["aria-label"]}
       aria-disabled={inactivo || undefined}
       aria-busy={cargando || undefined}
       onClick={alTocar}
@@ -67,9 +72,15 @@ export function Boton({
       className={cn(clasesDeBoton({ variante, tamano }), conPrecio && "flex-wrap gap-y-0.5", className)}
     >
       <span className="etiqueta-de-boton inline-flex items-center gap-2">{children}</span>
-      {/* The name reads «Hacer los guiones (3), cuesta cerca de US$ 1,50»: children are nodes, not a string, so an
-          aria-label cannot be built here, and it would replace the content's name. */}
-      {conPrecio ? <span className="sr-only">, cuesta</span> : null} {derecha}
+      {conPrecio && nombre === undefined ? <span className="sr-only">, cuesta</span> : null} {derecha}
     </button>
   )
+}
+
+/** The label as one string when it is only text and numbers (`Hacer los guiones ({n})`), or null when it holds nodes. */
+function textoPlano(contenido: ReactNode): string | null {
+  if (typeof contenido === "string" || typeof contenido === "number") return String(contenido)
+  if (!Array.isArray(contenido)) return null
+  const partes = contenido.map(textoPlano)
+  return partes.every((parte) => parte !== null) ? partes.join("") : null
 }

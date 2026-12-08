@@ -135,6 +135,20 @@ describe("Boton", () => {
     expect(boton).toHaveClass("flex-wrap")
   })
 
+  it("names a priced button in one text run, so no browser puts a space before the comma between flex items", () => {
+    const cuantas = 3
+    const { rerender } = render(<Boton precio="cerca de US$ 0,50">Hacer el carrusel</Boton>)
+    expect(screen.getByRole("button")).toHaveAttribute("aria-label", "Hacer el carrusel, cuesta cerca de US$ 0,50")
+    rerender(<Boton precio="cerca de US$ 1,50">Hacer los guiones ({cuantas})</Boton>)
+    expect(screen.getByRole("button")).toHaveAttribute("aria-label", "Hacer los guiones (3), cuesta cerca de US$ 1,50")
+    rerender(
+      <Boton cargando precio="cerca de US$ 1,50">
+        Hacer los guiones ({cuantas})
+      </Boton>,
+    )
+    expect(screen.getByRole("button")).not.toHaveAttribute("aria-label")
+  })
+
   it("says no cost while loading, when the working dot takes the price's place", () => {
     render(
       <Boton cargando precio="cerca de US$ 1,50">
