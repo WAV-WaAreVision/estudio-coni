@@ -32,6 +32,35 @@ function claudeResponde(opciones: unknown[], estado = 200): void {
   )
 }
 
+/** An answer Claude bills for but the Taller cannot use: a refusal, or a text that breaks the schema. */
+function claudeCobraSinServir(respuesta: { stop_reason: string; texto: string }): void {
+  servidor.use(
+    http.post(URL_CLAUDE, () => {
+      llamadas += 1
+      return HttpResponse.json({
+        id: "msg_taller",
+        type: "message",
+        role: "assistant",
+        model: "claude-opus-5-5",
+        content: [{ type: "text", text: respuesta.texto }],
+        stop_reason: respuesta.stop_reason,
+        stop_sequence: null,
+        usage: USO,
+      })
+    }),
+  )
+}
+
+async function cobroDeLaFalla(rondaId: string) {
+  const { rows } = await pool.query(
+    `select g.estado, g.real_usd > 0 as cobrada,
+            (select count(*)::int from public.opciones_taller o where o.ronda_id = $1) as opciones
+       from public.gastos g where g.paso = 'taller'`,
+    [rondaId],
+  )
+  return rows
+}
+
 function deps(almacen = almacenEnMemoria()): DepsDelTaller {
   return {
     db: clienteDeServicio(),
@@ -139,6 +168,22 @@ describe("generarRonda", () => {
       [rondaId],
     )
     expect(rows[0]).toEqual({ ronda: "generando", gasto: "liberado" })
+  })
+
+  it("confirms what Claude billed when it refuses: one call, no options and the spend counted", async () => {
+    const { rondaId } = await ronda()
+    claudeCobraSinServir({ stop_reason: "refusal", texto: "" })
+    await expect(generarRonda(deps(), { rondaId, intento: 1 })).rejects.toThrow()
+    expect(llamadas).toBe(1)
+    expect(await cobroDeLaFalla(rondaId)).toEqual([{ estado: "confirmado", cobrada: true, opciones: 0 }])
+  })
+
+  it("confirms what Claude billed when its answer breaks the schema", async () => {
+    const { rondaId } = await ronda()
+    claudeCobraSinServir({ stop_reason: "end_turn", texto: JSON.stringify({ opciones: "ninguna" }) })
+    await expect(generarRonda(deps(), { rondaId, intento: 1 })).rejects.toThrow()
+    expect(llamadas).toBe(1)
+    expect(await cobroDeLaFalla(rondaId)).toEqual([{ estado: "confirmado", cobrada: true, opciones: 0 }])
   })
 
   it("fails the round with the limit text when the month is at its hard limit", async () => {

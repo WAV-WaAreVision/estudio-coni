@@ -105,13 +105,27 @@ interface PasoPagado<T> {
   paso: string
   estimadoUsd: number
   llamar: () => Promise<{ datos: T; realUsd: number }>
+  /** What a failed call was billed (Claude bills a refusal, a cut or an unreadable answer); 0 when nothing was. */
+  cobroDeFalla?: (error: unknown) => number
+}
+
+/** Never masks the failure that brought us here: a failure closing the spend is logged, then the caller rethrows. */
+async function cerrarTrasFalla(db: Db, clave: string, cobradoUsd: number): Promise<void> {
+  try {
+    if (cobradoUsd > 0) await confirmarGasto(db, clave, redondear(cobradoUsd))
+    else await liberarGasto(db, clave)
+  } catch (cierre) {
+    console.error(
+      `No pude cerrar el gasto ${clave} (US$ ${cobradoUsd.toFixed(4)}): ${cierre instanceof Error ? cierre.message : String(cierre)}. Revísalo en la tabla gastos.`,
+    )
+  }
 }
 
 /**
  * One paid provider call: reserve against the monthly limit, call, keep the result in the store (when the step names a
  * file) and only then confirm the real cost. The reservation key is new on every attempt: reserving an old key returns the old row, even a
- * released one, and the retry would run unmetered. A failed call releases its reservation; a call that was paid for
- * is confirmed even when keeping its result fails.
+ * released one, and the retry would run unmetered. A failed call releases its reservation unless the step says it was
+ * billed anyway, which confirms that amount; a call that was paid for is confirmed even when keeping its result fails.
  */
 export async function pagarPaso<T>(
   ctx: ContextoDePago,
@@ -132,7 +146,7 @@ export async function pagarPaso<T>(
   try {
     resultado = await paso.llamar()
   } catch (error) {
-    await liberarGasto(db, clave)
+    await cerrarTrasFalla(db, clave, paso.cobroDeFalla?.(error) ?? 0)
     throw error
   }
   const realUsd = redondear(resultado.realUsd)

@@ -13,7 +13,13 @@ import { falloDeBase, pagadoAntesEn, pagarPaso, redondear } from "@/lib/ingesta/
 import { contextoEditorial } from "@/lib/motor/semanal"
 import { TEXTO_LIMITE } from "@/lib/presupuesto/limite"
 import type { Almacen } from "@/lib/proveedores/almacen"
-import { costoClaude, escribirOpcionesTaller, MODELO_POR_TAREA, salidaDelTaller } from "@/lib/proveedores/anthropic"
+import {
+  cobroDeFalla,
+  costoClaude,
+  escribirOpcionesTaller,
+  MODELO_POR_TAREA,
+  salidaDelTaller,
+} from "@/lib/proveedores/anthropic"
 import type { Database, Json } from "@/lib/supabase/database.types"
 
 type Db = SupabaseClient<Database>
@@ -156,6 +162,10 @@ export async function generarRonda(
           })
           const costoUsd = costoClaude(r.uso, MODELO_POR_TAREA.escribirOpcionesTaller.modelo)
           return { datos: { propuestas: r.propuestas, costoUsd }, realUsd: costoUsd }
+        },
+        cobroDeFalla: (e) => {
+          const c = cobroDeFalla(e)
+          return c ? costoClaude(c.uso, c.modelo) : 0
         },
       },
     )

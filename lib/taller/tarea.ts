@@ -4,6 +4,8 @@ import { leerPausasAbiertas } from "@/lib/datos/pausas"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PausaDeProveedor, textoDePausa } from "@/lib/dominio/pausas"
 import { alFallarDeTarea, type DepsFalla } from "@/lib/produccion/fallas"
+import { decisionDeReintento } from "@/lib/produccion/reintentos"
+import { cobroDeFalla } from "@/lib/proveedores/anthropic"
 import type { Database } from "@/lib/supabase/database.types"
 import { type DepsDelTaller, generarRonda, marcarFallida, type ResultadoDeRonda } from "./generar"
 
@@ -17,6 +19,14 @@ export function motivoDeFalla(error: unknown): string {
   if (error instanceof FallaDeConfiguracion) return "Claude todavía no está conectado. WAV ya está avisado."
   if (error instanceof PausaDeProveedor) return error.message
   return MOTIVO_DE_FALLA
+}
+
+/**
+ * The shared decision, plus any failure Claude billed (an answer that breaks the schema too): asking again would pay
+ * again for what is most likely the same answer, and Coni can retry the round herself.
+ */
+export function decisionDeReintentoDelTaller(error: unknown): { skipRetrying: true } | undefined {
+  return decisionDeReintento(error) ?? (cobroDeFalla(error) ? { skipRetrying: true } : undefined)
 }
 
 /**
