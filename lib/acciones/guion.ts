@@ -8,7 +8,6 @@ import {
   leerPieza,
   leerProduccion,
   leerSecreto,
-  liberarGasto,
   reservarGasto,
   revisionAJson,
 } from "@/lib/datos/repositorio"
@@ -29,6 +28,7 @@ import {
   revisarLinkedinSiHay,
   sinLinkedin,
 } from "@/lib/dominio/revision"
+import { cerrarTrasFalla } from "@/lib/ingesta/gasto-material"
 import { abrirPausa } from "@/lib/pausas/abrir"
 import { TEXTO_LIMITE } from "@/lib/presupuesto/limite"
 import { huellaDelGuion } from "@/lib/produccion/voz"
@@ -264,9 +264,8 @@ async function juzgarConClaude(
   } catch (error) {
     // An answer Claude could not give us (a refusal, a cut, out of the schema) was billed all the same: it counts
     // against the limit. Nothing billed, nothing to pay.
-    const cobrado = costoDeFallaDeClaude(error)
-    if (cobrado > 0) await confirmarGasto(servicio, clave, Number(cobrado.toFixed(4)))
-    else await liberarGasto(servicio, clave)
+    // Closing never masks the failure she should read: a closing that fails is logged.
+    await cerrarTrasFalla(servicio, clave, costoDeFallaDeClaude(error))
     // A paused Claude: the pause opens (WAV emailed once) and she reads its text, not ERROR_REVISION.
     if (error instanceof PausaDeProveedor) {
       await abrirPausa({ db: servicio, avisos: deps.avisos() }, error)

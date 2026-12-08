@@ -17,7 +17,7 @@ import type { Database } from "@/lib/supabase/database.types"
 import coniConfig from "../fixtures/coni.config.json"
 import { servidor } from "../msw"
 import { pool, sinLimiteFijado } from "./db"
-import { clienteDeServicio } from "./servicio"
+import { clienteDeServicio, servicioQueFallaEn } from "./servicio"
 import { clienteDeConi, clienteDelMantenedor } from "./sesion-coni"
 import { ajustarPieza, borrarSembrado, leerFila, sembrarPieza } from "./siembra"
 
@@ -358,28 +358,48 @@ describe("editarGuion", () => {
     const id = await pieza()
     const { version, guion } = await leerFila(id)
     claudeRevisa()
-    const real = clienteDeServicio()
-    const servicioQueFallaAlConfirmar = new Proxy(real, {
-      get(destino, propiedad) {
-        if (propiedad === "rpc") {
-          return (funcion: string, ...resto: unknown[]) =>
-            funcion === "confirmar_gasto"
-              ? Promise.resolve({ data: null, error: { message: "sin conexión" } })
-              : Reflect.apply(destino.rpc, destino, [funcion, ...resto])
-        }
-        const valor = Reflect.get(destino, propiedad)
-        return typeof valor === "function" ? valor.bind(destino) : valor
-      },
-    })
 
     const resultado = await editarGuion(
-      { ...deps(), servicio: () => servicioQueFallaAlConfirmar },
+      { ...deps(), servicio: () => servicioQueFallaEn("confirmar_gasto") },
       { piezaId: id, version, guion: GUION_VALIDO, texto: TEXTO_VALIDO },
     )
 
     expect(resultado.ok).toBe(false)
     expect((await gastosDe(id)).map((g) => g.estado)).toEqual(["reservado"])
     expect(await leerFila(id)).toMatchObject({ guion, version })
+  })
+
+  it("still shows the review error when releasing the spend of a failed review fails", async () => {
+    const id = await pieza()
+    const { version } = await leerFila(id)
+    servidor.use(http.post(URL_CLAUDE, () => HttpResponse.json({ error: { type: "api_error" } }, { status: 500 })))
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+
+    const resultado = await editarGuion(
+      { ...deps(), servicio: () => servicioQueFallaEn("liberar_gasto") },
+      { piezaId: id, version, guion: GUION_VALIDO, texto: TEXTO_VALIDO },
+    )
+
+    expect(resultado).toMatchObject({ ok: false, error: expect.stringContaining("revisar") })
+    expect((await gastosDe(id)).map((g) => g.estado)).toEqual(["reservado"])
+  })
+
+  it("still shows the Claude pause when releasing the spend of the paused review fails", async () => {
+    const id = await pieza()
+    const { version } = await leerFila(id)
+    servidor.use(
+      http.post(URL_CLAUDE, () =>
+        HttpResponse.json({ type: "error", error: { type: "billing_error", message: "billing" } }, { status: 402 }),
+      ),
+    )
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+
+    const resultado = await editarGuion(
+      { ...deps(), servicio: () => servicioQueFallaEn("liberar_gasto") },
+      { piezaId: id, version, guion: GUION_VALIDO, texto: TEXTO_VALIDO },
+    )
+
+    expect(resultado).toMatchObject({ ok: false, error: TEXTO_PAUSA.claude })
   })
 
   it("refuses a script or a caption over the limit before calling Claude", async () => {

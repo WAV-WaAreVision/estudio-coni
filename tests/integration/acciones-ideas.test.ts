@@ -294,6 +294,22 @@ describe("proponerIdea", () => {
     expect(await gastosDeIdeas()).toMatchObject([{ estado: "reservado" }])
   })
 
+  it("still lets her choose by hand when confirming what a refusal was billed fails", async () => {
+    claudeResponde({}, { stop_reason: "refusal" })
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+
+    const resultado = await proponerIdea(
+      { ...deps(), servicio: () => servicioQueFallaEn("confirmar_gasto") },
+      { gancho: "Una idea propia suficientemente larga.", tema: "" },
+    )
+
+    expect(resultado).toEqual({
+      ok: false,
+      error: "No pude proponerte el pilar ahora. Elígelo tú y confirma las alertas.",
+    })
+    expect(await gastosDeIdeas()).toMatchObject([{ estado: "reservado" }])
+  })
+
   it("opens the Claude pause and shows its text when the proposal meets one", async () => {
     servidor.use(
       http.post(URL_CLAUDE, () =>

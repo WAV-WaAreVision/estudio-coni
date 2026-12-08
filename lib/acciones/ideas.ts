@@ -2,19 +2,14 @@ import type Anthropic from "@anthropic-ai/sdk"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
 import { pilaresElegibles } from "@/lib/datos/pilares"
-import {
-  confirmarGasto,
-  leerGuiaVigente,
-  leerSecreto,
-  liberarGasto,
-  reservarGastoGeneral,
-} from "@/lib/datos/repositorio"
+import { confirmarGasto, leerGuiaVigente, leerSecreto, reservarGastoGeneral } from "@/lib/datos/repositorio"
 import { ESTIMADO_CLASIFICAR_USD } from "@/lib/dominio/estimados"
 import { Falla } from "@/lib/dominio/falla"
 import { MAXIMO_DE_IDEAS } from "@/lib/dominio/ideas"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
 import { anguloPorSlug } from "@/lib/dominio/pilares"
 import { TIPOS_DE_ALERTA } from "@/lib/dominio/revision"
+import { cerrarTrasFalla } from "@/lib/ingesta/gasto-material"
 import { abrirPausa } from "@/lib/pausas/abrir"
 import { TEXTO_LIMITE } from "@/lib/presupuesto/limite"
 import {
@@ -185,9 +180,8 @@ export function proponerIdea(deps: DepsIdeas, entrada: unknown): Promise<Resulta
     } catch (error) {
       // An answer Claude could not give us (a refusal, a cut, out of the schema) was billed all the same: it counts
       // against the limit. Nothing billed, nothing to pay.
-      const cobrado = costoDeFallaDeClaude(error)
-      if (cobrado > 0) await confirmarGasto(servicio, clave, Number(cobrado.toFixed(4)))
-      else await liberarGasto(servicio, clave)
+      // Closing never masks the failure she should read: a closing that fails is logged.
+      await cerrarTrasFalla(servicio, clave, costoDeFallaDeClaude(error))
       // A paused Claude: the pause opens (WAV emailed once) and she reads its text, not "try again".
       if (error instanceof PausaDeProveedor) {
         await abrirPausa({ db: servicio, avisos: deps.avisos() }, error)

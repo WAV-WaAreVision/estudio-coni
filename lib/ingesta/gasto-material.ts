@@ -114,7 +114,7 @@ interface PasoPagado<T> {
 }
 
 /** Never masks the failure that brought us here: a failure closing the spend is logged, then the caller rethrows. */
-async function cerrarTrasFalla(db: Db, clave: string, cobradoUsd: number): Promise<void> {
+export async function cerrarTrasFalla(db: Db, clave: string, cobradoUsd: number): Promise<void> {
   try {
     if (cobradoUsd > 0) await confirmarGasto(db, clave, redondear(cobradoUsd))
     else await liberarGasto(db, clave)
