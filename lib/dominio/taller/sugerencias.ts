@@ -4,6 +4,9 @@ import { NOMBRE_DE_RED, type RedDelTaller } from "./seleccion"
 
 /** Coni's own combinations before the Taller suggests pairs (spec, «después de unas 10 combinaciones mías»). */
 export const COMBINACIONES_PARA_SUGERIR = 10
+
+/** The heading of the week's suggestions: the focus lands there when she dismisses a card. */
+export const ID_DE_LAS_SUGERENCIAS = "taller-sugerencias"
 /** Mirrors the check on `taller_sugerencias.razon` (migration 20261208000600). */
 export const LARGO_MAXIMO_DE_RAZON = 300
 

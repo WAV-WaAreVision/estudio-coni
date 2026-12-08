@@ -1,13 +1,14 @@
 "use client"
 
 import Link from "next/link"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Boton } from "@/components/ui/boton"
 import { clasesDeBoton } from "@/components/ui/clases-de-boton"
 import { LineaDeError } from "@/components/ui/linea-de-error"
 import { useAccion } from "@/components/use-accion"
 import type { SugerenciaDelTaller } from "@/lib/datos/taller"
 import { rutaDeSugerencia } from "@/lib/dominio/taller/seleccion"
+import { ID_DE_LAS_SUGERENCIAS } from "@/lib/dominio/taller/sugerencias"
 import { descartarSugerenciaAccion } from "./acciones"
 
 /**
@@ -17,11 +18,12 @@ import { descartarSugerenciaAccion } from "./acciones"
 export function TarjetaDeSugerencia({ sugerencia }: { sugerencia: SugerenciaDelTaller }) {
   const { pendiente, error, ejecutar } = useAccion()
   const [descartada, setDescartada] = useState(false)
+  const tarjeta = useRef<HTMLLIElement>(null)
   if (descartada) return null
   const [a, b] = sugerencia.temas
   const par = `${a.nombre} con ${b.nombre}`
   return (
-    <li className="grid">
+    <li ref={tarjeta} className="grid">
       <article className="grid h-full content-start gap-3 rounded-panel bg-piedra p-5 shadow-relieve-alto">
         {sugerencia.exploracion ? <p className="text-meta font-semibold text-apagado">Algo distinto</p> : null}
         <h3 className="text-pieza text-balance">{`${a.nombre} + ${b.nombre}`}</h3>
@@ -41,7 +43,13 @@ export function TarjetaDeSugerencia({ sugerencia }: { sugerencia: SugerenciaDelT
             onClick={() =>
               ejecutar(
                 () => descartarSugerenciaAccion({ sugerenciaId: sugerencia.id }),
-                () => setDescartada(true),
+                () => {
+                  // The card leaves with the focus inside it: hand it to the section's heading, not to <body>.
+                  if (tarjeta.current?.contains(document.activeElement)) {
+                    document.getElementById(ID_DE_LAS_SUGERENCIAS)?.focus()
+                  }
+                  setDescartada(true)
+                },
               )
             }
           >

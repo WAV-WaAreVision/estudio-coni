@@ -1,4 +1,5 @@
 import { Seccion } from "@/components/seccion"
+import { ID_DE_LAS_SUGERENCIAS } from "@/lib/dominio/taller/sugerencias"
 import type { PanelDelTaller } from "@/lib/taller/panel"
 import { TarjetaDeSugerencia } from "./tarjeta-de-sugerencia"
 
@@ -15,7 +16,7 @@ export function SugerenciasDelTaller({ panel }: { panel: PanelDelTaller }) {
       {sugerencias.tipo === "umbral" ? (
         <p className="text-cuerpo text-apagado">{sugerencias.texto}</p>
       ) : (
-        <Seccion titulo="Combinaciones que podrían interesarte" id="taller-sugerencias" espacio="ninguno">
+        <Seccion titulo="Combinaciones que podrían interesarte" id={ID_DE_LAS_SUGERENCIAS} espacio="ninguno" enfocable>
           {sugerencias.lista.length > 0 ? (
             <ul aria-label="Sugerencias de esta semana" className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               {sugerencias.lista.map((s) => (

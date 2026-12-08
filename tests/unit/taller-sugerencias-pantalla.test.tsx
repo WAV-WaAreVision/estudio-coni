@@ -72,6 +72,15 @@ describe("SugerenciasDelTaller", () => {
     expect(descartar).toHaveBeenCalledWith({ sugerenciaId: "s2" })
   })
 
+  it("gives the focus to the section's heading when the card she dismissed goes away", async () => {
+    render(<SugerenciasDelTaller panel={LISTAS} />)
+    const boton = screen.getByRole("button", { name: "No me interesa Autocuidado con Liderazgo femenino" })
+    boton.focus()
+    fireEvent.click(boton)
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(1))
+    expect(screen.getByRole("heading", { name: "Combinaciones que podrían interesarte" })).toHaveFocus()
+  })
+
   it("says there is nothing more this week when no suggestion is open", () => {
     render(<SugerenciasDelTaller panel={{ sugerencias: { tipo: "listas", lista: [] }, balance: [] }} />)
     expect(screen.getByText(SIN_MAS_SUGERENCIAS)).toBeInTheDocument()
