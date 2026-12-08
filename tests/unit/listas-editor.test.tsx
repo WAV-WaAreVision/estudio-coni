@@ -290,6 +290,25 @@ describe("EditorDeLista, the description's draft (28d)", () => {
     })
   })
 
+  it("puts what she typed while it saved on the description as it was saved, without its outer spaces", async () => {
+    let responder: (respuesta: Respuesta) => void = () => {}
+    acciones.cambiarListaAccion.mockImplementationOnce(
+      () =>
+        new Promise<Respuesta>((resolver) => {
+          responder = resolver
+        }),
+    )
+    montarGancho()
+    const descripcion = abrirMito()
+    fireEvent.change(descripcion, { target: { value: `  ${TEXTO}` } })
+    fireEvent.click(botonGuardar())
+    await waitFor(() => expect(acciones.cambiarListaAccion).toHaveBeenCalled())
+    fireEvent.change(descripcion, { target: { value: `  ${TEXTO} Y lo cambia.` } })
+    responder({ ok: true })
+    await waitFor(() => expect(screen.queryByLabelText(TEXTOS_DE_LISTAS.descripcion)).toBeNull())
+    expect(JSON.parse(window.localStorage.getItem(CLAVE) ?? "null")).toMatchObject({ base: TEXTO })
+  })
+
   it("keeps the draft of a value whose key is «nuevo» apart from the add form's", async () => {
     render(
       <EditorDeLista

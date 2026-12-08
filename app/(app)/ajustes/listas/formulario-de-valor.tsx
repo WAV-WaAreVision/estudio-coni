@@ -80,8 +80,9 @@ export function FormularioDeValor({
       return
     }
     const enviada = descripcion
-    // What the next form of this id opens with: a new value's form starts empty, an edit with what was saved.
-    const guardadaAhora = esNuevo ? "" : enviada
+    // What the next form of this id opens with: a new value's form starts empty, an edit with what was saved (the
+    // list keeps the description trimmed).
+    const guardadaAhora = esNuevo ? "" : enviada.trim()
     alGuardar(
       {
         etiqueta,
