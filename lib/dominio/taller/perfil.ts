@@ -159,7 +159,9 @@ export function aprender(h: Historial): Perfil {
     const [a, b] = idea.temas
     if (idea.temas.length !== 2 || a === undefined || b === undefined) continue
     if (idea.estado === "descartada") sumar(pares, clave(a, b), { negativo: PESO_DEL_MOTOR })
-    else if (idea.estado === "usada" || idea.fijada) sumar(pares, clave(a, b), { positivo: PESO_DEL_MOTOR })
+    // Pinned counts only while still an idea: an archived one is neutral even if it stayed pinned (spec section 1).
+    else if (idea.estado === "usada" || (idea.estado === "idea" && idea.fijada))
+      sumar(pares, clave(a, b), { positivo: PESO_DEL_MOTOR })
   }
   for (const [a, b] of h.sugerenciasDescartadas) sumar(pares, clave(a, b), { negativo: 1 })
 

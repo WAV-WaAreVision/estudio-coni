@@ -81,6 +81,11 @@ describe("aprender: pairs", () => {
     expect(perfil.pares.has("a|c")).toBe(false)
   })
 
+  it("keeps an archived engine idea neutral even when it was pinned", () => {
+    const perfil = aprender(historial({ ideasDelMotor: [{ temas: ["a", "b"], estado: "archivada", fijada: true }] }))
+    expect(perfil.pares.has("a|b")).toBe(false)
+  })
+
   it("counts a suggestion she discarded against its pair, once per discard", () => {
     const perfil = aprender(
       historial({
