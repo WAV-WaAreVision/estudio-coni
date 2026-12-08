@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { ZONA_DE_LA_BIBLIOTECA } from "@/lib/dominio/biblioteca/fechas"
 import { lunesDeLaSemana } from "@/lib/dominio/metricas"
 import { CONI, como, comoConi, comoMantenedor, comoOtra, fallaCon, pool } from "./db"
-import { LUNES, limpiarTaller, sembrarPar, sugerencia, tema } from "./taller-siembra"
+import { LUNES, limpiarTaller, sembrarCuatroTemas, sembrarPar, sugerencia, tema } from "./taller-siembra"
 
 beforeEach(limpiarTaller)
 afterEach(limpiarTaller)
@@ -26,6 +26,18 @@ describe("taller_sugerencias", () => {
       expect((await c.query(GUARDAR, [lista])).rows[0].n).toBe(0)
       const { rows } = await c.query("select temas, estado, exploracion from public.taller_sugerencias")
       expect(rows).toEqual([{ temas: [impostor, tdah].sort(), estado: "nueva", exploracion: false }])
+    })
+  })
+
+  it("keeps the week's first set when a second tab saves a different set the same week", async () => {
+    const { impostor, tdah, liderazgo, autocuidado } = await sembrarCuatroTemas()
+    const primera = JSON.stringify([{ temas: [impostor, tdah], razon: "Primera pestaña." }])
+    const segunda = JSON.stringify([{ temas: [liderazgo, autocuidado], razon: "Segunda pestaña." }])
+    await como(comoConi, async (c) => {
+      expect((await c.query(GUARDAR, [primera])).rows[0].n).toBe(1)
+      expect((await c.query(GUARDAR, [segunda])).rows[0].n).toBe(0)
+      const { rows } = await c.query("select razon from public.taller_sugerencias")
+      expect(rows).toEqual([{ razon: "Primera pestaña." }])
     })
   })
 

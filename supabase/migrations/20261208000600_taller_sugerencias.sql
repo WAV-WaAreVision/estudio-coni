@@ -44,8 +44,8 @@ language sql stable set search_path = '' as $$
   select date_trunc('week', now() at time zone 'America/Santiago')::date
 $$;
 
--- The current week's suggestions, sorted pair by pair here; a pair already stored that week is skipped. Returns how
--- many rows it inserted. Every pair must be two different live topics, or nothing is stored. The origin is always
+-- The current week's suggestions, sorted pair by pair here; a week that already has its set keeps it and stores
+-- nothing more. Returns how many rows it inserted. Every pair must be two different live topics, or nothing is stored. The origin is always
 -- `aprendizaje`: `vigilancia` belongs to change 24's own writer, never to the client.
 create function public.guardar_sugerencias(p_sugerencias jsonb)
 returns int
@@ -70,6 +70,11 @@ begin
            end
   ) then
     raise exception 'sugerencias_invalidas';
+  end if;
+  -- Two tabs computing the week at once: the second waits here, then finds the first one's set and keeps it whole.
+  perform pg_advisory_xact_lock(hashtext('taller_sugerencias:' || public.semana_del_taller()));
+  if exists (select 1 from public.taller_sugerencias where semana = public.semana_del_taller()) then
+    return 0;
   end if;
   insert into public.taller_sugerencias (semana, temas, razon, exploracion, origen, puntaje)
   select public.semana_del_taller(),
