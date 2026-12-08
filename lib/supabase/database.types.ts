@@ -4598,6 +4598,15 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      guardar_opciones_taller: {
+        Args: {
+          p_costo: number
+          p_intento: number
+          p_opciones: Json
+          p_ronda: string
+        }
+        Returns: boolean
+      }
       guardar_secreto: {
         Args: { p_nombre: string; p_valor: string }
         Returns: undefined
@@ -4889,6 +4898,11 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      pedir_combinacion: {
+        Args: { p_entrada: string; p_idea_origen?: string; p_temas: string[] }
+        Returns: Json
+      }
+      pedir_mas_opciones: { Args: { p_combinacion: string }; Returns: string }
       pilares_automaticos_de_tema: {
         Args: { p_filas: Json; p_tema: string }
         Returns: number
@@ -4989,6 +5003,7 @@ export type Database = {
         Returns: boolean
       }
       reintentar_material: { Args: { p_id: string }; Returns: undefined }
+      reintentar_ronda: { Args: { p_ronda: string }; Returns: number }
       renombrar_categoria: {
         Args: { p_id: string; p_nombre: string }
         Returns: undefined
