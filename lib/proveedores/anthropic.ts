@@ -35,6 +35,7 @@ export { leerTextoEnImagenes, type TextoLeido } from "./anthropic/lectura"
 export {
   cobroDeFalla,
   costoClaude,
+  costoDeFallaDeClaude,
   MODELO_POR_TAREA,
   type ModeloClaude,
   modeloQueCobra,

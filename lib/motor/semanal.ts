@@ -21,6 +21,7 @@ import type { Almacen } from "@/lib/proveedores/almacen"
 import {
   type CruceParaTeoria,
   costoClaude,
+  costoDeFallaDeClaude,
   escribirTeorias,
   MODELO_POR_TAREA,
   type TeoriaDelMotor,
@@ -323,6 +324,8 @@ async function escribirPorLotes(
       if (!(error instanceof Error)) throw error
       // A paused Claude refuses every batch that follows: the run fails and its onFailure opens the pause.
       if (error instanceof PausaDeProveedor) throw error
+      // An answer Claude billed but we could not use was confirmed as spent: the run's cost says so too.
+      costo += costoDeFallaDeClaude(error)
       primerError ??= error
       lotesFallidos.push({ cruces: ids, error: detalleTecnico(error) })
       descartadas.push(...ids.map((cruceId) => ({ cruceId, razon: RAZON_DE_LOTE_FALLIDO })))

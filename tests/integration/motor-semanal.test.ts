@@ -8,7 +8,7 @@ import { almacenEnMemoria } from "@/lib/proveedores/almacen"
 import { type NotificadorEnMemoria, notificadorEnMemoria } from "@/lib/proveedores/avisos"
 import { servidor } from "../msw"
 import { CONI, pool, sinLimiteFijado } from "./db"
-import { URL_CLAUDE, USO } from "./procesar-comun"
+import { COSTO_CLAUDE, URL_CLAUDE, USO } from "./procesar-comun"
 import { clienteDeServicio } from "./servicio"
 
 afterAll(() => pool.end())
@@ -433,6 +433,63 @@ describe("correrMotor", () => {
     expect(await contar("select count(*) as n from public.gastos where paso = 'motor' and estado = 'reservado'")).toBe(
       0,
     )
+  })
+
+  it("confirms what Claude billed for a batch whose answer broke the schema, instead of releasing it", async () => {
+    await ochoTemas()
+    simularClaude()
+    let llamada = 0
+    servidor.use(
+      http.post(URL_CLAUDE, () => {
+        llamada += 1
+        if (llamada !== 2) return undefined
+        return HttpResponse.json({
+          id: "msg_prueba",
+          type: "message",
+          role: "assistant",
+          model: "claude-opus-5-5",
+          content: [{ type: "text", text: JSON.stringify({ teorias: "no es una lista" }) }],
+          stop_reason: "end_turn",
+          stop_sequence: null,
+          usage: USO,
+        })
+      }),
+    )
+
+    const r = await correrMotor(deps(), { semana: SEMANA, manual: false })
+
+    expect(r.resultado).toBe("lista")
+    const gastos = await pool.query<{ estado: string; real_usd: string }>(
+      "select estado, real_usd::text from public.gastos where paso = 'motor'",
+    )
+    expect(gastos.rows).toHaveLength(3)
+    expect(gastos.rows.every((g) => g.estado === "confirmado" && Number(g.real_usd) === COSTO_CLAUDE)).toBe(true)
+  })
+
+  it("counts what Claude billed for a failed batch in the run's cost, as the spend does", async () => {
+    await ochoTemas()
+    simularClaude()
+    let llamada = 0
+    servidor.use(
+      http.post(URL_CLAUDE, () => {
+        llamada += 1
+        if (llamada !== 2) return undefined
+        return HttpResponse.json({
+          id: "msg_prueba",
+          type: "message",
+          role: "assistant",
+          model: "claude-opus-5-5",
+          content: [{ type: "text", text: "{" }],
+          stop_reason: "max_tokens",
+          stop_sequence: null,
+          usage: USO,
+        })
+      }),
+    )
+
+    await correrMotor(deps(), { semana: SEMANA, manual: false })
+
+    expect(Number((await corrida())?.costo_usd)).toBeCloseTo(3 * COSTO_CLAUDE, 4)
   })
 
   it("rethrows a Claude pause met in a later batch, so the pause opens, instead of keeping the run", async () => {

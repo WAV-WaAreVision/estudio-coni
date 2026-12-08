@@ -2,7 +2,14 @@
 import Anthropic from "@anthropic-ai/sdk"
 import { HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
-import { cobroDeFalla, MODELO_POR_TAREA, proponerPilaresPorRed, RespuestaCortada } from "@/lib/proveedores/anthropic"
+import {
+  cobroDeFalla,
+  costoClaude,
+  costoDeFallaDeClaude,
+  MODELO_POR_TAREA,
+  proponerPilaresPorRed,
+  RespuestaCortada,
+} from "@/lib/proveedores/anthropic"
 import { PILARES_DE_PRUEBA } from "../fixtures/pilares"
 import { servidor } from "../msw"
 
@@ -171,6 +178,19 @@ describe("proponerPilaresPorRed", () => {
       const error = await proponerPilaresPorRed(entrada()).catch((e: unknown) => e)
       expect(error).toBeInstanceOf(Error)
       expect(cobroDeFalla(error)).toBeNull()
+    })
+
+    it("prices the billed answer behind a failure at the rates of the model that served it", async () => {
+      respondiendo({ temas: "no es una lista" })
+      const error = await proponerPilaresPorRed(entrada()).catch((e: unknown) => e)
+      expect(costoDeFallaDeClaude(error)).toBeCloseTo(costoClaude(USO, "claude-sonnet-5-5"), 10)
+    })
+
+    it("prices a failure as zero when Claude never answered", async () => {
+      servidor.use(http.post(URL_MENSAJES, () => HttpResponse.json({ error: { type: "api_error" } }, { status: 500 })))
+      const error = await proponerPilaresPorRed(entrada()).catch((e: unknown) => e)
+      expect(costoDeFallaDeClaude(error)).toBe(0)
+      expect(costoDeFallaDeClaude("no es un error")).toBe(0)
     })
   })
 })

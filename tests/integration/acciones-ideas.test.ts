@@ -20,7 +20,7 @@ import { notificadorEnMemoria } from "@/lib/proveedores/avisos"
 import type { Database } from "@/lib/supabase/database.types"
 import { servidor } from "../msw"
 import { CONI, pool, sinLimiteFijado } from "./db"
-import { clienteDeServicio } from "./servicio"
+import { clienteDeServicio, servicioQueFallaEn } from "./servicio"
 import { clienteDeConi, clienteDelMantenedor } from "./sesion-coni"
 import { sembrarIdea, sembrarPieza } from "./siembra"
 
@@ -264,6 +264,50 @@ describe("proponerIdea", () => {
       error: "No pude proponerte el pilar ahora. Elígelo tú y confirma las alertas.",
     })
     expect(await gastosDeIdeas()).toMatchObject([{ estado: "liberado" }])
+  })
+
+  it("confirms what Claude billed for a refusal and lets her choose by hand", async () => {
+    claudeResponde({}, { stop_reason: "refusal" })
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+
+    const resultado = await proponerIdea(deps(), { gancho: "Una idea propia suficientemente larga.", tema: "" })
+
+    expect(resultado).toEqual({
+      ok: false,
+      error: "No pude proponerte el pilar ahora. Elígelo tú y confirma las alertas.",
+    })
+    expect(await gastosDeIdeas()).toMatchObject([
+      { estado: "confirmado", real: Number(costoClaude(USO, "claude-opus-5-5").toFixed(4)) },
+    ])
+  })
+
+  it("keeps a paid proposal reserved, never released, when confirming its spend fails", async () => {
+    claudeResponde(PROPUESTA)
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+
+    const resultado = await proponerIdea(
+      { ...deps(), servicio: () => servicioQueFallaEn("confirmar_gasto") },
+      { gancho: "Una idea propia suficientemente larga.", tema: "" },
+    )
+
+    expect(resultado.ok).toBe(false)
+    expect(await gastosDeIdeas()).toMatchObject([{ estado: "reservado" }])
+  })
+
+  it("still lets her choose by hand when confirming what a refusal was billed fails", async () => {
+    claudeResponde({}, { stop_reason: "refusal" })
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+
+    const resultado = await proponerIdea(
+      { ...deps(), servicio: () => servicioQueFallaEn("confirmar_gasto") },
+      { gancho: "Una idea propia suficientemente larga.", tema: "" },
+    )
+
+    expect(resultado).toEqual({
+      ok: false,
+      error: "No pude proponerte el pilar ahora. Elígelo tú y confirma las alertas.",
+    })
+    expect(await gastosDeIdeas()).toMatchObject([{ estado: "reservado" }])
   })
 
   it("opens the Claude pause and shows its text when the proposal meets one", async () => {

@@ -2,22 +2,23 @@ import type Anthropic from "@anthropic-ai/sdk"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
 import { pilaresElegibles } from "@/lib/datos/pilares"
-import {
-  confirmarGasto,
-  leerGuiaVigente,
-  leerSecreto,
-  liberarGasto,
-  reservarGastoGeneral,
-} from "@/lib/datos/repositorio"
+import { confirmarGasto, leerGuiaVigente, leerSecreto, reservarGastoGeneral } from "@/lib/datos/repositorio"
 import { ESTIMADO_CLASIFICAR_USD } from "@/lib/dominio/estimados"
 import { Falla } from "@/lib/dominio/falla"
 import { MAXIMO_DE_IDEAS } from "@/lib/dominio/ideas"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
 import { anguloPorSlug } from "@/lib/dominio/pilares"
 import { TIPOS_DE_ALERTA } from "@/lib/dominio/revision"
+import { cerrarTrasFalla } from "@/lib/ingesta/gasto-material"
 import { abrirPausa } from "@/lib/pausas/abrir"
 import { TEXTO_LIMITE } from "@/lib/presupuesto/limite"
-import { clasificarIdea, costoClaude, MODELO_POR_TAREA, type PropuestaDeIdea } from "@/lib/proveedores/anthropic"
+import {
+  clasificarIdea,
+  costoClaude,
+  costoDeFallaDeClaude,
+  MODELO_POR_TAREA,
+  type PropuestaDeIdea,
+} from "@/lib/proveedores/anthropic"
 import type { Notificador } from "@/lib/proveedores/avisos"
 import type { Database } from "@/lib/supabase/database.types"
 import { aResultado, type Resultado } from "./resultado"
@@ -167,19 +168,20 @@ export function proponerIdea(deps: DepsIdeas, entrada: unknown): Promise<Resulta
     })
     if (reserva.limite) throw new Falla(TEXTO_LIMITE)
 
+    let clasificada: Awaited<ReturnType<typeof clasificarIdea>>
     try {
-      const { propuesta, uso } = await clasificarIdea({
+      clasificada = await clasificarIdea({
         cliente: deps.crearClaude(llave),
         guia: guia.texto,
         gancho: idea.data.gancho,
         tema: idea.data.tema,
         pilares,
       })
-      await confirmarGasto(servicio, clave, Number(costoClaude(uso, MODELO_POR_TAREA.clasificarIdea.modelo).toFixed(4)))
-      return { propuesta }
     } catch (error) {
-      // Nothing was proposed, so nothing was spent that she should pay against the limit.
-      await liberarGasto(servicio, clave)
+      // An answer Claude could not give us (a refusal, a cut, out of the schema) was billed all the same: it counts
+      // against the limit. Nothing billed, nothing to pay.
+      // Closing never masks the failure she should read: a closing that fails is logged.
+      await cerrarTrasFalla(servicio, clave, costoDeFallaDeClaude(error))
       // A paused Claude: the pause opens (WAV emailed once) and she reads its text, not "try again".
       if (error instanceof PausaDeProveedor) {
         await abrirPausa({ db: servicio, avisos: deps.avisos() }, error)
@@ -188,6 +190,13 @@ export function proponerIdea(deps: DepsIdeas, entrada: unknown): Promise<Resulta
       console.error("No pude clasificar la idea con Claude", error)
       throw new Falla("No pude proponerte el pilar ahora. Elígelo tú y confirma las alertas.")
     }
+    // Claude already answered and was paid: a failure here must not release the reservation, so it propagates.
+    await confirmarGasto(
+      servicio,
+      clave,
+      Number(costoClaude(clasificada.uso, MODELO_POR_TAREA.clasificarIdea.modelo).toFixed(4)),
+    )
+    return { propuesta: clasificada.propuesta }
   })
 }
 
