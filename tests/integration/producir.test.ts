@@ -564,6 +564,22 @@ describe("producirPieza", () => {
     expect(sim.escrituras).toHaveLength(1)
   })
 
+  it("stops Trigger's retry at the month's limit after Claude never answered, since the released key is reopened", async () => {
+    await pool.query("delete from public.avisos where clave like 'limite_alcanzado:%'")
+    const id = await crearPiezaEnProduccion()
+    servidor.use(http.post(URL_CLAUDE, () => HttpResponse.json({ error: "sobrecarga" }, { status: 529 })))
+    await expect(producirPieza(deps(), id)).rejects.toThrow()
+    // The month filled up between the attempts: the freed estimate is no longer held for this round.
+    await pool.query("update public.ajustes set tope_mensual_usd = 0")
+    const sim = simular()
+
+    expect(await producirPieza(deps(), id)).toEqual({ resultado: "limite" })
+
+    expect(sim.escrituras).toHaveLength(0)
+    expect(await pieza(id)).toMatchObject({ estado: "guion_en_proceso", explicacion: TEXTO_LIMITE })
+    expect(await gastosConMarca(id)).toEqual([{ estado: "liberado", real: null, sin_cobro: true }])
+  })
+
   it("counts a timed-out writer call at the round's estimate, since Claude may have billed it, and asks again", async () => {
     const id = await crearPiezaEnProduccion()
     servidor.use(

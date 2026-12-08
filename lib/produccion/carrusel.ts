@@ -127,7 +127,8 @@ export async function producirCarrusel(deps: DepsProduccion, leida: FilaDePieza)
     estimadoUsd: ESTIMADO_CARRUSEL_CLAUDE_USD,
     clave,
     ahora: deps.ahora(),
-    // A failure that was not a refusal released it with sin_cobro: the next run asks Claude again.
+    // A failure that was not a refusal released it with sin_cobro: the next run asks Claude again. Reopening goes
+    // through the limit, so even Trigger's retry after a 5xx can end in `limite` when the month filled up meanwhile.
     reabrir: true,
   })
   if (reserva.limite) {
