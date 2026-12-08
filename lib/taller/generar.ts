@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
 import { ESTIMADO_COMBINAR_USD } from "@/lib/dominio/estimados"
 import { pilaresParaElegir } from "@/lib/dominio/pilares"
+import { SIN_AFIRMACIONES } from "@/lib/dominio/taller/comun"
 import {
   type CandidataDeTaller,
   type OpcionPropuesta,
@@ -38,8 +39,6 @@ export type ResultadoDeRonda =
 
 export const OPCIONES_POR_RONDA = 5
 const AFIRMACIONES_POR_TEMA = 8
-export const SIN_AFIRMACIONES =
-  "Estos temas todavía no tienen afirmaciones. Sube material sobre ellos antes de combinarlos."
 
 /** Where a round's paid answer is checkpointed: a retry, or a run under a pause, stores it without paying again. */
 export const archivoDeOpciones = (rondaId: string) => `taller/${rondaId}/opciones.json`

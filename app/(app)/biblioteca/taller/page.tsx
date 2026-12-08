@@ -4,6 +4,7 @@ import { leerPausasAbiertas } from "@/lib/datos/pausas"
 import { leerComun, listarTemasParaElegir } from "@/lib/datos/taller"
 import { ESTIMADO_COMBINAR_USD } from "@/lib/dominio/estimados"
 import { textoDePausa } from "@/lib/dominio/pausas"
+import { SIN_AFIRMACIONES } from "@/lib/dominio/taller/comun"
 import { origenDeLaDireccion, temasDeLaDireccion, validarSeleccion } from "@/lib/dominio/taller/seleccion"
 import { TEXTO_LIMITE } from "@/lib/presupuesto/texto-limite"
 import { exigirConi } from "@/lib/sesion/coni"
@@ -11,8 +12,6 @@ import { NavDeBiblioteca } from "../nav-de-biblioteca"
 import { BotonCombinar } from "./boton-combinar"
 import { QueComparten } from "./que-comparten"
 import { SeleccionDeTemas } from "./seleccion-de-temas"
-
-const SIN_AFIRMACIONES = "Estos temas todavía no tienen afirmaciones."
 
 /** Change 21a: pick two or three topics, see for free what they share, and pay for options only with «Combinar». */
 export default async function Taller({

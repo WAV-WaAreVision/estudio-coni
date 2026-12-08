@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { avisosDeRespaldo, type ComunCrudo, presentarComun, redSugerida } from "@/lib/dominio/taller/comun"
+import {
+  avisosDeRespaldo,
+  type ComunCrudo,
+  presentarComun,
+  redSugerida,
+  SIN_AFIRMACIONES,
+} from "@/lib/dominio/taller/comun"
 
 const PAR: ComunCrudo = {
   temas: [
@@ -50,9 +56,10 @@ describe("avisosDeRespaldo", () => {
     ])
   })
   it("asks for material when the topics have no claims", () => {
-    expect(avisosDeRespaldo({ total: 0, fuertes: 0, autores: 0 })).toEqual([
+    expect(avisosDeRespaldo({ total: 0, fuertes: 0, autores: 0 })).toEqual([SIN_AFIRMACIONES])
+    expect(SIN_AFIRMACIONES).toBe(
       "Estos temas todavía no tienen afirmaciones. Sube material sobre ellos antes de combinarlos.",
-    ])
+    )
   })
 })
 

@@ -23,6 +23,9 @@ type PilarDeComun = ComunCrudo["pilares"][number]
 
 const PESO = { alta: 3, media: 2, baja: 1 } as const
 
+export const SIN_AFIRMACIONES =
+  "Estos temas todavía no tienen afirmaciones. Sube material sobre ellos antes de combinarlos."
+
 export interface RedDeComun {
   red: RedDelTaller
   /** Sum over the topics of each topic's strongest pillar in this network. */
@@ -60,7 +63,7 @@ export function redSugerida(pilares: readonly PilarDeComun[]): RedDelTaller | nu
 
 export function avisosDeRespaldo(afirmaciones: ComunCrudo["afirmaciones"]): string[] {
   if (afirmaciones.total === 0) {
-    return ["Estos temas todavía no tienen afirmaciones. Sube material sobre ellos antes de combinarlos."]
+    return [SIN_AFIRMACIONES]
   }
   const avisos: string[] = []
   if (afirmaciones.autores === 1) {
