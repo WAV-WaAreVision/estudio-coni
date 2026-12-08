@@ -1,6 +1,7 @@
 import { ArrowRight, ArrowUpRight, CaretRight } from "@phosphor-icons/react/dist/ssr"
 import Link from "next/link"
 import { FilaPieza } from "@/components/fila-pieza"
+import { IndicadorDeGasto } from "@/components/indicador-de-gasto"
 import { RefrescoAutomatico } from "@/components/refresco-automatico"
 import { Seccion } from "@/components/seccion"
 import { Bloque } from "@/components/ui/bloque"
@@ -15,6 +16,7 @@ import { rutaDeAviso } from "@/lib/avisos/tipos"
 import { leerAvisosSinLeer } from "@/lib/datos/avisos"
 import { leerConsultas } from "@/lib/datos/consultas"
 import { contarPropuestasParaInicio } from "@/lib/datos/fusiones"
+import { leerIndicadorDeGasto } from "@/lib/datos/indicador-de-gasto"
 import { leerDatosDeInicio } from "@/lib/datos/inicio"
 import { contarEtiquetasParaInicio } from "@/lib/datos/lote-de-etiquetas"
 import { contarLinkedinSinNumeros } from "@/lib/datos/metricas-linkedin"
@@ -51,12 +53,13 @@ export default async function Inicio() {
   const { db } = await exigirConi()
   const ahora = Date.now()
   // Reading the batch is what builds it on Coni's first visit of the week (spec 6c-2).
-  const [datos, pilares, linkedinSinNumeros, fusionesPorDecidir, etiquetasPorRevisar] = await Promise.all([
+  const [datos, pilares, linkedinSinNumeros, fusionesPorDecidir, etiquetasPorRevisar, indicador] = await Promise.all([
     leerDatosDeInicio(db, ahora),
     leerPilares(db),
     contarLinkedinSinNumeros(db, ahora),
     contarPropuestasParaInicio(db),
     contarEtiquetasParaInicio(db),
+    leerIndicadorDeGasto(),
   ])
   const inicio = construirInicio({
     piezas: datos.piezas,
@@ -96,6 +99,7 @@ export default async function Inicio() {
               {inicio.semana}
             </span>
           </p>
+          {indicador ? <IndicadorDeGasto indicador={indicador} /> : null}
           <h1 className="mt-6 text-pantalla text-balance">{inicio.titulo}</h1>
           {inicio.linea ? <p className="text-meta text-apagado">{inicio.linea}</p> : null}
         </header>

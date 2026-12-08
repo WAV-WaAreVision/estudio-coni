@@ -10,6 +10,7 @@ import { ICONO } from "@/components/ui/icono"
 import { LineaDeEstado } from "@/components/ui/linea-de-estado"
 import { CLASES_DE_VOLVER } from "@/components/ui/volver"
 import type { Resultado } from "@/lib/acciones/resultado"
+import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import { type PilarDeEleccion, porRed } from "@/lib/dominio/pilares"
 import { type Alerta, etiquetaDeAlerta, TIPOS_DE_ALERTA } from "@/lib/dominio/revision"
 import type { PropuestaDeIdea } from "@/lib/proveedores/anthropic"
@@ -164,6 +165,7 @@ export function IdeaPropia({ proponer, crear, pilares, alGuardar, alVolver }: Pr
             deshabilitado={!listaParaProponer}
             cargando={pendiente}
             icono={<ArrowRight aria-hidden="true" size={ICONO.medio} />}
+            precio={textoDePrecio(costoDeAccion({ tipo: "clasificar" }))}
             onClick={pedirPropuesta}
           >
             Proponer pilar y alertas

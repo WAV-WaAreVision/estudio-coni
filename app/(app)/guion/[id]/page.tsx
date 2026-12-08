@@ -17,7 +17,12 @@ import { ocupadasEnLaPuerta, propuestaVigente } from "@/lib/calendario/propuesta
 import { leerAvisoAFederico, leerAvisoDeSaldo } from "@/lib/datos/aviso-a-federico"
 import { type BotonesDeGrabacion, leerDatosDeGrabacion, vozVigente } from "@/lib/datos/grabacion"
 import { leerSiguientePorFirmar } from "@/lib/datos/inicio"
-import { leerAvataresElegibles, leerContextoDeFechas, leerPantallaDePieza } from "@/lib/datos/pantallas"
+import {
+  leerAvataresElegibles,
+  leerContextoDeFechas,
+  leerCostoDeGrabar,
+  leerPantallaDePieza,
+} from "@/lib/datos/pantallas"
 import { leerPausasAbiertas } from "@/lib/datos/pausas"
 import { piezaDesdeFila } from "@/lib/datos/piezas"
 import { leerPilares } from "@/lib/datos/pilares"
@@ -25,6 +30,7 @@ import { leerProduccion } from "@/lib/datos/repositorio"
 import { leerRespaldo } from "@/lib/datos/respaldo"
 import { leerRevision } from "@/lib/datos/revision"
 import { fallaParaFederico, ocurrenciaDePieza } from "@/lib/dominio/avisar-a-federico"
+import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import { piezaTrabajando } from "@/lib/dominio/estados"
 import { estimarSegundos } from "@/lib/dominio/estimaciones"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
@@ -122,6 +128,7 @@ export default async function PaginaDeGuion({
                   acciones={["reintentarGuion"]}
                   enUnError
                   bloqueo={pausaDeClaude}
+                  precio={textoDePrecio(costoDeAccion({ tipo: "reintentar-guion", formato: "reel" }))}
                 />
               }
             >
@@ -182,6 +189,9 @@ export default async function PaginaDeGuion({
     }
     case "error_produccion": {
       const voz = await vozParaEscuchar(db, fila)
+      // The retry renders again with HeyGen; without a readable setup it shows no price rather than a guess.
+      const costoDelVideo =
+        fila.guion === null ? null : (await leerCostoDeGrabar(db, fila.guion, Date.now(), fila.audio_id)).estimadoUsd
       const porQue = explicacionAnteLaPausa(
         fila.explicacion,
         pausaDeHeygen,
@@ -215,6 +225,11 @@ export default async function PaginaDeGuion({
                 acciones={["reintentar"]}
                 enUnError
                 bloqueo={pausaDeHeygen}
+                precio={
+                  costoDelVideo === null
+                    ? undefined
+                    : textoDePrecio(costoDeAccion({ tipo: "reintentar-video", estimadoUsd: costoDelVideo }))
+                }
               />
             }
           >

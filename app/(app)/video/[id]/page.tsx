@@ -23,7 +23,6 @@ import { estimarSegundos } from "@/lib/dominio/estimaciones"
 import { etiquetaDeFecha } from "@/lib/dominio/fechas"
 import { ESTADOS_TRAS_FIRMAR, firmaReciente } from "@/lib/dominio/firma-reciente"
 import { pilarVisible } from "@/lib/dominio/pilares"
-import { dolares } from "@/lib/formato"
 import { exigirConi } from "@/lib/sesion/coni"
 import { AccionesDeEstado } from "../../estado-de-pieza"
 import { fechasDePuerta2 } from "../../fechas-de-puerta-2"
@@ -247,7 +246,7 @@ export default async function PaginaDeVideo({
         fechas,
         zona,
         horaDelRitmo,
-        costoDeRegrabar: costo.estimadoUsd === null ? null : dolares(costo.estimadoUsd),
+        costoDeRegrabarUsd: costo.estimadoUsd,
         explicacion: fila.explicacion,
         primeraVez: ajustes.primeraVez,
       }}

@@ -33,6 +33,7 @@ import type { DatosDeGrabacion } from "@/lib/datos/grabacion"
 import { separarParaConi, TEXTO_ALGO_FALLO } from "@/lib/diseno/para-coni"
 import { resaltarFrases } from "@/lib/diseno/resaltado"
 import { cifraDeRevision } from "@/lib/diseno/revision"
+import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import { etiquetasDe } from "@/lib/dominio/etiquetas"
 import { etiquetaDePilar, type PilarVisible } from "@/lib/dominio/pilares"
 import type { Hallazgo } from "@/lib/dominio/revision"
@@ -354,6 +355,7 @@ function PuertaUno({ datos, angulo, elecciones }: { datos: DatosDeGuion; angulo?
                   guion={datos.guion}
                   texto={datos.texto}
                   tieneVersionDeClaude={datos.tieneVersionDeClaude}
+                  modeloDeVoz={grabacion.botones?.modeloDeVoz ?? null}
                   alGuardar={alGuardar}
                   alCambiarSinGuardar={setSinGuardar}
                 />
@@ -369,7 +371,7 @@ function PuertaUno({ datos, angulo, elecciones }: { datos: DatosDeGuion; angulo?
                 {pidiendoCambios ? (
                   <ConfirmacionEnLinea
                     trato="destructivo"
-                    pregunta="Se escribe un guion nuevo y este se descarta. ¿Seguro?"
+                    pregunta={`Se escribe un guion nuevo y este se descarta. Cuesta ${textoDePrecio(costoDeAccion({ tipo: "pedir-cambios-guion" }))}. ¿Seguro?`}
                     confirmar="Sí, pedir cambios"
                     volver="Volver"
                     cargando={cambios.pendiente}
@@ -387,6 +389,7 @@ function PuertaUno({ datos, angulo, elecciones }: { datos: DatosDeGuion; angulo?
                       variante="secundario"
                       deshabilitado={grabacion.bloqueoCambios !== null}
                       aria-describedby={grabacion.bloqueoCambios !== null ? idPausaDeCambios : undefined}
+                      precio={textoDePrecio(costoDeAccion({ tipo: "pedir-cambios-guion" }))}
                       onClick={() => setPidiendoCambios(true)}
                     >
                       Pedir cambios

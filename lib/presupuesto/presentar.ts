@@ -51,7 +51,7 @@ export interface VistaDelPresupuesto {
   /** The bar's full length in dollars: the limit, or the spend when it passed the limit. */
   escala: number
   relleno: number
-  tono: "tinta" | "aviso" | "pasado"
+  tono: TonoDelGasto
   marcas: Marca[]
   pasado: string | null
   etiquetaDelLimite: string
@@ -69,7 +69,24 @@ const NOMBRES: Record<Proveedor, string> = {
   voyage: "Voyage",
 }
 
-const dosDecimales = (valor: number) => Math.round(valor * 100) / 100
+/** The amount as the screens show it (cents): the tone, the amount and the percent all read this. */
+export const dosDecimales = (valor: number) => Math.round(valor * 100) / 100
+
+export type TonoDelGasto = "tinta" | "aviso" | "pasado"
+
+/** Spec 2026-11-02: ink below 80% of the cap, the warning from 80%, past the cap once over it. */
+export function tonoDelGasto(usado: number, tope: number): TonoDelGasto {
+  const visible = dosDecimales(usado)
+  if (visible > tope) return "pasado"
+  return tope > 0 && visible >= 0.8 * tope ? "aviso" : "tinta"
+}
+
+/** «US$ 31 de 40»: rounded down under the cap and up past it, so it never reads «40 de 40» once the month went over. */
+export function montoContraElTope(usado: number, tope: number): string {
+  const visible = dosDecimales(usado)
+  const entero = visible > tope ? Math.ceil(visible) : Math.floor(visible)
+  return `US$ ${entero} de ${Math.round(tope)}`
+}
 
 /**
  * Spec 2026-11-02, Screens: the bar against the cap with marks at 50, 80 and 100 percent of the cap and at the limit;
@@ -79,9 +96,8 @@ export function presentarPresupuesto(p: PresupuestoDelMes): VistaDelPresupuesto 
   const escala = Math.max(p.limite, p.tope, p.usado)
   const parte = (usd: number) => (escala > 0 ? dosDecimales(Math.min(100, (usd / escala) * 100)) : 0)
   const marca = (etiqueta: string, usd: number): Marca => ({ etiqueta, monto: dolares(usd), porcentaje: parte(usd) })
-  const usadoVisible = dosDecimales(p.usado)
-  const pasoElTope = usadoVisible > p.tope
-  const tono = pasoElTope ? "pasado" : p.tope > 0 && usadoVisible >= 0.8 * p.tope ? "aviso" : "tinta"
+  const tono = tonoDelGasto(p.usado, p.tope)
+  const pasoElTope = tono === "pasado"
   return {
     linea: `Llevas ${dolares(p.usado)} de tu tope de ${dolares(p.tope)} este mes`,
     usado: p.usado,
@@ -107,12 +123,7 @@ export function presentarPresupuesto(p: PresupuestoDelMes): VistaDelPresupuesto 
   }
 }
 
-/**
- * The row of Ajustes: «Presupuesto · US$ 31 de 40». Rounded down under the cap and up past it, so the row never
- * reads «40 de 40» once the month went over.
- */
+/** The row of Ajustes: «Presupuesto · US$ 31 de 40». */
 export function filaDePresupuesto(usado: number, tope: number): string {
-  const visible = dosDecimales(usado)
-  const entero = visible > tope ? Math.ceil(visible) : Math.floor(visible)
-  return `Presupuesto · US$ ${entero} de ${Math.round(tope)}`
+  return `Presupuesto · ${montoContraElTope(usado, tope)}`
 }

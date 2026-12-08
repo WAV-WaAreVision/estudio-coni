@@ -61,7 +61,11 @@ describe("PantallaCarrusel", () => {
     expect(screen.getByRole("heading", { name: "2. Revisa el texto de la publicación" })).toBeInTheDocument()
     expect(screen.getByText(/Constanza del Rosario$/)).toBeInTheDocument()
     expect(screen.getByText("Revisé el carrusel y no encontré observaciones. Tú decides.")).toBeInTheDocument()
-    expect(screen.getByText("Firmas las láminas y el texto. Todavía no se publica nada.")).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        "Firmas las láminas y el texto. Todavía no se publica nada. Si una lámina no cabe, acortarla cuesta cerca de US$ 0,20.",
+      ),
+    ).toBeInTheDocument()
   })
 
   it("signs the version she sees and opens the screen after the signature at its new version", async () => {
@@ -96,7 +100,7 @@ describe("PantallaCarrusel", () => {
     montar({ cambiosQuedan: 2 })
     fireEvent.click(screen.getByText("Pedir cambio"))
     expect(screen.getByText(/Te quedan 2 cambios\./)).toBeInTheDocument()
-    const boton = screen.getByRole("button", { name: "Pedir este cambio" })
+    const boton = screen.getByRole("button", { name: "Pedir este cambio, cuesta cerca de US$ 0,50" })
     // `Boton deshabilitado` stays focusable and says so with aria-disabled.
     expect(boton).toHaveAttribute("aria-disabled", "true")
     fireEvent.change(screen.getByLabelText("¿Qué quieres cambiar?"), { target: { value: "Más corto" } })

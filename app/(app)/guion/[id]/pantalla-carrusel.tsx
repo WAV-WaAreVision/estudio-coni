@@ -18,6 +18,7 @@ import { useAccion } from "@/components/use-accion"
 import { useFirma } from "@/components/use-firma"
 import { useRedibujar } from "@/components/use-redibujar"
 import { type Lamina, MAXIMO_DEL_PEDIDO, TEXTO_SIN_CAMBIOS_DE_TEXTO } from "@/lib/dominio/carrusel"
+import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import { etiquetaDePilar, type PilarVisible } from "@/lib/dominio/pilares"
 import type { Hallazgo } from "@/lib/dominio/revision"
 import { cn } from "@/lib/utils"
@@ -157,6 +158,7 @@ export function PantallaCarrusel({ datos, angulo }: { datos: DatosDeCarrusel; an
                     variante="secundario"
                     deshabilitado={pedido.trim() === ""}
                     cargando={cambio.pendiente}
+                    precio={textoDePrecio(costoDeAccion({ tipo: "pedir-cambios-carrusel" }))}
                     onClick={() =>
                       cambio.ejecutar(() => pedirCambioDeCarruselAccion(datos.id, datos.version, pedido), redibujar)
                     }

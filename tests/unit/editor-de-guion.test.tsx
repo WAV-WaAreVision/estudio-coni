@@ -1,6 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { EditorDeGuion } from "@/components/editor-de-guion"
+import { ESTIMADO_REVISION_USD, estimarCostoVoz } from "@/lib/dominio/estimados"
+import { textoParaVoz } from "@/lib/dominio/etiquetas"
+import { dolares } from "@/lib/formato"
 
 const { editar, volver } = vi.hoisted(() => ({ editar: vi.fn(), volver: vi.fn() }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
@@ -16,6 +19,7 @@ function montar(extra: Partial<Parameters<typeof EditorDeGuion>[0]> = {}) {
     guion: GUION,
     texto: TEXTO,
     tieneVersionDeClaude: false,
+    modeloDeVoz: null,
     alGuardar: vi.fn(),
     alCambiarSinGuardar: vi.fn(),
     ...extra,
@@ -31,6 +35,22 @@ describe("EditorDeGuion", () => {
   beforeEach(() => {
     editar.mockReset()
     volver.mockReset()
+  })
+
+  it("prices «Guardar cambios» with Claude's review of the edit", () => {
+    montar()
+    expect(screen.getByRole("button", { name: "Guardar cambios, cuesta cerca de US$ 0,10" })).toBeInTheDocument()
+  })
+
+  it("adds her new voice to «Guardar cambios» as she changes what the voice reads, and drops it for the caption", () => {
+    montar({ modeloDeVoz: "eleven_v3" })
+    fireEvent.change(cajaTexto(), { target: { value: "Otro texto para Instagram." } })
+    expect(screen.getByRole("button", { name: "Guardar cambios, cuesta cerca de US$ 0,10" })).toBeInTheDocument()
+
+    const editado = "Hola, hoy hablamos del deseo y de lo que lo apaga cuando estamos cansadas."
+    fireEvent.change(cajaGuion(), { target: { value: editado } })
+    const conVoz = dolares(ESTIMADO_REVISION_USD + estimarCostoVoz(textoParaVoz(editado, "eleven_v3")))
+    expect(screen.getByRole("button", { name: `Guardar cambios, cuesta cerca de ${conVoz}` })).toBeInTheDocument()
   })
 
   it("shows both texts prefilled in labelled boxes with their length limits", () => {
@@ -120,7 +140,7 @@ describe("EditorDeGuion", () => {
 
     fireEvent.change(cajaGuion(), { target: { value: "Hola otra vez." } })
 
-    expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Guardar cambios, cuesta cerca de US$ 0,10" })).toBeInTheDocument()
   })
 
   it("shows the blocking findings when the review refuses the edit", async () => {

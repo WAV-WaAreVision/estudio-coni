@@ -88,7 +88,7 @@ describe("leerDatosDeGrabacion", () => {
     expect(datos.botones?.saldoVoz).toMatch(/^ElevenLabs: te quedan 99\.000 de 100\.000 caracteres/)
     expect(datos.botones?.bloqueoVoz).toBeNull()
     expect(datos.botones?.bloqueoVideo).toBeNull()
-    expect(datos.lineaDeFirma).toMatch(/^Graba el video · US\$ \d+,\d\d · 8 s para deshacer$/)
+    expect(datos.lineaDeFirma).toMatch(/^Graba el video · cerca de US\$ \d+,\d\d · 8 s para deshacer$/)
   })
 
   it("offers her voice of this script", async () => {

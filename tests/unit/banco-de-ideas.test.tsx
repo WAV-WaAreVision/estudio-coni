@@ -344,7 +344,7 @@ describe("BancoDeIdeas: escribir una idea mía", () => {
     const a = mostrar()
     await escribir()
 
-    fireEvent.click(screen.getByRole("button", { name: "Proponer pilar y alertas" }))
+    fireEvent.click(screen.getByRole("button", { name: "Proponer pilar y alertas, cuesta cerca de US$ 0,10" }))
 
     await waitFor(() => expect(a.proponer).toHaveBeenCalledWith("Tu pareja te revisa el celular y lo llama amor.", ""))
     expect(await screen.findByRole("radio", { name: "Acceso y salud pública" })).toBeChecked()
@@ -355,7 +355,7 @@ describe("BancoDeIdeas: escribir una idea mía", () => {
   it("saves what she confirmed: the pillar she chose and the alerts she kept", async () => {
     const a = mostrar()
     await escribir()
-    fireEvent.click(screen.getByRole("button", { name: "Proponer pilar y alertas" }))
+    fireEvent.click(screen.getByRole("button", { name: "Proponer pilar y alertas, cuesta cerca de US$ 0,10" }))
     await screen.findByRole("radio", { name: "Acceso y salud pública" })
 
     fireEvent.click(screen.getByRole("radio", { name: "IA y salud mental" }))
@@ -386,7 +386,7 @@ describe("BancoDeIdeas: escribir una idea mía", () => {
     })
     await escribir()
 
-    fireEvent.click(screen.getByRole("button", { name: "Proponer pilar y alertas" }))
+    fireEvent.click(screen.getByRole("button", { name: "Proponer pilar y alertas, cuesta cerca de US$ 0,10" }))
 
     expect(await screen.findByRole("alert")).toHaveTextContent("No pude proponerte el pilar ahora.")
     fireEvent.click(screen.getByRole("button", { name: "Elegir yo el pilar" }))
@@ -402,7 +402,7 @@ describe("BancoDeIdeas: escribir una idea mía", () => {
   it("names each network over the pillars she can choose from", async () => {
     mostrar({ proponer: vi.fn(async () => ({ ok: false as const, error: "No pude proponerte el pilar ahora." })) })
     await escribir()
-    fireEvent.click(screen.getByRole("button", { name: "Proponer pilar y alertas" }))
+    fireEvent.click(screen.getByRole("button", { name: "Proponer pilar y alertas, cuesta cerca de US$ 0,10" }))
     await screen.findByRole("alert")
     fireEvent.click(screen.getByRole("button", { name: "Elegir yo el pilar" }))
     const grupo = screen.getByRole("group", { name: "Pilar" })
@@ -421,7 +421,7 @@ describe("BancoDeIdeas: escribir una idea mía", () => {
   it("lets her choose among the pillars it is given, by their full names", async () => {
     mostrar({ proponer: vi.fn(async () => ({ ok: false as const, error: "No pude proponerte el pilar ahora." })) })
     await escribir()
-    fireEvent.click(screen.getByRole("button", { name: "Proponer pilar y alertas" }))
+    fireEvent.click(screen.getByRole("button", { name: "Proponer pilar y alertas, cuesta cerca de US$ 0,10" }))
     await screen.findByRole("alert")
     fireEvent.click(screen.getByRole("button", { name: "Elegir yo el pilar" }))
 
@@ -447,8 +447,11 @@ describe("BancoDeIdeas: escribir una idea mía", () => {
     const a = mostrar()
     fireEvent.click(screen.getByRole("button", { name: "Escribir una idea mía" }))
 
-    expect(screen.getByRole("button", { name: "Proponer pilar y alertas" })).toHaveAttribute("aria-disabled", "true")
-    fireEvent.click(screen.getByRole("button", { name: "Proponer pilar y alertas" }))
+    expect(screen.getByRole("button", { name: "Proponer pilar y alertas, cuesta cerca de US$ 0,10" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Proponer pilar y alertas, cuesta cerca de US$ 0,10" }))
     expect(a.proponer).not.toHaveBeenCalled()
   })
 
@@ -637,7 +640,7 @@ describe("BancoDeIdeas: elegir varias", () => {
     mostrar()
     fireEvent.click(screen.getByRole("button", { name: "Elegir varias" }))
     fireEvent.click(screen.getByRole("checkbox", { name: "Si van a discutir, siéntense del mismo lado." }))
-    fireEvent.click(screen.getByRole("button", { name: "Hacer los guiones (1)" }))
+    fireEvent.click(screen.getByRole("button", { name: "Hacer los guiones (1), cuesta cerca de US$ 0,50" }))
     await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(2))
     fireEvent.click(screen.getByRole("button", { name: "Listo" }))
     expect(screen.getByText("Idea 1 de 2")).toBeInTheDocument()
@@ -647,12 +650,19 @@ describe("BancoDeIdeas: elegir varias", () => {
     mostrar()
     fireEvent.click(screen.getByRole("button", { name: "Elegir varias" }))
     fireEvent.click(screen.getByRole("checkbox", { name: "Si van a discutir, siéntense del mismo lado." }))
-    fireEvent.click(screen.getByRole("button", { name: "Hacer los guiones (1)" }))
+    fireEvent.click(screen.getByRole("button", { name: "Hacer los guiones (1), cuesta cerca de US$ 0,50" }))
     await waitFor(() => expect(screen.getByRole("heading", { name: "Elegir varias", level: 1 })).toHaveFocus())
   })
 })
 
 describe("the format of the idea (design 2026-10-26, D1 step 1)", () => {
+  it("prices «Hacer el carrusel» and leaves «Usar esta» free, since pinning an idea spends nothing", () => {
+    render(<BancoDeIdeas ideas={IDEAS} pilares={pilaresParaElegir(PILARES_DE_PRUEBA)} acciones={acciones()} />)
+    expect(screen.getByRole("button", { name: "Usar esta" })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("radio", { name: "Carrusel de LinkedIn" }))
+    expect(screen.getByRole("button", { name: "Hacer el carrusel, cuesta cerca de US$ 0,50" })).toBeInTheDocument()
+  })
+
   it("offers Reel and Carrusel de LinkedIn on the card, with Reel chosen", () => {
     render(<BancoDeIdeas ideas={IDEAS} pilares={pilaresParaElegir(PILARES_DE_PRUEBA)} acciones={acciones()} />)
     expect(screen.getByRole("group", { name: "Formato" })).toBeInTheDocument()
@@ -666,7 +676,7 @@ describe("the format of the idea (design 2026-10-26, D1 step 1)", () => {
     render(<BancoDeIdeas ideas={IDEAS} pilares={pilaresParaElegir(PILARES_DE_PRUEBA)} acciones={todas} />)
 
     fireEvent.click(screen.getByRole("radio", { name: "Carrusel de LinkedIn" }))
-    fireEvent.click(screen.getByRole("button", { name: "Hacer el carrusel" }))
+    fireEvent.click(screen.getByRole("button", { name: "Hacer el carrusel, cuesta cerca de US$ 0,50" }))
 
     await waitFor(() => expect(todas.hacerCarrusel).toHaveBeenCalledWith("a"))
     expect(todas.usar).not.toHaveBeenCalled()
@@ -685,7 +695,7 @@ describe("the format of the idea (design 2026-10-26, D1 step 1)", () => {
     })
     render(<BancoDeIdeas ideas={IDEAS} pilares={pilaresParaElegir(PILARES_DE_PRUEBA)} acciones={todas} />)
     fireEvent.click(screen.getByRole("radio", { name: "Carrusel de LinkedIn" }))
-    fireEvent.click(screen.getByRole("button", { name: "Hacer el carrusel" }))
+    fireEvent.click(screen.getByRole("button", { name: "Hacer el carrusel, cuesta cerca de US$ 0,50" }))
     expect(await screen.findByText("Una de esas ideas ya no está disponible. Vuelve a elegir.")).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Si van a discutir, siéntense del mismo lado." })).toBeInTheDocument()
   })

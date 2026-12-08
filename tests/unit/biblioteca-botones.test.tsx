@@ -48,6 +48,14 @@ describe("BotonReintentar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sí, reintentar" }))
     expect(await screen.findByRole("alert")).toHaveTextContent("Ese material ya no se puede reintentar.")
   })
+
+  it("shows the stored estimate on the button and in the question", () => {
+    render(<BotonReintentar materialId={ID} costoUsd={1.2} />)
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar, cuesta cerca de US$ 1,20" }))
+    expect(
+      screen.getByText("Vuelvo a procesar este material desde donde falló. Cuesta cerca de US$ 1,20."),
+    ).toBeInTheDocument()
+  })
 })
 
 // A refresh of the list's own address lost the race with its prefetches and left the button pending for ever: after an

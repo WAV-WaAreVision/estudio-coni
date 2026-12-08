@@ -9,6 +9,7 @@ import {
   liberarGasto,
   reservarGastoGeneral,
 } from "@/lib/datos/repositorio"
+import { ESTIMADO_CLASIFICAR_USD } from "@/lib/dominio/estimados"
 import { Falla } from "@/lib/dominio/falla"
 import { MAXIMO_DE_IDEAS } from "@/lib/dominio/ideas"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
@@ -39,9 +40,6 @@ export interface DepsIdeas {
 
 const MAXIMO_GANCHO = 220
 const MAXIMO_TEMA = 600
-// Classifying a hook with the guide cached is a few thousand tokens; the real cost is confirmed afterwards.
-const ESTIMADO_CLASIFICAR_USD = 0.1
-
 const NoDisponible = new Falla("Esa idea ya no está disponible.")
 
 export const ANGULO_DE_OTRO_PILAR = "Ese ángulo no es de este pilar."

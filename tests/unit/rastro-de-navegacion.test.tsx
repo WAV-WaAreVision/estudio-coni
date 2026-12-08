@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({
   redirect: vi.fn(),
 }))
 vi.mock("@/lib/sesion/coni", () => ({ leerSesion: async () => ({ estado: "coni" }) }))
+vi.mock("@/lib/datos/indicador-de-gasto", () => ({ leerIndicadorDeGasto: async () => null }))
 vi.mock("@/components/nav-inferior", () => ({ NavInferior: () => null }))
 vi.mock("@/components/barra-sin-conexion", () => ({ BarraSinConexion: () => null }))
 

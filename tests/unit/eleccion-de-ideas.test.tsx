@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { type AccionesDeEleccion, EleccionDeIdeas } from "@/app/(app)/ideas/eleccion-de-ideas"
+import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import { nombreDePilar } from "@/lib/dominio/pilares"
 import type { IdeaDeBanco } from "@/lib/ideas/mazo"
 import { PILARES_DE_PRUEBA } from "../fixtures/pilares"
@@ -29,6 +30,9 @@ function idea(id: string, gancho: string): IdeaDeBanco {
     porQue: null,
   }
 }
+
+const precioDe = (n: number) => textoDePrecio(costoDeAccion({ tipo: "guiones", cantidad: n }))
+const hacerLos = (n: number) => `Hacer los guiones (${n}), cuesta ${precioDe(n)}`
 
 const IDEAS = ["Uno", "Dos", "Tres", "Cuatro", "Cinco", "Seis"].map((g, i) => idea(`i${i}`, g))
 
@@ -68,6 +72,17 @@ const tocar = (nombre: string) =>
   })
 
 describe("EleccionDeIdeas", () => {
+  it("prices the batch by the ideas she marks, and the price follows the selection", () => {
+    mostrar()
+    marcar("Uno")
+    expect(screen.getByRole("button", { name: "Hacer los guiones (1), cuesta cerca de US$ 0,50" })).toBeInTheDocument()
+    marcar("Dos")
+    marcar("Tres")
+    expect(screen.getByRole("button", { name: "Hacer los guiones (3), cuesta cerca de US$ 1,50" })).toBeInTheDocument()
+    marcar("Dos")
+    expect(screen.getByRole("button", { name: "Hacer los guiones (2), cuesta cerca de US$ 1,00" })).toBeInTheDocument()
+  })
+
   it("names each row's pillar by its short name", () => {
     mostrar()
     expect(screen.getAllByText(/^Práctica clínica\b/)).toHaveLength(IDEAS.length)
@@ -82,7 +97,7 @@ describe("EleccionDeIdeas", () => {
     marcar("Dos")
     const barra = screen.getByRole("region", { name: "Ideas elegidas" })
     expect(within(barra).getByText("2 elegidas")).toBeInTheDocument()
-    expect(within(barra).getByRole("button", { name: "Hacer los guiones (2)" })).toBeInTheDocument()
+    expect(within(barra).getByRole("button", { name: hacerLos(2) })).toBeInTheDocument()
     expect(within(barra).getByRole("button", { name: "Descartar (2)" })).toBeInTheDocument()
   })
 
@@ -99,7 +114,7 @@ describe("EleccionDeIdeas", () => {
     const { acciones, alSacar } = mostrar()
     marcar("Dos")
     marcar("Uno")
-    await tocar("Hacer los guiones (2)")
+    await tocar(hacerLos(2))
     expect(acciones.elegirVarias).toHaveBeenCalledWith(["i1", "i0"])
     expect(alSacar).toHaveBeenCalledWith(["i1", "i0"])
     expect(screen.getByText("Escribiendo 2 guiones. Te aviso cuando estén.")).toBeInTheDocument()
@@ -114,13 +129,13 @@ describe("EleccionDeIdeas", () => {
     const { alSacar } = mostrar({ elegirVarias })
     marcar("Uno")
     marcar("Dos")
-    await tocar("Hacer los guiones (2)")
+    await tocar(hacerLos(2))
 
     expect(screen.getByText("Alcanza para 1 este mes. ¿Hago ese?")).toBeInTheDocument()
     expect(screen.getByText("Hago la primera que elegiste. El resto queda en el banco.")).toBeInTheDocument()
     expect(alSacar).not.toHaveBeenCalled()
     // tocar() let the first transition end, so the button is active again and takes the tap.
-    await tocar("Sí, hacer 1 guion")
+    await tocar(`Sí, hacer 1 guion, cuesta ${precioDe(1)}`)
 
     expect(elegirVarias).toHaveBeenLastCalledWith(["i0"])
     expect(alSacar).toHaveBeenCalledWith(["i0"])
@@ -131,9 +146,9 @@ describe("EleccionDeIdeas", () => {
     mostrar({ elegirVarias })
     marcar("Uno")
     marcar("Dos")
-    await tocar("Hacer los guiones (2)")
+    await tocar(hacerLos(2))
     fireEvent.click(screen.getByRole("button", { name: "Volver" }))
-    expect(screen.getByRole("button", { name: "Hacer los guiones (2)" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: hacerLos(2) })).toBeInTheDocument()
     expect(elegirVarias).toHaveBeenCalledTimes(1)
   })
 
@@ -171,7 +186,7 @@ describe("EleccionDeIdeas", () => {
       })),
     })
     marcar("Uno")
-    await tocar("Hacer los guiones (1)")
+    await tocar(hacerLos(1))
     expect(screen.getByText(/Llegaste al tope de gasto/)).toBeInTheDocument()
     expect(screen.getByRole("checkbox", { name: "Uno" })).toBeChecked()
   })
@@ -190,14 +205,14 @@ describe("EleccionDeIdeas", () => {
     marcar("Uno")
     marcar("Dos")
     marcar("Tres")
-    await tocar("Hacer los guiones (3)")
+    await tocar(hacerLos(3))
 
     expect(screen.getByText("Empecé 1 de 3. 1 volvió al banco y 1 quedó con un aviso en Inicio.")).toBeInTheDocument()
     expect(alSacar).toHaveBeenCalledWith(["i0", "i2"])
     expect(alEmpezar).toHaveBeenCalled()
     expect(screen.getByRole("checkbox", { name: "Dos" })).toBeChecked()
     expect(screen.getByRole("checkbox", { name: "Uno" })).not.toBeChecked()
-    expect(screen.getByRole("button", { name: "Hacer los guiones (1)" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: hacerLos(1) })).toBeInTheDocument()
   })
 
   it("puts the focus on Deshacer after a discard, since undoing is what she may want next", async () => {

@@ -12,6 +12,7 @@ import { ICONO } from "@/components/ui/icono"
 import { LineaDeEstado } from "@/components/ui/linea-de-estado"
 import { useRedibujar } from "@/components/use-redibujar"
 import type { Resultado } from "@/lib/acciones/resultado"
+import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import { MAXIMO_DE_IDEAS } from "@/lib/dominio/ideas"
 import { etiquetaDePilar, type PilarVisible } from "@/lib/dominio/pilares"
 
@@ -96,6 +97,7 @@ export function IdeasSemana({ ideas, alElegir }: PropiedadesDeIdeas) {
         deshabilitado={!lista}
         cargando={pendiente}
         icono={<ArrowRight aria-hidden="true" size={ICONO.medio} />}
+        precio={lista ? textoDePrecio(costoDeAccion({ tipo: "guiones", cantidad: cuantas })) : undefined}
         onClick={escribir}
       >
         {lista ? `Escribir ${cuantas} ${cuantas === 1 ? "guion" : "guiones"}` : "Escribir guiones"}

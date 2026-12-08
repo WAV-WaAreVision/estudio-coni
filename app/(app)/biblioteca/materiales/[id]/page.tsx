@@ -64,7 +64,11 @@ export default async function DetalleDeMaterial({ params }: { params: Promise<{ 
 
   const descarga = `/biblioteca/materiales/${material.id}/texto`
   const arrancar = sePuedeReintentar(material) ? (
-    <BotonReintentar materialId={material.id} pausa={textoDePausaDeBiblioteca(pausas)} />
+    <BotonReintentar
+      materialId={material.id}
+      pausa={textoDePausaDeBiblioteca(pausas)}
+      costoUsd={material.costo_estimado_usd}
+    />
   ) : null
   const aviso = avisoDeProceso(material)
   const editar = (
@@ -76,7 +80,10 @@ export default async function DetalleDeMaterial({ params }: { params: Promise<{ 
       conIdeas={(mapa?.total ?? 0) > 0 || ficha !== null}
     />
   )
-  const reprocesar = material.estado === "listo" ? <BotonReprocesar materialId={material.id} rol={rol} /> : null
+  const reprocesar =
+    material.estado === "listo" ? (
+      <BotonReprocesar materialId={material.id} rol={rol} costoUsd={material.costo_estimado_usd} />
+    ) : null
   const detalle = <DetalleParaWav lineas={lineasParaWav(material, mapa?.evidencia ?? {})} proveedor={null} />
   const borrar = <BotonBorrar tipo="material" id={material.id} />
 

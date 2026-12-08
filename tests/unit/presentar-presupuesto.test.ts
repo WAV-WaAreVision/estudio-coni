@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
-import { filaDePresupuesto, type PresupuestoDelMes, presentarPresupuesto } from "@/lib/presupuesto/presentar"
+import {
+  filaDePresupuesto,
+  montoContraElTope,
+  type PresupuestoDelMes,
+  presentarPresupuesto,
+  tonoDelGasto,
+} from "@/lib/presupuesto/presentar"
 
 const BASE: PresupuestoDelMes = {
   tope: 40,
@@ -107,5 +113,23 @@ describe("filaDePresupuesto", () => {
     expect(filaDePresupuesto(40.4, 40)).toBe("Presupuesto · US$ 41 de 40")
     expect(filaDePresupuesto(40, 40)).toBe("Presupuesto · US$ 40 de 40")
     expect(filaDePresupuesto(40.004, 40)).toBe("Presupuesto · US$ 40 de 40")
+  })
+})
+
+describe("tonoDelGasto", () => {
+  it("is ink under 80% of the cap, a warning from 80% and past the cap once over it", () => {
+    expect(tonoDelGasto(31.99, 40)).toBe("tinta")
+    expect(tonoDelGasto(32, 40)).toBe("aviso")
+    expect(tonoDelGasto(40, 40)).toBe("aviso")
+    expect(tonoDelGasto(40.01, 40)).toBe("pasado")
+    expect(tonoDelGasto(0, 0)).toBe("tinta")
+  })
+})
+
+describe("montoContraElTope", () => {
+  it("rounds down under the cap and up past it, as the Ajustes row always did", () => {
+    expect(montoContraElTope(31.8, 40)).toBe("US$ 31 de 40")
+    expect(montoContraElTope(40.2, 40)).toBe("US$ 41 de 40")
+    expect(filaDePresupuesto(31.8, 40)).toBe(`Presupuesto · ${montoContraElTope(31.8, 40)}`)
   })
 })

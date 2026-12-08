@@ -11,6 +11,7 @@ import { LineaDeEstado } from "@/components/ui/linea-de-estado"
 import type { MotivoDeDescarte } from "@/lib/acciones/ideas"
 import type { InicioDeIdea, LoteElegido } from "@/lib/acciones/piezas"
 import type { Resultado } from "@/lib/acciones/resultado"
+import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import { MAXIMO_DE_IDEAS } from "@/lib/dominio/ideas"
 import {
   botonDeAlcance,
@@ -22,6 +23,8 @@ import {
 } from "@/lib/dominio/lote"
 import type { IdeaDeBanco } from "@/lib/ideas/mazo"
 import { DescartarIdea } from "./descartar-idea"
+
+const precioDe = (cantidad: number) => textoDePrecio(costoDeAccion({ tipo: "guiones", cantidad }))
 
 export interface AccionesDeEleccion {
   elegirVarias: (ideaIds: string[]) => Promise<Resultado<LoteElegido>>
@@ -168,7 +171,7 @@ export function EleccionDeIdeas({
             <>
               <p className="text-cuerpo font-semibold">{preguntaDeAlcance(alcanza)}</p>
               <p className="text-meta text-apagado">{detalleDeAlcance(alcanza)}</p>
-              <Boton cargando={pendiente} onClick={() => hacer(elegidas.slice(0, alcanza))}>
+              <Boton cargando={pendiente} precio={precioDe(alcanza)} onClick={() => hacer(elegidas.slice(0, alcanza))}>
                 {botonDeAlcance(alcanza)}
               </Boton>
               <Boton variante="secundario" tamano="chico" className="w-fit" onClick={() => setAlcanza(null)}>
@@ -180,7 +183,7 @@ export function EleccionDeIdeas({
               <p className="text-meta font-semibold" aria-live="polite">
                 {cuantas === 1 ? "1 elegida" : `${cuantas} elegidas`}
               </p>
-              <Boton cargando={pendiente} onClick={() => hacer(elegidas)}>
+              <Boton cargando={pendiente} precio={precioDe(cuantas)} onClick={() => hacer(elegidas)}>
                 Hacer los guiones ({cuantas})
               </Boton>
               <DescartarIdea

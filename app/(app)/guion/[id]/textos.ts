@@ -1,3 +1,4 @@
+import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import { VENTANA_DESHACER_MS } from "@/lib/dominio/estados"
 
 // Gate 1 copy (design 2026-10-15, section 6), shared by the server page and the client components of the Guion screen:
@@ -57,7 +58,8 @@ export const TEXTO_REVISA_LAMINAS = "1. Revisa las láminas"
 export const TEXTO_REVISA_POST = "2. Revisa el texto de la publicación"
 export const TEXTO_SIN_OBSERVACIONES_CARRUSEL = "Revisé el carrusel y no encontré observaciones. Tú decides."
 export const TEXTO_AYUDA_DEL_PEDIDO = "Escríbelo en una frase. Escribo el carrusel de nuevo y este se descarta."
-export const TEXTO_CONSECUENCIA_CARRUSEL = "Firmas las láminas y el texto. Todavía no se publica nada."
+// The signature itself reserves nothing; the render pays Claude only if a slide does not fit, once per version.
+export const TEXTO_CONSECUENCIA_CARRUSEL = `Firmas las láminas y el texto. Todavía no se publica nada. Si una lámina no cabe, acortarla cuesta ${textoDePrecio(costoDeAccion({ tipo: "acortar-carrusel" }))}.`
 export const TEXTO_ASI_QUEDO_FIRMADO = "Así quedó firmado"
 
 export const textoCambiosQuedan = (quedan: number) =>

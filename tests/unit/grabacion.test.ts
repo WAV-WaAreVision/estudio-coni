@@ -27,6 +27,7 @@ describe("presentarGrabacion", () => {
     const r = presentarGrabacion(ENTRADA)
 
     expect(r.montoVoz).toBe(`US$ ${estimarCostoVoz(GUION).toFixed(2).replace(".", ",")}`)
+    expect(r.precioVoz).toBe(`cerca de US$ ${estimarCostoVoz(GUION).toFixed(2).replace(".", ",")}`)
     expect(r.unidadVoz).toBe(`~${GUION.length} caracteres`)
     expect(r.saldoVoz).toMatch(/^ElevenLabs: te quedan/)
     expect(r.bloqueoVoz).toBeNull()
@@ -98,6 +99,8 @@ describe("presentarGrabacion con marcas de tono", () => {
     expect(presentarGrabacion(entrada("eleven_v4"))).toMatchObject({
       unidadVoz: `~${v4.length} caracteres`,
       montoVoz: `US$ ${estimarCostoVoz(v4).toFixed(2).replace(".", ",")}`,
+      precioVoz: `cerca de US$ ${estimarCostoVoz(v4).toFixed(2).replace(".", ",")}`,
+      modeloDeVoz: "eleven_v4",
     })
     expect(presentarGrabacion(entrada("eleven_multilingual_v2")).unidadVoz).toBe(`~${v2.length} caracteres`)
   })

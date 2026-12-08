@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 import { ExplicacionParaConi } from "@/components/ui/detalle-para-wav"
+import { TEXTO_LIMITE } from "@/lib/presupuesto/texto-limite"
 
 const TECNICO = "Tu saldo de API de HeyGen no alcanza (te quedan US$ 0,00 y este video cuesta US$ 3,48)."
 const EN_SUS_PALABRAS = "No alcanza el saldo para grabar el video."
@@ -23,6 +24,16 @@ describe("ExplicacionParaConi", () => {
     render(<ExplicacionParaConi texto="Llegaste al tope de gasto de este mes." enSusPalabras={EN_SUS_PALABRAS} />)
     expect(screen.getByText("Llegaste al tope de gasto de este mes.")).toBeInTheDocument()
     expect(screen.queryByText("Detalle para WAV")).toBeNull()
+  })
+
+  it("marks the limit text so the layout does not say it twice", () => {
+    render(<ExplicacionParaConi texto={TEXTO_LIMITE} enSusPalabras={EN_SUS_PALABRAS} />)
+    expect(screen.getByText(TEXTO_LIMITE)).toHaveAttribute("data-sin-indicador", "")
+  })
+
+  it("leaves any other text unmarked", () => {
+    render(<ExplicacionParaConi texto="Llegaste al tope de gasto de este mes." enSusPalabras={EN_SUS_PALABRAS} />)
+    expect(screen.getByText("Llegaste al tope de gasto de este mes.")).not.toHaveAttribute("data-sin-indicador")
   })
 
   it("folds lines that are always WAV's, like a balance, under her own text", () => {

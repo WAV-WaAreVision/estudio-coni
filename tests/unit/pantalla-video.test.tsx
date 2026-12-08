@@ -73,7 +73,7 @@ function datos(sobre: Partial<DatosDeVideo> = {}): DatosDeVideo {
     ],
     zona: "America/Santiago",
     horaDelRitmo: "19:00",
-    costoDeRegrabar: "US$ 3,48",
+    costoDeRegrabarUsd: 3.48,
     explicacion: null,
     primeraVez: false,
     ...sobre,
@@ -322,10 +322,10 @@ describe("PantallaVideo: firmar y regrabar", () => {
     regrabarAccion.mockResolvedValue({ ok: true, advertencia: "Regrabo sin tu voz." })
     abrir()
     expect(screen.getByText("Se vuelve a grabar con tu avatar y este video se descarta.")).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Regrabar video US$ 3,48" }))
+    fireEvent.click(screen.getByRole("button", { name: "Regrabar video, cuesta cerca de US$ 3,48" }))
     expect(
       screen.getByText(
-        "Se vuelve a grabar con tu avatar y este video se descarta. Regrabar cuesta unos US$ 3,48. ¿Seguro?",
+        "Se vuelve a grabar con tu avatar y este video se descarta. Regrabar cuesta cerca de US$ 3,48. ¿Seguro?",
       ),
     ).toBeInTheDocument()
     await act(async () => {

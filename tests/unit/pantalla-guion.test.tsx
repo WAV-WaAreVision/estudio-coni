@@ -4,7 +4,10 @@ import { type DatosDeGuion, PantallaGuion } from "@/app/(app)/guion/[id]/pantall
 import { AYUDA_DE_MARCAS_EN_LECTURA } from "@/components/ayuda-de-marcas"
 import { TEXTO_SIN_AVATARES } from "@/components/elegir-avatar"
 import type { DatosDeGrabacion } from "@/lib/datos/grabacion"
+import { ESTIMADO_REVISION_USD, estimarCostoVoz } from "@/lib/dominio/estimados"
+import { textoParaVoz } from "@/lib/dominio/etiquetas"
 import type { Hallazgo } from "@/lib/dominio/revision"
+import { dolares } from "@/lib/formato"
 
 /** The consequence line under the track: its parts are separate spans, so it is matched by its whole text. */
 const consecuencia = (texto: string) => (_: string, nodo: Element | null) =>
@@ -47,6 +50,8 @@ const LINEA = "Graba el video · US$ 3,48 · 8 s para deshacer"
 const VOZ = { url: "https://almacen.test/voces/p1/t-x-0.mp3", clave: "voces/p1/t-x-0.mp3" }
 const BOTONES = {
   montoVoz: "US$ 0,33",
+  precioVoz: "cerca de US$ 0,33",
+  modeloDeVoz: "eleven_multilingual_v2",
   unidadVoz: "~1.100 caracteres",
   saldoVoz: "ElevenLabs: te quedan 23.400 de 100.000 caracteres.",
   saldoVideo: "Saldo de API de HeyGen: US$ 12,00. Es aparte de tu plan de HeyGen.",
@@ -232,10 +237,27 @@ describe("PantallaGuion: el orden de v6", () => {
     expect(editor()).toHaveAttribute("open")
   })
 
+  it("prices «Pedir cambios» with a new script's estimate", () => {
+    render(<PantallaGuion datos={datos()} />)
+    expect(
+      within(editor()).getByRole("button", { name: "Pedir cambios, cuesta cerca de US$ 0,50" }),
+    ).toBeInTheDocument()
+  })
+
+  it("hands the voice model to the editor, so «Guardar cambios» prices her new voice", () => {
+    render(<PantallaGuion datos={datos()} />)
+    const editado = "Hola, soy Coni. Hoy hablamos del deseo y de lo que lo apaga."
+    fireEvent.change(within(editor()).getByRole("textbox", { name: "Guion" }), { target: { value: editado } })
+    const conVoz = dolares(ESTIMADO_REVISION_USD + estimarCostoVoz(textoParaVoz(editado, "eleven_multilingual_v2")))
+    expect(
+      within(editor()).getByRole("button", { name: `Guardar cambios, cuesta cerca de ${conVoz}` }),
+    ).toBeInTheDocument()
+  })
+
   it("disables «Pedir cambios» with Claude's pause text while Claude is paused (A5)", () => {
     const pausa = "Las ideas y los guiones están en pausa. Ya le avisamos a WAV."
     render(<PantallaGuion datos={datos({}, { bloqueoCambios: pausa })} />)
-    const pedir = within(editor()).getByRole("button", { name: "Pedir cambios" })
+    const pedir = within(editor()).getByRole("button", { name: "Pedir cambios, cuesta cerca de US$ 0,50" })
     expect(pedir).toHaveAttribute("aria-disabled", "true")
     expect(within(editor()).getByText(pausa)).toBeInTheDocument()
     expect(within(editor()).queryByText("Escribo un guion nuevo y este se descarta.")).toBeNull()
@@ -243,8 +265,10 @@ describe("PantallaGuion: el orden de v6", () => {
 
   it("asks before asking for changes, with today's question", async () => {
     render(<PantallaGuion datos={datos()} />)
-    fireEvent.click(within(editor()).getByRole("button", { name: "Pedir cambios" }))
-    expect(screen.getByText("Se escribe un guion nuevo y este se descarta. ¿Seguro?")).toBeInTheDocument()
+    fireEvent.click(within(editor()).getByRole("button", { name: "Pedir cambios, cuesta cerca de US$ 0,50" }))
+    expect(
+      screen.getByText("Se escribe un guion nuevo y este se descarta. Cuesta cerca de US$ 0,50. ¿Seguro?"),
+    ).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Sí, pedir cambios" }))
     await waitFor(() => expect(pedirCambiosAccion).toHaveBeenCalledWith("p1", 5))
   })
@@ -475,7 +499,7 @@ describe("PantallaGuion: la firma", () => {
     fireEvent.change(within(editor()).getByRole("textbox", { name: "Texto de la publicación" }), {
       target: { value: "Video hecho con mi avatar digital. Cuéntame qué te pasa." },
     })
-    fireEvent.click(within(editor()).getByRole("button", { name: "Guardar cambios" }))
+    fireEvent.click(within(editor()).getByRole("button", { name: "Guardar cambios, cuesta cerca de US$ 0,10" }))
     await screen.findByText("Guardado")
 
     fireEvent.click(within(editor()).getByRole("button", { name: /^Grabar la voz de nuevo/ }))

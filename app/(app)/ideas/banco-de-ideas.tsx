@@ -14,6 +14,7 @@ import { MasOpciones } from "@/components/ui/mas-opciones"
 import { VolverInteligente } from "@/components/ui/volver-inteligente"
 import type { MotivoDeDescarte } from "@/lib/acciones/ideas"
 import type { Resultado } from "@/lib/acciones/resultado"
+import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import type { PilarDeEleccion } from "@/lib/dominio/pilares"
 import type { IdeaDeBanco } from "@/lib/ideas/mazo"
 import type { PropuestaDeIdea } from "@/lib/proveedores/anthropic"
@@ -306,6 +307,7 @@ export function BancoDeIdeas({
                   className={PAR_DE_BOTONES}
                   cargando={pendiente}
                   icono={<ArrowRight aria-hidden="true" size={ICONO.medio} />}
+                  precio={formato === "carrusel" ? textoDePrecio(costoDeAccion({ tipo: "carrusel" })) : undefined}
                   onClick={() => (formato === "carrusel" ? hacerCarrusel(actual) : usar(actual))}
                 >
                   {formato === "carrusel" ? "Hacer el carrusel" : "Usar esta"}
