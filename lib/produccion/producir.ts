@@ -39,7 +39,6 @@ import {
 import { type Contexto, cargarContexto, claveDeGasto } from "@/lib/produccion/contexto"
 import { asegurarVoz, type DepsVoz, leerLlaveDeVoz, TEXTO_SIN_VOZ } from "@/lib/produccion/voz"
 import {
-  cobroDeFalla,
   costoClaude,
   costoDeFallaDeClaude,
   escribirGuion,
@@ -231,7 +230,7 @@ export async function producirPieza(deps: DepsProduccion, piezaId: string): Prom
     estimadoUsd: ESTIMADO_GUION_CLAUDE_USD,
     clave: claveClaude,
     ahora: deps.ahora(),
-    // A billed failure that was not a refusal released it with sin_cobro: the next run asks Claude again.
+    // A failure that was not a refusal released it with sin_cobro: the next run asks Claude again.
     reabrir: true,
   })
   if (reservaClaude.limite) {
@@ -243,7 +242,7 @@ export async function producirPieza(deps: DepsProduccion, piezaId: string): Prom
   let borrador: Borrador
   switch (reservaClaude.gasto.estado) {
     case "liberado":
-      // Only a refusal leaves it released here (a billed failure released it with sin_cobro, which the reservation
+      // Only a refusal leaves it released here (any other failure released it with sin_cobro, which the reservation
       // reopens): asking again would only be refused again, and cost money. What the refusal cost is on its own key.
       await explicar(deps, fila, new RechazoDeClaude().message)
       return { resultado: "rechazado" }
@@ -265,9 +264,9 @@ export async function producirPieza(deps: DepsProduccion, piezaId: string): Prom
           ahora: deps.ahora(),
         })
         if (!(error instanceof RechazoDeClaude)) {
-          // Trigger does not retry a billed failure: the key is released, not as a refusal, so the limit counts only
-          // the bill and the next attempt reopens it. A failure Claude never answered keeps it for Trigger's retry.
-          if (cobroDeFalla(error)) await soltarParaReintentar(db, claveClaude)
+          // Released, not as a refusal: the limit counts only what was billed (on its own key above) and the next
+          // attempt, Trigger's retry or a new run, reopens it and asks Claude again.
+          await soltarParaReintentar(db, claveClaude)
           throw error
         }
         await liberarGasto(db, claveClaude)

@@ -551,13 +551,17 @@ describe("producirPieza", () => {
     ])
   })
 
-  it("keeps the round's key reserved for Trigger's retry when Claude never answered", async () => {
+  it("releases the round's key without a charge when Claude never answered, and the next run asks again", async () => {
     const id = await crearPiezaEnProduccion()
     servidor.use(http.post(URL_CLAUDE, () => HttpResponse.json({ error: "sobrecarga" }, { status: 529 })))
 
     await expect(producirPieza(deps(), id)).rejects.toThrow()
 
-    expect(await gastosConMarca(id)).toEqual([{ estado: "reservado", real: null, sin_cobro: false }])
+    // Nothing waits for the sweep, which would release it after a day as if Claude had refused.
+    expect(await gastosConMarca(id)).toEqual([{ estado: "liberado", real: null, sin_cobro: true }])
+    const sim = simular()
+    expect(await producirPieza(deps(), id)).toEqual({ resultado: "producida" })
+    expect(sim.escrituras).toHaveLength(1)
   })
 
   it("explains the refusal when Claude only refuses the review, after writing", async () => {

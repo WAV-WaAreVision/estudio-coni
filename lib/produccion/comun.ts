@@ -45,10 +45,10 @@ export interface Gastado {
 
 /**
  * Confirms what Claude billed for a failed round on a key of its own (`<clave>:falla:<uuid>`), so the month's limit
- * counts it while the round's own key says what comes next: released after a refusal («do not ask again»), released
- * with `sin_cobro` after any other billed failure (`soltarParaReintentar`), and reserved after a failure Claude did
- * not bill, for Trigger's retry. Reserved as signed work: the money is already spent, the limit cannot stop it. A
- * failure writing it is logged and never masks the one that brought us here.
+ * counts it while the round's own key says what comes next: released after a refusal («do not ask again»), and
+ * released with `sin_cobro` after any other failure (`soltarParaReintentar`), billed or not. Reserved as signed work:
+ * the money is already spent, the limit cannot stop it. A failure writing it is logged and never masks the one that
+ * brought us here.
  */
 export async function confirmarCobroDeFalla(
   db: SupabaseClient<Database>,
@@ -75,10 +75,11 @@ export async function confirmarCobroDeFalla(
 }
 
 /**
- * Releases a round's key after a failure Claude billed that was not a refusal. Its bill is already confirmed on a key of
- * its own, so the key itself charged nothing (`sin_cobro`): the sweep leaves it alone instead of confirming its
- * estimate, and the next attempt reopens it (`reabrir`) and asks Claude again. A refusal is released without
- * `sin_cobro` and never reopens. A failure releasing it is logged and never masks the one that brought us here.
+ * Releases a round's key after any failure that was not a refusal. Whatever Claude billed is already confirmed on a key
+ * of its own (none when she never answered), so the key itself charged nothing (`sin_cobro`): the sweep leaves it alone
+ * instead of confirming its estimate, and the next attempt reopens it (`reabrir`) and asks Claude again. A refusal is
+ * released without `sin_cobro` and never reopens. A run that dies before its catch leaves the key reserved for the
+ * sweep. A failure releasing it is logged and never masks the one that brought us here.
  */
 export async function soltarParaReintentar(db: SupabaseClient<Database>, clave: string): Promise<void> {
   try {

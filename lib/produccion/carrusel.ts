@@ -28,7 +28,6 @@ import { type Contexto, cargarContexto, claveDeGasto } from "@/lib/produccion/co
 import type { DepsProduccion, ResultadoProduccion } from "@/lib/produccion/producir"
 import {
   type CambioDeCarrusel,
-  cobroDeFalla,
   costoClaude,
   costoDeFallaDeClaude,
   escribirCarrusel,
@@ -128,7 +127,7 @@ export async function producirCarrusel(deps: DepsProduccion, leida: FilaDePieza)
     estimadoUsd: ESTIMADO_CARRUSEL_CLAUDE_USD,
     clave,
     ahora: deps.ahora(),
-    // A billed failure that was not a refusal released it with sin_cobro: the next run asks Claude again.
+    // A failure that was not a refusal released it with sin_cobro: the next run asks Claude again.
     reabrir: true,
   })
   if (reserva.limite) {
@@ -156,7 +155,7 @@ export async function producirCarrusel(deps: DepsProduccion, leida: FilaDePieza)
 
   switch (reserva.gasto.estado) {
     case "liberado":
-      // Only a refusal leaves it released here (a billed failure released it with sin_cobro, which the reservation
+      // Only a refusal leaves it released here (any other failure released it with sin_cobro, which the reservation
       // reopens): asking again would only be refused again, and cost money. What the refusal cost is on its own key.
       return rechazado()
     case "confirmado":
@@ -176,9 +175,9 @@ export async function producirCarrusel(deps: DepsProduccion, leida: FilaDePieza)
           ahora: deps.ahora(),
         })
         if (!(error instanceof RechazoDeClaude)) {
-          // Trigger does not retry a billed failure: the key is released, not as a refusal, so the limit counts only
-          // the bill and the next attempt reopens it. A failure Claude never answered keeps it for Trigger's retry.
-          if (cobroDeFalla(error)) await soltarParaReintentar(db, clave)
+          // Released, not as a refusal: the limit counts only what was billed (on its own key above) and the next
+          // attempt, Trigger's retry or a new run, reopens it and asks Claude again.
+          await soltarParaReintentar(db, clave)
           throw error
         }
         await liberarGasto(db, clave)

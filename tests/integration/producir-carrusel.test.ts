@@ -235,6 +235,18 @@ describe("producirPieza with a carousel", () => {
     expect(sim.escrituras).toHaveLength(1)
   })
 
+  it("releases the key without a charge when Claude never answered, and the next run asks again", async () => {
+    const id = await carruselEnEscritura()
+    servidor.use(http.post(URL_CLAUDE, () => HttpResponse.json({ error: "sobrecarga" }, { status: 529 })))
+
+    await expect(producirPieza(deps(), id)).rejects.toThrow()
+
+    expect(await gastosConMarca(id)).toEqual([{ estado: "liberado", real: null, sin_cobro: true }])
+    const sim = simular()
+    expect(await producirPieza(deps(), id)).toEqual({ resultado: "producida" })
+    expect(sim.escrituras).toHaveLength(1)
+  })
+
   it("returns the version she read to gate 1 when Claude declines her change, and the attempt still counts", async () => {
     const id = await carruselEnEscritura()
     simular()

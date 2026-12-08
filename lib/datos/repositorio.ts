@@ -278,7 +278,8 @@ export async function confirmarGasto(db: Db, clave: string, realUsd: number): Pr
 /**
  * Releasing a reservation that is no longer `reservado` changes nothing, so it is safe to repeat. `sinCobro` only when
  * this key charged nothing and may be reopened: the provider refused the voice (the screen says the attempt was not
- * charged), or Claude's billed failure was confirmed on a key of its own (`soltarParaReintentar`).
+ * charged), or a Claude round failed without a refusal and any bill was confirmed on a key of its own
+ * (`soltarParaReintentar`).
  */
 export async function liberarGasto(db: Db, clave: string, opciones: { sinCobro?: boolean } = {}): Promise<void> {
   const { error } = await db.rpc("liberar_gasto", { p_clave: clave, p_sin_cobro: opciones.sinCobro ?? false })
