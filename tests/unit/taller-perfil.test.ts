@@ -223,4 +223,9 @@ describe("habituales", () => {
     expect(mapa.get("c")).toBe("a")
     expect(mapa.has("d")).toBe(false)
   })
+
+  it("breaks a tie by the pair's key in code-unit order, as the database sorts ids", () => {
+    const perfil = aprender(historial({ combinaciones: [combinacion(["x", "a"], []), combinacion(["x", "B"], [])] }))
+    expect(habituales(perfil).get("x")).toBe("B")
+  })
 })

@@ -205,4 +205,14 @@ describe("sugerir", () => {
     expect(new Set(porPuntaje.map((s) => s.puntaje)).size).toBe(1)
     expect(claves(porPuntaje)).toEqual([clave(IMP, LID), clave(IMP, AUTO), clave(TDAH, LID)])
   })
+
+  it("breaks ties by the pair's key in code-unit order, not by locale", () => {
+    const ZETA = "Zeta"
+    const temas = new Map(TEMAS).set(ZETA, tema("Zeta", []))
+    const lista = proponer({ temas, pares: [par(IMP, TDAH, 0), par(IMP, LID, 0), par(IMP, ZETA, 0)] })
+    expect(lista.map((s) => [s.temas, s.exploracion])).toEqual([
+      [[IMP, LID], false],
+      [[ZETA, IMP], true],
+    ])
+  })
 })

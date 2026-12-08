@@ -1,5 +1,5 @@
 import { type ComunCrudo, redSugerida } from "./comun"
-import { clave, habituales, type Perfil } from "./perfil"
+import { clave, habituales, type Perfil, porCodigo } from "./perfil"
 import { NOMBRE_DE_RED, type RedDelTaller } from "./seleccion"
 
 /** Coni's own combinations before the Taller suggests pairs (spec, «después de unas 10 combinaciones mías»). */
@@ -97,7 +97,7 @@ export function sugerir(e: {
     return temas.has(p.a) && temas.has(p.b) && !e.descartadas.has(k) && !usadoOMalo
   })
 
-  const puntaje = (p: ParPosible): number => {
+  const calcularPuntaje = (p: ParPosible): number => {
     const intereses = [temas.get(p.a)?.interes, temas.get(p.b)?.interes].filter(
       (x): x is number => typeof x === "number",
     )
@@ -111,7 +111,10 @@ export function sugerir(e: {
     const con = partes.filter((x): x is [number, number] => x[1] !== null)
     return con.reduce((s, [peso, valor]) => s + peso * valor, 0) / con.reduce((s, [peso]) => s + peso, 0)
   }
-  const desempate = (x: ParPosible, y: ParPosible) => clave(x.a, x.b).localeCompare(clave(y.a, y.b))
+  // Once per pair, not inside the comparators: a sort calls them O(n log n) times on up to ~1000 pairs.
+  const puntajes = new Map(libres.map((p) => [clave(p.a, p.b), calcularPuntaje(p)]))
+  const puntaje = (p: ParPosible): number => puntajes.get(clave(p.a, p.b)) ?? 0
+  const desempate = (x: ParPosible, y: ParPosible) => porCodigo(clave(x.a, x.b), clave(y.a, y.b))
   const porPuntaje = (x: ParPosible, y: ParPosible) => puntaje(y) - puntaje(x) || desempate(x, y)
   const porDistancia = (x: ParPosible, y: ParPosible) => x.puente - y.puente || desempate(x, y)
   const nuevo = (p: ParPosible) => temas.get(p.a)?.territorioNuevo === true || temas.get(p.b)?.territorioNuevo === true

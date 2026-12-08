@@ -71,6 +71,9 @@ export interface Perfil extends Aprendizaje {
 
 export const clave = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`)
 
+/** Code-unit order, as `clave` sorts: the same on every runtime, unlike `localeCompare`, which follows the locale. */
+export const porCodigo = (x: string, y: string): number => (x < y ? -1 : x > y ? 1 : 0)
+
 export function paresDe(temas: readonly string[]): [string, string][] {
   return temas.flatMap((a, i) => temas.slice(i + 1).map((b): [string, string] => [a, b]))
 }
@@ -205,7 +208,7 @@ export function habituales(perfil: Pick<Perfil, "pares">): Map<string, string> {
   const mapa = new Map<string, string>()
   const orden = [...perfil.pares]
     .filter(([, datos]) => datos.veces > 0)
-    .sort(([ka, a], [kb, b]) => b.veces - a.veces || b.positivo - a.positivo || ka.localeCompare(kb))
+    .sort(([ka, a], [kb, b]) => b.veces - a.veces || b.positivo - a.positivo || porCodigo(ka, kb))
   for (const [k] of orden) {
     const [a = "", b = ""] = k.split("|")
     if (!mapa.has(a)) mapa.set(a, b)
