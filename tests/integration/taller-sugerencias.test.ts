@@ -1,0 +1,104 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { CONI, como, comoConi, comoMantenedor, comoOtra, fallaCon, pool } from "./db"
+import { LUNES, limpiarTaller, sembrarPar, sugerencia } from "./taller-siembra"
+
+beforeEach(limpiarTaller)
+afterEach(limpiarTaller)
+
+const GUARDAR = "select public.guardar_sugerencias($1, $2::jsonb) as n"
+
+describe("taller_sugerencias", () => {
+  it("stores a week's pair once, sorted, when two tabs save the same suggestions", async () => {
+    const { impostor, tdah } = await sembrarPar()
+    const lista = JSON.stringify([
+      {
+        temas: [tdah, impostor],
+        razon: "Combinas seguido impostor con TDAH.",
+        exploracion: false,
+        origen: "aprendizaje",
+        puntaje: 0.8,
+      },
+    ])
+    await como(comoConi, async (c) => {
+      expect((await c.query(GUARDAR, [LUNES, lista])).rows[0].n).toBe(1)
+      expect((await c.query(GUARDAR, [LUNES, lista])).rows[0].n).toBe(0)
+      const { rows } = await c.query("select temas, estado, exploracion from public.taller_sugerencias")
+      expect(rows).toEqual([{ temas: [impostor, tdah].sort(), estado: "nueva", exploracion: false }])
+    })
+  })
+
+  it("refuses the maintainer when she saves suggestions, and a direct insert from Coni", async () => {
+    const { impostor, tdah } = await sembrarPar()
+    const lista = JSON.stringify([{ temas: [impostor, tdah], razon: "r" }])
+    const mantenedor = await como(comoMantenedor, (c) => fallaCon(c, GUARDAR, [LUNES, lista]))
+    expect(mantenedor.code).toBe("42501")
+    const directo = await como(comoConi, (c) =>
+      fallaCon(c, "insert into public.taller_sugerencias (semana, temas, razon) values ($1, $2, 'r')", [
+        LUNES,
+        [impostor, tdah].sort(),
+      ]),
+    )
+    expect(directo.code).toBe("42501")
+  })
+
+  it("lets Coni and the maintainer read the suggestions and hides them from anyone else", async () => {
+    const { impostor, tdah } = await sembrarPar()
+    await sugerencia([impostor, tdah])
+    const leer = "select count(*)::int as n from public.taller_sugerencias"
+    expect((await como(comoConi, (c) => c.query(leer))).rows[0].n).toBe(1)
+    expect((await como(comoMantenedor, (c) => c.query(leer))).rows[0].n).toBe(1)
+    expect((await como(comoOtra, (c) => c.query(leer))).rows[0].n).toBe(0)
+  })
+
+  it("rejects a day that is not a Monday, a blank reason, a repeated topic and an unsorted pair", async () => {
+    const { impostor, tdah } = await sembrarPar()
+    const par = [impostor, tdah].sort()
+    const insertar = "insert into public.taller_sugerencias (semana, temas, razon) values ($1, $2, $3)"
+    const casos: unknown[][] = [
+      ["2026-12-08", par, "r"],
+      [LUNES, par, "  "],
+      [LUNES, [impostor, impostor], "r"],
+      [LUNES, [...par].reverse(), "r"],
+    ]
+    for (const params of casos) {
+      const error = await como({ tipo: "postgres" }, (c) => fallaCon(c, insertar, params))
+      expect(error.code).toBe("23514")
+    }
+  })
+
+  it("marks a new suggestion descartada and refuses it once it is no longer new", async () => {
+    const { impostor, tdah } = await sembrarPar()
+    const id = await sugerencia([impostor, tdah])
+    await como(comoConi, async (c) => {
+      await c.query("select public.descartar_sugerencia($1)", [id])
+      const { rows } = await c.query("select estado from public.taller_sugerencias where id = $1", [id])
+      expect(rows[0].estado).toBe("descartada")
+      const otra = await fallaCon(c, "select public.descartar_sugerencia($1)", [id])
+      expect(otra.message).toBe("sugerencia_no_disponible")
+    })
+  })
+
+  it("keeps a combination when its suggestion is deleted, and links only combinations proposed by a suggestion", async () => {
+    const { impostor, tdah } = await sembrarPar()
+    const id = await sugerencia([impostor, tdah], "combinada")
+    const { rows } = await pool.query<{ id: string }>(
+      `insert into public.combinaciones (temas, entrada, propuesta_por, sugerencia_id, creada_por)
+       values ($1, 'sugerencia', 'sugerencia', $2, $3) returning id`,
+      [[impostor, tdah], id, CONI],
+    )
+    await pool.query("delete from public.taller_sugerencias where id = $1", [id])
+    const despues = await pool.query("select sugerencia_id, propuesta_por from public.combinaciones where id = $1", [
+      rows[0]?.id,
+    ])
+    expect(despues.rows[0]).toEqual({ sugerencia_id: null, propuesta_por: "sugerencia" })
+    const otra = await sugerencia([impostor, tdah], "nueva", "2026-12-14")
+    const error = await como({ tipo: "postgres" }, (c) =>
+      fallaCon(
+        c,
+        "insert into public.combinaciones (temas, entrada, sugerencia_id, creada_por) values ($1, 'taller', $2, $3)",
+        [[impostor, tdah], otra, CONI],
+      ),
+    )
+    expect(error.constraint).toBe("combinaciones_sugerencia_propuesta")
+  })
+})

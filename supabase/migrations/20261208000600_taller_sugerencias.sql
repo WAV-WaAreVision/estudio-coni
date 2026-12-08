@@ -1,0 +1,84 @@
+-- Change 21b: the Taller's suggestions of the week. Computed (free) the first time Coni opens the Taller in a week and
+-- stored here, so the rest of the week reuses them and two tabs never store a pair twice. Writes go through the RPCs.
+
+create table public.taller_sugerencias (
+  id uuid primary key default gen_random_uuid(),
+  -- The Monday of the week in America/Santiago.
+  semana date not null check (extract(isodow from semana) = 1),
+  temas uuid[] not null,
+  razon text not null check (char_length(btrim(razon)) between 1 and 300),
+  exploracion boolean not null default false,
+  -- vigilancia is reserved for change 24 (neighbours found by the weekly watch).
+  origen text not null default 'aprendizaje' check (origen in ('aprendizaje', 'vigilancia')),
+  puntaje real not null default 0,
+  estado text not null default 'nueva' check (estado in ('nueva', 'combinada', 'descartada')),
+  creada_en timestamptz not null default now(),
+  unique (semana, temas),
+  constraint taller_sugerencias_par_ordenado check (
+    cardinality(temas) = 2 and array_position(temas, null) is null and temas[1] < temas[2]
+  )
+);
+create index taller_sugerencias_descartadas on public.taller_sugerencias (estado) where estado = 'descartada';
+
+alter table public.combinaciones
+  add column sugerencia_id uuid references public.taller_sugerencias (id) on delete set null;
+create index combinaciones_sugerencia on public.combinaciones (sugerencia_id);
+-- One way only: deleting a suggestion sets the link null and the combination stays «propuesta por sugerencia».
+alter table public.combinaciones
+  add constraint combinaciones_sugerencia_propuesta check (sugerencia_id is null or propuesta_por = 'sugerencia') not valid;
+alter table public.combinaciones validate constraint combinaciones_sugerencia_propuesta;
+
+alter table public.taller_sugerencias enable row level security;
+revoke all on public.taller_sugerencias from anon, authenticated;
+grant select on public.taller_sugerencias to authenticated;
+grant all on public.taller_sugerencias to service_role;
+create policy "coni y wav leen sugerencias del taller" on public.taller_sugerencias for select to authenticated
+  using (public.es_coni() or public.es_mantenedor());
+
+create trigger auditar after insert or update or delete on public.taller_sugerencias
+  for each row execute function public.registrar_evento();
+
+-- The week's suggestions, sorted pair by pair here; a pair already stored that week is skipped. Returns how many
+-- rows it inserted.
+create function public.guardar_sugerencias(p_semana date, p_sugerencias jsonb)
+returns int
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_guardadas int;
+begin
+  if not public.es_coni() then
+    raise exception using errcode = '42501', message = 'sin_permiso';
+  end if;
+  insert into public.taller_sugerencias (semana, temas, razon, exploracion, origen, puntaje)
+  select p_semana,
+         array(select x::uuid from jsonb_array_elements_text(s -> 'temas') as x order by x::uuid),
+         s ->> 'razon',
+         coalesce((s ->> 'exploracion')::boolean, false),
+         coalesce(s ->> 'origen', 'aprendizaje'),
+         coalesce((s ->> 'puntaje')::real, 0)
+    from jsonb_array_elements(p_sugerencias) as s
+  on conflict (semana, temas) do nothing;
+  get diagnostics v_guardadas = row_count;
+  return v_guardadas;
+end;
+$$;
+
+-- «No me interesa»: only a new suggestion; the pair never comes back and counts against itself.
+create function public.descartar_sugerencia(p_id uuid)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.es_coni() then
+    raise exception using errcode = '42501', message = 'sin_permiso';
+  end if;
+  update public.taller_sugerencias set estado = 'descartada' where id = p_id and estado = 'nueva';
+  if not found then
+    raise exception 'sugerencia_no_disponible';
+  end if;
+end;
+$$;
+
+revoke execute on function public.guardar_sugerencias(date, jsonb), public.descartar_sugerencia(uuid)
+  from public, anon;
+grant execute on function public.guardar_sugerencias(date, jsonb), public.descartar_sugerencia(uuid)
+  to authenticated;

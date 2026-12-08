@@ -729,6 +729,7 @@ export type Database = {
           id: string
           idea_origen: string | null
           propuesta_por: string
+          sugerencia_id: string | null
           temas: string[]
         }
         Insert: {
@@ -738,6 +739,7 @@ export type Database = {
           id?: string
           idea_origen?: string | null
           propuesta_por?: string
+          sugerencia_id?: string | null
           temas: string[]
         }
         Update: {
@@ -747,6 +749,7 @@ export type Database = {
           id?: string
           idea_origen?: string | null
           propuesta_por?: string
+          sugerencia_id?: string | null
           temas?: string[]
         }
         Relationships: [
@@ -755,6 +758,13 @@ export type Database = {
             columns: ["idea_origen"]
             isOneToOne: false
             referencedRelation: "ideas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "combinaciones_sugerencia_id_fkey"
+            columns: ["sugerencia_id"]
+            isOneToOne: false
+            referencedRelation: "taller_sugerencias"
             referencedColumns: ["id"]
           },
         ]
@@ -2970,6 +2980,42 @@ export type Database = {
         }
         Relationships: []
       }
+      taller_sugerencias: {
+        Row: {
+          creada_en: string
+          estado: string
+          exploracion: boolean
+          id: string
+          origen: string
+          puntaje: number
+          razon: string
+          semana: string
+          temas: string[]
+        }
+        Insert: {
+          creada_en?: string
+          estado?: string
+          exploracion?: boolean
+          id?: string
+          origen?: string
+          puntaje?: number
+          razon: string
+          semana: string
+          temas: string[]
+        }
+        Update: {
+          creada_en?: string
+          estado?: string
+          exploracion?: boolean
+          id?: string
+          origen?: string
+          puntaje?: number
+          razon?: string
+          semana?: string
+          temas?: string[]
+        }
+        Relationships: []
+      }
       tema_pilares: {
         Row: {
           creado_en: string
@@ -4039,6 +4085,7 @@ export type Database = {
         Args: { p_ids: string[]; p_motivo: string }
         Returns: undefined
       }
+      descartar_sugerencia: { Args: { p_id: string }; Returns: undefined }
       desconectar_linkedin: { Args: never; Returns: undefined }
       deshacer_fusion: { Args: { p_fusion: string }; Returns: undefined }
       deshacer_lote_de_pilares: { Args: { p_lote: string }; Returns: Json }
@@ -4611,6 +4658,10 @@ export type Database = {
       guardar_secreto: {
         Args: { p_nombre: string; p_valor: string }
         Returns: undefined
+      }
+      guardar_sugerencias: {
+        Args: { p_semana: string; p_sugerencias: Json }
+        Returns: number
       }
       guardar_token_meta: {
         Args: { p_expira_en: string; p_token: string }

@@ -54,6 +54,21 @@ export const afirmacion = (materialId: string, autorId: string, temaId: string, 
     [materialId, autorId, texto, evidencia, temaId],
   )
 
+/** A Monday, as `taller_sugerencias.semana` requires (the week of 2026-12-09). */
+export const LUNES = "2026-12-07"
+
+/** A stored suggestion of `temas` (sorted here, as the table requires) for `semana`. */
+export const sugerencia = (
+  temas: readonly string[],
+  estado: "nueva" | "combinada" | "descartada" = "nueva",
+  semana = LUNES,
+) =>
+  uno(
+    `insert into public.taller_sugerencias (semana, temas, razon, estado)
+     values ($1, array(select x from unnest($2::uuid[]) as x order by x), 'Razón de prueba', $3) returning id`,
+    [semana, temas, estado],
+  )
+
 /**
  * Coni's acceptance pair: impostor (Instagram strong, LinkedIn medium) and TDAH in adult women (Instagram strong plus
  * the TDAH layer), backed by Ana (study) and Beto (opinion) on both topics.
@@ -82,14 +97,19 @@ export async function sembrarPar(): Promise<{ impostor: string; tdah: string; af
 
 export async function limpiarTaller(): Promise<void> {
   await pool.query("delete from public.combinaciones")
+  await pool.query("delete from public.taller_sugerencias")
   await pool.query("delete from public.ideas where origen = 'taller'")
+  await pool.query("delete from public.ideas where origen = 'motor' and gancho = $1", [`motor ${MARCA}`])
   await pool.query("delete from public.teorias where origen = 'taller'")
+  await pool.query("delete from public.teorias where origen = 'motor' and titulo = $1", [`motor ${MARCA}`])
   await pool.query("delete from public.gastos where paso = 'taller'")
   await pool.query(
     "delete from public.afirmaciones where material_id in (select id from public.materiales where texto_pegado = $1)",
     [MARCA],
   )
-  await pool.query("delete from public.temas where nombre in ('Síndrome del impostor', 'TDAH en adultas', 'Tema tres')")
+  await pool.query(
+    "delete from public.temas where nombre in ('Síndrome del impostor', 'TDAH en adultas', 'Tema tres', 'Liderazgo femenino', 'Autocuidado')",
+  )
   await pool.query("delete from public.materiales where texto_pegado = $1", [MARCA])
   await pool.query("delete from public.autores where nombre like $1", [`%${MARCA}`])
 }
