@@ -58,14 +58,15 @@ export function cobroDeRondaFallida(error: unknown, ronda: { gastadoUsd: number;
  * counts it while the round's own key says what comes next: released after a refusal («do not ask again»), and
  * released with `sin_cobro` after any other failure (`soltarParaReintentar`), billed or not. Reserved as signed work:
  * the money is already spent, the limit cannot stop it. A failure writing it is logged and never masks the one that
- * brought us here.
+ * brought us here. Says whether the bill is counted (or there was none): when it is not, the caller leaves the round's
+ * key reserved, so the sweep counts it.
  */
 export async function confirmarCobroDeFalla(
   db: SupabaseClient<Database>,
   entrada: { piezaId: string; paso: string; clave: string; usd: number; ahora: string },
-): Promise<void> {
+): Promise<boolean> {
   const usd = aCuatroDecimales(entrada.usd)
-  if (usd <= 0) return
+  if (usd <= 0) return true
   const clave = `${entrada.clave}:falla:${crypto.randomUUID()}`
   try {
     await reservarGastoFirmado(db, {
@@ -77,10 +78,12 @@ export async function confirmarCobroDeFalla(
       ahora: entrada.ahora,
     })
     await confirmarGasto(db, clave, usd)
+    return true
   } catch (cierre) {
     console.error(
       `No pude confirmar lo que Claude cobró por la falla de ${entrada.clave} (US$ ${usd.toFixed(4)}): ${cierre instanceof Error ? cierre.message : String(cierre)}. Revísalo en la tabla gastos.`,
     )
+    return false
   }
 }
 
@@ -96,7 +99,7 @@ export async function soltarParaReintentar(db: SupabaseClient<Database>, clave: 
     await liberarGasto(db, clave, { sinCobro: true })
   } catch (cierre) {
     console.error(
-      `No pude liberar el gasto ${clave} tras una falla cobrada: ${cierre instanceof Error ? cierre.message : String(cierre)}. Revísalo en la tabla gastos.`,
+      `No pude liberar el gasto ${clave} tras una falla que no fue un rechazo: ${cierre instanceof Error ? cierre.message : String(cierre)}. Revísalo en la tabla gastos.`,
     )
   }
 }

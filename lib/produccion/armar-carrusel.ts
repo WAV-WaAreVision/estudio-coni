@@ -186,7 +186,7 @@ async function acortar(deps: DepsArmado, fila: FilaDePieza, version: VersionDeCa
       largas,
     })
   } catch (error) {
-    await confirmarCobroDeFalla(db, {
+    const cobroContado = await confirmarCobroDeFalla(db, {
       piezaId: fila.id,
       paso: "carrusel",
       clave,
@@ -199,8 +199,9 @@ async function acortar(deps: DepsArmado, fila: FilaDePieza, version: VersionDeCa
     }
     // Whatever Claude billed is confirmed on a key of its own above, so this key charged nothing. Left reserved after
     // Trigger gives up, the sweep would confirm its estimate and Reintentar would find it confirmed and never ask again.
-    // Released with sin_cobro, the next attempt (Trigger's retry or Reintentar) reopens it and asks Claude again.
-    await soltarParaReintentar(db, clave)
+    // Released with sin_cobro, the next attempt (Trigger's retry or Reintentar) reopens it and asks Claude again. Left
+    // reserved when that bill could not be counted, so the sweep counts it instead.
+    if (cobroContado) await soltarParaReintentar(db, clave)
     throw error
   }
   const realUsd = aCuatroDecimales(costoClaude(respuesta.uso, MODELO_POR_TAREA.acortarLaminas.modelo))

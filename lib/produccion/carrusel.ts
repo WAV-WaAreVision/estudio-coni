@@ -167,7 +167,7 @@ export async function producirCarrusel(deps: DepsProduccion, leida: FilaDePieza)
       try {
         redactado = await redactarCarrusel(deps, contexto, cambio, gastado)
       } catch (error) {
-        await confirmarCobroDeFalla(db, {
+        const cobroContado = await confirmarCobroDeFalla(db, {
           piezaId: fila.id,
           paso: "carrusel",
           clave,
@@ -176,8 +176,9 @@ export async function producirCarrusel(deps: DepsProduccion, leida: FilaDePieza)
         })
         if (!(error instanceof RechazoDeClaude)) {
           // Released, not as a refusal: the limit counts only what was billed (on its own key above) and the next
-          // attempt, Trigger's retry or a new run, reopens it and asks Claude again.
-          await soltarParaReintentar(db, clave)
+          // attempt, Trigger's retry or a new run, reopens it and asks Claude again. Left reserved when that bill
+          // could not be counted, so the sweep counts it instead.
+          if (cobroContado) await soltarParaReintentar(db, clave)
           throw error
         }
         await liberarGasto(db, clave)

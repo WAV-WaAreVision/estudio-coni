@@ -331,6 +331,34 @@ describe("armarCarrusel", () => {
     ])
   })
 
+  it("keeps the key reserved for the sweep when the bill of a failed shortening could not be confirmed", async () => {
+    const id = await carrusel()
+    servidor.use(
+      http.post("https://api.anthropic.com/v1/messages", () =>
+        HttpResponse.json({
+          ...RESPUESTA_DE_ACORTADO,
+          content: [{ type: "text", text: JSON.stringify({ laminas: [{ numero: 9, texto: "Otra." }] }) }],
+        }),
+      ),
+    )
+    const { deps } = doble([{ tipo: "desborda", laminas: [3] }])
+    const real = deps.db
+    // The database refuses the bill's own key: only that write fails.
+    deps.db = new Proxy(real, {
+      get(objetivo, nombre, receptor) {
+        if (nombre !== "rpc") return Reflect.get(objetivo, nombre, receptor)
+        return (funcion: string, args: { p_clave?: string }) =>
+          funcion === "reservar_gasto" && args.p_clave?.includes(":falla:")
+            ? Promise.resolve({ data: null, error: { message: "caida", details: null } })
+            : Reflect.apply(objetivo.rpc, objetivo, [funcion, args])
+      },
+    })
+
+    await expect(armarCarrusel(deps, id)).rejects.toThrow("Claude no devolvió las láminas que pedí acortar.")
+
+    expect(await gastosDelCarrusel(id)).toEqual([{ estado: "reservado", real: null, sin_cobro: false }])
+  })
+
   it("counts a billed failed shortening once through the sweep, and Reintentar asks Claude again", async () => {
     const id = await carrusel()
     let pedidos = 0
