@@ -80,6 +80,13 @@ describe("taller_sugerencias", () => {
     }
   })
 
+  it("keeps only the key and the unique week and pair as indexes: discards are read whole, not by an index", async () => {
+    const { rows } = await pool.query(
+      "select indexname from pg_indexes where schemaname = 'public' and tablename = 'taller_sugerencias' order by 1",
+    )
+    expect(rows.map((r) => r.indexname)).toEqual(["taller_sugerencias_pkey", "taller_sugerencias_semana_temas_key"])
+  })
+
   it("marks a new suggestion descartada and refuses it once it is no longer new", async () => {
     const { impostor, tdah } = await sembrarPar()
     const id = await sugerencia([impostor, tdah])

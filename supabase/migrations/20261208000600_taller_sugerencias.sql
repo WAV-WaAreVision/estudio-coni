@@ -18,7 +18,6 @@ create table public.taller_sugerencias (
     cardinality(temas) = 2 and array_position(temas, null) is null and temas[1] < temas[2]
   )
 );
-create index taller_sugerencias_descartadas on public.taller_sugerencias (estado) where estado = 'descartada';
 
 alter table public.combinaciones
   add column sugerencia_id uuid references public.taller_sugerencias (id) on delete set null;
