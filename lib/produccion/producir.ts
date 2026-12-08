@@ -243,8 +243,8 @@ export async function producirPieza(deps: DepsProduccion, piezaId: string): Prom
   let borrador: Borrador
   switch (reservaClaude.gasto.estado) {
     case "liberado":
-      // A refusal released it earlier (what it cost was confirmed on a key of its own): asking again would only be
-      // refused again, and cost money.
+      // Only a refusal leaves it released here (a billed failure released it with sin_cobro, which the reservation
+      // reopens): asking again would only be refused again, and cost money. What the refusal cost is on its own key.
       await explicar(deps, fila, new RechazoDeClaude().message)
       return { resultado: "rechazado" }
     case "confirmado":

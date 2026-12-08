@@ -168,8 +168,8 @@ async function acortar(deps: DepsArmado, fila: FilaDePieza, version: VersionDeCa
     // A billed failure that was not a refusal released it with sin_cobro: Reintentar asks Claude again.
     reabrir: true,
   })
-  // A refusal released it before (what it cost was confirmed on a key of its own): asking again would only be refused
-  // again, and cost money. A confirmed one means Claude already answered and the save failed: asking again would pay
+  // Only a refusal leaves it released here (a billed failure released it with sin_cobro, which `reabrir` reopens):
+  // asking again would only be refused again, and cost money. A confirmed one means Claude already answered and the save failed: asking again would pay
   // twice for the one shortening.
   if (gasto.estado !== "reservado") {
     if (gasto.estado === "confirmado") {

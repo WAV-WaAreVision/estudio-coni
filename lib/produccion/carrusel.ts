@@ -156,8 +156,8 @@ export async function producirCarrusel(deps: DepsProduccion, leida: FilaDePieza)
 
   switch (reserva.gasto.estado) {
     case "liberado":
-      // A refusal released it earlier (what it cost was confirmed on a key of its own): asking again would only be
-      // refused again, and cost money.
+      // Only a refusal leaves it released here (a billed failure released it with sin_cobro, which the reservation
+      // reopens): asking again would only be refused again, and cost money. What the refusal cost is on its own key.
       return rechazado()
     case "confirmado":
       // The version is saved in the same transaction that confirms its spend (guardar_carrusel): it is there.
