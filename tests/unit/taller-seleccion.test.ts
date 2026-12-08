@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest"
+import {
+  ENFOQUES,
+  NOMBRE_DE_ENFOQUE,
+  rutaDeCombinacion,
+  rutaDelTaller,
+  temasDeLaDireccion,
+  validarSeleccion,
+} from "@/lib/dominio/taller/seleccion"
+
+const A = "11111111-1111-4111-8111-111111111111"
+const B = "22222222-2222-4222-8222-222222222222"
+const C = "33333333-3333-4333-8333-333333333333"
+const D = "44444444-4444-4444-8444-444444444444"
+
+describe("temasDeLaDireccion", () => {
+  it("handles ?temas=a,b when both are ids", () => {
+    expect(temasDeLaDireccion(`${A},${B}`)).toEqual([A, B])
+  })
+  it("drops repeats, junk and a fourth topic when the address carries them", () => {
+    expect(temasDeLaDireccion(`${A},${A},hola,${B},${C},${D}`)).toEqual([A, B, C])
+  })
+  it("handles a repeated search parameter when Next passes an array", () => {
+    expect(temasDeLaDireccion([A, B])).toEqual([A, B])
+  })
+  it("returns nothing when the parameter is missing", () => {
+    expect(temasDeLaDireccion(undefined)).toEqual([])
+  })
+})
+
+describe("validarSeleccion", () => {
+  it("accepts two or three topics", () => {
+    expect(validarSeleccion([A, B])).toEqual({ ok: true })
+    expect(validarSeleccion([A, B, C])).toEqual({ ok: true })
+  })
+  it("refuses one topic, four topics and a repeat with plain words", () => {
+    expect(validarSeleccion([A])).toEqual({ ok: false, motivo: "Elige al menos dos temas." })
+    expect(validarSeleccion([A, B, C, D])).toEqual({ ok: false, motivo: "Puedes combinar hasta tres temas." })
+    expect(validarSeleccion([A, A])).toEqual({ ok: false, motivo: "Elegiste el mismo tema dos veces." })
+  })
+})
+
+describe("routes", () => {
+  it("builds the Taller address with and without topics", () => {
+    expect(rutaDelTaller([])).toBe("/biblioteca/taller")
+    expect(rutaDelTaller([A, B])).toBe(`/biblioteca/taller?temas=${A},${B}`)
+    expect(rutaDeCombinacion(A)).toBe(`/biblioteca/taller/${A}`)
+  })
+})
+
+describe("labels", () => {
+  it("names every enfoque without a dash", () => {
+    for (const enfoque of ENFOQUES)
+      expect(NOMBRE_DE_ENFOQUE[enfoque]).not.toMatch(new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`))
+  })
+})
