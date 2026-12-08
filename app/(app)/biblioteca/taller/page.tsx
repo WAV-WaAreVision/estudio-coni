@@ -8,12 +8,17 @@ import { SIN_AFIRMACIONES } from "@/lib/dominio/taller/comun"
 import { origenDeLaDireccion, temasDeLaDireccion, validarSeleccion } from "@/lib/dominio/taller/seleccion"
 import { TEXTO_LIMITE } from "@/lib/presupuesto/texto-limite"
 import { exigirConi } from "@/lib/sesion/coni"
+import { leerPanelDelTaller } from "@/lib/taller/panel"
 import { NavDeBiblioteca } from "../nav-de-biblioteca"
 import { BotonCombinar } from "./boton-combinar"
 import { QueComparten } from "./que-comparten"
 import { SeleccionDeTemas } from "./seleccion-de-temas"
+import { SugerenciasDelTaller } from "./sugerencias"
 
-/** Change 21a: pick two or three topics, see for free what they share, and pay for options only with «Combinar». */
+/**
+ * Change 21a: pick two or three topics, see for free what they share, and pay for options only with «Combinar».
+ * Change 21b: with nothing picked, the week's suggestions and the month's balance.
+ */
 export default async function Taller({
   searchParams,
 }: {
@@ -23,11 +28,12 @@ export default async function Taller({
   const temas = temasDeLaDireccion(params.temas)
   const origen = origenDeLaDireccion(params)
   const busqueda = typeof params.buscar === "string" ? params.buscar : ""
-  const [disponibles, comun, pausas, presupuesto] = await Promise.all([
+  const [disponibles, comun, pausas, presupuesto, panel] = await Promise.all([
     listarTemasParaElegir(db, busqueda),
     temas.length > 0 ? leerComun(db, temas) : null,
     leerPausasAbiertas(db),
     leerPresupuesto(db, Date.now()),
+    temas.length === 0 ? leerPanelDelTaller(db, Date.now()) : null,
   ])
   // `comun.temas` holds the resolved topics (a merged one is replaced by the one that survived).
   const elegidos = comun?.temas ?? []
@@ -41,6 +47,7 @@ export default async function Taller({
     <div className="grid gap-5">
       <h1 className="text-pantalla">Biblioteca</h1>
       <NavDeBiblioteca actual="taller" />
+      {panel ? <SugerenciasDelTaller panel={panel} /> : null}
       <div className="grid gap-8 md:grid-cols-2 md:items-start">
         <Seccion titulo="Elige dos o tres temas" id="taller-elegir" espacio="ninguno" className="min-w-0">
           <SeleccionDeTemas elegidos={elegidos} disponibles={disponibles} busqueda={busqueda} origen={origen} />
