@@ -161,3 +161,6 @@ These override the sections above where they differ.
    not lost to network latency.
 6. **Estimate:** `ESTIMADO_COMBINAR_USD = 0.3` is provisional until the staging round calibrates it.
 7. `combinaciones.entrada` also allows `taller` (combination started from the Taller's own picker).
+8. **Pillar column:** `opciones_taller.pilar` stores the pillar slug with an FK to `categorias(slug)` (already unique,
+   as `ideas_pilar_fkey` relies on), not a `pilar_id`, so an option and the idea it becomes name the pillar the same
+   way. This overrides "`pilar_id`" in amendment 3.
