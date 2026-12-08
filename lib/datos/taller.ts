@@ -348,8 +348,11 @@ export async function leerSugerenciasDeLaSemana(db: Db): Promise<{ hay: boolean;
   if (error) throw fallo("No pude leer las sugerencias de la semana", error)
   const abiertas = data.filter((s) => s.estado === "nueva")
   const ids = [...new Set(abiertas.flatMap((s) => s.temas))]
+  // A merged topic has no name here, so its suggestion drops instead of offering a topic she no longer has.
   const { data: temas, error: errorTemas } =
-    ids.length === 0 ? { data: [], error: null } : await db.from("temas").select("id, nombre").in("id", ids)
+    ids.length === 0
+      ? { data: [], error: null }
+      : await db.from("temas").select("id, nombre").in("id", ids).is("fusionado_en", null)
   if (errorTemas) throw fallo("No pude leer los temas de las sugerencias", errorTemas)
   const nombres = new Map(temas.map((t) => [t.id, t.nombre]))
   return {

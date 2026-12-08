@@ -107,6 +107,17 @@ describe("reads for the Taller's learning", () => {
     expect(await leerSugerenciaNueva(coni, nueva)).toEqual({ id: nueva, temas: [impostor, liderazgo].sort() })
   })
 
+  it("drops a suggestion once one of its topics was merged into another", async () => {
+    const { impostor, tdah, liderazgo, autocuidado } = await sembrarCuatroTemas()
+    await guardarSugerencias(coni, [
+      { temas: [impostor, liderazgo], razon: "R1", exploracion: false, origen: "aprendizaje", puntaje: 0.9 },
+      { temas: [tdah, autocuidado], razon: "R2", exploracion: false, origen: "aprendizaje", puntaje: 0.5 },
+    ])
+    await pool.query("update public.temas set fusionado_en = $1 where id = $2", [impostor, liderazgo])
+    const semana = await leerSugerenciasDeLaSemana(coni)
+    expect(semana.nuevas.map((s) => s.razon)).toEqual(["R2"])
+  })
+
   it("breaks a tie in score by id, whatever order the rows were stored in", async () => {
     const { impostor, tdah, liderazgo } = await sembrarCuatroTemas()
     const ultima = "ffffffff-ffff-4fff-8fff-ffffffffffff"
