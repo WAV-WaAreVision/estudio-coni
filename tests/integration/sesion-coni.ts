@@ -16,18 +16,36 @@ function claveAnonima(): string {
 }
 
 /**
- * A client signed in as a seed user through the real Auth flow: the admin API mints the emailed code, `verifyOtp`
- * exchanges it for a session, so PostgREST sees the same JWT a browser would send. Row level security applies.
+ * One sign-in per user per test file (vitest gives each file its own modules). Local Auth allows 30 code verifications
+ * every 5 minutes (`[auth.rate_limit] token_verifications`), and signing in per call ran past it on a full run.
  */
-export async function clienteDeUsuario(
+const sesiones = new Map<string, Promise<SupabaseClient<Database>>>()
+
+/**
+ * A client signed in as a seed user through the real Auth flow: the admin API mints the emailed code, `verifyOtp`
+ * exchanges it for a session, so PostgREST sees the same JWT a browser would send. Row level security applies. A
+ * caller that brings its own fetch gets its own client, since the fetch is part of the client.
+ */
+export function clienteDeUsuario(
   correo: string,
   opciones: { fetch?: typeof fetch } = {},
 ): Promise<SupabaseClient<Database>> {
+  if (opciones.fetch) return entrar(correo, opciones.fetch)
+  const guardada = sesiones.get(correo)
+  if (guardada) return guardada
+  const nueva = entrar(correo)
+  sesiones.set(correo, nueva)
+  // A failed sign-in is not kept: the caller gets the error, and the next call tries again.
+  nueva.catch(() => sesiones.delete(correo))
+  return nueva
+}
+
+async function entrar(correo: string, propio?: typeof fetch): Promise<SupabaseClient<Database>> {
   const { data, error } = await clienteDeServicio().auth.admin.generateLink({ type: "magiclink", email: correo })
   if (error) throw new Error(`No pude generar el código de ${correo}: ${error.message}`, { cause: error })
   const cliente = createClient<Database>(credencialesDeServicio().url, claveAnonima(), {
     auth: { persistSession: false, autoRefreshToken: false },
-    ...(opciones.fetch ? { global: { fetch: opciones.fetch } } : {}),
+    ...(propio ? { global: { fetch: propio } } : {}),
   })
   const sesion = await cliente.auth.verifyOtp({ email: correo, token: data.properties.email_otp, type: "email" })
   if (sesion.error) throw new Error(`No pude entrar como ${correo}: ${sesion.error.message}`, { cause: sesion.error })
