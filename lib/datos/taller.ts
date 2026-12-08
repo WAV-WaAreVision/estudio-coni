@@ -292,6 +292,15 @@ export async function leerTemasParaSugerir(db: Db, catalogo: CatalogoDePilares):
   )
 }
 
+/** Each merged topic with the one that absorbed it (`fusionado_en`): the balance counts old combinations there. */
+export async function leerFusiones(db: Db): Promise<Map<string, string>> {
+  const filas = await leerTodas("los temas fusionados", (despuesDe, limite) => {
+    const consulta = db.from("temas").select("id, fusionado_en").not("fusionado_en", "is", null)
+    return (despuesDe === null ? consulta : consulta.gt("id", despuesDe)).order("id").limit(limite)
+  })
+  return new Map(filas.flatMap((f) => (f.fusionado_en === null ? [] : [[f.id, f.fusionado_en] as const])))
+}
+
 /**
  * Every pair of live topics with at least one author (`taller_pares`), page by page. 46 topics make 1035 pairs and
  * PostgREST caps an answer at max_rows (1000), so it pages like `lib/motor/datos.ts:83`: `.rpc(...)` then

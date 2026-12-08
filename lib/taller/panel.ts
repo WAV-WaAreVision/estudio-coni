@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { leerPilares } from "@/lib/datos/pilares"
 import {
   guardarSugerencias,
+  leerFusiones,
   leerHistorialDelTaller,
   leerIdeasDelMotor,
   leerPares,
@@ -58,7 +59,11 @@ async function calcular(
  * database's (`semana_del_taller()`, Monday in Santiago); `ahora` only measures the balance's month.
  */
 export async function leerPanelDelTaller(db: Db, ahora: number): Promise<PanelDelTaller> {
-  const [historial, catalogo] = await Promise.all([leerHistorialDelTaller(db), leerPilares(db)])
+  const [historial, catalogo, fusiones] = await Promise.all([
+    leerHistorialDelTaller(db),
+    leerPilares(db),
+    leerFusiones(db),
+  ])
   const temas = await leerTemasParaSugerir(db, catalogo)
   const activos = pilaresParaElegir(catalogo).flatMap((p) =>
     p.red === null ? [] : [{ slug: p.slug, nombreCorto: p.nombreCorto, red: p.red }],
@@ -67,7 +72,7 @@ export async function leerPanelDelTaller(db: Db, ahora: number): Promise<PanelDe
     historial.length === 0
       ? []
       : avisosDeBalance(
-          delUltimoMes(historial, ahora).map((c) => ({ pilares: pilaresDeCombinacion(c.temas, temas) })),
+          delUltimoMes(historial, ahora).map((c) => ({ pilares: pilaresDeCombinacion(c.temas, temas, fusiones) })),
           activos,
         )
 

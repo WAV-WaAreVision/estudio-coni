@@ -103,4 +103,20 @@ describe("leerPanelDelTaller", () => {
       expect(linea).toMatch(/^Este mes no combinaste nada (para|del pilar .+ en) (Instagram|LinkedIn)\.$/)
     }
   })
+
+  it("counts a combination whose topic was merged later for the topic that absorbed it", async () => {
+    const { impostor, liderazgo, autocuidado } = await sembrarCuatroTemas()
+    await sembrarHistorial([impostor, autocuidado], 1)
+    const conElQueQuedo = (await leerPanelDelTaller(coni, Date.now())).balance
+    await limpiarHistorial()
+    await sembrarHistorial([liderazgo, autocuidado], 1)
+    const antesDeFusionar = (await leerPanelDelTaller(coni, Date.now())).balance
+    expect(antesDeFusionar).not.toEqual(conElQueQuedo)
+    await pool.query("update public.temas set fusionado_en = $1 where id = $2", [impostor, liderazgo])
+    expect((await leerPanelDelTaller(coni, Date.now())).balance).toEqual(conElQueQuedo)
+  })
 })
+
+async function limpiarHistorial(): Promise<void> {
+  await pool.query("delete from public.combinaciones")
+}

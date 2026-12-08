@@ -76,4 +76,25 @@ describe("pilaresDeCombinacion", () => {
       { slug: "mujeres-lideres", red: "linkedin" },
     ])
   })
+
+  it("counts a merged topic's combination for the topic that absorbed it", () => {
+    const temas = new Map([["a", { pilares: [{ slug: "game-over-impostora", red: "instagram" as const }] }]])
+    // "viejo" was merged into "medio", then "medio" into "a": the balance follows the chain to the live topic.
+    const fusiones = new Map([
+      ["viejo", "medio"],
+      ["medio", "a"],
+    ])
+    expect(pilaresDeCombinacion(["viejo"], temas, fusiones)).toEqual([
+      { slug: "game-over-impostora", red: "instagram" },
+    ])
+  })
+
+  it("drops a merged topic whose chain loops instead of following it for ever", () => {
+    const temas = new Map([["a", { pilares: [{ slug: "game-over-impostora", red: "instagram" as const }] }]])
+    const fusiones = new Map([
+      ["x", "y"],
+      ["y", "x"],
+    ])
+    expect(pilaresDeCombinacion(["x"], temas, fusiones)).toEqual([])
+  })
 })
