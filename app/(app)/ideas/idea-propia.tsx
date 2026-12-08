@@ -1,7 +1,8 @@
 "use client"
 
 import { ArrowRight, CaretLeft } from "@phosphor-icons/react"
-import { useState, useTransition } from "react"
+import { useRef, useState, useTransition } from "react"
+import { BorradorRecuperado } from "@/components/borrador-recuperado"
 import { Boton } from "@/components/ui/boton"
 import { Casilla } from "@/components/ui/casilla"
 import { Eleccion, FilaConValor } from "@/components/ui/filas"
@@ -9,6 +10,7 @@ import { Grupo } from "@/components/ui/grupo"
 import { ICONO } from "@/components/ui/icono"
 import { LineaDeEstado } from "@/components/ui/linea-de-estado"
 import { CLASES_DE_VOLVER } from "@/components/ui/volver"
+import { useBorrador } from "@/components/use-borrador"
 import type { Resultado } from "@/lib/acciones/resultado"
 import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import { type PilarDeEleccion, porRed } from "@/lib/dominio/pilares"
@@ -63,6 +65,23 @@ export function IdeaPropia({ proponer, crear, pilares, alGuardar, alVolver }: Pr
   const [alertas, setAlertas] = useState<Partial<Record<(typeof TIPOS_DE_ALERTA)[number], string>>>({})
   const [error, setError] = useState<string | null>(null)
   const [pendiente, empezar] = useTransition()
+  const cajaDelGancho = useRef<HTMLTextAreaElement>(null)
+  const cajaDelTema = useRef<HTMLTextAreaElement>(null)
+  // A create form: "nuevo" clears on a saved idea, so the next one starts empty.
+  const borradorDelGancho = useBorrador({
+    campo: "idea-propia-gancho",
+    id: "nuevo",
+    valor: gancho,
+    guardado: "",
+    caja: cajaDelGancho,
+  })
+  const borradorDelTema = useBorrador({
+    campo: "idea-propia-tema",
+    id: "nuevo",
+    valor: tema,
+    guardado: "",
+    caja: cajaDelTema,
+  })
 
   const listaParaProponer = gancho.trim() !== ""
 
@@ -118,6 +137,9 @@ export function IdeaPropia({ proponer, crear, pilares, alGuardar, alVolver }: Pr
         setError(resultado.error)
         return
       }
+      // Plain limpiar: both boxes are off screen on the confirmation step, nothing can change while it saves.
+      borradorDelGancho.limpiar()
+      borradorDelTema.limpiar()
       alGuardar()
     })
   }
@@ -138,7 +160,15 @@ export function IdeaPropia({ proponer, crear, pilares, alGuardar, alVolver }: Pr
             <label className="text-meta font-semibold" htmlFor="idea-gancho">
               Tu idea
             </label>
+            {borradorDelGancho.recuperado ? (
+              <BorradorRecuperado
+                recuperado={borradorDelGancho.recuperado}
+                alUsar={() => setGancho(borradorDelGancho.usar())}
+                alDescartar={borradorDelGancho.descartar}
+              />
+            ) : null}
             <textarea
+              ref={cajaDelGancho}
               id="idea-gancho"
               value={gancho}
               onChange={(evento) => setGancho(evento.target.value)}
@@ -150,9 +180,17 @@ export function IdeaPropia({ proponer, crear, pilares, alGuardar, alVolver }: Pr
               La frase con que abrirías el reel, como la dirías tú.
             </p>
           </div>
+          {borradorDelTema.recuperado ? (
+            <BorradorRecuperado
+              recuperado={borradorDelTema.recuperado}
+              alUsar={() => setTema(borradorDelTema.usar())}
+              alDescartar={borradorDelTema.descartar}
+            />
+          ) : null}
           <label className="grid gap-2 text-meta font-semibold" htmlFor="idea-tema">
             De qué trata (si quieres)
             <textarea
+              ref={cajaDelTema}
               id="idea-tema"
               value={tema}
               onChange={(evento) => setTema(evento.target.value)}
