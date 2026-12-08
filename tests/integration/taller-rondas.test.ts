@@ -91,6 +91,14 @@ describe("rounds of the Taller", () => {
     expect(nueva).toBeTruthy()
   })
 
+  it("handles «pedir más» when the combination has no rounds: ronda_en_curso, not a not-null violation", async () => {
+    const { impostor, tdah } = await sembrarPar()
+    const r = await pedir([impostor, tdah])
+    await pool.query("delete from public.rondas_taller where combinacion_id = $1", [r.combinacion_id])
+    const error = await como(comoConi, (c) => fallaCon(c, "select public.pedir_mas_opciones($1)", [r.combinacion_id]))
+    expect(error.message).toBe("ronda_en_curso")
+  })
+
   it("handles a retry when the round failed, and refuses it when the round is fresh", async () => {
     const { impostor, tdah } = await sembrarPar()
     const r = await pedir([impostor, tdah])

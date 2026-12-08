@@ -45,7 +45,8 @@ begin
   end if;
   select numero, estado into v_ultima from public.rondas_taller
    where combinacion_id = p_combinacion order by numero desc limit 1;
-  if v_ultima.estado <> 'lista' then
+  -- A combination with no round has nothing to build on: the same refusal as a round still running.
+  if not found or v_ultima.estado is distinct from 'lista' then
     raise exception 'ronda_en_curso';
   end if;
   insert into public.rondas_taller (combinacion_id, numero) values (p_combinacion, v_ultima.numero + 1)
