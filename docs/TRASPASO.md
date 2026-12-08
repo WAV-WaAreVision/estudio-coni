@@ -487,9 +487,11 @@ extracción.
   aparece cuando vuelve el enlace de YouTube); ficha de un material (`ficha`, un solo borrador en JSON para toda la
   ficha); definición de un pilar (`pilar-definicion`, `nuevo-<red>` o el id); manual y receta de una red
   (`red-manual`, `red-receta`; «Conexión» no se guarda en el dispositivo); descripción de un valor de lista
-  (`valor-descripcion`, `<clave>:<valor>` o `<clave>:nuevo`; `FormularioDeValor` recibe `idDelBorrador` y su
-  `alGuardar` trae `alGuardarse` para que el padre lo limpie, también desde «Crear valor» en No calzó); página de IA
-  (`pagina-de-ia`, `transparencia`).
+  (`valor-descripcion`, `<clave>:<valor>` o `<clave>:+nuevo`, porque `claveNueva` nunca pone «+» y un valor que se
+  llama `nuevo` tiene su propio borrador; `FormularioDeValor` recibe `idDelBorrador` y `esNuevo`, y su `alGuardar`
+  trae `alGuardarse` para que el padre lo limpie). «Lo que no calzó» («Crear valor») y «Agregar valor» del editor de
+  la lista comparten a propósito el borrador del valor nuevo de cada lista: es el mismo valor por crear, y lo que
+  empezó en una pantalla sigue en la otra. Página de IA (`pagina-de-ia`, `transparencia`).
 - Límites aceptados: el borrador no viaja entre dispositivos; queda hasta 7 días en el teléfono de Coni después de
   que deja de editar; si escribe de nuevo justo después de publicar la página de IA, antes de que la página se
   refresque, ese borrador nuevo puede decir «versión anterior». El manual de red del cambio 18 tendrá borrador cuando
