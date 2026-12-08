@@ -1,5 +1,5 @@
 import { ESTIMADO_POR_GUION_USD } from "@/lib/dominio/estimados"
-import { montoContraElTope, type TonoDelGasto, tonoDelGasto } from "./presentar"
+import { dosDecimales, montoContraElTope, type TonoDelGasto, tonoDelGasto } from "./presentar"
 import { TEXTO_LIMITE } from "./texto-limite"
 
 export interface Indicador {
@@ -31,7 +31,11 @@ export function indicadorDeGasto(p: GastoDelMes): Indicador | null {
   }
   if (tono === "pasado") return { texto: `Pasaste el tope · ${monto}`, tono, fueraDeInicio: true }
   if (tono === "aviso") {
-    return { texto: `Va en el ${porcentajeDelTope(p.usado, p.tope)}% · ${monto}`, tono, fueraDeInicio: true }
+    return {
+      texto: `Va en el ${porcentajeDelTope(dosDecimales(p.usado), p.tope)}% · ${monto}`,
+      tono,
+      fueraDeInicio: true,
+    }
   }
   return { texto: monto, tono, fueraDeInicio: false }
 }

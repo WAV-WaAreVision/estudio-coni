@@ -34,6 +34,14 @@ describe("indicadorDeGasto", () => {
     expect(porcentajeDelTope(32, 40)).toBe(80)
   })
 
+  it("takes the percent from the amount it shows, so the tone and the words agree", () => {
+    expect(indicadorDeGasto(mes(31.998))).toEqual({
+      texto: "Va en el 80% · US$ 32 de 40",
+      tono: "aviso",
+      fueraDeInicio: true,
+    })
+  })
+
   it("past the cap says so and rounds up", () => {
     expect(indicadorDeGasto(mes(40.2))).toEqual({
       texto: "Pasaste el tope · US$ 41 de 40",

@@ -69,7 +69,8 @@ const NOMBRES: Record<Proveedor, string> = {
   voyage: "Voyage",
 }
 
-const dosDecimales = (valor: number) => Math.round(valor * 100) / 100
+/** The amount as the screens show it (cents): the tone, the amount and the percent all read this. */
+export const dosDecimales = (valor: number) => Math.round(valor * 100) / 100
 
 export type TonoDelGasto = "tinta" | "aviso" | "pasado"
 
