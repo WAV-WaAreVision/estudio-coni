@@ -184,6 +184,24 @@ describe("the Temas page", () => {
     })
   })
 
+  it("enters and leaves combining keeping the filters on", async () => {
+    esConi.valor = true
+    const enlace = (arbol: Elemento[], texto: string) =>
+      arbol.find((elemento) => elemento.props.children === texto)?.props.href
+    datos.listarTemas.mockResolvedValueOnce([carga, pausas])
+    expect(enlace(elementos(await Temas(conParams({ red: "instagram", "sin-tratar": "1" }))), "Combinar")).toBe(
+      "/biblioteca/temas?red=instagram&sin-tratar=1&combinar=1",
+    )
+    datos.listarTemas.mockResolvedValueOnce([carga, pausas])
+    const arbol = elementos(await Temas(conParams({ red: "instagram", "sin-tratar": "1", combinar: "1" })))
+    expect(enlace(arbol, "Salir de combinar")).toBe("/biblioteca/temas?red=instagram&sin-tratar=1")
+    expect(arbol.find((elemento) => elemento.type === FilaDeTemas)?.props.filtros).toEqual({
+      red: "instagram",
+      sinTratar: true,
+      combinar: true,
+    })
+  })
+
   it("reads batch 3's ?cobertura= as its switch", async () => {
     esConi.valor = true
     datos.listarTemas.mockResolvedValueOnce([carga, pausas])

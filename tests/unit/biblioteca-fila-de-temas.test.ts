@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  alternarCombinar,
   alternarSinTratar,
   alternarTratados,
   alternarUnAutor,
@@ -157,5 +158,27 @@ describe("the switches over the topics of the network and pillar", () => {
   it("counts each switch over the list it gets, whatever is on", () => {
     expect(contarFiltros(TEMAS)).toEqual({ sinTratar: 2, tratados: 2, unAutor: 2 })
     expect(contarFiltros([])).toEqual({ sinTratar: 0, tratados: 0, unAutor: 0 })
+  })
+})
+
+describe("the Taller's combining mode (change 21a)", () => {
+  it("reads ?combinar=1 and keeps it on every filter link, so a filter never drops her out of combining", () => {
+    const filtros = leer({ red: "instagram", combinar: "1" })
+    expect(filtros).toEqual({ red: "instagram", combinar: true })
+    expect(hayFiltrosDeTemas(filtros)).toBe(false)
+    expect(hrefDeTemas(alternarSinTratar(filtros))).toBe("/biblioteca/temas?red=instagram&sin-tratar=1&combinar=1")
+    expect(hrefDeTemas(conRed(filtros, "linkedin"))).toBe("/biblioteca/temas?red=linkedin&combinar=1")
+    expect(hrefDeTemas(conPilar(filtros, DE_INSTAGRAM))).toBe(
+      `/biblioteca/temas?red=instagram&pilar=${DE_INSTAGRAM}&combinar=1`,
+    )
+    expect(hrefDeTemas(alternarUnAutor(filtros))).toContain("combinar=1")
+    expect(hrefDeTemas(alternarTratados(filtros))).toContain("combinar=1")
+  })
+
+  it("enters and leaves combining keeping the filters on", () => {
+    const filtros = leer({ red: "instagram", "sin-tratar": "1" })
+    const combinando = alternarCombinar(filtros)
+    expect(hrefDeTemas(combinando)).toBe("/biblioteca/temas?red=instagram&sin-tratar=1&combinar=1")
+    expect(hrefDeTemas(alternarCombinar(combinando))).toBe("/biblioteca/temas?red=instagram&sin-tratar=1")
   })
 })

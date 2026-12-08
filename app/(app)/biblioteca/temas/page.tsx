@@ -8,13 +8,15 @@ import { contarPropuestasDeFusion } from "@/lib/datos/fusiones"
 import { faltasPorPilar } from "@/lib/dominio/angulos"
 import { leerAviso } from "@/lib/dominio/biblioteca/borradores"
 import {
+  alternarCombinar,
   contarFiltros,
   filtrarTemas,
   hayFiltrosDeTemas,
+  hrefDeTemas,
   leerFiltrosDeTemas,
 } from "@/lib/dominio/biblioteca/fila-de-temas"
 import { leerSeleccion } from "@/lib/dominio/biblioteca/filtros"
-import { AVISO_TRAS_OCULTAR_LA_ULTIMA, leerIdeaOculta, RUTA_DE_TEMAS } from "@/lib/dominio/biblioteca/filtros-de-temas"
+import { AVISO_TRAS_OCULTAR_LA_ULTIMA, leerIdeaOculta } from "@/lib/dominio/biblioteca/filtros-de-temas"
 import { exigirConi } from "@/lib/sesion/coni"
 import { AvisoDeIdeas } from "../aviso-de-ideas"
 import { FocoDelPanel } from "../foco-del-panel"
@@ -54,7 +56,7 @@ export default async function Temas({
   // A draft's form (15c) came back with its note; hiding a topic's last idea says its own instead.
   const aviso = ocultaLaUltima ? null : leerAviso(params)
   // Change 21a: `?combinar=1` swaps the cards and the table for boxes to mark two or three topics for the Taller.
-  const combinando = params.combinar === "1"
+  const combinando = filtros.combinar === true
 
   return (
     <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_20rem] md:items-start md:gap-8">
@@ -69,7 +71,7 @@ export default async function Temas({
         <NavDeBiblioteca actual="temas" />
         <div className="grid min-w-0 gap-3">
           <Link
-            href={combinando ? RUTA_DE_TEMAS : `${RUTA_DE_TEMAS}?combinar=1`}
+            href={hrefDeTemas(alternarCombinar(filtros))}
             className={clasesDeBoton({ variante: "secundario", tamano: "chico", className: "w-fit" })}
           >
             {combinando ? "Salir de combinar" : "Combinar"}
