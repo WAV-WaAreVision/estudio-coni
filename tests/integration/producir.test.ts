@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk"
-import { HttpResponse, http } from "msw"
+import { delay, HttpResponse, http } from "msw"
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { reservarGasto } from "@/lib/datos/repositorio"
 import { leerRespaldo } from "@/lib/datos/respaldo"
@@ -109,6 +109,8 @@ interface OpcionesSimulacion {
   cortaEscritura?: boolean
   /** The review answers a JSON that breaks its schema. */
   revisionRota?: boolean
+  /** The review gets a 5xx: Claude never answered it. */
+  revisionCaida?: boolean
   /** The ElevenLabs answer to the n-th call (0 based); the default is a good audio. */
   voz?: (n: number) => Response | Promise<Response>
   /** Runs while Claude is "writing", after the spend was reserved. */
@@ -125,6 +127,7 @@ function simular(opciones: OpcionesSimulacion = {}): Simulacion {
         sim.revisiones.push(cuerpo)
         if (opciones.rechazaRevision)
           return HttpResponse.json(mensajeClaude({}, USO_REVISION, { content: [], stop_reason: "refusal" }))
+        if (opciones.revisionCaida) return HttpResponse.json({ error: "caida" }, { status: 500 })
         if (opciones.revisionRota) return HttpResponse.json(mensajeClaude({ hallazgos: "ninguno" }, USO_REVISION))
         return HttpResponse.json(mensajeClaude({ hallazgos: opciones.hallazgos ?? [] }, USO_REVISION))
       }
@@ -551,13 +554,73 @@ describe("producirPieza", () => {
     ])
   })
 
-  it("keeps the round's key reserved for Trigger's retry when Claude never answered", async () => {
+  it("confirms the paid script when the review never answers, and the retry counts only its own round", async () => {
+    const id = await crearPiezaEnProduccion()
+    simular({ revisionCaida: true })
+
+    await expect(producirPieza(deps(), id)).rejects.toThrow()
+
+    expect(await gastosConMarca(id)).toEqual([
+      { estado: "liberado", real: null, sin_cobro: true },
+      { estado: "confirmado", real: COSTO_ESCRITURA, sin_cobro: false },
+    ])
+    const sim = simular()
+    expect(await producirPieza(deps(), id)).toEqual({ resultado: "producida" })
+    expect(sim.escrituras).toHaveLength(1)
+    expect((await gastosConMarca(id)).filter((g) => g.estado === "confirmado").map((g) => g.real)).toEqual([
+      0.05,
+      COSTO_ESCRITURA,
+    ])
+  })
+
+  it("releases the round's key without a charge when Claude never answered, and the next run asks again", async () => {
     const id = await crearPiezaEnProduccion()
     servidor.use(http.post(URL_CLAUDE, () => HttpResponse.json({ error: "sobrecarga" }, { status: 529 })))
 
     await expect(producirPieza(deps(), id)).rejects.toThrow()
 
-    expect(await gastosConMarca(id)).toEqual([{ estado: "reservado", real: null, sin_cobro: false }])
+    // Nothing waits for the sweep, which would release it after a day as if Claude had refused.
+    expect(await gastosConMarca(id)).toEqual([{ estado: "liberado", real: null, sin_cobro: true }])
+    const sim = simular()
+    expect(await producirPieza(deps(), id)).toEqual({ resultado: "producida" })
+    expect(sim.escrituras).toHaveLength(1)
+  })
+
+  it("stops Trigger's retry at the month's limit after Claude never answered, since the released key is reopened", async () => {
+    await pool.query("delete from public.avisos where clave like 'limite_alcanzado:%'")
+    const id = await crearPiezaEnProduccion()
+    servidor.use(http.post(URL_CLAUDE, () => HttpResponse.json({ error: "sobrecarga" }, { status: 529 })))
+    await expect(producirPieza(deps(), id)).rejects.toThrow()
+    // The month filled up between the attempts: the freed estimate is no longer held for this round.
+    await pool.query("update public.ajustes set tope_mensual_usd = 0")
+    const sim = simular()
+
+    expect(await producirPieza(deps(), id)).toEqual({ resultado: "limite" })
+
+    expect(sim.escrituras).toHaveLength(0)
+    expect(await pieza(id)).toMatchObject({ estado: "guion_en_proceso", explicacion: TEXTO_LIMITE })
+    expect(await gastosConMarca(id)).toEqual([{ estado: "liberado", real: null, sin_cobro: true }])
+  })
+
+  it("counts a timed-out writer call at the round's estimate, since Claude may have billed it, and asks again", async () => {
+    const id = await crearPiezaEnProduccion()
+    servidor.use(
+      http.post(URL_CLAUDE, async () => {
+        await delay(2_000)
+        return HttpResponse.json({ error: "tarde" }, { status: 500 })
+      }),
+    )
+    const lenta = { ...deps(), claude: new Anthropic({ apiKey: "sk-ant-de-prueba", maxRetries: 0, timeout: 200 }) }
+
+    await expect(producirPieza(lenta, id)).rejects.toBeInstanceOf(Anthropic.APIConnectionTimeoutError)
+
+    expect(await gastosConMarca(id)).toEqual([
+      { estado: "liberado", real: null, sin_cobro: true },
+      { estado: "confirmado", real: 0.5, sin_cobro: false },
+    ])
+    const sim = simular()
+    expect(await producirPieza(deps(), id)).toEqual({ resultado: "producida" })
+    expect(sim.escrituras).toHaveLength(1)
   })
 
   it("explains the refusal when Claude only refuses the review, after writing", async () => {

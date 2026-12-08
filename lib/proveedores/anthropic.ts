@@ -40,6 +40,7 @@ export {
   type ModeloClaude,
   marcarCobro,
   modeloQueCobra,
+  quizaCobrada,
   RechazoDeClaude,
   RespuestaCortada,
   sinRaya,

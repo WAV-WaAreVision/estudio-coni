@@ -29,6 +29,7 @@ import { avisarLimite, TEXTO_LIMITE } from "@/lib/presupuesto/limite"
 import { producirCarrusel } from "@/lib/produccion/carrusel"
 import {
   aCuatroDecimales,
+  cobroDeRondaFallida,
   confirmarCobroDeFalla,
   ESTIMADO_GUION_CLAUDE_USD,
   explicar,
@@ -39,9 +40,7 @@ import {
 import { type Contexto, cargarContexto, claveDeGasto } from "@/lib/produccion/contexto"
 import { asegurarVoz, type DepsVoz, leerLlaveDeVoz, TEXTO_SIN_VOZ } from "@/lib/produccion/voz"
 import {
-  cobroDeFalla,
   costoClaude,
-  costoDeFallaDeClaude,
   escribirGuion,
   MODELO_POR_TAREA,
   RechazoDeClaude,
@@ -231,7 +230,8 @@ export async function producirPieza(deps: DepsProduccion, piezaId: string): Prom
     estimadoUsd: ESTIMADO_GUION_CLAUDE_USD,
     clave: claveClaude,
     ahora: deps.ahora(),
-    // A billed failure that was not a refusal released it with sin_cobro: the next run asks Claude again.
+    // A failure that was not a refusal released it with sin_cobro: the next run asks Claude again. Reopening goes
+    // through the limit, so even Trigger's retry after a 5xx can end in `limite` when the month filled up meanwhile.
     reabrir: true,
   })
   if (reservaClaude.limite) {
@@ -243,7 +243,7 @@ export async function producirPieza(deps: DepsProduccion, piezaId: string): Prom
   let borrador: Borrador
   switch (reservaClaude.gasto.estado) {
     case "liberado":
-      // Only a refusal leaves it released here (a billed failure released it with sin_cobro, which the reservation
+      // Only a refusal leaves it released here (any other failure released it with sin_cobro, which the reservation
       // reopens): asking again would only be refused again, and cost money. What the refusal cost is on its own key.
       await explicar(deps, fila, new RechazoDeClaude().message)
       return { resultado: "rechazado" }
@@ -257,17 +257,18 @@ export async function producirPieza(deps: DepsProduccion, piezaId: string): Prom
       try {
         redactado = await redactarBorrador(deps, contexto, gastado)
       } catch (error) {
-        await confirmarCobroDeFalla(db, {
+        const cobroContado = await confirmarCobroDeFalla(db, {
           piezaId: fila.id,
           paso: "guion",
           clave: claveClaude,
-          usd: gastado.usd + costoDeFallaDeClaude(error),
+          usd: cobroDeRondaFallida(error, { gastadoUsd: gastado.usd, estimadoUsd: ESTIMADO_GUION_CLAUDE_USD }),
           ahora: deps.ahora(),
         })
         if (!(error instanceof RechazoDeClaude)) {
-          // Trigger does not retry a billed failure: the key is released, not as a refusal, so the limit counts only
-          // the bill and the next attempt reopens it. A failure Claude never answered keeps it for Trigger's retry.
-          if (cobroDeFalla(error)) await soltarParaReintentar(db, claveClaude)
+          // Released, not as a refusal: the limit counts only what was billed (on its own key above) and the next
+          // attempt, Trigger's retry or a new run, reopens it and asks Claude again. Left reserved when that bill
+          // could not be counted, so the sweep counts it instead.
+          if (cobroContado) await soltarParaReintentar(db, claveClaude)
           throw error
         }
         await liberarGasto(db, claveClaude)
