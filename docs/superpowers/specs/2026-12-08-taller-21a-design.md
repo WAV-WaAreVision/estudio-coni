@@ -144,3 +144,20 @@ until 21c.
 - Candidate claims without the reranker may be broad: the prompt asks Claude to pick by relevance and the validator
   checks the floor; change 4 improves it later.
 - Two engines coexist until 21c: ideas from both land in the same bank, distinguished by origin.
+
+## Amendments from the plan (approved by Federico 2026-12-08)
+
+These override the sections above where they differ.
+
+1. **Retry without double charge:** each attempt of a round reserves with a new key; the task checkpoints the options
+   Claude wrote (`taller/<ronda>/opciones.json`) so a retry that finds a checkpoint stores it without calling Claude
+   again. This replaces "reuses the reservation key" in §1.
+2. **«Intentar de nuevo» thresholds:** `reintentar_ronda` acts only when the round is `fallida`, has been `pedida` for
+   more than 2 minutes, or `generando` for more than 15 minutes.
+3. **State per round:** the state (`pedida` | `generando` | `lista` | `fallida`) and failure reason live on
+   `rondas_taller`, not on `combinaciones`. Each option also stores its `pilar_id`.
+4. **Third topic:** «Sumar un tercer tema» creates nothing until she taps «Combinar».
+5. **Undo:** the screen offers the usual 8 s «Deshacer»; the database accepts the undo for 20 s so a last-second tap is
+   not lost to network latency.
+6. **Estimate:** `ESTIMADO_COMBINAR_USD = 0.3` is provisional until the staging round calibrates it.
+7. `combinaciones.entrada` also allows `taller` (combination started from the Taller's own picker).
