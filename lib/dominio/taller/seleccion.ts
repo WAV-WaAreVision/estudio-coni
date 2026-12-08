@@ -80,3 +80,9 @@ export function origenDeLaDireccion(params: Record<string, string | string[] | u
   if (params.desde === "temas") return { entrada: "temas", ideaOrigen: null }
   return { entrada: "taller", ideaOrigen: null }
 }
+
+/** The bank card's «Combinar con otro tema»: only when the idea's theory leaves room for one more topic. */
+export function enlaceParaCombinar(ideaId: string, temas: readonly string[]): string | null {
+  if (temas.length === 0 || temas.length >= MAXIMO_DE_TEMAS) return null
+  return `${rutaDelTaller(temas)}&idea=${ideaId}`
+}

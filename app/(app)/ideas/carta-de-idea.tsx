@@ -22,7 +22,10 @@ export function CartaDeIdea({ idea, children }: { idea: IdeaDeBanco; children?: 
   return (
     <article data-pilar={idea.pilar} className="carta-idea grid gap-4 rounded-panel bg-piedra p-5 shadow-relieve-alto">
       <div className="grid gap-3">
-        <p className="text-meta text-apagado">{idea.nombreCortoPilar}</p>
+        <p className="text-meta text-apagado">
+          {idea.nombreCortoPilar}
+          {idea.origen === "taller" ? " · Del taller" : null}
+        </p>
         <h2 className="text-pieza text-balance">{idea.gancho}</h2>
         {/* Plain words only: the format and a weak backing. The engine's strength and topic stay for the search. */}
         {idea.formato || respaldoDebil ? (

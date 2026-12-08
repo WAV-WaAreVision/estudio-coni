@@ -16,6 +16,8 @@ function idea(parcial: Partial<IdeaDeBanco> & { id: string }): IdeaDeBanco {
     fijada: false,
     nueva: false,
     porQue: null,
+    origen: "motor",
+    temasDeTeoria: [],
     ...parcial,
     nombrePilar: nombreDePilar(PILARES_DE_PRUEBA, parcial.pilar ?? "pareja"),
     nombreCortoPilar: "Pareja",

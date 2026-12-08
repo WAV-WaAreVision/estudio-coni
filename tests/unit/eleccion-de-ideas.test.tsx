@@ -28,6 +28,8 @@ function idea(id: string, gancho: string): IdeaDeBanco {
     fijada: false,
     nueva: false,
     porQue: null,
+    origen: "motor",
+    temasDeTeoria: [],
   }
 }
 
