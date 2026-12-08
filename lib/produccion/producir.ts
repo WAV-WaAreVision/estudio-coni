@@ -27,11 +27,19 @@ import {
 import { abrirPausa } from "@/lib/pausas/abrir"
 import { avisarLimite, TEXTO_LIMITE } from "@/lib/presupuesto/limite"
 import { producirCarrusel } from "@/lib/produccion/carrusel"
-import { aCuatroDecimales, ESTIMADO_GUION_CLAUDE_USD, explicar, piezaCambio } from "@/lib/produccion/comun"
+import {
+  aCuatroDecimales,
+  confirmarCobroDeFalla,
+  ESTIMADO_GUION_CLAUDE_USD,
+  explicar,
+  type Gastado,
+  piezaCambio,
+} from "@/lib/produccion/comun"
 import { type Contexto, cargarContexto, claveDeGasto } from "@/lib/produccion/contexto"
 import { asegurarVoz, type DepsVoz, leerLlaveDeVoz, TEXTO_SIN_VOZ } from "@/lib/produccion/voz"
 import {
   costoClaude,
+  costoDeFallaDeClaude,
   escribirGuion,
   MODELO_POR_TAREA,
   RechazoDeClaude,
@@ -71,6 +79,7 @@ const ES_AVATAR = true
 async function redactarBorrador(
   deps: DepsProduccion,
   contexto: Contexto,
+  gastado: Gastado,
 ): Promise<{ borrador: Borrador; costoUsd: number }> {
   const { claude: cliente } = deps
   const { idea, pilar, angulo, guia, respaldo } = contexto
@@ -86,7 +95,6 @@ async function redactarBorrador(
     ...escrito,
     texto: conLineaDeFuente(escrito.texto, linea),
   })
-  let costoUsd = 0
 
   // The LinkedIn text is reviewed with the script and the caption: a blocking finding of any of them earns the one
   // correction round, and what is left is stored with its field for the screen that shows it.
@@ -101,7 +109,7 @@ async function redactarBorrador(
   let escrito = conFuente(
     await escribirGuion({ cliente, guia, idea: paraElEscritor, respaldo: paraEscribir, fuentes, requiereLineasAyuda }),
   )
-  costoUsd += costoClaude(escrito.uso, MODELO_POR_TAREA.escribirGuion.modelo)
+  gastado.usd += costoClaude(escrito.uso, MODELO_POR_TAREA.escribirGuion.modelo)
   let hallazgos = revisar(escrito, requiereLineasAyuda)
   if (bloquea(hallazgos)) {
     // One correction round only: whatever still blocks after it is left for Coni to see.
@@ -116,7 +124,7 @@ async function redactarBorrador(
         correcciones: hallazgos,
       }),
     )
-    costoUsd += costoClaude(escrito.uso, MODELO_POR_TAREA.escribirGuion.modelo)
+    gastado.usd += costoClaude(escrito.uso, MODELO_POR_TAREA.escribirGuion.modelo)
     hallazgos = revisar(escrito, requiereLineasAyuda)
   }
 
@@ -128,7 +136,7 @@ async function redactarBorrador(
     textoLinkedin: escrito.textoLinkedin,
     alertas: idea.alertas,
   })
-  costoUsd += costoClaude(juicio.uso, MODELO_POR_TAREA.revisarConClaude.modelo)
+  gastado.usd += costoClaude(juicio.uso, MODELO_POR_TAREA.revisarConClaude.modelo)
   if (juicio.hallazgos.some((h) => h.regla === "tema_de_riesgo")) {
     hallazgos = revisar(escrito, true)
   }
@@ -142,7 +150,7 @@ async function redactarBorrador(
       revision: revisionAJson(revision),
       respaldo: respaldoAJson(respaldo),
     },
-    costoUsd,
+    costoUsd: gastado.usd,
   }
 }
 
@@ -231,7 +239,8 @@ export async function producirPieza(deps: DepsProduccion, piezaId: string): Prom
   let borrador: Borrador
   switch (reservaClaude.gasto.estado) {
     case "liberado":
-      // A refusal released it earlier: asking again would only be refused again, and cost money.
+      // A refusal released it earlier (what it cost was confirmed on a key of its own): asking again would only be
+      // refused again, and cost money.
       await explicar(deps, fila, new RechazoDeClaude().message)
       return { resultado: "rechazado" }
     case "confirmado":
@@ -240,9 +249,17 @@ export async function producirPieza(deps: DepsProduccion, piezaId: string): Prom
       break
     default: {
       let redactado: Awaited<ReturnType<typeof redactarBorrador>>
+      const gastado: Gastado = { usd: 0 }
       try {
-        redactado = await redactarBorrador(deps, contexto)
+        redactado = await redactarBorrador(deps, contexto, gastado)
       } catch (error) {
+        await confirmarCobroDeFalla(db, {
+          piezaId: fila.id,
+          paso: "guion",
+          clave: claveClaude,
+          usd: gastado.usd + costoDeFallaDeClaude(error),
+          ahora: deps.ahora(),
+        })
         if (!(error instanceof RechazoDeClaude)) throw error
         await liberarGasto(db, claveClaude)
         await explicar(deps, fila, error.message)

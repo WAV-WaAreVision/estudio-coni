@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { actualizarPieza, type FilaDePieza } from "@/lib/datos/repositorio"
+import { actualizarPieza, confirmarGasto, type FilaDePieza, reservarGastoFirmado } from "@/lib/datos/repositorio"
+import { aCuatroDecimales } from "@/lib/dominio/estimados"
 import type { Database } from "@/lib/supabase/database.types"
 
 // The estimates live in a pure module so client screens can price their buttons; the runs keep importing them here.
@@ -26,4 +27,42 @@ export async function explicar(
 ): Promise<void> {
   const guardada = await actualizarPieza(deps.db, fila.id, fila.version, { version: fila.version + 1, explicacion })
   if (!guardada) throw piezaCambio()
+}
+
+/**
+ * What the calls of a round have cost so far: the round adds each answer as it comes, so a failure half way still knows
+ * what was paid before it.
+ */
+export interface Gastado {
+  usd: number
+}
+
+/**
+ * Confirms what Claude billed for a failed round on a key of its own (`<clave>:falla:<uuid>`), so the month's limit
+ * counts it while the round's own key keeps its meaning: released after a refusal («do not ask again»), still reserved
+ * for Trigger's retry of any other failure. Reserved as signed work: the money is already spent, the limit cannot stop
+ * it. A failure writing it is logged and never masks the one that brought us here.
+ */
+export async function confirmarCobroDeFalla(
+  db: SupabaseClient<Database>,
+  entrada: { piezaId: string; paso: string; clave: string; usd: number; ahora: string },
+): Promise<void> {
+  const usd = aCuatroDecimales(entrada.usd)
+  if (usd <= 0) return
+  const clave = `${entrada.clave}:falla:${crypto.randomUUID()}`
+  try {
+    await reservarGastoFirmado(db, {
+      piezaId: entrada.piezaId,
+      proveedor: "anthropic",
+      paso: entrada.paso,
+      estimadoUsd: usd,
+      clave,
+      ahora: entrada.ahora,
+    })
+    await confirmarGasto(db, clave, usd)
+  } catch (cierre) {
+    console.error(
+      `No pude confirmar lo que Claude cobró por la falla de ${entrada.clave} (US$ ${usd.toFixed(4)}): ${cierre instanceof Error ? cierre.message : String(cierre)}. Revísalo en la tabla gastos.`,
+    )
+  }
 }
