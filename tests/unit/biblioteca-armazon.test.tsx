@@ -8,7 +8,8 @@ vi.mock("@/components/nav-inferior", () => ({ NavInferior: () => null }))
 vi.mock("@/components/rastro-de-navegacion", () => ({ RastroDeNavegacion: () => null }))
 vi.mock("@/components/barra-sin-conexion", () => ({ BarraSinConexion: () => null }))
 vi.mock("@/app/(app)/solo-para-coni", () => ({ SoloParaConi: () => null }))
-vi.mock("next/navigation", () => ({ redirect: vi.fn(), notFound: vi.fn() }))
+vi.mock("next/navigation", () => ({ redirect: vi.fn(), notFound: vi.fn(), usePathname: () => "/biblioteca" }))
+vi.mock("@/lib/datos/indicador-de-gasto", () => ({ leerIndicadorDeGasto: async () => null }))
 
 import DisenoDeLaBiblioteca from "@/app/(app)/biblioteca/layout"
 import DisenoDeLaApp from "@/app/(app)/layout"
