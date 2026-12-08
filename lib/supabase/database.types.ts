@@ -4659,10 +4659,7 @@ export type Database = {
         Args: { p_nombre: string; p_valor: string }
         Returns: undefined
       }
-      guardar_sugerencias: {
-        Args: { p_semana: string; p_sugerencias: Json }
-        Returns: number
-      }
+      guardar_sugerencias: { Args: { p_sugerencias: Json }; Returns: number }
       guardar_token_meta: {
         Args: { p_expira_en: string; p_token: string }
         Returns: undefined
@@ -5164,6 +5161,7 @@ export type Database = {
           revertidas: number
         }[]
       }
+      semana_del_taller: { Args: never; Returns: string }
       siguiente_version_de_guion: { Args: { p_pieza: string }; Returns: number }
       sin_repetidos: { Args: { p: string[] }; Returns: boolean }
       soltar_aviso_a_federico: { Args: { p_clave: string }; Returns: undefined }

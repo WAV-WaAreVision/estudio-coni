@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { ZONA_DE_LA_BIBLIOTECA } from "@/lib/dominio/biblioteca/fechas"
+import { lunesDeLaSemana } from "@/lib/dominio/metricas"
 import { CONI, como, comoConi, comoMantenedor, comoOtra, fallaCon, pool } from "./db"
 import { LUNES, limpiarTaller, sembrarPar, sugerencia } from "./taller-siembra"
 
 beforeEach(limpiarTaller)
 afterEach(limpiarTaller)
 
-const GUARDAR = "select public.guardar_sugerencias($1, $2::jsonb) as n"
+const GUARDAR = "select public.guardar_sugerencias($1::jsonb) as n"
 
 describe("taller_sugerencias", () => {
   it("stores a week's pair once, sorted, when two tabs save the same suggestions", async () => {
@@ -20,17 +22,29 @@ describe("taller_sugerencias", () => {
       },
     ])
     await como(comoConi, async (c) => {
-      expect((await c.query(GUARDAR, [LUNES, lista])).rows[0].n).toBe(1)
-      expect((await c.query(GUARDAR, [LUNES, lista])).rows[0].n).toBe(0)
+      expect((await c.query(GUARDAR, [lista])).rows[0].n).toBe(1)
+      expect((await c.query(GUARDAR, [lista])).rows[0].n).toBe(0)
       const { rows } = await c.query("select temas, estado, exploracion from public.taller_sugerencias")
       expect(rows).toEqual([{ temas: [impostor, tdah].sort(), estado: "nueva", exploracion: false }])
+    })
+  })
+
+  it("stores the suggestions under the current week in Santiago, whatever week the client believes", async () => {
+    const { impostor, tdah } = await sembrarPar()
+    const lista = JSON.stringify([{ temas: [impostor, tdah], razon: "r", semana: "2020-01-06" }])
+    const lunes = lunesDeLaSemana(Date.now(), ZONA_DE_LA_BIBLIOTECA)
+    await como(comoConi, async (c) => {
+      await c.query(GUARDAR, [lista])
+      const { rows } = await c.query("select semana::text as semana from public.taller_sugerencias")
+      expect(rows).toEqual([{ semana: lunes }])
+      expect((await c.query("select public.semana_del_taller()::text as s")).rows[0].s).toBe(lunes)
     })
   })
 
   it("refuses the maintainer when she saves suggestions, and a direct insert from Coni", async () => {
     const { impostor, tdah } = await sembrarPar()
     const lista = JSON.stringify([{ temas: [impostor, tdah], razon: "r" }])
-    const mantenedor = await como(comoMantenedor, (c) => fallaCon(c, GUARDAR, [LUNES, lista]))
+    const mantenedor = await como(comoMantenedor, (c) => fallaCon(c, GUARDAR, [lista]))
     expect(mantenedor.code).toBe("42501")
     const directo = await como(comoConi, (c) =>
       fallaCon(c, "insert into public.taller_sugerencias (semana, temas, razon) values ($1, $2, 'r')", [

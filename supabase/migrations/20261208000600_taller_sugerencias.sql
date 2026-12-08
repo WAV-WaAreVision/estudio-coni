@@ -38,9 +38,17 @@ create policy "coni y wav leen sugerencias del taller" on public.taller_sugerenc
 create trigger auditar after insert or update or delete on public.taller_sugerencias
   for each row execute function public.registrar_evento();
 
--- The week's suggestions, sorted pair by pair here; a pair already stored that week is skipped. Returns how many
--- rows it inserted.
-create function public.guardar_sugerencias(p_semana date, p_sugerencias jsonb)
+-- The Monday of the current week in America/Santiago: the only clock for `taller_sugerencias.semana`. The app reads the
+-- week through it too, so a client's clock never files suggestions under another week.
+create function public.semana_del_taller()
+returns date
+language sql stable set search_path = '' as $$
+  select date_trunc('week', now() at time zone 'America/Santiago')::date
+$$;
+
+-- The current week's suggestions, sorted pair by pair here; a pair already stored that week is skipped. Returns how
+-- many rows it inserted.
+create function public.guardar_sugerencias(p_sugerencias jsonb)
 returns int
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -50,7 +58,7 @@ begin
     raise exception using errcode = '42501', message = 'sin_permiso';
   end if;
   insert into public.taller_sugerencias (semana, temas, razon, exploracion, origen, puntaje)
-  select p_semana,
+  select public.semana_del_taller(),
          array(select x::uuid from jsonb_array_elements_text(s -> 'temas') as x order by x::uuid),
          s ->> 'razon',
          coalesce((s ->> 'exploracion')::boolean, false),
@@ -79,7 +87,7 @@ begin
 end;
 $$;
 
-revoke execute on function public.guardar_sugerencias(date, jsonb), public.descartar_sugerencia(uuid)
-  from public, anon;
-grant execute on function public.guardar_sugerencias(date, jsonb), public.descartar_sugerencia(uuid)
-  to authenticated;
+revoke execute on function public.semana_del_taller(), public.guardar_sugerencias(jsonb),
+  public.descartar_sugerencia(uuid) from public, anon;
+grant execute on function public.semana_del_taller(), public.guardar_sugerencias(jsonb),
+  public.descartar_sugerencia(uuid) to authenticated;
