@@ -30,3 +30,22 @@ export async function leerTodas<T extends { id: string }>(
     despuesDe = ultima.id
   }
 }
+
+/**
+ * Reads every row of a query that has no `id` (a function's table, a composite key) range by range: `pagina` must
+ * order by a stable key and return rows `desde` to `hasta`. Prefer `leerTodas` when the rows have an id.
+ */
+export async function leerPorRangos<T>(
+  descripcion: string,
+  pagina: (desde: number, hasta: number) => Pagina<T>,
+): Promise<T[]> {
+  const filas: T[] = []
+  for (let desde = 0; ; desde += FILAS_POR_PAGINA) {
+    const { data, error } = await pagina(desde, desde + FILAS_POR_PAGINA - 1)
+    if (error || !data) {
+      throw new Error(`No pude leer ${descripcion}: ${error?.message ?? "sin datos"}`, { cause: error })
+    }
+    filas.push(...data)
+    if (data.length < FILAS_POR_PAGINA) return filas
+  }
+}

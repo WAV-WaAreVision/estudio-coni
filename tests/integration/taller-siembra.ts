@@ -147,3 +147,56 @@ export async function limpiarTaller(): Promise<void> {
   await pool.query("delete from public.materiales where texto_pegado = $1", [MARCA])
   await pool.query("delete from public.autores where nombre like $1", [`%${MARCA}`])
 }
+
+/** A weekly engine idea on a theory of `temas` (marked so `limpiarTaller` removes only these). */
+export async function ideaDelMotor(
+  temas: readonly string[],
+  estado: "idea" | "usada" | "descartada" | "archivada",
+  fijada = false,
+): Promise<string> {
+  const teoria = await uno(
+    "insert into public.teorias (titulo, temas, origen, estado) values ($1, $2, 'motor', 'guardada') returning id",
+    [`motor ${MARCA}`, temas],
+  )
+  return uno(
+    `insert into public.ideas (pilar, gancho, tema, formato, fuerza, estado, origen, teoria_id, fijada_en)
+     values ('game-over-impostora', $1, 't', 'Reel', 'media', $2, 'motor', $3, case when $4::boolean then now() end)
+     returning id`,
+    [`motor ${MARCA}`, estado, teoria, fijada],
+  )
+}
+
+/**
+ * `n` Taller combinations of `temas`, proposed by Coni (or by a suggestion), each one minute older than the last, with
+ * a ready round of two options: a «Contraste» she saved and an «Escena» she discarded as weak.
+ */
+export async function sembrarHistorial(
+  temas: readonly string[],
+  n: number,
+  propuestaPor: "coni" | "sugerencia" = "coni",
+): Promise<string[]> {
+  const ids: string[] = []
+  for (let i = 0; i < n; i += 1) {
+    const combinacion = await uno(
+      `insert into public.combinaciones (temas, entrada, propuesta_por, creada_por, creada_en)
+       values ($1, 'taller', $2, $3, now() - ($4::int * interval '1 minute')) returning id`,
+      [temas, propuestaPor, CONI, i],
+    )
+    const ronda = await uno(
+      "insert into public.rondas_taller (combinacion_id, numero, estado, terminada_en) values ($1, 1, 'lista', now()) returning id",
+      [combinacion],
+    )
+    await pool.query(
+      `insert into public.opciones_taller
+         (ronda_id, orden, enfoque, red, formato, pilar, nivel_evidencia, gancho, desarrollo, visible, reaccion,
+          motivo_descarte, reaccionada_en)
+       values ($1, 1, 'contraste', 'instagram', 'reel', 'game-over-impostora', 'medio', 'Guardada', 'D', true,
+               'guardada', null, now()),
+              ($1, 2, 'escena', 'instagram', 'reel', 'game-over-impostora', 'medio', 'Descartada', 'D', true,
+               'descartada', 'debil', now())`,
+      [ronda],
+    )
+    ids.push(combinacion)
+  }
+  return ids
+}
