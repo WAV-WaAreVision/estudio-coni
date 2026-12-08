@@ -4042,6 +4042,7 @@ export type Database = {
       desconectar_linkedin: { Args: never; Returns: undefined }
       deshacer_fusion: { Args: { p_fusion: string }; Returns: undefined }
       deshacer_lote_de_pilares: { Args: { p_lote: string }; Returns: Json }
+      deshacer_reaccion: { Args: { p_opcion: string }; Returns: undefined }
       editar_guion_como_coni: {
         Args: {
           p_guion: string
@@ -4841,6 +4842,7 @@ export type Database = {
           tema_id: string
         }[]
       }
+      nombre_de_enfoque: { Args: { p: string }; Returns: string }
       olvidar_visitas_clic: { Args: { p_antes_de: string }; Returns: number }
       palabras_de: { Args: { p_texto: string }; Returns: string[] }
       palabras_de_laminas: { Args: { p_laminas: Json }; Returns: string }
@@ -4933,6 +4935,15 @@ export type Database = {
           p_red: string
         }
         Returns: undefined
+      }
+      reaccionar_opcion: {
+        Args: {
+          p_gancho: string
+          p_motivo: string
+          p_opcion: string
+          p_reaccion: string
+        }
+        Returns: string
       }
       recalcular_tema: { Args: { p_tema: string }; Returns: undefined }
       rechazar_diseno_que_no_cabe: {
