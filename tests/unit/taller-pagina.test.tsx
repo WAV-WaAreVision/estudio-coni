@@ -110,4 +110,14 @@ describe("the Taller's «Combinar» from a suggestion", () => {
   it("drops the suggestion once one of its topics is no longer picked", async () => {
     expect(await sugerenciaDelBoton([A, C])).toBeNull()
   })
+
+  it("hands the picker the suggestion only while it fits, so adding a topic keeps it", async () => {
+    const delSelector = async (ids: string[]) => {
+      datos.leerComun.mockResolvedValue(comunDe(ids))
+      const arbol = elementos(await Taller(conParams({ temas: ids.join(","), sugerencia: SUGERENCIA })))
+      return arbol.find((e) => e.type === SeleccionDeTemas)?.props.sugerencia
+    }
+    expect(await delSelector([A, B])).toBe(SUGERENCIA)
+    expect(await delSelector([A, C])).toBeNull()
+  })
 })

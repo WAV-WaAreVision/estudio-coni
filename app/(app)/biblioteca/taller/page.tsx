@@ -70,7 +70,13 @@ export default async function Taller({
       ) : null}
       <div className="grid gap-8 md:grid-cols-2 md:items-start">
         <Seccion titulo="Elige dos o tres temas" id="taller-elegir" espacio="ninguno" className="min-w-0">
-          <SeleccionDeTemas elegidos={elegidos} disponibles={disponibles} busqueda={busqueda} origen={origen} />
+          <SeleccionDeTemas
+            elegidos={elegidos}
+            disponibles={disponibles}
+            busqueda={busqueda}
+            origen={origen}
+            sugerencia={sugerenciaId}
+          />
         </Seccion>
         <div className="grid min-w-0 gap-5">
           {comun && listo ? (
