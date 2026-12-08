@@ -63,7 +63,8 @@ begin
 end;
 $$;
 
--- «No me interesa»: only a new suggestion; the pair never comes back and counts against itself.
+-- «No me interesa»: only a new suggestion, and it only marks the row. The app reads the mark: `sugerir` never offers the
+-- pair again and `aprender` counts each discard as one negative point for the pair.
 create function public.descartar_sugerencia(p_id uuid)
 returns void
 language plpgsql security definer set search_path = '' as $$

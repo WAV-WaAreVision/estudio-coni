@@ -31,6 +31,7 @@ const sinReaccion = (enfoque: Enfoque = "caso"): OpcionRegistrada => ({ enfoque,
 const historial = (h: Partial<Historial>): Historial => ({
   combinaciones: [],
   ideasDelMotor: [],
+  sugerenciasDescartadas: [],
   puentes: new Map(),
   pilaresDeTema: new Map(),
   ...h,
@@ -78,6 +79,18 @@ describe("aprender: pairs", () => {
     expect(perfil.pares.get("c|d")).toEqual({ veces: 0, positivo: 0, negativo: 0.5 })
     expect(perfil.pares.has("e|f")).toBe(false)
     expect(perfil.pares.has("a|c")).toBe(false)
+  })
+
+  it("counts a suggestion she discarded against its pair, once per discard", () => {
+    const perfil = aprender(
+      historial({
+        sugerenciasDescartadas: [
+          ["b", "a"],
+          ["a", "b"],
+        ],
+      }),
+    )
+    expect(perfil.pares.get("a|b")).toEqual({ veces: 0, positivo: 0, negativo: 2 })
   })
 
   it("counts only Coni's combinations when it measures the threshold", () => {

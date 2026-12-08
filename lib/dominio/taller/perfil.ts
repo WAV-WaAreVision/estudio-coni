@@ -36,6 +36,8 @@ export interface IdeaDelMotor {
 export interface Historial {
   combinaciones: readonly CombinacionRegistrada[]
   ideasDelMotor: readonly IdeaDelMotor[]
+  /** Pairs of the suggestions she marked «No me interesa», one entry per discard. */
+  sugerenciasDescartadas: readonly [string, string][]
   /** Closeness of every live pair, by `clave`, from `taller_pares`. */
   puentes: ReadonlyMap<string, number>
   /** Each topic's pillars as `red:slug`, layers left out. */
@@ -159,6 +161,7 @@ export function aprender(h: Historial): Perfil {
     if (idea.estado === "descartada") sumar(pares, clave(a, b), { negativo: PESO_DEL_MOTOR })
     else if (idea.estado === "usada" || idea.fijada) sumar(pares, clave(a, b), { positivo: PESO_DEL_MOTOR })
   }
+  for (const [a, b] of h.sugerenciasDescartadas) sumar(pares, clave(a, b), { negativo: 1 })
 
   // «Close» is relative to her catalogue: at least the median closeness of all live pairs (spec amendment 5).
   const umbral = mediana([...h.puentes.values()])

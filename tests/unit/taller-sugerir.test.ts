@@ -68,7 +68,7 @@ const combinaciones = (temas: string[], n: number): CombinacionRegistrada[] =>
   }))
 
 const perfil = (lista: CombinacionRegistrada[], ideasDelMotor: IdeaDelMotor[] = []): Perfil =>
-  aprender({ combinaciones: lista, ideasDelMotor, puentes: new Map(), pilaresDeTema: new Map() })
+  aprender({ combinaciones: lista, ideasDelMotor, sugerenciasDescartadas: [], puentes: new Map(), pilaresDeTema: new Map() })
 
 const diez = () => perfil(combinaciones([IMP, TDAH], 10))
 const claves = (lista: Sugerencia[]) => lista.map((s) => clave(s.temas[0], s.temas[1]))
