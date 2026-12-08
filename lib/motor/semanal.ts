@@ -108,7 +108,7 @@ async function afirmacionesDe(db: Db, temaId: string) {
   return data
 }
 
-async function contextoEditorial(db: Db) {
+export async function contextoEditorial(db: Db) {
   const guia = await leerGuiaVigente(db)
   const fichas = await db
     .from("fichas")
@@ -256,7 +256,7 @@ async function terminar(
   if (error) throw falloDeBase("No pude cerrar la corrida del motor", error)
 }
 
-type ContextoEditorial = Awaited<ReturnType<typeof contextoEditorial>>
+export type ContextoEditorial = Awaited<ReturnType<typeof contextoEditorial>>
 
 type Escritura =
   | { resultado: "tope" }
