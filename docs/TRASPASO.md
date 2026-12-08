@@ -524,8 +524,9 @@ extracción.
   pausa; si una ronda falla después de pagar, se anota lo que Claude cobró y no se reintenta; una corrida vieja que
   llega tarde no hace nada. El estado vive en `rondas_taller`. Si Trigger no toma el disparo, la acción igual responde
   bien (la ronda ya quedó guardada) y a los 2 minutos la pantalla ofrece «Intentar de nuevo». La opción lleva pilar;
-  «Sumar un tercer tema» no crea nada hasta «Combinar». `ESTIMADO_COMBINAR_USD` (0,30) es provisorio: se calibra en
-  staging (tarea 23: valor y costo real anotados aquí).
+  «Sumar un tercer tema» no crea nada hasta «Combinar». `ESTIMADO_COMBINAR_USD` (0,30) es provisorio: staging no tiene llave de Claude (la
+  ronda de prueba del 08-12 dio 401 y quedó como pausa, sin cobro), así que se calibra con las primeras rondas reales:
+  `select estimado_usd, real_usd from gastos where paso = 'taller'`, nuevo valor = costo real × 1,5.
 - Escritorio: la Biblioteca usa su ancho (76rem). La entrada pone «Qué comparten» al lado del selector desde md; las
   opciones van en 2 columnas desde md y 3 desde xl; Temas en modo combinar, casillas en 2 columnas junto al panel.
 - Cómo probar: `pnpm test:db tests/integration/taller-`, `pnpm exec playwright test tests/e2e/taller.spec.ts
@@ -533,7 +534,8 @@ extracción.
   --project=escritorio` (anchos medidos a 768, 1024 y 1280 px, axe). La escena e2e usa la siembra de integración
   (`tests/integration/taller-siembra.ts`) y escribe las opciones como la tarea.
 - Pendiente: 21b (aprender de las reacciones, sugerir pares), 21c (retirar la selección de cruces del motor).
-  Producción: migración con dry-run, merge y deploy de Trigger con OK de Federico.
+  Producción: migración con dry-run, merge y deploy de Trigger con OK de Federico. Hasta que corre el deploy de
+  Trigger, «Combinar» deja rondas esperando sin cobrar, así que el deploy va justo después del merge.
 
 ## Siguiente
 
