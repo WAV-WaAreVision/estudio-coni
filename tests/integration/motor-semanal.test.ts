@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk"
 import { HttpResponse, http } from "msw"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest"
+import { domingoDeSemana } from "@/lib/motor/semana"
 import { correrMotor, type DepsDelMotor } from "@/lib/motor/semanal"
 import { ejecutarMotorSemanal } from "@/lib/motor/tarea"
 import { TEXTO_LIMITE } from "@/lib/presupuesto/limite"
@@ -14,7 +15,11 @@ import { clienteDeServicio } from "./servicio"
 afterAll(() => pool.end())
 
 const db = clienteDeServicio()
-const SEMANA = "2026-10-04"
+// The current week, as the engine keys it: a fixed past week falls behind archivar_ideas_del_motor's six weeks and
+// the ideas the run just wrote come back archived (#133).
+const SEMANA = domingoDeSemana(new Date())
+// Three weeks before SEMANA: inside the engine's 28 day window of recent theories and discards.
+const TRES_SEMANAS_ANTES = new Date(Date.parse(`${SEMANA}T00:00:00Z`) - 21 * 86_400_000).toISOString().slice(0, 10)
 
 function deps(avisos: NotificadorEnMemoria = notificadorEnMemoria()): DepsDelMotor {
   return {
@@ -654,13 +659,13 @@ describe("correrMotor", () => {
   it("ranks a topic with two discarded engine ideas below an equal one", async () => {
     const { t3 } = await tresTemas()
     const teoria = await uno(
-      "insert into public.teorias (titulo, tesis, origen, semana, temas, creada_por) values ('previa', 't', 'motor', '2026-09-13', $1, $2) returning id",
-      [[t3], CONI],
+      "insert into public.teorias (titulo, tesis, origen, semana, temas, creada_por) values ('previa', 't', 'motor', $1, $2, $3) returning id",
+      [TRES_SEMANAS_ANTES, [t3], CONI],
     )
     for (const n of [601, 602]) {
       await pool.query(
-        "insert into public.ideas (numero, pilar, gancho, estado, fuerza, origen, semana, teoria_id) values ($1, 'ia-salud-mental', 'previa', 'descartada', 'media', 'motor', '2026-09-13', $2)",
-        [n, teoria],
+        "insert into public.ideas (numero, pilar, gancho, estado, fuerza, origen, semana, teoria_id) values ($1, 'ia-salud-mental', 'previa', 'descartada', 'media', 'motor', $2, $3)",
+        [n, TRES_SEMANAS_ANTES, teoria],
       )
     }
     const claude = simularClaude()
