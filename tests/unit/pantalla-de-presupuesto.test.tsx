@@ -18,6 +18,7 @@ const INICIAL: PresupuestoDelMes = {
   porProveedor: { anthropic: 2.5, elevenlabs: 0.3, heygen: 10, voyage: 0 },
   motor: { activo: true, usd: 1.2 },
   fusiones: { activas: true, usd: 0.4 },
+  taller: { usd: 0.6 },
   avisoSinLeer: false,
   margenUsd: 1.1,
 }
@@ -47,6 +48,12 @@ beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }))
 afterEach(() => vi.useRealTimers())
 
 describe("PantallaDePresupuesto", () => {
+  it("shows what the Taller spent this month in the panel", () => {
+    mostrar()
+    expect(screen.getByText("Taller de combinaciones")).toBeInTheDocument()
+    expect(screen.getByTestId("gasto-taller")).toHaveTextContent("US$ 0,60")
+  })
+
   it("shows the month against the cap, its marks in words, the cap and the limit", () => {
     mostrar()
 

@@ -17,6 +17,7 @@ const BASE: PresupuestoDelMes = {
   porProveedor: { anthropic: 2.5, elevenlabs: 0.3, heygen: 10, voyage: 0 },
   motor: { activo: true, usd: 1.2 },
   fusiones: { activas: false, usd: 0 },
+  taller: { usd: 0 },
   avisoSinLeer: false,
   margenUsd: 1.1,
 }

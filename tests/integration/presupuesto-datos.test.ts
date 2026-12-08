@@ -63,6 +63,7 @@ describe("leerPresupuestoDelMes", () => {
       porProveedor: { anthropic: 1.5, elevenlabs: 0, heygen: 2, voyage: 0 },
       motor: { activo: true, usd: 1.25 },
       fusiones: { activas: true, usd: 0.25 },
+      taller: { usd: 0 },
       avisoSinLeer: false,
       margenUsd: ESTIMADO_POR_GUION_USD,
     })
@@ -73,12 +74,15 @@ describe("leerPresupuestoDelMes", () => {
     await gasto("anthropic", "motor", "prueba-redondeo-motor-2", "confirmado", 0.2)
     await gasto("anthropic", "temas", "temas:fusionar:prueba-redondeo-1", "confirmado", 0.1)
     await gasto("anthropic", "temas", "temas:fusionar:prueba-redondeo-2", "confirmado", 0.2)
+    await gasto("anthropic", "taller", "taller:prueba-redondeo-1:1:a", "confirmado", 0.1)
+    await gasto("anthropic", "taller", "taller:prueba-redondeo-2:1:b", "confirmado", 0.2)
 
     expect(await leerPresupuestoDelMes(coni, Date.now())).toMatchObject({
-      usado: 0.6,
-      porProveedor: { anthropic: 0.6 },
+      usado: 0.9,
+      porProveedor: { anthropic: 0.9 },
       motor: { usd: 0.3 },
       fusiones: { usd: 0.3 },
+      taller: { usd: 0.3 },
     })
   })
 

@@ -32,6 +32,8 @@ export interface PresupuestoDelMes {
   porProveedor: Record<Proveedor, number>
   motor: { activo: boolean; usd: number }
   fusiones: { activas: boolean; usd: number }
+  /** The Taller's rounds (change 21a): spend Coni asks for, priced on the button. */
+  taller: { usd: number }
   /** An unread notice of this month's limit, newer than the month's reactivation if there was one. */
   avisoSinLeer: boolean
   /** What one more script holds (`ESTIMADO_POR_GUION_USD`): without that room, new work is paused. */
