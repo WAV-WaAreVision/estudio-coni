@@ -142,6 +142,15 @@ function esRechazoDelPedido(estado: number | undefined): boolean {
 // what that answer cost is kept beside each one, for a caller that confirms a spend.
 const COBROS = new WeakMap<object, { uso: UsoClaude; modelo: ModeloClaude }>()
 
+/**
+ * Keeps beside `error` what the answer behind it cost. For a check the caller runs on an answer `pedirJson` accepted
+ * (ids that do not match, slides missing): that answer was billed all the same.
+ */
+export function marcarCobro<E extends object>(error: E, cobro: { uso: UsoClaude; modelo: ModeloClaude }): E {
+  COBROS.set(error, cobro)
+  return error
+}
+
 /** What the answer behind a failure of `pedirJson` cost; null when Claude never answered. */
 export function cobroDeFalla(error: unknown): { uso: UsoClaude; modelo: ModeloClaude } | null {
   return typeof error === "object" && error !== null ? (COBROS.get(error) ?? null) : null
@@ -186,10 +195,7 @@ export async function pedirJson<S extends z.ZodType>(
     throw traducirErrorDeClaude(error, config.modelo)
   }
   const cobro = { uso: respuesta.usage, modelo: modeloQueCobra(respuesta.model) }
-  const cobrada = <E extends Error>(error: E): E => {
-    COBROS.set(error, cobro)
-    return error
-  }
+  const cobrada = <E extends Error>(error: E): E => marcarCobro(error, cobro)
   if (respuesta.stop_reason === "refusal") {
     throw cobrada(new RechazoDeClaude())
   }

@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk"
 import { z } from "zod"
-import { pedirJson, sumarUso, type UsoClaude } from "./nucleo"
+import { cobroDeFalla, marcarCobro, modeloQueCobra, pedirJson, sumarUso, type UsoClaude } from "./nucleo"
 
 const IMAGENES_POR_PEDIDO = 20
 
@@ -38,16 +38,17 @@ function pedidoDeLectura(
   ]
 }
 
-function exigirMismosIds(pedidos: readonly string[], lecturas: readonly TextoLeido[]): void {
+function mismosIds(pedidos: readonly string[], lecturas: readonly TextoLeido[]): boolean {
   const recibidos = new Set(lecturas.map((l) => l.id))
-  const coinciden =
+  return (
     lecturas.length === pedidos.length && recibidos.size === pedidos.length && pedidos.every((id) => recibidos.has(id))
-  if (!coinciden) {
-    throw new Error("Claude devolvió ids de imagen que no coinciden con los pedidos.")
-  }
+  )
 }
 
-/** Transcribes the text burned on screen in each image, in batches of 20. The ids of the answer must match the request. */
+/**
+ * Transcribes the text burned on screen in each image, in batches of 20. The ids of the answer must match the request.
+ * A billed failure carries what every batch so far cost, so the caller confirms the whole spend.
+ */
 export async function leerTextoEnImagenes(entrada: {
   cliente: Anthropic
   imagenes: readonly { id: string; jpeg: Uint8Array }[]
@@ -56,15 +57,32 @@ export async function leerTextoEnImagenes(entrada: {
   let uso: UsoClaude = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }
   for (let desde = 0; desde < entrada.imagenes.length; desde += IMAGENES_POR_PEDIDO) {
     const lote = entrada.imagenes.slice(desde, desde + IMAGENES_POR_PEDIDO)
-    const { salida, uso: usoDelLote } = await pedirJson(entrada.cliente, "leerTextoEnImagenes", {
-      guia: GUIA_DE_LECTURA,
-      usuario: pedidoDeLectura(lote),
-      esquema: SalidaTextoEnImagenes,
-    })
-    exigirMismosIds(
-      lote.map((i) => i.id),
-      salida.lecturas,
-    )
+    let respuesta: Awaited<ReturnType<typeof pedirJson<typeof SalidaTextoEnImagenes>>>
+    try {
+      respuesta = await pedirJson(entrada.cliente, "leerTextoEnImagenes", {
+        guia: GUIA_DE_LECTURA,
+        usuario: pedidoDeLectura(lote),
+        esquema: SalidaTextoEnImagenes,
+      })
+    } catch (error) {
+      const cobro = cobroDeFalla(error)
+      if (cobro && typeof error === "object" && error !== null) {
+        marcarCobro(error, { uso: sumarUso(uso, cobro.uso), modelo: cobro.modelo })
+      }
+      throw error
+    }
+    const { salida, uso: usoDelLote, modelo } = respuesta
+    if (
+      !mismosIds(
+        lote.map((i) => i.id),
+        salida.lecturas,
+      )
+    ) {
+      throw marcarCobro(new Error("Claude devolvió ids de imagen que no coinciden con los pedidos."), {
+        uso: sumarUso(uso, usoDelLote),
+        modelo: modeloQueCobra(modelo),
+      })
+    }
     const porId = new Map(salida.lecturas.map((l) => [l.id, l]))
     for (const { id } of lote) {
       const lectura = porId.get(id)
