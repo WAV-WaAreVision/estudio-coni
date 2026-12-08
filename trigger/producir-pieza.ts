@@ -3,7 +3,7 @@ import { z } from "zod"
 import { depsFalla, depsReales } from "@/lib/produccion/deps-reales"
 import { alFallarDeTarea } from "@/lib/produccion/fallas"
 import { producirPieza } from "@/lib/produccion/producir"
-import { decisionDeReintento } from "@/lib/produccion/reintentos"
+import { decisionSinRepetirCobro } from "@/lib/produccion/reintentos"
 
 /**
  * Claude writes and reviews (three calls of up to two attempts of 120 s) and ElevenLabs speaks the draft (up to 300 s):
@@ -16,10 +16,13 @@ export const CONFIGURACION_PRODUCIR = {
   queue: { concurrencyLimit: 1 },
 } as const
 
+/** A failure Claude billed (refusal, cut, an answer out of schema) is never retried: it would be paid again. */
+export const reintentoDeProducir = ({ error }: { error: unknown }) => decisionSinRepetirCobro(error)
+
 export const producirPiezaTask = schemaTask({
   ...CONFIGURACION_PRODUCIR,
   schema: z.object({ piezaId: z.string().uuid() }),
-  catchError: ({ error }) => decisionDeReintento(error),
+  catchError: reintentoDeProducir,
   // Once the retries are over: the piece is left readable for Coni and the alerts go out (design A9).
   onFailure: alFallarDeTarea("producir-pieza", depsFalla),
   run: async ({ piezaId }) => producirPieza(await depsReales(), piezaId),
