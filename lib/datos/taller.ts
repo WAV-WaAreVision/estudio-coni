@@ -183,12 +183,13 @@ export async function leerCombinacion(db: Db, id: string, ahora: number): Promis
 
 /**
  * The combination with each round's options in the order she tends to keep, learned from her other combinations
- * (Claude's order while she has fewer than 5 reactions). Display only: `orden` is not touched.
+ * (Claude's order while she has fewer than 5 reactions). Display only: `orden` is not touched. The history (every
+ * combination) is read only when some round has options to order: a waiting round polls this screen.
  */
 export async function leerCombinacionOrdenada(db: Db, id: string, ahora: number): Promise<CombinacionDelTaller | null> {
-  const [combinacion, historial] = await Promise.all([leerCombinacion(db, id, ahora), leerHistorialDelTaller(db)])
-  if (!combinacion) return null
-  const aprendizaje = aprendizajeParaOrdenar(historial, id)
+  const combinacion = await leerCombinacion(db, id, ahora)
+  if (!combinacion?.rondas.some((ronda) => ronda.opciones.length > 0)) return combinacion
+  const aprendizaje = aprendizajeParaOrdenar(await leerHistorialDelTaller(db), id)
   return {
     ...combinacion,
     rondas: combinacion.rondas.map((ronda) => ({ ...ronda, opciones: ordenarOpciones(ronda.opciones, aprendizaje) })),
