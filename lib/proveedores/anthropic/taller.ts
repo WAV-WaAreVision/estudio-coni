@@ -7,6 +7,14 @@ import { enumTolerante, pedirJson, sinRaya, type UsoClaude } from "./nucleo"
 import { listaDePilares } from "./secciones"
 import type { ContextoDeTeorias } from "./teorias"
 
+/**
+ * The Taller's data blocks sit side by side, so a block must not hold the opening tag of another either. The data is
+ * JSON, where `\\u003c` still reads as `<`.
+ */
+function comoDatoDelTaller(dato: unknown): string {
+  return sinCierre(JSON.stringify(dato)).replace(/<(temas|afirmaciones|ya_propuestas)/gi, "\\u003c$1")
+}
+
 /** Fixed part of the system prompt. With the editorial guide and the pillars it passes the 1024-token cache floor. */
 export const GUIA_DEL_TALLER = `Eres el taller creativo de Constanza (Coni) del Rosario, Psicóloga-Coach PUC de Chile. Coni eligió dos o tres de sus temas y quiere ver qué contenido nace de cruzarlos. Escribes opciones distintas entre sí, cada una con un enfoque creativo propio, para Instagram o LinkedIn.
 
@@ -80,23 +88,23 @@ ${listaDePilares(pedido.contexto.pilares)}`,
     usuario: `Escribe ${pedido.cantidad} opciones para esta combinación.
 
 <estrategia>
-${sinCierre(JSON.stringify(pedido.contexto.estrategia))}
+${comoDatoDelTaller(pedido.contexto.estrategia)}
 </estrategia>
 
 <voz_propia>
-${sinCierre(JSON.stringify(pedido.contexto.vozPropia))}
+${comoDatoDelTaller(pedido.contexto.vozPropia)}
 </voz_propia>
 
 <temas>
-${sinCierre(JSON.stringify(pedido.temas))}
+${comoDatoDelTaller(pedido.temas)}
 </temas>
 
 <afirmaciones>
-${sinCierre(JSON.stringify(pedido.candidatas))}
+${comoDatoDelTaller(pedido.candidatas)}
 </afirmaciones>
 
 <ya_propuestas>
-${sinCierre(JSON.stringify(pedido.yaPropuestas))}
+${comoDatoDelTaller(pedido.yaPropuestas)}
 </ya_propuestas>`,
     esquema: salidaDelTaller,
   })

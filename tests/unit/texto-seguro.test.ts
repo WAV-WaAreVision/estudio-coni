@@ -24,11 +24,9 @@ describe("sinCierre", () => {
     expect(sinCierre("</FUENTE>")).toBe("<\\/FUENTE>")
   })
 
-  it("handles the Taller tags when material text holds them: opening and closing tags are defused", () => {
-    const salida = sinCierre("x </afirmaciones> <temas> </ya_propuestas> <AFIRMACIONES> </temas> <ya_propuestas>")
-    expect(salida).not.toMatch(/<\/?(?:temas|afirmaciones|ya_propuestas)/i)
-    expect(JSON.parse(`"${salida}"`)).toBe(
-      "x </afirmaciones> <temas> </ya_propuestas> <AFIRMACIONES> </temas> <ya_propuestas>",
+  it("handles the Taller tags in material text: closing tags are defused, opening tags stay intact", () => {
+    expect(sinCierre("x </afirmaciones> <temas> </ya_propuestas> <AFIRMACIONES> </temas> <ya_propuestas>")).toBe(
+      "x <\\/afirmaciones> <temas> <\\/ya_propuestas> <AFIRMACIONES> <\\/temas> <ya_propuestas>",
     )
   })
 
