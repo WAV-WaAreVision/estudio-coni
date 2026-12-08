@@ -1,11 +1,17 @@
 import { Seccion } from "@/components/seccion"
 import { leerPresupuesto } from "@/lib/datos/pantallas"
 import { leerPausasAbiertas } from "@/lib/datos/pausas"
-import { leerComun, listarTemasParaElegir } from "@/lib/datos/taller"
+import { leerComun, leerSugerenciaNueva, listarTemasParaElegir } from "@/lib/datos/taller"
 import { ESTIMADO_COMBINAR_USD } from "@/lib/dominio/estimados"
 import { textoDePausa } from "@/lib/dominio/pausas"
 import { SIN_AFIRMACIONES } from "@/lib/dominio/taller/comun"
-import { origenDeLaDireccion, temasDeLaDireccion, validarSeleccion } from "@/lib/dominio/taller/seleccion"
+import {
+  origenDeLaDireccion,
+  sugerenciaDeLaDireccion,
+  sugerenciaQueCalza,
+  temasDeLaDireccion,
+  validarSeleccion,
+} from "@/lib/dominio/taller/seleccion"
 import { TEXTO_LIMITE } from "@/lib/presupuesto/texto-limite"
 import { exigirConi } from "@/lib/sesion/coni"
 import { leerPanelDelTaller } from "@/lib/taller/panel"
@@ -28,15 +34,22 @@ export default async function Taller({
   const temas = temasDeLaDireccion(params.temas)
   const origen = origenDeLaDireccion(params)
   const busqueda = typeof params.buscar === "string" ? params.buscar : ""
-  const [disponibles, comun, pausas, presupuesto, panel] = await Promise.all([
+  const sugerenciaPedida = temas.length > 0 ? sugerenciaDeLaDireccion(params) : null
+  const [disponibles, comun, pausas, presupuesto, panel, sugerencia] = await Promise.all([
     listarTemasParaElegir(db, busqueda),
     temas.length > 0 ? leerComun(db, temas) : null,
     leerPausasAbiertas(db),
     leerPresupuesto(db, Date.now()),
     temas.length === 0 ? leerPanelDelTaller(db, Date.now()) : null,
+    sugerenciaPedida ? leerSugerenciaNueva(db, sugerenciaPedida) : null,
   ])
   // `comun.temas` holds the resolved topics (a merged one is replaced by the one that survived).
   const elegidos = comun?.temas ?? []
+  // Only while it is still open and its two topics are picked (spec amendment 8); the RPC checks it again.
+  const sugerenciaId = sugerenciaQueCalza(
+    sugerencia,
+    elegidos.map((t) => t.id),
+  )
   const listo = comun !== null && validarSeleccion(elegidos.map((t) => t.id)).ok
   const bloqueo =
     textoDePausa(pausas, "claude") ??
@@ -60,6 +73,7 @@ export default async function Taller({
                 temas={elegidos.map((t) => t.id)}
                 entrada={origen.entrada}
                 ideaOrigen={origen.ideaOrigen}
+                sugerenciaId={sugerenciaId}
                 bloqueo={bloqueo}
               />
             </>

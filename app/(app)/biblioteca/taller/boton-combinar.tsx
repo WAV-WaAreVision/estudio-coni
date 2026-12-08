@@ -15,6 +15,8 @@ export function BotonCombinar(props: {
   temas: readonly string[]
   entrada: EntradaDelTaller
   ideaOrigen: string | null
+  /** The suggestion the entry came from (change 21b), already checked by the page; null or absent otherwise. */
+  sugerenciaId?: string | null
   bloqueo: string | null
 }) {
   const router = useRouter()
@@ -22,7 +24,13 @@ export function BotonCombinar(props: {
   const { pendiente, error, ejecutar } = useAccion()
   const combinar = () =>
     ejecutar(
-      () => combinarAccion({ temas: [...props.temas], entrada: props.entrada, ideaOrigen: props.ideaOrigen }),
+      () =>
+        combinarAccion({
+          temas: [...props.temas],
+          entrada: props.entrada,
+          ideaOrigen: props.ideaOrigen,
+          sugerenciaId: props.sugerenciaId ?? null,
+        }),
       (resultado) => router.push(rutaDeCombinacion(resultado.combinacionId)),
     )
   return (
