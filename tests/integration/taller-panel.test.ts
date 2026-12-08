@@ -1,0 +1,101 @@
+import type { SupabaseClient } from "@supabase/supabase-js"
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
+import { ZONA_DE_LA_BIBLIOTECA } from "@/lib/dominio/biblioteca/fechas"
+import { lunesDeLaSemana, sumarDias } from "@/lib/dominio/metricas"
+import type { Database } from "@/lib/supabase/database.types"
+import { leerPanelDelTaller } from "@/lib/taller/panel"
+import { pool } from "./db"
+import { clienteDeConi } from "./sesion-coni"
+import { limpiarTaller, sembrarCuatroTemas, sembrarHistorial } from "./taller-siembra"
+
+let coni: SupabaseClient<Database>
+beforeAll(async () => {
+  coni = await clienteDeConi()
+})
+beforeEach(limpiarTaller)
+afterEach(limpiarTaller)
+
+/**
+ * The week is the database's (`semana_del_taller()`), so the test cannot move the clock: it expects the current week
+ * and fakes «last week» by moving stored rows back seven days.
+ */
+const ESTA_SEMANA = lunesDeLaSemana(Date.now(), ZONA_DE_LA_BIBLIOTECA)
+const SEMANA_PASADA = sumarDias(ESTA_SEMANA, -7)
+
+async function contar(): Promise<{ semana: string; n: number }[]> {
+  const { rows } = await pool.query(
+    "select semana::text as semana, count(*)::int as n from public.taller_sugerencias group by semana order by semana",
+  )
+  return rows
+}
+
+describe("leerPanelDelTaller", () => {
+  it("says how many of her own combinations she has while she has fewer than 10, and stores nothing", async () => {
+    const { impostor, tdah } = await sembrarCuatroTemas()
+    await sembrarHistorial([impostor, tdah], 9)
+    await sembrarHistorial([impostor, tdah], 2, "sugerencia")
+    const panel = await leerPanelDelTaller(coni, Date.now())
+    expect(panel.sugerencias).toEqual({
+      tipo: "umbral",
+      texto: "Cuando lleves 10 combinaciones te sugiero pares. Llevas 9.",
+    })
+    expect(await contar()).toEqual([])
+  })
+
+  it("suggests three pairs and one exploration after 10, stores them for the week and reuses them", async () => {
+    const { impostor, tdah } = await sembrarCuatroTemas()
+    await sembrarHistorial([impostor, tdah], 10)
+    const panel = await leerPanelDelTaller(coni, Date.now())
+    if (panel.sugerencias.tipo !== "listas") throw new Error("Se esperaban sugerencias")
+    const lista = panel.sugerencias.lista
+    expect(lista).toHaveLength(4)
+    expect(lista.filter((s) => s.exploracion).map((s) => s.razon)).toEqual([
+      "Algo distinto a lo habitual: Autocuidado con Liderazgo femenino.",
+    ])
+    expect(lista.filter((s) => !s.exploracion).every((s) => s.razon.startsWith("Combinas seguido "))).toBe(true)
+    const pares = lista.map((s) =>
+      s.temas
+        .map((t) => t.id)
+        .sort()
+        .join("|"),
+    )
+    expect(pares).not.toContain([impostor, tdah].sort().join("|"))
+    expect(await contar()).toEqual([{ semana: ESTA_SEMANA, n: 4 }])
+
+    const otraVez = await leerPanelDelTaller(coni, Date.now())
+    expect(otraVez.sugerencias).toEqual(panel.sugerencias)
+    expect(await contar()).toEqual([{ semana: ESTA_SEMANA, n: 4 }])
+  })
+
+  it("never brings back a pair she discarded, the next week", async () => {
+    const { impostor, tdah } = await sembrarCuatroTemas()
+    await sembrarHistorial([impostor, tdah], 10)
+    const panel = await leerPanelDelTaller(coni, Date.now())
+    if (panel.sugerencias.tipo !== "listas") throw new Error("Se esperaban sugerencias")
+    const descartada = panel.sugerencias.lista[0]
+    if (!descartada) throw new Error("Falta una sugerencia")
+    await pool.query("update public.taller_sugerencias set estado = 'descartada' where id = $1", [descartada.id])
+    await pool.query("update public.taller_sugerencias set semana = semana - 7")
+
+    const siguiente = await leerPanelDelTaller(coni, Date.now())
+    if (siguiente.sugerencias.tipo !== "listas") throw new Error("Se esperaban sugerencias")
+    const clave = (s: { temas: { id: string }[] }) =>
+      s.temas
+        .map((t) => t.id)
+        .sort()
+        .join("|")
+    expect(siguiente.sugerencias.lista.map(clave)).not.toContain(clave(descartada))
+    expect((await contar()).map((f) => f.semana)).toEqual([SEMANA_PASADA, ESTA_SEMANA])
+  })
+
+  it("adds up to two balance lines once she has a combination, and none before", async () => {
+    const { impostor, tdah } = await sembrarCuatroTemas()
+    expect((await leerPanelDelTaller(coni, Date.now())).balance).toEqual([])
+    await sembrarHistorial([impostor, tdah], 1)
+    const { balance } = await leerPanelDelTaller(coni, Date.now())
+    expect(balance).toHaveLength(2)
+    for (const linea of balance) {
+      expect(linea).toMatch(/^Este mes no combinaste nada (para|del pilar .+ en) (Instagram|LinkedIn)\.$/)
+    }
+  })
+})
