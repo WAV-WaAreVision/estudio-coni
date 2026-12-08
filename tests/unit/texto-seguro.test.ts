@@ -27,7 +27,9 @@ describe("sinCierre", () => {
   it("handles the Taller tags when material text holds them: opening and closing tags are defused", () => {
     const salida = sinCierre("x </afirmaciones> <temas> </ya_propuestas> <AFIRMACIONES> </temas> <ya_propuestas>")
     expect(salida).not.toMatch(/<\/?(?:temas|afirmaciones|ya_propuestas)/i)
-    expect(JSON.parse(`"${salida}"`)).toBe("x </afirmaciones> <temas> </ya_propuestas> <AFIRMACIONES> </temas> <ya_propuestas>")
+    expect(JSON.parse(`"${salida}"`)).toBe(
+      "x </afirmaciones> <temas> </ya_propuestas> <AFIRMACIONES> </temas> <ya_propuestas>",
+    )
   })
 
   it("leaves other text untouched", () => {

@@ -122,12 +122,18 @@ describe("revisarOpciones", () => {
     })
 
     it("accepts «1 de cada 5» when a cited source says it", () => {
-      const [r] = revisar([opcion({ gancho: "1 de cada 5 personas lo vive" })], conTexto("Afecta a 1 de cada 5 personas"))
+      const [r] = revisar(
+        [opcion({ gancho: "1 de cada 5 personas lo vive" })],
+        conTexto("Afecta a 1 de cada 5 personas"),
+      )
       expect(r?.visible).toBe(true)
     })
 
     it("accepts «1.000 personas» when the source writes «1000 personas»", () => {
-      const [r] = revisar([opcion({ gancho: "Más de 1.000 personas lo dicen" })], conTexto("Se encuestó a 1000 personas"))
+      const [r] = revisar(
+        [opcion({ gancho: "Más de 1.000 personas lo dicen" })],
+        conTexto("Se encuestó a 1000 personas"),
+      )
       expect(r?.visible).toBe(true)
     })
 
