@@ -6,6 +6,7 @@ import { FIRMA_DEL_CARRUSEL } from "@/lib/dominio/carrusel"
 import { TEXTO_LIMITE } from "@/lib/presupuesto/limite"
 import { type DepsProduccion, producirPieza } from "@/lib/produccion/producir"
 import { almacenEnMemoria } from "@/lib/proveedores/almacen"
+import { RespuestaCortada } from "@/lib/proveedores/anthropic"
 import { notificadorEnMemoria } from "@/lib/proveedores/avisos"
 import { ESCRITO_DE_PRUEBA } from "../fixtures/carrusel"
 import { servidor } from "../msw"
@@ -34,7 +35,9 @@ interface Cuerpo {
   messages: { content: string }[]
 }
 
-function simular(opciones: { escrito?: (n: number) => unknown; rechaza?: boolean } = {}) {
+function simular(
+  opciones: { escrito?: (n: number) => unknown; rechaza?: boolean; rechazaRevision?: boolean; corta?: boolean } = {},
+) {
   const escrituras: Cuerpo[] = []
   const revisiones: Cuerpo[] = []
   const responder = (salida: unknown, uso: typeof USO_ESCRITURA, extra: Record<string, unknown> = {}) =>
@@ -54,10 +57,12 @@ function simular(opciones: { escrito?: (n: number) => unknown; rechaza?: boolean
       const cuerpo = await request.json()
       if (cuerpo.output_config.effort === "low") {
         revisiones.push(cuerpo)
+        if (opciones.rechazaRevision) return responder({}, USO_REVISION, { content: [], stop_reason: "refusal" })
         return responder({ hallazgos: [] }, USO_REVISION)
       }
       escrituras.push(cuerpo)
       if (opciones.rechaza) return responder({}, USO_ESCRITURA, { content: [], stop_reason: "refusal" })
+      if (opciones.corta) return responder({}, USO_ESCRITURA, { content: [], stop_reason: "max_tokens" })
       return responder(opciones.escrito?.(escrituras.length - 1) ?? ESCRITO_DE_PRUEBA, USO_ESCRITURA)
     }),
     // No ElevenLabs or HeyGen handler: a carousel calling either would fail on an unhandled request.
@@ -176,7 +181,47 @@ describe("producirPieza with a carousel", () => {
       estado: "guion_en_proceso",
       explicacion: "Claude no quiso escribir este carrusel. Prueba con otra idea.",
     })
-    expect(await gastos(id)).toEqual([{ paso: "carrusel", estado: "liberado", real: null }])
+    // The round's key stays released (do not ask again); what the refusal cost is confirmed on a key of its own.
+    expect(await gastos(id)).toEqual([
+      { paso: "carrusel", estado: "liberado", real: null },
+      { paso: "carrusel", estado: "confirmado", real: 0.042 },
+    ])
+  })
+
+  it("confirms the carousel already written when Claude declines only the review", async () => {
+    const id = await carruselEnEscritura()
+    const sim = simular({ rechazaRevision: true })
+
+    expect(await producirPieza(deps(), id)).toEqual({ resultado: "rechazado" })
+
+    expect(sim.escrituras).toHaveLength(1)
+    expect(await gastos(id)).toEqual([
+      { paso: "carrusel", estado: "liberado", real: null },
+      { paso: "carrusel", estado: "confirmado", real: 0.05 },
+    ])
+  })
+
+  it("does not ask Claude again after a refusal, and pays nothing more", async () => {
+    const id = await carruselEnEscritura()
+    const sim = simular({ rechaza: true })
+    await producirPieza(deps(), id)
+
+    expect(await producirPieza(deps(), id)).toEqual({ resultado: "rechazado" })
+
+    expect(sim.escrituras).toHaveLength(1)
+    expect((await gastos(id)).map((g) => g.estado)).toEqual(["liberado", "confirmado"])
+  })
+
+  it("confirms what a cut answer cost and leaves the round's reservation for Trigger's retry", async () => {
+    const id = await carruselEnEscritura()
+    simular({ corta: true })
+
+    await expect(producirPieza(deps(), id)).rejects.toBeInstanceOf(RespuestaCortada)
+
+    expect(await gastos(id)).toEqual([
+      { paso: "carrusel", estado: "reservado", real: null },
+      { paso: "carrusel", estado: "confirmado", real: 0.042 },
+    ])
   })
 
   it("returns the version she read to gate 1 when Claude declines her change, and the attempt still counts", async () => {
@@ -202,7 +247,7 @@ describe("producirPieza with a carousel", () => {
       explicacion: "No pude hacer ese cambio. Puedes pedir otro o firmarlo como está.",
     })
     expect((await versiones(id)).map((v) => [v.version, v.origen])).toEqual([[1, "inicial"]])
-    expect((await gastos(id)).map((g) => g.estado)).toEqual(["confirmado", "liberado"])
+    expect((await gastos(id)).map((g) => g.estado)).toEqual(["confirmado", "liberado", "confirmado"])
   })
 
   it("spends nothing at the month's limit and says why", async () => {
