@@ -24,7 +24,12 @@ const NIVEL = { alto: "Respaldo fuerte", medio: "Respaldo medio", debil: "Respal
 /** Mirrors the action's limit (`Reaccion.gancho` in acciones.ts). */
 const LARGO_DEL_GANCHO = 400
 
-type Reaccion = { reaccion: "guardada" | "descartada" | null; motivo: MotivoDeDescarte | null }
+type Reaccion = {
+  reaccion: "guardada" | "descartada" | null
+  motivo: MotivoDeDescarte | null
+  /** Saved here with the hook she edited: the bank keeps hers, not Claude's. */
+  conSuGancho?: boolean
+}
 
 /**
  * One option of a round. Her reaction shows on the card as soon as the server answers, without waiting for the
@@ -48,23 +53,20 @@ export function TarjetaDeOpcion({ opcion }: { opcion: OpcionDelTaller }) {
   const vacio = ganchoLimpio === ""
   const cerrarAviso = useCallback(() => setAviso(null), [])
 
-  const reaccionar = (reaccion: "guardada" | "descartada", motivo: MotivoDeDescarte | null) =>
+  const reaccionar = (reaccion: "guardada" | "descartada", motivo: MotivoDeDescarte | null) => {
+    const suGancho = reaccion === "guardada" && ganchoLimpio !== opcion.gancho ? ganchoLimpio : null
     ejecutar(
-      () =>
-        reaccionarAccion({
-          opcionId: opcion.id,
-          reaccion,
-          motivo,
-          gancho: reaccion === "guardada" && ganchoLimpio !== opcion.gancho ? ganchoLimpio : null,
-        }),
+      () => reaccionarAccion({ opcionId: opcion.id, reaccion, motivo, gancho: suGancho }),
       () => {
-        if (reaccion === "guardada") borrador.limpiar()
+        // Either answer closes the box: a draft left behind would come back on the card after an undo.
+        borrador.limpiar()
         setDescartando(false)
         setEditando(false)
-        setLocal({ reaccion, motivo })
+        setLocal({ reaccion, motivo, conSuGancho: suGancho !== null })
         setAviso(reaccion === "guardada" ? "Guardada en tu banco." : "Descartada.")
       },
     )
+  }
 
   const deshacer = () =>
     deshacerla.ejecutar(
@@ -115,7 +117,7 @@ export function TarjetaDeOpcion({ opcion }: { opcion: OpcionDelTaller }) {
         <p className="text-meta font-semibold text-apagado">{NIVEL[opcion.nivelEvidencia]}</p>
         <ul className="grid gap-1">
           {opcion.respaldo.map((r) => (
-            <li key={`${r.autor}-${r.texto}`} className="text-meta text-tinta">
+            <li key={r.afirmacionId} className="text-meta text-tinta">
               {r.autor ? `${r.autor}: ${r.texto}` : r.texto}
             </li>
           ))}
@@ -128,12 +130,15 @@ export function TarjetaDeOpcion({ opcion }: { opcion: OpcionDelTaller }) {
       </div>
 
       {actual.reaccion === "guardada" ? (
-        <p className="text-cuerpo font-semibold">
-          Guardada en tu banco.{" "}
-          <Link href="/ideas" className="underline decoration-1 underline-offset-4">
-            Ver tus ideas
-          </Link>
-        </p>
+        <div className="grid gap-1">
+          <p className="text-cuerpo font-semibold">
+            Guardada en tu banco.{" "}
+            <Link href="/ideas" className="underline decoration-1 underline-offset-4">
+              Ver tus ideas
+            </Link>
+          </p>
+          {actual.conSuGancho ? <p className="text-meta text-apagado">Guardada con tu gancho.</p> : null}
+        </div>
       ) : actual.reaccion === "descartada" && actual.motivo !== null ? (
         <p className="text-cuerpo text-apagado">Descartada: {NOMBRE_DE_MOTIVO[actual.motivo]}</p>
       ) : descartando ? (

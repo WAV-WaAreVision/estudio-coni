@@ -68,7 +68,7 @@ export interface OpcionDelTaller {
   reaccion: (typeof REACCIONES)[number] | null
   motivoDescarte: MotivoDeDescarte | null
   ideaId: string | null
-  respaldo: { autor: string; texto: string }[]
+  respaldo: { afirmacionId: string; autor: string; texto: string }[]
 }
 
 export interface RondaDelTaller {
@@ -90,7 +90,7 @@ export interface CombinacionDelTaller {
 }
 
 const SELECCION_DE_COMBINACION =
-  "id, temas, rondas_taller(id, numero, estado, motivo_fallo, pedida_en, tomada_en, opciones_taller(id, orden, enfoque, red, formato, pilar, gancho, desarrollo, nivel_evidencia, advertencias, visible, motivo_rechazo, reaccion, motivo_descarte, idea_id, opcion_afirmaciones(afirmaciones(texto, autores(nombre)))))"
+  "id, temas, rondas_taller(id, numero, estado, motivo_fallo, pedida_en, tomada_en, opciones_taller(id, orden, enfoque, red, formato, pilar, gancho, desarrollo, nivel_evidencia, advertencias, visible, motivo_rechazo, reaccion, motivo_descarte, idea_id, opcion_afirmaciones(afirmacion_id, afirmaciones(texto, autores(nombre)))))"
 
 export async function leerCombinacion(db: Db, id: string, ahora: number): Promise<CombinacionDelTaller | null> {
   const { data, error } = await db.from("combinaciones").select(SELECCION_DE_COMBINACION).eq("id", id).maybeSingle()
@@ -136,7 +136,13 @@ export async function leerCombinacion(db: Db, id: string, ahora: number): Promis
                   ideaId: o.idea_id,
                   respaldo: o.opcion_afirmaciones.flatMap((oa) =>
                     oa.afirmaciones
-                      ? [{ autor: oa.afirmaciones.autores?.nombre ?? "", texto: oa.afirmaciones.texto }]
+                      ? [
+                          {
+                            afirmacionId: oa.afirmacion_id,
+                            autor: oa.afirmaciones.autores?.nombre ?? "",
+                            texto: oa.afirmaciones.texto,
+                          },
+                        ]
                       : [],
                   ),
                 },

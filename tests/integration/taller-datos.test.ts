@@ -59,6 +59,7 @@ describe("Taller reads", () => {
     expect(c?.temas.map((t) => t.nombre)).toEqual(["Síndrome del impostor", "TDAH en adultas"])
     expect(c?.rondas[0]?.opciones.map((x) => x.gancho)).toEqual(["Gancho visible"])
     expect(c?.rondas[0]?.opciones[0]?.respaldo[0]?.autor).toContain("Ana Pérez")
+    expect(c?.rondas[0]?.opciones[0]?.respaldo[0]?.afirmacionId).toMatch(/^[0-9a-f-]{36}$/)
     expect(c?.rondas[0]?.lineaDeRechazadas).toBe("Dejé fuera 1 opción porque hablaba de pacientes.")
     expect(c?.enCurso).toBe(false)
   })
