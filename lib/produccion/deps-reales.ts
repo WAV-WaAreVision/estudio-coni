@@ -292,9 +292,9 @@ export async function depsTaller(): Promise<DepsDelTaller> {
   return { db, almacen: almacenReal(), claude: clienteDelMotor(llave), ahora: () => new Date().toISOString() }
 }
 
-/** The service client as a dependency, for runs that read a pause before building anything else. */
-export async function servicioDelTaller(): Promise<SupabaseClient<Database>> {
-  return clienteDeServicio()
+/** The service client and the store, for a run that reads a pause and its checkpoint before building Claude's client. */
+export async function servicioDelTaller(): Promise<Pick<DepsDelTaller, "db" | "almacen">> {
+  return { db: clienteDeServicio(), almacen: almacenReal() }
 }
 
 /** The dependencies of the 08:30 summary: the channel, not the notifier that stores notices (the summary stores none). */

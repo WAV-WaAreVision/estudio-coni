@@ -1,13 +1,24 @@
+import Anthropic from "@anthropic-ai/sdk"
+import { HttpResponse, http } from "msw"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
+import { guardarJson } from "@/lib/ingesta/gasto-material"
+import { almacenEnMemoria } from "@/lib/proveedores/almacen"
 import { notificadorEnMemoria } from "@/lib/proveedores/avisos"
+import { archivoDeOpciones } from "@/lib/taller/generar"
 import { alFallarElTaller, ejecutarTaller, MOTIVO_DE_FALLA, motivoDeFalla } from "@/lib/taller/tarea"
+import { servidor } from "../msw"
 import { CONI, pool } from "./db"
+import { URL_CLAUDE } from "./procesar-comun"
 import { clienteDeServicio } from "./servicio"
 import { limpiarTaller, sembrarPar } from "./taller-siembra"
 
 async function ronda(): Promise<string> {
-  const { impostor, tdah } = await sembrarPar()
+  return (await rondaConAfirmaciones()).id
+}
+
+async function rondaConAfirmaciones(): Promise<{ id: string; afirmaciones: string[] }> {
+  const { impostor, tdah, afirmaciones } = await sembrarPar()
   const { rows } = await pool.query<{ id: string }>(
     "insert into public.combinaciones (temas, entrada, creada_por) values ($1, 'temas', $2) returning id",
     [[impostor, tdah], CONI],
@@ -16,7 +27,7 @@ async function ronda(): Promise<string> {
     "insert into public.rondas_taller (combinacion_id, numero) values ($1, 1) returning id",
     [rows[0]?.id],
   )
-  return r.rows[0]?.id ?? ""
+  return { id: r.rows[0]?.id ?? "", afirmaciones }
 }
 
 const estado = async (id: string) =>
@@ -39,10 +50,62 @@ describe("the Taller task", () => {
       async () => {
         throw new Error("must not build Claude's client while paused")
       },
-      async () => clienteDeServicio(),
+      async () => ({ db: clienteDeServicio(), almacen: almacenEnMemoria() }),
     )
     expect(r).toMatchObject({ resultado: "fallida" })
     expect((await estado(id)).estado).toBe("fallida")
+  })
+
+  it("stores the options already paid for when Claude is paused, without calling it: the pause costs nothing more", async () => {
+    const {
+      id,
+      afirmaciones: [a1 = "", , a3 = ""],
+    } = await rondaConAfirmaciones()
+    const almacen = almacenEnMemoria()
+    await guardarJson(almacen, archivoDeOpciones(id), {
+      gasto: { clave: `taller:${id}:1:pagada`, realUsd: 0.006 },
+      datos: {
+        propuestas: [
+          {
+            enfoque: "contraste",
+            red: "instagram",
+            formato: "reel",
+            pilar: "game-over-impostora",
+            gancho: "Gancho pagado",
+            desarrollo: "Lo que sientes tiene nombre.",
+            respaldo: [
+              { afirmacionId: a1, aporte: "dato" },
+              { afirmacionId: a3, aporte: "contexto" },
+            ],
+          },
+        ],
+        costoUsd: 0.006,
+      },
+    })
+    let llamadas = 0
+    servidor.use(
+      http.post(URL_CLAUDE, () => {
+        llamadas += 1
+        return HttpResponse.json({}, { status: 500 })
+      }),
+    )
+    await pool.query(
+      "insert into public.pausas_de_proveedor (proveedor, motivo, detalle) values ('claude', 'pago', 'x')",
+    )
+    const db = clienteDeServicio()
+    const r = await ejecutarTaller(
+      { rondaId: id, intento: 1 },
+      async () => ({
+        db,
+        almacen,
+        claude: new Anthropic({ apiKey: "sk-ant-prueba", maxRetries: 0 }),
+        ahora: () => new Date().toISOString(),
+      }),
+      async () => ({ db, almacen }),
+    )
+    expect(r).toMatchObject({ resultado: "lista", visibles: 1 })
+    expect((await estado(id)).estado).toBe("lista")
+    expect(llamadas).toBe(0)
   })
 
   it("marks the round failed and then alerts WAV when the run fails for good", async () => {

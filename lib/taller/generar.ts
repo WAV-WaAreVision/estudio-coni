@@ -41,6 +41,9 @@ const AFIRMACIONES_POR_TEMA = 8
 export const SIN_AFIRMACIONES =
   "Estos temas todavía no tienen afirmaciones. Sube material sobre ellos antes de combinarlos."
 
+/** Where a round's paid answer is checkpointed: a retry, or a run under a pause, stores it without paying again. */
+export const archivoDeOpciones = (rondaId: string) => `taller/${rondaId}/opciones.json`
+
 const PAGADO = z.object({ propuestas: salidaDelTaller.shape.opciones, costoUsd: z.number() })
 type Pagado = { propuestas: readonly OpcionPropuesta[]; costoUsd: number }
 
@@ -137,7 +140,7 @@ export async function generarRonda(
   if (error) throw falloDeBase("No pude leer los temas", error)
   const temas = idsDeTemas.flatMap((id) => filas.filter((t) => t.id === id))
   const contexto = await contextoEditorial(db)
-  const archivo = `taller/${rondaId}/opciones.json`
+  const archivo = archivoDeOpciones(rondaId)
 
   let pagado: Pagado | null = await pagadoAntesEn({ db, almacen: deps.almacen }, archivo, PAGADO)
   if (!pagado) {
