@@ -4,7 +4,7 @@ import type { RondaDelTaller } from "@/lib/datos/taller"
 import { BotonReintentar } from "./botones-de-ronda"
 import { TarjetaDeOpcion } from "./tarjeta-de-opcion"
 
-/** One paid round: writing, failed (with its reason and a retry) or ready (its options, two columns from md). */
+/** One paid round: writing, failed (with its reason and a retry) or ready (its options, two columns from md, three from xl). */
 export function BloqueDeRonda({ ronda, bloqueo }: { ronda: RondaDelTaller; bloqueo: string | null }) {
   const titulo = ronda.numero === 1 ? "Opciones" : `Más opciones (${ronda.numero})`
   const reintentar = ronda.reintentable ? <BotonReintentar rondaId={ronda.id} bloqueo={bloqueo} /> : undefined
@@ -29,7 +29,7 @@ export function BloqueDeRonda({ ronda, bloqueo }: { ronda: RondaDelTaller; bloqu
         <>
           {ronda.lineaDeRechazadas ? <p className="text-meta text-apagado">{ronda.lineaDeRechazadas}</p> : null}
           {ronda.opciones.length > 0 ? (
-            <ul className="grid gap-4 md:grid-cols-2">
+            <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {ronda.opciones.map((opcion) => (
                 <li key={opcion.id} className="grid">
                   <TarjetaDeOpcion opcion={opcion} />

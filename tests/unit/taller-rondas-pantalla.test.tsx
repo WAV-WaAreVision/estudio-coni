@@ -56,6 +56,38 @@ describe("BloqueDeRonda", () => {
     )
     expect(screen.getByText("Dejé fuera 1 opción porque hablaba de pacientes.")).toBeInTheDocument()
   })
+  it("lays a ready round's options in one column on the phone, two from md and three on a wide desktop", () => {
+    render(
+      <BloqueDeRonda
+        ronda={{
+          ...BASE,
+          estado: "lista",
+          opciones: [
+            {
+              id: "o1",
+              enfoque: "escena",
+              red: "instagram",
+              formato: "reel",
+              pilar: "game-over-impostora",
+              gancho: "Gancho",
+              desarrollo: "D",
+              nivelEvidencia: "medio",
+              advertencias: [],
+              reaccion: null,
+              motivoDescarte: null,
+              ideaId: null,
+              respaldo: [],
+            },
+          ],
+        }}
+        bloqueo={null}
+      />,
+    )
+    // The first list is the round's; each card has its own list of supports.
+    const [lista] = screen.getAllByRole("list")
+    expect(lista).toHaveClass("grid", "md:grid-cols-2", "xl:grid-cols-3")
+  })
+
   it("names a later round apart from the first", () => {
     render(<BloqueDeRonda ronda={{ ...BASE, numero: 2, estado: "lista" }} bloqueo={null} />)
     expect(screen.getByRole("heading", { name: "Más opciones (2)" })).toBeInTheDocument()
