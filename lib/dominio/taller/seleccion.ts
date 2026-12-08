@@ -78,6 +78,24 @@ export function rutaDeCombinacion(id: string): string {
   return `${RUTA_DEL_TALLER}/${id}`
 }
 
+/** A suggestion's «Combinar»: free, it only picks the two topics and attaches the suggestion. */
+export function rutaDeSugerencia(temas: readonly string[], sugerenciaId: string): string {
+  return `${RUTA_DEL_TALLER}?temas=${temas.join(",")}&sugerencia=${sugerenciaId}`
+}
+
+export function sugerenciaDeLaDireccion(params: Record<string, string | string[] | undefined>): string | null {
+  const valor = typeof params.sugerencia === "string" ? params.sugerencia.toLowerCase() : ""
+  return UUID.test(valor) ? valor : null
+}
+
+/** The suggestion goes with «Combinar» only while its two topics are picked (a third one is fine). */
+export function sugerenciaQueCalza(
+  sugerencia: { id: string; temas: readonly string[] } | null,
+  elegidos: readonly string[],
+): string | null {
+  return sugerencia?.temas.every((t) => elegidos.includes(t)) ? sugerencia.id : null
+}
+
 export const ENTRADAS_DEL_TALLER = ["temas", "idea", "taller"] as const
 export type EntradaDelTaller = (typeof ENTRADAS_DEL_TALLER)[number]
 
