@@ -5164,6 +5164,15 @@ export type Database = {
       soltar_aviso_a_federico: { Args: { p_clave: string }; Returns: undefined }
       soltar_aviso_de_pausa: { Args: { p_id: string }; Returns: undefined }
       taller_comun: { Args: { p_temas: string[] }; Returns: Json }
+      taller_pares: {
+        Args: { p_minimo_autores: number }
+        Returns: {
+          a: string
+          autores_comunes: number
+          b: string
+          puente: number
+        }[]
+      }
       tema_mas_cercano: {
         Args: { p_umbral: number; p_vector: string }
         Returns: {

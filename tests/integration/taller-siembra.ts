@@ -73,11 +73,19 @@ export const sugerencia = (
  * Coni's acceptance pair: impostor (Instagram strong, LinkedIn medium) and TDAH in adult women (Instagram strong plus
  * the TDAH layer), backed by Ana (study) and Beto (opinion) on both topics.
  */
-export async function sembrarPar(): Promise<{ impostor: string; tdah: string; afirmaciones: string[] }> {
+export async function sembrarPar(): Promise<{
+  impostor: string
+  tdah: string
+  afirmaciones: string[]
+  ana: string
+  beto: string
+  materialDeAna: string
+  materialDeBeto: string
+}> {
   const ana = await autor("Ana Pérez")
   const beto = await autor("Beto Soto")
-  const mAna = await material(ana)
-  const mBeto = await material(beto)
+  const materialDeAna = await material(ana)
+  const materialDeBeto = await material(beto)
   const impostor = await tema("Síndrome del impostor", 0, [
     { slug: "game-over-impostora", fuerza: "alta" },
     { slug: "mujeres-lideres", fuerza: "media" },
@@ -87,12 +95,38 @@ export async function sembrarPar(): Promise<{ impostor: string; tdah: string; af
     { slug: "capa-tdah", fuerza: null },
   ])
   const afirmaciones = [
-    await afirmacion(mAna, ana, impostor, "El 70% de las personas siente impostura alguna vez"),
-    await afirmacion(mAna, ana, tdah, "El TDAH adulto se diagnostica tarde en mujeres"),
-    await afirmacion(mBeto, beto, impostor, "La impostura crece en cargos nuevos", "opinion"),
-    await afirmacion(mBeto, beto, tdah, "Muchas adultas con TDAH se sienten impostoras", "opinion"),
+    await afirmacion(materialDeAna, ana, impostor, "El 70% de las personas siente impostura alguna vez"),
+    await afirmacion(materialDeAna, ana, tdah, "El TDAH adulto se diagnostica tarde en mujeres"),
+    await afirmacion(materialDeBeto, beto, impostor, "La impostura crece en cargos nuevos", "opinion"),
+    await afirmacion(materialDeBeto, beto, tdah, "Muchas adultas con TDAH se sienten impostoras", "opinion"),
   ]
-  return { impostor, tdah, afirmaciones }
+  return { impostor, tdah, afirmaciones, ana, beto, materialDeAna, materialDeBeto }
+}
+
+/**
+ * 21b's four topics: the acceptance pair plus «Liderazgo femenino» (LinkedIn strong, Ana) and «Autocuidado» (Instagram
+ * strong, Beto). Every pair shares one author except impostor with TDAH (two) and liderazgo with autocuidado (none).
+ * Each topic sits on its own axis, so every `puente` is 0.
+ */
+export async function sembrarCuatroTemas(): Promise<{
+  impostor: string
+  tdah: string
+  liderazgo: string
+  autocuidado: string
+  afirmaciones: string[]
+}> {
+  const par = await sembrarPar()
+  const liderazgo = await tema("Liderazgo femenino", 2, [
+    { slug: "mujeres-lideres", fuerza: "alta" },
+    { slug: "bienestar-e-impacto", fuerza: "media" },
+  ])
+  const autocuidado = await tema("Autocuidado", 3, [{ slug: "inteligencia-emocional", fuerza: "alta" }])
+  const afirmaciones = [
+    ...par.afirmaciones,
+    await afirmacion(par.materialDeAna, par.ana, liderazgo, "Las líderes nuevas dudan más de sí mismas"),
+    await afirmacion(par.materialDeBeto, par.beto, autocuidado, "El descanso protege de la impostura", "opinion"),
+  ]
+  return { impostor: par.impostor, tdah: par.tdah, liderazgo, autocuidado, afirmaciones }
 }
 
 export async function limpiarTaller(): Promise<void> {
