@@ -14,6 +14,7 @@ import { useAccion } from "@/components/use-accion"
 import type { DatosDeGrabacion } from "@/lib/datos/grabacion"
 import { separarParaConi } from "@/lib/diseno/para-coni"
 import { proveedorDelTextoDePausa } from "@/lib/dominio/pausas"
+import { TEXTO_LIMITE } from "@/lib/presupuesto/texto-limite"
 import { pedirVozAccion } from "../../piezas/acciones"
 import {
   esFallaDeLlave,
@@ -92,7 +93,11 @@ function LineaBajoElBoton({
   return (
     <>
       {razon !== null ? (
-        <p id={id} className="flex items-start gap-2 text-meta font-medium text-tinta">
+        <p
+          id={id}
+          data-sin-indicador={para.texto === TEXTO_LIMITE ? "" : undefined}
+          className="flex items-start gap-2 text-meta font-medium text-tinta"
+        >
           <Info aria-hidden="true" size={ICONO.chico} className="mt-0.5 shrink-0" />
           {para.texto}
         </p>

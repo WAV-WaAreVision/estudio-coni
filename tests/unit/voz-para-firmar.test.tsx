@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { GrabarDeNuevo, VozParaFirmar } from "@/app/(app)/guion/[id]/voz-para-firmar"
 import type { DatosDeGrabacion } from "@/lib/datos/grabacion"
 import { TEXTO_PAUSA } from "@/lib/dominio/pausas"
+import { TEXTO_LIMITE } from "@/lib/presupuesto/texto-limite"
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }))
 const { pedirVozAccion } = vi.hoisted(() => ({ pedirVozAccion: vi.fn() }))
@@ -352,6 +353,34 @@ describe("VozParaFirmar", () => {
     const accion = screen.getByRole("button", { name: /^Preparar mi voz/ })
     expect(accion).toHaveAttribute("aria-disabled", "true")
     expect(accion).toHaveAccessibleDescription(TOPE)
+  })
+
+  it("marks the month's limit text so the layout's spend line does not say it twice", () => {
+    render(
+      <VozParaFirmar
+        piezaId="p1"
+        version={5}
+        datos={grabacion(null, { botones: { ...BOTONES, bloqueoVoz: TEXTO_LIMITE } })}
+        explicacion={null}
+        alEscuchar={vi.fn()}
+        sinGuardar={false}
+      />,
+    )
+    expect(screen.getByText(TEXTO_LIMITE)).toHaveAttribute("data-sin-indicador", "")
+  })
+
+  it("leaves any other closed reason unmarked", () => {
+    render(
+      <VozParaFirmar
+        piezaId="p1"
+        version={5}
+        datos={grabacion(null, { botones: { ...BOTONES, bloqueoVoz: TOPE } })}
+        explicacion={null}
+        alEscuchar={vi.fn()}
+        sinGuardar={false}
+      />,
+    )
+    expect(screen.getByText(TOPE)).not.toHaveAttribute("data-sin-indicador")
   })
 
   it("says her voice is being made as a polite working line", () => {

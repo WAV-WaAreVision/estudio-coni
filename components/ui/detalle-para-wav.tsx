@@ -1,5 +1,6 @@
 import { ArrowSquareOut } from "@phosphor-icons/react/dist/ssr"
 import { type Proveedor, separarParaConi } from "@/lib/diseno/para-coni"
+import { TEXTO_LIMITE } from "@/lib/presupuesto/texto-limite"
 import { ICONO } from "./icono"
 import { MasOpciones } from "./mas-opciones"
 
@@ -44,7 +45,10 @@ export function ExplicacionParaConi({ texto, enSusPalabras, extra = [], id }: Pr
   const para = separarParaConi(texto, enSusPalabras, extra)
   return (
     <>
-      <p id={id}>{para.texto}</p>
+      {/* The limit text marks itself, so the layout's spend line does not say it twice (spec 28c). */}
+      <p id={id} data-sin-indicador={para.texto === TEXTO_LIMITE ? "" : undefined}>
+        {para.texto}
+      </p>
       {para.detalle.length > 0 ? <DetalleParaWav lineas={para.detalle} proveedor={para.proveedor} /> : null}
     </>
   )
