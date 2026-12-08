@@ -1,7 +1,8 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useCallback, useId, useState } from "react"
+import { useCallback, useId, useRef, useState } from "react"
+import { BorradorRecuperado } from "@/components/borrador-recuperado"
 import { DeslizarParaAprobar } from "@/components/deslizar-para-aprobar"
 import { EstadoDeFirma } from "@/components/estado-de-firma"
 import { CABECERA_EN_COLUMNAS, COLUMNAS_DE_PUERTA, FIRMA_EN_COLUMNA } from "@/components/puerta-en-columnas"
@@ -14,6 +15,7 @@ import { Eleccion } from "@/components/ui/filas"
 import { MasOpciones } from "@/components/ui/mas-opciones"
 import { VolverInteligente } from "@/components/ui/volver-inteligente"
 import { useAccion } from "@/components/use-accion"
+import { useBorrador } from "@/components/use-borrador"
 import { useFirma } from "@/components/use-firma"
 import { useRedibujar } from "@/components/use-redibujar"
 import { TEXTOS_DE_PROGRAMAR } from "@/lib/diseno/deslizador"
@@ -84,6 +86,14 @@ export function PantallaPuerta2Carrusel({ datos }: { datos: DatosDePuerta2Carrus
   const fechaElegida = eleccionDeFecha.fecha
   const [queCambia, setQueCambia] = useState<"texto" | "diseno">("texto")
   const [pedido, setPedido] = useState("")
+  const cajaDelPedido = useRef<HTMLTextAreaElement>(null)
+  const borradorDelPedido = useBorrador({
+    campo: "carrusel-cambio-puerta-2",
+    id: datos.id,
+    valor: pedido,
+    guardado: "",
+    caja: cajaDelPedido,
+  })
   const idFalta = useId()
   const idConsecuencia = useId()
   const idPedido = useId()
@@ -165,7 +175,15 @@ export function PantallaPuerta2Carrusel({ datos }: { datos: DatosDePuerta2Carrus
                   <label htmlFor={idPedido} className="text-meta font-semibold">
                     Escribe el cambio
                   </label>
+                  {borradorDelPedido.recuperado ? (
+                    <BorradorRecuperado
+                      recuperado={borradorDelPedido.recuperado}
+                      alUsar={() => setPedido(borradorDelPedido.usar())}
+                      alDescartar={borradorDelPedido.descartar}
+                    />
+                  ) : null}
                   <textarea
+                    ref={cajaDelPedido}
                     id={idPedido}
                     value={pedido}
                     onChange={(evento) => setPedido(evento.target.value)}
@@ -182,7 +200,13 @@ export function PantallaPuerta2Carrusel({ datos }: { datos: DatosDePuerta2Carrus
                     cargando={cambio.pendiente}
                     precio={textoDePrecio(costoDeAccion({ tipo: "pedir-cambios-carrusel" }))}
                     onClick={() =>
-                      cambio.ejecutar(() => pedirCambioDeCarruselAccion(datos.id, datos.version, pedido), redibujar)
+                      cambio.ejecutar(
+                        () => pedirCambioDeCarruselAccion(datos.id, datos.version, pedido),
+                        () => {
+                          borradorDelPedido.limpiar()
+                          redibujar()
+                        },
+                      )
                     }
                   >
                     Pedir este cambio
