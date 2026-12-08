@@ -186,6 +186,8 @@ describe("PantallaPuerta2Carrusel, the change's draft (28d)", () => {
     window.dispatchEvent(new Event("pagehide"))
     expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
 
+    // The error can show before the transition ends: a click on a busy button does nothing.
+    await waitFor(() => expect(boton).not.toHaveAttribute("aria-busy"))
     fireEvent.click(boton)
     await waitFor(() => expect(replace).toHaveBeenCalled())
     expect(window.localStorage.getItem(CLAVE)).toBeNull()

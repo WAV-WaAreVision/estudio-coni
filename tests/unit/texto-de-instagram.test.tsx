@@ -67,6 +67,10 @@ describe("TextoDeInstagram, drafts (28d)", () => {
     window.dispatchEvent(new Event("pagehide"))
     expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
 
+    // The error can show before the transition ends: a click on a busy button does nothing.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Guardar el texto" })).not.toHaveAttribute("aria-disabled"),
+    )
     fireEvent.click(screen.getByRole("button", { name: "Guardar el texto" }))
     await waitFor(() => expect(screen.queryByLabelText("Texto de la publicación")).toBeNull())
     expect(window.localStorage.getItem(CLAVE)).toBeNull()

@@ -154,6 +154,12 @@ describe("TextoLinkedin, drafts (28d)", () => {
     window.dispatchEvent(new Event("pagehide"))
     expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
 
+    // The error can show before the transition ends: a click on a busy button does nothing.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Guardar el texto para LinkedIn" })).not.toHaveAttribute(
+        "aria-disabled",
+      ),
+    )
     fireEvent.click(screen.getByRole("button", { name: "Guardar el texto para LinkedIn" }))
     await waitFor(() => expect(screen.queryByLabelText("Texto de la publicación en LinkedIn")).toBeNull())
     expect(window.localStorage.getItem(CLAVE)).toBeNull()

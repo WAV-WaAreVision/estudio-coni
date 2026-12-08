@@ -319,6 +319,8 @@ describe("EditorDeGuion, drafts (28d)", () => {
     expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
 
     editar.mockResolvedValueOnce({ ok: true, version: 4, revision: [] })
+    // The error can show before the transition ends: a click on a busy button does nothing.
+    await waitFor(() => expect(guardar()).not.toHaveAttribute("aria-disabled"))
     fireEvent.click(guardar())
     expect(await screen.findByText("Guardado")).toBeInTheDocument()
     expect(window.localStorage.getItem(CLAVE)).toBeNull()
