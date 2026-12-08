@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
+import { IslaDeSugerencias, SIN_SUGERENCIAS } from "@/app/(app)/biblioteca/taller/sin-sugerencias"
 import { SIN_MAS_SUGERENCIAS, SugerenciasDelTaller } from "@/app/(app)/biblioteca/taller/sugerencias"
 import type { PanelDelTaller } from "@/lib/taller/panel"
 
@@ -75,5 +76,23 @@ describe("SugerenciasDelTaller", () => {
     render(<SugerenciasDelTaller panel={{ sugerencias: { tipo: "listas", lista: [] }, balance: [] }} />)
     expect(screen.getByText(SIN_MAS_SUGERENCIAS)).toBeInTheDocument()
     expect(screen.queryByRole("list", { name: "Balance del mes" })).toBeNull()
+  })
+})
+
+describe("IslaDeSugerencias", () => {
+  it("shows one calm line and logs the error when the panel fails", () => {
+    const falla = new Error("No pude leer los pares de temas")
+    const registro = vi.spyOn(console, "error").mockImplementation(() => {})
+    function PanelQueFalla(): never {
+      throw falla
+    }
+    render(
+      <IslaDeSugerencias>
+        <PanelQueFalla />
+      </IslaDeSugerencias>,
+    )
+    expect(screen.getByText(SIN_SUGERENCIAS)).toBeInTheDocument()
+    expect(registro).toHaveBeenCalledWith("Las sugerencias del Taller no pudieron cargar", falla)
+    registro.mockRestore()
   })
 })
