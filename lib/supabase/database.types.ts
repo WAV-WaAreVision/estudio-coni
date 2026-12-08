@@ -5086,6 +5086,7 @@ export type Database = {
       sin_repetidos: { Args: { p: string[] }; Returns: boolean }
       soltar_aviso_a_federico: { Args: { p_clave: string }; Returns: undefined }
       soltar_aviso_de_pausa: { Args: { p_id: string }; Returns: undefined }
+      taller_comun: { Args: { p_temas: string[] }; Returns: Json }
       tema_mas_cercano: {
         Args: { p_umbral: number; p_vector: string }
         Returns: {
