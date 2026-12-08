@@ -16,15 +16,19 @@ language sql stable set search_path = '' as $$
       from public.afirmaciones f
       join public.materiales m on m.id = f.material_id
      where not f.excluida and m.borrar_desde is null and f.tema_id in (select id from candidatos)
+  ),
+  comunes as (
+    select p.tema_id as a, q.tema_id as b, count(*)::int as n
+      from autores_por_tema p
+      join autores_por_tema q on q.autor_id = p.autor_id and p.tema_id < q.tema_id
+     group by p.tema_id, q.tema_id
   )
   select x.id, y.id,
          greatest(0, least(1, 1 - (x.centroide operator(extensions.<=>) y.centroide)))::float,
-         (select count(*)::int
-            from autores_por_tema p
-            join autores_por_tema q on q.autor_id = p.autor_id
-           where p.tema_id = x.id and q.tema_id = y.id)
+         coalesce(c.n, 0)
     from candidatos x
     join candidatos y on x.id < y.id
+    left join comunes c on c.a = x.id and c.b = y.id
    order by x.id, y.id
 $$;
 
