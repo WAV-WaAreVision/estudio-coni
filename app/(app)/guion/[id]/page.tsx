@@ -30,7 +30,7 @@ import { leerProduccion } from "@/lib/datos/repositorio"
 import { leerRespaldo } from "@/lib/datos/respaldo"
 import { leerRevision } from "@/lib/datos/revision"
 import { fallaParaFederico, ocurrenciaDePieza } from "@/lib/dominio/avisar-a-federico"
-import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
+import { costoDeAccion, precioDeReintentarVideo, textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import { piezaTrabajando } from "@/lib/dominio/estados"
 import { estimarSegundos } from "@/lib/dominio/estimaciones"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
@@ -189,9 +189,12 @@ export default async function PaginaDeGuion({
     }
     case "error_produccion": {
       const voz = await vozParaEscuchar(db, fila)
-      // The retry renders again with HeyGen; without a readable setup it shows no price rather than a guess.
+      // A retry back to the render pays HeyGen again; one back to subtitling reuses the stored render.
+      const vuelveA = fila.estado_antes_del_error
       const costoDelVideo =
-        fila.guion === null ? null : (await leerCostoDeGrabar(db, fila.guion, Date.now(), fila.audio_id)).estimadoUsd
+        fila.guion === null || vuelveA === "subtitulando"
+          ? null
+          : (await leerCostoDeGrabar(db, fila.guion, Date.now(), fila.audio_id)).estimadoUsd
       const porQue = explicacionAnteLaPausa(
         fila.explicacion,
         pausaDeHeygen,
@@ -225,11 +228,7 @@ export default async function PaginaDeGuion({
                 acciones={["reintentar"]}
                 enUnError
                 bloqueo={pausaDeHeygen}
-                precio={
-                  costoDelVideo === null
-                    ? undefined
-                    : textoDePrecio(costoDeAccion({ tipo: "reintentar-video", estimadoUsd: costoDelVideo }))
-                }
+                precio={precioDeReintentarVideo({ vuelveA, estimadoUsd: costoDelVideo })}
               />
             }
           >
