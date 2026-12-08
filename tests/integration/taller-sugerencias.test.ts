@@ -116,3 +116,27 @@ describe("taller_sugerencias", () => {
     expect(error.constraint).toBe("combinaciones_sugerencia_propuesta")
   })
 })
+
+describe("21b's functions: one signature each, closed to anonymous callers", () => {
+  it("keeps exactly one pedir_combinacion in public", async () => {
+    const { rows } = await pool.query(
+      `select count(*)::int as n from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'public' and p.proname = 'pedir_combinacion'`,
+    )
+    expect(rows[0].n).toBe(1)
+  })
+
+  it("refuses anon on every function 21b adds or changes", async () => {
+    const firmas = [
+      "public.pedir_combinacion(uuid[], text, uuid, uuid)",
+      "public.guardar_sugerencias(jsonb)",
+      "public.descartar_sugerencia(uuid)",
+      "public.taller_pares(int)",
+      "public.semana_del_taller()",
+    ]
+    for (const firma of firmas) {
+      const { rows } = await pool.query("select has_function_privilege('anon', $1, 'execute') as puede", [firma])
+      expect({ firma, puede: rows[0].puede }).toEqual({ firma, puede: false })
+    }
+  })
+})
