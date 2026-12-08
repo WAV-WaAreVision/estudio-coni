@@ -466,6 +466,32 @@ describe("correrMotor", () => {
     expect(gastos.rows.every((g) => g.estado === "confirmado" && Number(g.real_usd) === COSTO_CLAUDE)).toBe(true)
   })
 
+  it("counts what Claude billed for a failed batch in the run's cost, as the spend does", async () => {
+    await ochoTemas()
+    simularClaude()
+    let llamada = 0
+    servidor.use(
+      http.post(URL_CLAUDE, () => {
+        llamada += 1
+        if (llamada !== 2) return undefined
+        return HttpResponse.json({
+          id: "msg_prueba",
+          type: "message",
+          role: "assistant",
+          model: "claude-opus-5-5",
+          content: [{ type: "text", text: "{" }],
+          stop_reason: "max_tokens",
+          stop_sequence: null,
+          usage: USO,
+        })
+      }),
+    )
+
+    await correrMotor(deps(), { semana: SEMANA, manual: false })
+
+    expect(Number((await corrida())?.costo_usd)).toBeCloseTo(3 * COSTO_CLAUDE, 4)
+  })
+
   it("rethrows a Claude pause met in a later batch, so the pause opens, instead of keeping the run", async () => {
     await ochoTemas()
     simularClaude()
