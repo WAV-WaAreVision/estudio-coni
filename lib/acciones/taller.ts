@@ -20,8 +20,6 @@ export interface DepsTaller {
   ahora: () => Date
 }
 
-export const NO_ARRANCO_EL_TALLER = "No pude empezar a escribir. Intenta de nuevo en un minuto."
-
 /** The RPCs' error codes (migrations 20261208000300 and 000400) in Coni's words. */
 const TEXTOS: Record<string, string> = {
   temas_invalidos: "Elige dos o tres temas distintos.",
@@ -48,13 +46,15 @@ async function exigirLugarEnElMes(deps: DepsTaller): Promise<void> {
   if (limite - usado < ESTIMADO_COMBINAR_USD) throw new Falla(TEXTO_LIMITE)
 }
 
+/**
+ * The round is already stored, so a dispatch failure is not Coni's error: answering one would leave the screen where
+ * it was and invite a duplicate. The round stays `pedida` and after 2 minutes shows «Intentar de nuevo».
+ */
 async function empezar(deps: DepsTaller, rondaId: string, intento: number): Promise<void> {
   try {
     await deps.disparar.taller(rondaId, intento)
   } catch (falla) {
-    // The round stays `pedida`: after 2 minutes «Intentar de nuevo» appears (reintentar_ronda).
     console.error(`No pude iniciar el Taller para la ronda ${rondaId}`, falla)
-    throw new Falla(NO_ARRANCO_EL_TALLER)
   }
 }
 

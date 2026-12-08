@@ -25,6 +25,7 @@ beforeEach(async () => {
   await sinLimiteFijado()
 })
 afterEach(async () => {
+  vi.restoreAllMocks()
   await limpiarTaller()
   await pool.query("delete from public.pausas_de_proveedor")
 })
@@ -70,6 +71,33 @@ describe("combinar", () => {
     } finally {
       await pool.query("update public.ajustes set tope_mensual_usd = $1", [rows[0]?.t ?? "100"])
     }
+  })
+})
+
+describe("when Trigger does not take the round", () => {
+  const sinTrigger = () =>
+    vi.fn(async (_ronda: string, _intento: number): Promise<void> => {
+      throw new Error("Trigger caído")
+    })
+
+  it("handles «Combinar» as done: the combination exists, so the screen opens it instead of inviting a duplicate", async () => {
+    const { impostor, tdah } = await sembrarPar()
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const r = await combinar(deps(coni, sinTrigger()), { temas: [impostor, tdah], entrada: "temas", ideaOrigen: null })
+    const { rows } = await pool.query("select combinacion_id, estado from public.rondas_taller")
+    expect(r).toEqual({ ok: true, combinacionId: rows[0]?.combinacion_id })
+    expect(rows[0]?.estado).toBe("pedida")
+  })
+
+  it("handles «Pedir más opciones» as done, so the screen redraws with the round waiting", async () => {
+    const { impostor, tdah } = await sembrarPar()
+    await combinar(deps(coni), { temas: [impostor, tdah], entrada: "temas", ideaOrigen: null })
+    const { rows } = await pool.query("select id, combinacion_id from public.rondas_taller")
+    await pool.query("update public.rondas_taller set estado = 'lista' where id = $1", [rows[0]?.id])
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    expect(await pedirMas(deps(coni, sinTrigger()), { combinacionId: rows[0]?.combinacion_id })).toEqual({ ok: true })
+    const segunda = await pool.query("select estado from public.rondas_taller where numero = 2")
+    expect(segunda.rows[0]?.estado).toBe("pedida")
   })
 })
 
