@@ -19,6 +19,30 @@ export interface FichaLeida {
   fuente: { autor: string | null; anio: number | null; enlace: string | null }
 }
 
+/** The card as she edits it (ficha-editable): its draft is kept as JSON on her device (28d). */
+export const EsquemaDeBorradorDeFicha = z.object({
+  resumen: z.string(),
+  ideas: z.array(z.string()),
+  citas: z.array(z.object({ texto: z.string(), ubicacion: Ubicacion })),
+  autor: z.string(),
+  anio: z.string(),
+  enlace: z.string(),
+})
+export type BorradorDeFicha = z.infer<typeof EsquemaDeBorradorDeFicha>
+
+/** A stored draft of the card, null when it does not read as one (written by an older card, or not JSON). */
+export function leerBorradorDeFicha(texto: string): BorradorDeFicha | null {
+  let dato: unknown
+  try {
+    dato = JSON.parse(texto)
+  } catch (error) {
+    if (error instanceof SyntaxError) return null
+    throw error
+  }
+  const leido = EsquemaDeBorradorDeFicha.safeParse(dato)
+  return leido.success ? leido.data : null
+}
+
 const Columnas = z.object({
   resumen: z.string(),
   ideas_clave: z.array(z.string()),

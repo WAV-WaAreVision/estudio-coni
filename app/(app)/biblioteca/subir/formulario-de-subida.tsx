@@ -4,6 +4,7 @@ import { CaretLeft, Paperclip } from "@phosphor-icons/react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { type ReactNode, useEffect, useId, useRef, useState } from "react"
+import { BorradorRecuperado } from "@/components/borrador-recuperado"
 import { Boton } from "@/components/ui/boton"
 import { Casilla } from "@/components/ui/casilla"
 import { clasesDeBoton } from "@/components/ui/clases-de-boton"
@@ -12,6 +13,7 @@ import { ICONO } from "@/components/ui/icono"
 import { LineaDeBloqueo } from "@/components/ui/linea-de-bloqueo"
 import { LineaDeError } from "@/components/ui/linea-de-error"
 import { CLASES_DE_VOLVER, Volver } from "@/components/ui/volver"
+import { useBorrador } from "@/components/use-borrador"
 import { ERROR_GENERICO, ERROR_SESION_VENCIDA, type Resultado } from "@/lib/acciones/resultado"
 import type { AutorDeLista } from "@/lib/dominio/biblioteca/autores"
 import {
@@ -79,6 +81,8 @@ export function FormularioDeSubida({ autores, encabezado, pausa = null }: Propie
   const principal = useRef<HTMLInputElement>(null)
   const elegirArchivo = useRef<HTMLButtonElement>(null)
   const delPost = useRef<HTMLInputElement>(null)
+  const cajaDeEntrada = useRef<HTMLTextAreaElement>(null)
+  const cajaDeTranscripcion = useRef<HTMLTextAreaElement>(null)
   // A tap that lands before the screen re-renders still sees `ocupado` false: the ref is the real lock.
   const enCurso = useRef(false)
   // Once the row exists, a retry only confirms it again (a second confirmation is a no-op): never a second material.
@@ -99,6 +103,27 @@ export function FormularioDeSubida({ autores, encabezado, pausa = null }: Propie
   const [declaracion, setDeclaracion] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [progreso, setProgreso] = useState<string | null>(null)
+  // A create form: "nuevo" clears once the material is kept, so the next upload starts empty.
+  const borradorDeEntrada = useBorrador({
+    campo: "subida-entrada",
+    id: "nuevo",
+    valor: texto,
+    guardado: "",
+    caja: cajaDeEntrada,
+  })
+  const borradorDeTranscripcion = useBorrador({
+    campo: "subida-transcripcion",
+    id: "nuevo",
+    valor: transcripcion,
+    guardado: "",
+    caja: cajaDeTranscripcion,
+  })
+
+  /** Both boxes stay editable during the upload: what she typed after Subir stays as a draft for the next one. */
+  function limpiarBorradores(enviados: { texto: string; transcripcion: string }) {
+    borradorDeEntrada.limpiarSiSigue(enviados.texto, "")
+    borradorDeTranscripcion.limpiarSiSigue(enviados.transcripcion, "")
+  }
 
   const ocupado = progreso !== null
 
@@ -260,14 +285,18 @@ export function FormularioDeSubida({ autores, encabezado, pausa = null }: Propie
   }
 
   async function confirmar(materialId: string) {
+    // This render's values: what was sent (any edit since forgets the created row, so a retry sends them again).
+    const enviados = { texto, transcripcion }
     setProgreso(GUARDANDO)
     const confirmado = await pedir(() => confirmarMaterialAccion(materialId))
     if (confirmado.ok) {
+      limpiarBorradores(enviados)
       ir(HREF_TRAS_SUBIR)
       return
     }
     // Saved but not started: the row on the list already offers Reintentar.
     if (confirmado.error === GUARDADO_SIN_INICIAR) {
+      limpiarBorradores(enviados)
       ir("/biblioteca")
       return
     }
@@ -309,7 +338,15 @@ export function FormularioDeSubida({ autores, encabezado, pausa = null }: Propie
         <div className="grid min-w-0 gap-6">
           <div className="grid gap-3">
             <Campo id={`${id}-entrada`} etiqueta="Pega un enlace o elige un archivo" ayuda={AYUDA_DEL_CAMPO}>
+              {borradorDeEntrada.recuperado ? (
+                <BorradorRecuperado
+                  recuperado={borradorDeEntrada.recuperado}
+                  alUsar={() => escribir(borradorDeEntrada.usar())}
+                  alDescartar={borradorDeEntrada.descartar}
+                />
+              ) : null}
               <textarea
+                ref={cajaDeEntrada}
                 id={`${id}-entrada`}
                 rows={2}
                 autoComplete="off"
@@ -391,7 +428,19 @@ export function FormularioDeSubida({ autores, encabezado, pausa = null }: Propie
 
           {tipo === "link" && esYoutube(enlace) ? (
             <Campo id={`${id}-transcripcion`} etiqueta="Transcripción del video" ayuda={PASOS_DE_YOUTUBE}>
+              {borradorDeTranscripcion.recuperado ? (
+                <BorradorRecuperado
+                  recuperado={borradorDeTranscripcion.recuperado}
+                  alUsar={() => {
+                    const recuperado = borradorDeTranscripcion.usar()
+                    olvidarCreado()
+                    setTranscripcion(recuperado)
+                  }}
+                  alDescartar={borradorDeTranscripcion.descartar}
+                />
+              ) : null}
               <textarea
+                ref={cajaDeTranscripcion}
                 id={`${id}-transcripcion`}
                 rows={6}
                 value={transcripcion}

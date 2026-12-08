@@ -370,7 +370,7 @@ extracción.
 - `docs/DESIGN.md`: The Always Light Rule (sin `dark:` ni `prefers-color-scheme: dark`, revisado en
   `tests/unit/diseno-reglas.test.ts`) y The Undo Window Rule (el «Deshacer» de 8 s se queda).
 - Pendiente con Coni: si la barra inferior vuelve a Guion y Video. 28b (firma) está en la sección siguiente; 28c
-  (gasto) está más abajo; sigue 28d (autoguardado).
+  (gasto) y 28d (autoguardado) están más abajo.
 - Pruebas: unit `pantallas-de-sistema`, `error-de-pantalla`, `volver`, `volver-inteligente`, `volver-en-pantallas`,
   `rastro-de-navegacion`, `hueco-flotante`, `avisos`, `diseno-reglas`; e2e `pantallas-de-sistema.spec.ts` y
   `.escritorio.ts`, `volver.spec.ts` y `.escritorio.ts`, `barras-no-tapan-foco.spec.ts` (390 x 844 y 375 x 667, Tab y
@@ -454,6 +454,57 @@ extracción.
   `presentar-presupuesto`, `ui-boton` y las pantallas de cada botón; e2e `gasto.spec.ts` (nombres exactos de los
   botones con precio, 375 px, un gasto nuevo visto al navegar sin recargar) y `gasto.escritorio.ts` (la línea arriba
   del título y en una línea a 768, 1024 y 1280 px). Unit `indicador-fuera-de-inicio` (rutas y relectura).
+
+## Borrador automático en los campos de texto largos (issue 41, cambio 28, entrega 28d)
+
+- Si a Coni la interrumpen mientras escribe (una llamada, otra app, el teléfono que se bloquea, una recarga), lo que
+  escribió vuelve cuando abre el mismo campo: «Recuperé lo que estabas escribiendo.» con [Usarlo] y [Descartar]. Si el
+  texto guardado cambió desde entonces (otro dispositivo o una versión nueva de Claude), agrega «Es de una versión
+  anterior del texto.». «Usarlo» solo llena el campo: no guarda, no firma ni gasta.
+- Vive en el dispositivo (`localStorage`, enfoque A de la spec): sin tabla, sin migración, sin Trigger. Clave
+  `borrador:<campo>:<id>` con `{ texto, en, base }` (`lib/dominio/borrador.ts`, puro). Dura 7 días y cualquier campo
+  que se abre barre los vencidos.
+- `components/use-borrador.ts`: escribe 1 s después de la última tecla, y al tiro en `pagehide`, al pasar a otra app
+  (`visibilitychange`) y al cerrar la pantalla con una escritura pendiente. No escribe en el primer render. Mientras el
+  aviso está a la vista la espera de 1 s no pisa lo recuperado, pero al salir (recarga, otra app, cerrar la pantalla)
+  gana lo último que escribió, sobre la base del borrador leído: el aviso siguiente ofrece ese texto. Si el texto
+  vuelve a ser el guardado, borra la clave. Si el almacenamiento falla (ventana privada, cuota llena), el campo sigue
+  funcionando y queda un `console.error` por montaje.
+- Cada pantalla limpia solo cuando su acción respondió `ok: true`; un guardado que falla deja el borrador. Donde el
+  campo sigue editable mientras guarda se usa `limpiarSiSigue(enviado, guardadoAhora?)`: limpia si la caja aún tiene
+  lo enviado y, si escribió algo mientras tanto, eso queda como borrador sobre lo recién guardado (guion y su texto,
+  Instagram, LinkedIn, «Pedir este cambio» del carrusel en las dos puertas, Subir, ficha, pilar, red, valor de lista,
+  publicar la página de IA). `limpiar()` simple donde el campo no puede cambiar o se reemplaza a propósito: idea
+  propia, «Cancelar» de Instagram y LinkedIn, «Sí, descartar» de la ficha y «Volver a esta» de la página de IA.
+- `components/borrador-recuperado.tsx`: el aviso en línea sobre el campo, región `polite` que se llena después de
+  montar, no mueve el foco y abre el `<details>` que lo contiene («Editar el guion», «Pedir cambio», «Así sale en
+  Instagram»). «Usarlo» pone el foco en el campo con el cursor al final.
+- Campos (`campo`, `id`): guion y su texto (`guion`, `guion-texto`, pieza); texto de Instagram y de LinkedIn en la
+  puerta 2 (`texto-instagram`, `texto-linkedin`, pieza; el aviso sale también en lectura y «Usarlo» abre el editor;
+  «Cancelar» lo descarta); «Pedir este cambio» del carrusel en las dos puertas (`carrusel-cambio`,
+  `carrusel-cambio-puerta-2`); idea propia (`idea-propia-gancho`, `idea-propia-tema`, `nuevo`; el aviso sale al
+  volver a abrir «Escribir una idea mía»); Subir (`subida-entrada`, `subida-transcripcion`, `nuevo`; la transcripción
+  aparece cuando vuelve el enlace de YouTube); ficha de un material (`ficha`, un solo borrador en JSON para toda la
+  ficha); definición de un pilar (`pilar-definicion`, `nuevo-<red>` o el id); manual y receta de una red
+  (`red-manual`, `red-receta`; «Conexión» no se guarda en el dispositivo); descripción de un valor de lista
+  (`valor-descripcion`, `<clave>:<valor>` o `<clave>:+nuevo`, porque `claveNueva` nunca pone «+» y un valor que se
+  llama `nuevo` tiene su propio borrador; `FormularioDeValor` recibe `idDelBorrador` y `esNuevo`, y su `alGuardar`
+  trae `alGuardarse` para que el padre lo limpie). «Lo que no calzó» («Crear valor») y «Agregar valor» del editor de
+  la lista comparten a propósito el borrador del valor nuevo de cada lista: es el mismo valor por crear, y lo que
+  empezó en una pantalla sigue en la otra. Página de IA (`pagina-de-ia`, `transparencia`).
+- Límites aceptados: el borrador no viaja entre dispositivos; queda hasta 7 días en el teléfono de Coni después de
+  que deja de editar; si escribe de nuevo justo después de publicar la página de IA, antes de que la página se
+  refresque, ese borrador nuevo puede decir «versión anterior». El manual de red del cambio 18 tendrá borrador cuando
+  exista.
+- Pruebas: unit `borrador`, `use-borrador`, `borrador-recuperado`, `texto-de-instagram` y las pantallas
+  (`editor-de-guion`, `texto-linkedin`, `pantalla-carrusel`, `puerta-2-carrusel`, `idea-propia-angulo`,
+  `biblioteca-formulario-de-subida-flujo`, `biblioteca-ficha`, `biblioteca-ficha-editable`,
+  `biblioteca-formulario-de-pilar`, `biblioteca-formulario-de-red`, `listas-editor`, `listas-no-calzo`,
+  `editor-de-pagina-de-ia`); `tests/setup.ts` vacía `localStorage` antes de cada prueba. Las que limpian tras guardar
+  prueban primero que el borrador existe (`pagehide` y leer la clave). e2e `borrador.spec.ts` y
+  `borrador.escritorio.ts` (texto del guion e idea propia: recarga, aviso, axe, «Usarlo», guardar, recarga sin aviso;
+  y escribir con el aviso a la vista, recargar y que el aviso ofrezca lo más nuevo), con los pasos en
+  `tests/e2e/borrador-comun.ts`.
 
 ## Siguiente
 

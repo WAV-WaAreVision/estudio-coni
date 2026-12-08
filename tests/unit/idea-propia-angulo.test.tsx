@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { IdeaPropia } from "@/app/(app)/ideas/idea-propia"
+import { TEXTOS_DEL_BORRADOR } from "@/components/borrador-recuperado"
+import { claveDeBorrador } from "@/lib/dominio/borrador"
 import { pilaresParaElegir } from "@/lib/dominio/pilares"
 import { PILARES_DE_PRUEBA } from "../fixtures/pilares"
 
@@ -67,5 +69,54 @@ describe("IdeaPropia con ángulos", () => {
     fireEvent.click(guardar)
     fireEvent.click(guardar)
     await waitFor(() => expect(crear).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe("IdeaPropia, drafts (28d)", () => {
+  const GANCHO = claveDeBorrador("idea-propia-gancho", "nuevo")
+  const TEMA = claveDeBorrador("idea-propia-tema", "nuevo")
+
+  it("brings back her idea and its topic after she left, each on «Usarlo»", async () => {
+    const primera = render(
+      <IdeaPropia proponer={vi.fn()} crear={vi.fn()} pilares={PILARES} alGuardar={vi.fn()} alVolver={vi.fn()} />,
+    )
+    fireEvent.change(screen.getByLabelText("Tu idea"), { target: { value: "Tu pareja te revisa el celular." } })
+    fireEvent.change(screen.getByLabelText("De qué trata (si quieres)"), { target: { value: "Celos y control." } })
+    primera.unmount()
+
+    montar()
+    expect(await screen.findAllByText(TEXTOS_DEL_BORRADOR.recuperado)).toHaveLength(2)
+    for (const boton of screen.getAllByRole("button", { name: TEXTOS_DEL_BORRADOR.usar })) fireEvent.click(boton)
+    expect(screen.getByLabelText("Tu idea")).toHaveValue("Tu pareja te revisa el celular.")
+    expect(screen.getByLabelText("De qué trata (si quieres)")).toHaveValue("Celos y control.")
+  })
+
+  it("clears both drafts once the idea is saved, so the next one starts empty", async () => {
+    const { crear } = montar()
+    fireEvent.change(screen.getByLabelText("De qué trata (si quieres)"), { target: { value: "Celos y control." } })
+    await proponer()
+    window.dispatchEvent(new Event("pagehide"))
+    expect(window.localStorage.getItem(GANCHO)).not.toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Guardar idea" }))
+    await waitFor(() => expect(crear).toHaveBeenCalled())
+    await waitFor(() => expect(window.localStorage.getItem(GANCHO)).toBeNull())
+    expect(window.localStorage.getItem(TEMA)).toBeNull()
+  })
+
+  it("keeps the draft when saving fails", async () => {
+    const crear = vi.fn(async () => ({ ok: false as const, error: "No pude guardar tu idea." }))
+    const proponerOk = vi.fn(async () => ({
+      ok: true as const,
+      propuesta: { pilar: "psicologia-en-la-mesa", formato: "Mito o realidad", alertas: [], angulo: null },
+    }))
+    render(<IdeaPropia proponer={proponerOk} crear={crear} pilares={PILARES} alGuardar={vi.fn()} alVolver={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText("Tu idea"), { target: { value: "Construyo un modelo." } })
+    fireEvent.click(screen.getByRole("button", { name: "Proponer pilar y alertas, cuesta cerca de US$ 0,10" }))
+    const guardar = await screen.findByRole("button", { name: "Guardar idea" })
+    await waitFor(() => expect(guardar).not.toHaveAttribute("aria-busy"))
+    fireEvent.click(guardar)
+    expect(await screen.findByText("No pude guardar tu idea.")).toBeInTheDocument()
+    window.dispatchEvent(new Event("pagehide"))
+    expect(window.localStorage.getItem(GANCHO)).not.toBeNull()
   })
 })

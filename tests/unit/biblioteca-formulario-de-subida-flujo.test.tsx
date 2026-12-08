@@ -28,8 +28,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn(), 
 
 import { FormularioDeSubida } from "@/app/(app)/biblioteca/subir/formulario-de-subida"
 import { NO_PUDE_SUBIR } from "@/app/(app)/biblioteca/subir/subida-cliente"
+import { TEXTOS_DEL_BORRADOR } from "@/components/borrador-recuperado"
 import { ERROR_GENERICO, ERROR_SESION_VENCIDA } from "@/lib/acciones/resultado"
 import { FALTA_EL_ARCHIVO, GUARDADO_SIN_INICIAR, NO_ENCONTRE } from "@/lib/dominio/biblioteca/subir"
+import { claveDeBorrador } from "@/lib/dominio/borrador"
 
 const ID = "11111111-2222-4333-8444-555555555555"
 const OTRO_ID = "22222222-2222-4333-8444-555555555555"
@@ -301,5 +303,96 @@ describe("FormularioDeSubida: the upload", () => {
     subir()
     await waitFor(() => expect(push).toHaveBeenCalledWith("/ingreso"))
     expect(subirArchivos).not.toHaveBeenCalled()
+  })
+})
+
+describe("FormularioDeSubida, drafts (28d)", () => {
+  const ENTRADA = claveDeBorrador("subida-entrada", "nuevo")
+  const TRANSCRIPCION = claveDeBorrador("subida-transcripcion", "nuevo")
+  const ENLACE = "https://youtu.be/abc123"
+  const entrada = () => screen.getByLabelText("Pega un enlace o elige un archivo")
+
+  function llenarYoutube() {
+    fireEvent.change(entrada(), { target: { value: ENLACE } })
+    fireEvent.change(screen.getByLabelText("Transcripción del video"), { target: { value: "Hola a todos." } })
+    fireEvent.change(screen.getByLabelText("Autor"), { target: { value: "Daniela" } })
+    fireEvent.click(screen.getByRole("button", { name: "Daniela Ruiz, investigadora" }))
+    fireEvent.click(screen.getByRole("radio", { name: "Estudio o libro" }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Este material no contiene datos de pacientes" }))
+  }
+
+  it("brings back the link, then the transcription it needs, each on «Usarlo»", async () => {
+    const primera = render(<FormularioDeSubida autores={AUTORES} encabezado={null} />)
+    fireEvent.change(entrada(), { target: { value: ENLACE } })
+    fireEvent.change(screen.getByLabelText("Transcripción del video"), { target: { value: "Hola a todos." } })
+    primera.unmount()
+
+    render(<FormularioDeSubida autores={AUTORES} encabezado={null} />)
+    await screen.findByText(TEXTOS_DEL_BORRADOR.recuperado)
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DEL_BORRADOR.usar }))
+    expect(entrada()).toHaveValue(ENLACE)
+    await screen.findByText(TEXTOS_DEL_BORRADOR.recuperado)
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DEL_BORRADOR.usar }))
+    expect(screen.getByLabelText("Transcripción del video")).toHaveValue("Hola a todos.")
+  })
+
+  it("clears both drafts once the material is saved", async () => {
+    crearMaterialAccion.mockResolvedValue({ ok: true, materialId: ID, subidas: [] })
+    render(<FormularioDeSubida autores={AUTORES} encabezado={null} />)
+    llenarYoutube()
+    window.dispatchEvent(new Event("pagehide"))
+    expect(window.localStorage.getItem(ENTRADA)).not.toBeNull()
+    expect(window.localStorage.getItem(TRANSCRIPCION)).not.toBeNull()
+    subir()
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/biblioteca?subido=1"))
+    expect(window.localStorage.getItem(ENTRADA)).toBeNull()
+    expect(window.localStorage.getItem(TRANSCRIPCION)).toBeNull()
+  })
+
+  it("clears both drafts when the material is kept but could not start", async () => {
+    crearMaterialAccion.mockResolvedValue({ ok: true, materialId: ID, subidas: [] })
+    confirmarMaterialAccion.mockResolvedValueOnce({ ok: false, error: GUARDADO_SIN_INICIAR })
+    render(<FormularioDeSubida autores={AUTORES} encabezado={null} />)
+    llenarYoutube()
+    window.dispatchEvent(new Event("pagehide"))
+    expect(window.localStorage.getItem(ENTRADA)).not.toBeNull()
+    subir()
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/biblioteca"))
+    expect(window.localStorage.getItem(ENTRADA)).toBeNull()
+    expect(window.localStorage.getItem(TRANSCRIPCION)).toBeNull()
+  })
+
+  it("keeps what she typed after Subir as the next draft, on an empty form", async () => {
+    crearMaterialAccion.mockResolvedValue({ ok: true, materialId: ID, subidas: [] })
+    let soltar: (resultado: R) => void = () => undefined
+    confirmarMaterialAccion.mockImplementationOnce(
+      () =>
+        new Promise<R>((resolver) => {
+          soltar = resolver
+        }),
+    )
+    render(<FormularioDeSubida autores={AUTORES} encabezado={null} />)
+    llenarYoutube()
+    subir()
+    await waitFor(() => expect(confirmarMaterialAccion).toHaveBeenCalled())
+    fireEvent.change(screen.getByLabelText("Transcripción del video"), { target: { value: "Hola a todos y todas." } })
+    await act(async () => soltar({ ok: true }))
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/biblioteca?subido=1"))
+    expect(window.localStorage.getItem(ENTRADA)).toBeNull()
+    expect(JSON.parse(window.localStorage.getItem(TRANSCRIPCION) ?? "null")).toMatchObject({
+      texto: "Hola a todos y todas.",
+      base: "",
+    })
+  })
+
+  it("keeps the drafts when the material could not be created", async () => {
+    crearMaterialAccion.mockResolvedValue({ ok: false, error: "No pude guardar el material." })
+    render(<FormularioDeSubida autores={AUTORES} encabezado={null} />)
+    llenarYoutube()
+    subir()
+    expect(await screen.findByText("No pude guardar el material.")).toBeInTheDocument()
+    window.dispatchEvent(new Event("pagehide"))
+    expect(window.localStorage.getItem(ENTRADA)).not.toBeNull()
+    expect(window.localStorage.getItem(TRANSCRIPCION)).not.toBeNull()
   })
 })

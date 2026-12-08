@@ -1,9 +1,11 @@
 "use client"
 
-import { type FormEvent, useId, useState } from "react"
+import { type FormEvent, useId, useRef, useState } from "react"
 import { CLASES_DE_CAMPO } from "@/app/(app)/biblioteca/campo"
+import { BorradorRecuperado } from "@/components/borrador-recuperado"
 import { Boton } from "@/components/ui/boton"
 import { LineaDeError } from "@/components/ui/linea-de-error"
+import { useBorrador } from "@/components/use-borrador"
 import {
   ACTIVACIONES,
   type Activacion,
@@ -12,6 +14,9 @@ import {
   type Grupo,
   TEXTOS_DE_LISTAS,
 } from "@/lib/dominio/listas"
+
+/** A new value's draft id. `claveNueva` never puts «+» in a key, so a value saved as `nuevo` keeps its own draft. */
+export const idDelBorradorDeValorNuevo = (clave: string): string => `${clave}:+nuevo`
 
 interface Propiedades {
   /** Names the form: «Agregar valor», «Editar Agobio», «Crear valor». */
@@ -23,7 +28,12 @@ interface Propiedades {
   guardar: string
   pendiente: boolean
   error: string | null
-  alGuardar: (campos: CamposDeValor) => void
+  /** Where the description's draft lives (28d): `<clave>:<valor>`, or `idDelBorradorDeValorNuevo` for a new value. */
+  idDelBorrador: string
+  /** A create form: after a save the next one opens empty, so a draft typed meanwhile sits on "". */
+  esNuevo: boolean
+  /** `alGuardarse` is for the parent's success callback: the form cannot see the result. */
+  alGuardar: (campos: CamposDeValor, alGuardarse: () => void) => void
   alCerrar: () => void
 }
 
@@ -38,12 +48,22 @@ export function FormularioDeValor({
   guardar,
   pendiente,
   error,
+  idDelBorrador,
+  esNuevo,
   alGuardar,
   alCerrar,
 }: Propiedades) {
   const id = useId()
   const [etiqueta, setEtiqueta] = useState(inicial.etiqueta)
   const [descripcion, setDescripcion] = useState(inicial.descripcion)
+  const cajaDeDescripcion = useRef<HTMLTextAreaElement>(null)
+  const borradorDeDescripcion = useBorrador({
+    campo: "valor-descripcion",
+    id: idDelBorrador,
+    valor: descripcion,
+    guardado: inicial.descripcion,
+    caja: cajaDeDescripcion,
+  })
   const [grupo, setGrupo] = useState<string>(inicial.grupo ?? "")
   const [activacion, setActivacion] = useState<string>(inicial.activacion ?? "")
   const [aviso, setAviso] = useState<string | null>(null)
@@ -59,12 +79,20 @@ export function FormularioDeValor({
       setAviso(TEXTOS_DE_LISTAS.faltaGrupo)
       return
     }
-    alGuardar({
-      etiqueta,
-      descripcion,
-      ...(conGrupos && esGrupo(grupo) ? { grupo } : {}),
-      ...(conGrupos && esActivacion(activacion) ? { activacion } : {}),
-    })
+    const enviada = descripcion
+    // What the next form of this id opens with: a new value's form starts empty, an edit with what was saved (the
+    // list keeps the description trimmed).
+    const guardadaAhora = esNuevo ? "" : enviada.trim()
+    alGuardar(
+      {
+        etiqueta,
+        descripcion,
+        ...(conGrupos && esGrupo(grupo) ? { grupo } : {}),
+        ...(conGrupos && esActivacion(activacion) ? { activacion } : {}),
+      },
+      // The box stays editable while it saves: what she typed since stays as the draft.
+      () => borradorDeDescripcion.limpiarSiSigue(enviada, guardadaAhora),
+    )
   }
 
   const problema = aviso ?? error
@@ -86,7 +114,15 @@ export function FormularioDeValor({
         <label htmlFor={`${id}-descripcion`} className="text-cuerpo font-semibold">
           {TEXTOS_DE_LISTAS.descripcion}
         </label>
+        {borradorDeDescripcion.recuperado ? (
+          <BorradorRecuperado
+            recuperado={borradorDeDescripcion.recuperado}
+            alUsar={() => setDescripcion(borradorDeDescripcion.usar())}
+            alDescartar={borradorDeDescripcion.descartar}
+          />
+        ) : null}
         <textarea
+          ref={cajaDeDescripcion}
           id={`${id}-descripcion`}
           className={CLASES_DE_CAMPO}
           rows={2}

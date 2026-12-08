@@ -10,6 +10,7 @@ import {
   LARGO_DE_ENLACE,
   LARGO_DE_IDEA,
   LARGO_DE_RESUMEN,
+  leerBorradorDeFicha,
   leerEdicion,
   leerFicha,
   textoDeUbicacion,
@@ -180,5 +181,25 @@ describe("esEnlaceWeb", () => {
     "",
   ])("refuses %j: it is shown as text, never as a link", (enlace) => {
     expect(esEnlaceWeb(enlace)).toBe(false)
+  })
+})
+
+describe("leerBorradorDeFicha", () => {
+  const BORRADOR = {
+    resumen: "Un plan.",
+    ideas: ["Una"],
+    citas: [{ texto: "Una cita", ubicacion: { pagina: 4 } }],
+    autor: "Equipo",
+    anio: "2026",
+    enlace: "",
+  }
+
+  it("reads the card as she was editing it", () => {
+    expect(leerBorradorDeFicha(JSON.stringify(BORRADOR))).toEqual(BORRADOR)
+  })
+
+  it("answers null for what is not that shape", () => {
+    expect(leerBorradorDeFicha("Un texto suelto")).toBeNull()
+    expect(leerBorradorDeFicha(JSON.stringify({ ...BORRADOR, ideas: "Una" }))).toBeNull()
   })
 })

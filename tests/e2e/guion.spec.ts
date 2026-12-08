@@ -177,7 +177,7 @@ test("a script without its voice asks to prepare it, and the voice arrives by it
 
   // The writer delivered the script without her voice and with TEXTO_SIN_VOZ: the voice block is an error block.
   await expect(page.getByText("No pude preparar tu voz.", { exact: true })).toBeVisible()
-  await expect(page.getByRole("button", { name: /^Preparar mi voz US\$ \d+,\d\d$/ })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Preparar mi voz, cuesta cerca de US\$ \d+,\d\d$/ })).toBeVisible()
   // The ElevenLabs balance is WAV's: folded under the button.
   const saldo = page.getByText("ElevenLabs: te quedan 99.000 de 100.000 caracteres. Se renuevan el 12 de noviembre.")
   await expect(saldo).toBeHidden()
@@ -315,7 +315,7 @@ test("she listens to her voice, signs, undoes inside the window and signs again:
   await page.goto(`/guion/${id}`)
   const deslizador = page.getByRole("slider", { name: ETIQUETA })
 
-  await expect(page.getByText(/^Graba el video · US\$ \d+,\d\d · 8 s para deshacer$/)).toBeVisible()
+  await expect(page.getByText(/^Graba el video · cerca de US\$ \d+,\d\d · 8 s para deshacer$/)).toBeVisible()
   await elegirAvatar(page, "Estudio")
   await expect(page.getByRole("region", { name: "Firma" }).getByText("escuchar tu voz", { exact: false })).toBeVisible()
   await expect(deslizador).toHaveAttribute("aria-disabled", "true")

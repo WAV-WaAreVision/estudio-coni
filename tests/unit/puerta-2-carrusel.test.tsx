@@ -2,11 +2,11 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { LAMINAS_DE_PRUEBA, TEXTO_POST_DE_PRUEBA } from "../fixtures/carrusel"
 
-const { aprobar, replace } = vi.hoisted(() => ({ aprobar: vi.fn(), replace: vi.fn() }))
+const { aprobar, replace, pedir } = vi.hoisted(() => ({ aprobar: vi.fn(), replace: vi.fn(), pedir: vi.fn() }))
 vi.mock("@/app/(app)/piezas/acciones", () => ({
   aprobarCarruselAccion: aprobar,
   cambiarDisenoAccion: vi.fn(),
-  pedirCambioDeCarruselAccion: vi.fn(),
+  pedirCambioDeCarruselAccion: pedir,
   descartarAccion: vi.fn(),
 }))
 vi.mock("next/navigation", () => ({
@@ -16,6 +16,8 @@ vi.mock("next/navigation", () => ({
 }))
 
 import { PantallaPuerta2Carrusel } from "@/app/(app)/guion/[id]/puerta-2-carrusel"
+import { TEXTOS_DEL_BORRADOR } from "@/components/borrador-recuperado"
+import { claveDeBorrador } from "@/lib/dominio/borrador"
 
 const DATOS = {
   id: "p",
@@ -42,6 +44,7 @@ afterEach(() => {
 beforeEach(() => {
   aprobar.mockReset().mockResolvedValue({ ok: true, version: 8 })
   replace.mockReset()
+  pedir.mockReset().mockResolvedValue({ ok: true })
 })
 
 const programar = () => screen.getByRole("slider", { name: "Desliza para programar" })
@@ -150,5 +153,65 @@ describe("PantallaPuerta2Carrusel: la firma", () => {
     await act(() => vi.advanceTimersByTimeAsync(7000))
     expect(await screen.findByRole("button", { name: "Reintentar ahora" })).toBeInTheDocument()
     expect(aprobar).toHaveBeenCalledTimes(4)
+  })
+})
+
+describe("PantallaPuerta2Carrusel, the change's draft (28d)", () => {
+  const CLAVE = claveDeBorrador("carrusel-cambio-puerta-2", "p")
+  const caja = () => screen.getByLabelText("Escribe el cambio")
+
+  it("brings back the change she was writing and fills it on «Usarlo»", async () => {
+    const primera = render(<PantallaPuerta2Carrusel datos={DATOS} />)
+    fireEvent.click(screen.getByText("Pedir cambio"))
+    fireEvent.change(caja(), { target: { value: "Sin la palabra «chatbot»." } })
+    primera.unmount()
+
+    render(<PantallaPuerta2Carrusel datos={DATOS} />)
+    await screen.findByText(TEXTOS_DEL_BORRADOR.recuperado)
+    expect(caja()).toBeVisible()
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DEL_BORRADOR.usar }))
+    expect(caja()).toHaveValue("Sin la palabra «chatbot».")
+    expect(caja()).toHaveFocus()
+    expect(pedir).not.toHaveBeenCalled()
+  })
+
+  it("keeps the draft when the request fails and clears it when it works", async () => {
+    pedir.mockResolvedValueOnce({ ok: false, error: "No pude pedir el cambio." })
+    render(<PantallaPuerta2Carrusel datos={DATOS} />)
+    fireEvent.click(screen.getByText("Pedir cambio"))
+    fireEvent.change(caja(), { target: { value: "Sin la palabra «chatbot»." } })
+    const boton = screen.getByRole("button", { name: "Pedir este cambio, cuesta cerca de US$ 0,50" })
+    fireEvent.click(boton)
+    expect(await screen.findByText("No pude pedir el cambio.")).toBeInTheDocument()
+    window.dispatchEvent(new Event("pagehide"))
+    expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
+
+    // The error can show before the transition ends: a click on a busy button does nothing.
+    await waitFor(() => expect(boton).not.toHaveAttribute("aria-busy"))
+    fireEvent.click(boton)
+    await waitFor(() => expect(replace).toHaveBeenCalled())
+    expect(window.localStorage.getItem(CLAVE)).toBeNull()
+  })
+
+  it("keeps what she typed while the request ran as the draft", async () => {
+    let responder: (resultado: { ok: true }) => void = () => undefined
+    pedir.mockReturnValueOnce(
+      new Promise((resolver) => {
+        responder = resolver
+      }),
+    )
+    render(<PantallaPuerta2Carrusel datos={DATOS} />)
+    fireEvent.click(screen.getByText("Pedir cambio"))
+    fireEvent.change(caja(), { target: { value: "Sin la palabra «chatbot»." } })
+    fireEvent.click(screen.getByRole("button", { name: "Pedir este cambio, cuesta cerca de US$ 0,50" }))
+    fireEvent.change(caja(), { target: { value: "Sin la palabra «chatbot». Y la 4." } })
+    await act(async () => {
+      responder({ ok: true })
+    })
+    expect(replace).toHaveBeenCalled()
+    expect(JSON.parse(window.localStorage.getItem(CLAVE) ?? "null")).toMatchObject({
+      texto: "Sin la palabra «chatbot». Y la 4.",
+      base: "",
+    })
   })
 })

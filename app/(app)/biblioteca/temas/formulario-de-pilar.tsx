@@ -1,11 +1,13 @@
 "use client"
 
 import Link from "next/link"
-import { type ChangeEvent, type FormEvent, useId, useState } from "react"
+import { type ChangeEvent, type FormEvent, useId, useRef, useState } from "react"
+import { BorradorRecuperado } from "@/components/borrador-recuperado"
 import { Boton } from "@/components/ui/boton"
 import { clasesDeBoton } from "@/components/ui/clases-de-boton"
 import { LineaDeError } from "@/components/ui/linea-de-error"
 import { useAccion } from "@/components/use-accion"
+import { useBorrador } from "@/components/use-borrador"
 import { useIrA } from "@/components/use-ir-a"
 import {
   armarBorradorDePilar,
@@ -36,6 +38,15 @@ export function FormularioDePilar({ modo, inicial = CAMPOS_DE_PILAR_VACIOS, canc
   const id = useId()
   const idDelError = `${id}-error`
   const [campos, setCampos] = useState(inicial)
+  const definicion = useRef<HTMLTextAreaElement>(null)
+  // A new pillar belongs to its network: a LinkedIn draft must not show on Instagram.
+  const borradorDeLaDefinicion = useBorrador({
+    campo: "pilar-definicion",
+    id: modo.tipo === "editar" ? modo.id : `nuevo-${modo.red}`,
+    valor: campos.descripcion,
+    guardado: inicial.descripcion,
+    caja: definicion,
+  })
   const [invalido, setInvalido] = useState<{ error: string; campo: CampoDePilar } | null>(null)
   const { pendiente, error, ejecutar } = useAccion()
   // The action names the next screen; this goes there and checks it landed (Next can drop it).
@@ -70,12 +81,19 @@ export function FormularioDePilar({ modo, inicial = CAMPOS_DE_PILAR_VACIOS, canc
     }
     setInvalido(null)
     const { datos } = armado
+    const enviada = campos.descripcion
+    // What the next form of this id opens with: a new pillar's form starts empty, an edit with what was saved.
+    const guardadaAhora = modo.tipo === "nuevo" ? "" : datos.descripcion
     ejecutar<{ destino: string }>(
       () =>
         modo.tipo === "nuevo"
           ? guardarBorradorDePilarAccion({ ...datos, red: modo.red })
           : editarBorradorDePilarAccion({ ...datos, id: modo.id }),
-      ({ destino }) => ir(destino, formulario),
+      ({ destino }) => {
+        // The box stays editable while it saves: what she typed since stays as the draft.
+        borradorDeLaDefinicion.limpiarSiSigue(enviada, guardadaAhora)
+        ir(destino, formulario)
+      },
     )
   }
 
@@ -108,7 +126,18 @@ export function FormularioDePilar({ modo, inicial = CAMPOS_DE_PILAR_VACIOS, canc
         etiqueta="Definición"
         ayuda="Lo que el motor lee para proponer ideas de este pilar."
       >
+        {borradorDeLaDefinicion.recuperado ? (
+          <BorradorRecuperado
+            recuperado={borradorDeLaDefinicion.recuperado}
+            alUsar={() => {
+              const descripcion = borradorDeLaDefinicion.usar()
+              setCampos((actuales) => ({ ...actuales, descripcion }))
+            }}
+            alDescartar={borradorDeLaDefinicion.descartar}
+          />
+        ) : null}
         <textarea
+          ref={definicion}
           rows={5}
           maxLength={LARGOS.descripcion}
           value={campos.descripcion}

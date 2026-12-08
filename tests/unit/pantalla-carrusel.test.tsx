@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { type DatosDeCarrusel, PantallaCarrusel } from "@/app/(app)/guion/[id]/pantalla-carrusel"
+import { TEXTOS_DEL_BORRADOR } from "@/components/borrador-recuperado"
+import { claveDeBorrador } from "@/lib/dominio/borrador"
 import { FUENTE_DEL_CARRUSEL, LAMINAS_DE_PRUEBA, TEXTO_POST_DE_PRUEBA } from "../fixtures/carrusel"
 
 const { firmar, pedir, redibujar } = vi.hoisted(() => ({ firmar: vi.fn(), pedir: vi.fn(), redibujar: vi.fn() }))
@@ -162,5 +164,65 @@ describe("PantallaCarrusel: a signature that gets no answer", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Volver a la pieza" }))
     expect(screen.queryByRole("button", { name: "Reintentar ahora" })).toBeNull()
     expect(screen.getByRole("heading", { level: 1, name: DATOS.titulo })).toHaveFocus()
+  })
+})
+
+describe("PantallaCarrusel, the change's draft (28d)", () => {
+  const CLAVE = claveDeBorrador("carrusel-cambio", "p1")
+  const caja = () => screen.getByLabelText("¿Qué quieres cambiar?")
+
+  it("brings back the change she was writing, opens «Pedir cambio» and fills it on «Usarlo»", async () => {
+    const primera = montar()
+    fireEvent.click(screen.getByText("Pedir cambio"))
+    fireEvent.change(caja(), { target: { value: "La lámina 3 más corta." } })
+    primera.unmount()
+
+    montar()
+    await screen.findByText(TEXTOS_DEL_BORRADOR.recuperado)
+    expect(caja()).toBeVisible()
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DEL_BORRADOR.usar }))
+    expect(caja()).toHaveValue("La lámina 3 más corta.")
+    expect(caja()).toHaveFocus()
+    expect(pedir).not.toHaveBeenCalled()
+  })
+
+  it("keeps the draft when the request fails and clears it when it works", async () => {
+    pedir.mockResolvedValueOnce({ ok: false, error: "No pude pedir el cambio." })
+    montar()
+    fireEvent.click(screen.getByText("Pedir cambio"))
+    fireEvent.change(caja(), { target: { value: "La lámina 3 más corta." } })
+    const boton = screen.getByRole("button", { name: "Pedir este cambio, cuesta cerca de US$ 0,50" })
+    fireEvent.click(boton)
+    expect(await screen.findByText("No pude pedir el cambio.")).toBeInTheDocument()
+    window.dispatchEvent(new Event("pagehide"))
+    expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
+
+    // The error can show before the transition ends: a click on a busy button does nothing.
+    await waitFor(() => expect(boton).not.toHaveAttribute("aria-busy"))
+    fireEvent.click(boton)
+    await waitFor(() => expect(redibujar).toHaveBeenCalled())
+    expect(window.localStorage.getItem(CLAVE)).toBeNull()
+  })
+
+  it("keeps what she typed while the request ran as the draft", async () => {
+    let responder: (resultado: { ok: true }) => void = () => undefined
+    pedir.mockReturnValueOnce(
+      new Promise((resolver) => {
+        responder = resolver
+      }),
+    )
+    montar()
+    fireEvent.click(screen.getByText("Pedir cambio"))
+    fireEvent.change(caja(), { target: { value: "La lámina 3 más corta." } })
+    fireEvent.click(screen.getByRole("button", { name: "Pedir este cambio, cuesta cerca de US$ 0,50" }))
+    fireEvent.change(caja(), { target: { value: "La lámina 3 más corta. Y la 4." } })
+    await act(async () => {
+      responder({ ok: true })
+    })
+    expect(redibujar).toHaveBeenCalled()
+    expect(JSON.parse(window.localStorage.getItem(CLAVE) ?? "null")).toMatchObject({
+      texto: "La lámina 3 más corta. Y la 4.",
+      base: "",
+    })
   })
 })

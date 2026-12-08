@@ -20,7 +20,7 @@ import {
 import type { Lista } from "@/lib/dominio/vocabulario"
 import { cn } from "@/lib/utils"
 import { cambiarListaAccion } from "../acciones"
-import { FormularioDeValor } from "../formulario-de-valor"
+import { FormularioDeValor, idDelBorradorDeValorNuevo } from "../formulario-de-valor"
 
 type Modo = "editar" | "retirar" | "fusionar"
 type Abierto = { valor: string; modo: Modo } | "agregar" | null
@@ -52,11 +52,19 @@ export function EditorDeLista({ clave, lista, revision, vista, conGrupos, admite
     limpiarError()
     setAbierto(siguiente)
   }
-  const guardar = (operacion: Operacion) => ejecutar(() => cambiarListaAccion({ clave, revision, operacion }), cerrar)
+  const guardar = (operacion: Operacion, alGuardarse?: () => void) =>
+    ejecutar(
+      () => cambiarListaAccion({ clave, revision, operacion }),
+      () => {
+        alGuardarse?.()
+        cerrar()
+      },
+    )
 
   const fila = (v: ValorEnPantalla) => (
     <FilaDeValor
       key={v.valor}
+      clave={clave}
       lista={lista}
       valor={v}
       modo={abierto !== null && abierto !== "agregar" && abierto.valor === v.valor ? abierto.modo : null}
@@ -92,7 +100,9 @@ export function EditorDeLista({ clave, lista, revision, vista, conGrupos, admite
               guardar={TEXTOS_DE_LISTAS.agregarACambios}
               pendiente={pendiente}
               error={error}
-              alGuardar={(campos) => guardar({ accion: "agrega", ...campos })}
+              idDelBorrador={idDelBorradorDeValorNuevo(clave)}
+              esNuevo
+              alGuardar={(campos, alGuardarse) => guardar({ accion: "agrega", ...campos }, alGuardarse)}
               alCerrar={cerrar}
             />
           </div>
@@ -115,6 +125,7 @@ export function EditorDeLista({ clave, lista, revision, vista, conGrupos, admite
 }
 
 interface PropiedadesDeFila {
+  clave: ClaveDeLista
   lista: Lista
   valor: ValorEnPantalla
   modo: Modo | null
@@ -124,10 +135,11 @@ interface PropiedadesDeFila {
   error: string | null
   alAbrir: (modo: Modo) => void
   alCerrar: () => void
-  alGuardar: (operacion: Operacion) => void
+  alGuardar: (operacion: Operacion, alGuardarse?: () => void) => void
 }
 
 function FilaDeValor({
+  clave,
   lista,
   valor: v,
   modo,
@@ -180,7 +192,9 @@ function FilaDeValor({
           guardar={TEXTOS_DE_LISTAS.guardarEnCambios}
           pendiente={pendiente}
           error={error}
-          alGuardar={(campos) => alGuardar({ accion: "edita", valor: v.valor, ...campos })}
+          idDelBorrador={`${clave}:${v.valor}`}
+          esNuevo={false}
+          alGuardar={(campos, alGuardarse) => alGuardar({ accion: "edita", valor: v.valor, ...campos }, alGuardarse)}
           alCerrar={alCerrar}
         />
       ) : null}

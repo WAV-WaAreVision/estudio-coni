@@ -16,8 +16,10 @@ vi.mock("@/app/(app)/biblioteca/temas/borradores/acciones", () => ({
 }))
 
 import { FormularioDePilar } from "@/app/(app)/biblioteca/temas/formulario-de-pilar"
+import { TEXTOS_DEL_BORRADOR } from "@/components/borrador-recuperado"
 import { ERROR_AL_LLEGAR } from "@/components/use-ir-a"
 import { ERRORES_DE_PILAR } from "@/lib/dominio/biblioteca/borradores"
+import { claveDeBorrador } from "@/lib/dominio/borrador"
 
 const ID = "11111111-2222-4333-8444-555555555555"
 const CANCELAR = "/biblioteca/temas?red=linkedin"
@@ -146,5 +148,62 @@ describe("FormularioDePilar", () => {
     expect(screen.getByLabelText("Nombre corto")).toHaveAccessibleDescription("Es el texto del botón en Temas.")
     expect(screen.getByLabelText("Peso (%)")).toHaveAttribute("inputmode", "decimal")
     expect(screen.getByLabelText("Definición").tagName).toBe("TEXTAREA")
+  })
+})
+
+describe("FormularioDePilar, the definition's draft (28d)", () => {
+  it("brings back the definition of a new pillar of the same network only", async () => {
+    const primera = render(<FormularioDePilar modo={{ tipo: "nuevo", red: "linkedin" }} cancelar={CANCELAR} />)
+    escribir("Definición", "Cómo decide una líder cuando la IA acelera todo.")
+    primera.unmount()
+
+    const otra = render(<FormularioDePilar modo={{ tipo: "nuevo", red: "instagram" }} cancelar={CANCELAR} />)
+    expect(screen.queryByText(TEXTOS_DEL_BORRADOR.recuperado)).toBeNull()
+    otra.unmount()
+
+    render(<FormularioDePilar modo={{ tipo: "nuevo", red: "linkedin" }} cancelar={CANCELAR} />)
+    await screen.findByText(TEXTOS_DEL_BORRADOR.recuperado)
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DEL_BORRADOR.usar }))
+    expect(screen.getByLabelText("Definición")).toHaveValue("Cómo decide una líder cuando la IA acelera todo.")
+    expect(screen.getByLabelText("Definición")).toHaveFocus()
+    expect(guardarBorradorDePilarAccion).not.toHaveBeenCalled()
+  })
+
+  it("clears the draft once the pillar is saved, and keeps it when the save fails", async () => {
+    const CLAVE = claveDeBorrador("pilar-definicion", "nuevo-linkedin")
+    guardarBorradorDePilarAccion.mockResolvedValueOnce({ ok: false, error: "No pude guardar el borrador." })
+    render(<FormularioDePilar modo={{ tipo: "nuevo", red: "linkedin" }} cancelar={CANCELAR} />)
+    llenarTodo()
+    const boton = screen.getByRole("button", { name: "Guardar borrador" })
+    fireEvent.click(boton)
+    expect(await screen.findByText("No pude guardar el borrador.")).toBeInTheDocument()
+    window.dispatchEvent(new Event("pagehide"))
+    expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
+
+    await waitFor(() => expect(boton).not.toHaveAttribute("aria-busy"))
+    fireEvent.click(boton)
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(DESTINO))
+    expect(window.localStorage.getItem(CLAVE)).toBeNull()
+  })
+
+  it("keeps the definition she edited while it saved, on what was saved", async () => {
+    const CLAVE = claveDeBorrador("pilar-definicion", ID)
+    let soltar: (respuesta: Respuesta) => void = () => undefined
+    editarBorradorDePilarAccion.mockImplementationOnce(
+      () =>
+        new Promise<Respuesta>((resolver) => {
+          soltar = resolver
+        }),
+    )
+    render(<FormularioDePilar modo={{ tipo: "editar", id: ID }} cancelar={CANCELAR} />)
+    llenarTodo()
+    fireEvent.click(screen.getByRole("button", { name: "Guardar borrador" }))
+    await waitFor(() => expect(editarBorradorDePilarAccion).toHaveBeenCalled())
+    escribir("Definición", "Cómo decide una líder cuando la IA acelera todo, sin culpa.")
+    await act(async () => soltar({ ok: true, destino: DESTINO }))
+    expect(JSON.parse(window.localStorage.getItem(CLAVE) ?? "null")).toMatchObject({
+      texto: "Cómo decide una líder cuando la IA acelera todo, sin culpa.",
+      base: "Cómo decide una líder cuando la IA acelera todo.",
+    })
   })
 })

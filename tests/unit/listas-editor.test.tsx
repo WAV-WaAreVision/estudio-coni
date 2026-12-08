@@ -17,6 +17,8 @@ vi.mock("@/app/(app)/ajustes/listas/acciones", () => acciones)
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }))
 
 import { EditorDeLista } from "@/app/(app)/ajustes/listas/[clave]/editor-de-lista"
+import { TEXTOS_DEL_BORRADOR } from "@/components/borrador-recuperado"
+import { claveDeBorrador } from "@/lib/dominio/borrador"
 import { TEXTOS_DE_LISTAS, vistaDeLista } from "@/lib/dominio/listas"
 import type { ValorGuardado } from "@/lib/dominio/vocabulario"
 
@@ -212,5 +214,129 @@ describe("EditorDeLista", () => {
     expect(screen.getAllByRole("listitem").at(-1)).toHaveTextContent("Rima")
     expect(within(fila("Rima")).getByText(TEXTOS_DE_LISTAS.retirado)).toBeVisible()
     expect(within(fila("Rima")).queryByRole("button")).toBeNull()
+  })
+})
+
+describe("EditorDeLista, the description's draft (28d)", () => {
+  const CLAVE = claveDeBorrador("valor-descripcion", "gancho:mito")
+  const TEXTO = "Una creencia que el reel desarma."
+
+  function montarGancho() {
+    render(
+      <EditorDeLista
+        clave="gancho"
+        lista="gancho"
+        revision={0}
+        vista={vistaDeLista("gancho", GANCHO, null, {})}
+        conGrupos={false}
+        admiteNuevos
+      />,
+    )
+  }
+  function abrirMito() {
+    fireEvent.click(within(fila("Mito")).getByRole("button", { name: TEXTOS_DE_LISTAS.editar }))
+    return screen.getByLabelText(TEXTOS_DE_LISTAS.descripcion)
+  }
+  const botonGuardar = () => screen.getByRole("button", { name: TEXTOS_DE_LISTAS.guardarEnCambios })
+
+  it("brings back the description after she closed the form, without saving", async () => {
+    montarGancho()
+    fireEvent.change(abrirMito(), { target: { value: TEXTO } })
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DE_LISTAS.cerrar }))
+    expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
+
+    const descripcion = abrirMito()
+    expect(descripcion).toHaveValue("Una creencia.")
+    await screen.findByText(TEXTOS_DEL_BORRADOR.recuperado)
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DEL_BORRADOR.usar }))
+    expect(descripcion).toHaveValue(TEXTO)
+    expect(acciones.cambiarListaAccion).not.toHaveBeenCalled()
+  })
+
+  it("keeps the draft when the change is refused and clears it once it is in the draft list", async () => {
+    acciones.cambiarListaAccion.mockResolvedValueOnce({ ok: false, error: "La lista cambió." })
+    montarGancho()
+    fireEvent.change(abrirMito(), { target: { value: TEXTO } })
+    fireEvent.click(botonGuardar())
+    expect(await screen.findByText("La lista cambió.")).toBeInTheDocument()
+    window.dispatchEvent(new Event("pagehide"))
+    expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
+
+    await waitFor(() => expect(botonGuardar()).not.toHaveAttribute("aria-busy"))
+    fireEvent.click(botonGuardar())
+    await waitFor(() => expect(screen.queryByLabelText(TEXTOS_DE_LISTAS.descripcion)).toBeNull())
+    expect(window.localStorage.getItem(CLAVE)).toBeNull()
+  })
+
+  it("keeps what she typed while it saved as the draft of the saved description", async () => {
+    let responder: (respuesta: Respuesta) => void = () => {}
+    acciones.cambiarListaAccion.mockImplementationOnce(
+      () =>
+        new Promise<Respuesta>((resolver) => {
+          responder = resolver
+        }),
+    )
+    montarGancho()
+    const descripcion = abrirMito()
+    fireEvent.change(descripcion, { target: { value: TEXTO } })
+    fireEvent.click(botonGuardar())
+    await waitFor(() => expect(acciones.cambiarListaAccion).toHaveBeenCalled())
+    fireEvent.change(descripcion, { target: { value: `${TEXTO} Y lo cambia.` } })
+    responder({ ok: true })
+    await waitFor(() => expect(screen.queryByLabelText(TEXTOS_DE_LISTAS.descripcion)).toBeNull())
+    expect(JSON.parse(window.localStorage.getItem(CLAVE) ?? "null")).toMatchObject({
+      texto: `${TEXTO} Y lo cambia.`,
+      base: TEXTO,
+    })
+  })
+
+  it("puts what she typed while it saved on the description as it was saved, without its outer spaces", async () => {
+    let responder: (respuesta: Respuesta) => void = () => {}
+    acciones.cambiarListaAccion.mockImplementationOnce(
+      () =>
+        new Promise<Respuesta>((resolver) => {
+          responder = resolver
+        }),
+    )
+    montarGancho()
+    const descripcion = abrirMito()
+    fireEvent.change(descripcion, { target: { value: `  ${TEXTO}` } })
+    fireEvent.click(botonGuardar())
+    await waitFor(() => expect(acciones.cambiarListaAccion).toHaveBeenCalled())
+    fireEvent.change(descripcion, { target: { value: `  ${TEXTO} Y lo cambia.` } })
+    responder({ ok: true })
+    await waitFor(() => expect(screen.queryByLabelText(TEXTOS_DE_LISTAS.descripcion)).toBeNull())
+    expect(JSON.parse(window.localStorage.getItem(CLAVE) ?? "null")).toMatchObject({ base: TEXTO })
+  })
+
+  it("keeps the draft of a value whose key is «nuevo» apart from the add form's", async () => {
+    render(
+      <EditorDeLista
+        clave="gancho"
+        lista="gancho"
+        revision={0}
+        vista={vistaDeLista("gancho", [...GANCHO, { valor: "nuevo", etiqueta: "Nuevo" }], null, {})}
+        conGrupos={false}
+        admiteNuevos
+      />,
+    )
+    fireEvent.click(within(fila("Nuevo")).getByRole("button", { name: TEXTOS_DE_LISTAS.editar }))
+    fireEvent.change(screen.getByLabelText(TEXTOS_DE_LISTAS.descripcion), { target: { value: TEXTO } })
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DE_LISTAS.cerrar }))
+    expect(window.localStorage.getItem(claveDeBorrador("valor-descripcion", "gancho:nuevo"))).not.toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DE_LISTAS.agregar }))
+    expect(screen.getByLabelText(TEXTOS_DE_LISTAS.descripcion)).toHaveValue("")
+    await new Promise((listo) => setTimeout(listo, 0))
+    expect(screen.queryByText(TEXTOS_DEL_BORRADOR.recuperado)).toBeNull()
+    expect(window.localStorage.getItem(claveDeBorrador("valor-descripcion", "gancho:nuevo"))).not.toBeNull()
+  })
+
+  it("keeps a new value's description under the list's new value", async () => {
+    montarGancho()
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DE_LISTAS.agregar }))
+    fireEvent.change(screen.getByLabelText(TEXTOS_DE_LISTAS.descripcion), { target: { value: TEXTO } })
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DE_LISTAS.cerrar }))
+    expect(window.localStorage.getItem(claveDeBorrador("valor-descripcion", "gancho:+nuevo"))).not.toBeNull()
   })
 })

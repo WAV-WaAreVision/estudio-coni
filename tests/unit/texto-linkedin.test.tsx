@@ -1,6 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { TextoLinkedin } from "@/app/(app)/video/[id]/texto-linkedin"
+import { TEXTOS_DEL_BORRADOR } from "@/components/borrador-recuperado"
+import { claveDeBorrador } from "@/lib/dominio/borrador"
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
@@ -109,6 +111,89 @@ describe("TextoLinkedin", () => {
       fireEvent.click(screen.getByRole("button", { name: "Guardar el texto para LinkedIn" }))
 
       await waitFor(() => expect(alGuardar).toHaveBeenCalledWith("p1", 4, "Hola."))
+    })
+  })
+})
+
+describe("TextoLinkedin, drafts (28d)", () => {
+  const CLAVE = claveDeBorrador("texto-linkedin", "p1")
+  const caja = () => screen.getByLabelText("Texto de la publicación en LinkedIn")
+
+  it("offers the draft while reading; «Usarlo» opens the editor with it, without saving", async () => {
+    const primera = render(<TextoLinkedin piezaId="p1" version={4} texto={TEXTO} guardado alGuardar={vi.fn()} />)
+    fireEvent.click(screen.getByRole("button", { name: "Editar el texto para LinkedIn" }))
+    fireEvent.change(caja(), { target: { value: "Mi versión para LinkedIn." } })
+    primera.unmount()
+
+    const { alGuardar } = armar()
+    await screen.findByText(TEXTOS_DEL_BORRADOR.recuperado)
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DEL_BORRADOR.usar }))
+    expect(caja()).toHaveValue("Mi versión para LinkedIn.")
+    expect(caja()).toHaveFocus()
+    expect(alGuardar).not.toHaveBeenCalled()
+  })
+
+  it("writes nothing for the starting text of a piece from before LinkedIn", () => {
+    const { unmount } = render(
+      <TextoLinkedin piezaId="p1" version={4} texto={TEXTO} guardado={false} alGuardar={vi.fn()} />,
+    )
+    unmount()
+    expect(window.localStorage.getItem(CLAVE)).toBeNull()
+  })
+
+  it("keeps the draft when the save fails and clears it when it works", async () => {
+    const alGuardar = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, error: "No pude guardar." })
+      .mockResolvedValueOnce({ ok: true })
+    render(<TextoLinkedin piezaId="p1" version={4} texto={TEXTO} guardado alGuardar={alGuardar} />)
+    fireEvent.click(screen.getByRole("button", { name: "Editar el texto para LinkedIn" }))
+    fireEvent.change(caja(), { target: { value: "Mi versión para LinkedIn." } })
+    fireEvent.click(screen.getByRole("button", { name: "Guardar el texto para LinkedIn" }))
+    expect(await screen.findByText("No pude guardar.")).toBeInTheDocument()
+    window.dispatchEvent(new Event("pagehide"))
+    expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
+
+    // The error can show before the transition ends: a click on a busy button does nothing.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Guardar el texto para LinkedIn" })).not.toHaveAttribute(
+        "aria-disabled",
+      ),
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Guardar el texto para LinkedIn" }))
+    await waitFor(() => expect(screen.queryByLabelText("Texto de la publicación en LinkedIn")).toBeNull())
+    expect(window.localStorage.getItem(CLAVE)).toBeNull()
+  })
+
+  it("forgets the draft on «Cancelar»", () => {
+    armar()
+    fireEvent.click(screen.getByRole("button", { name: "Editar el texto para LinkedIn" }))
+    fireEvent.change(caja(), { target: { value: "Mi versión para LinkedIn." } })
+    window.dispatchEvent(new Event("pagehide"))
+    expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }))
+    expect(window.localStorage.getItem(CLAVE)).toBeNull()
+  })
+
+  it("keeps the editor open with what she typed while it saved, and keeps it as the draft", async () => {
+    let responder: (resultado: { ok: true }) => void = () => undefined
+    const alGuardar = vi.fn().mockReturnValueOnce(
+      new Promise((resolver) => {
+        responder = resolver
+      }),
+    )
+    render(<TextoLinkedin piezaId="p1" version={4} texto={TEXTO} guardado alGuardar={alGuardar} />)
+    fireEvent.click(screen.getByRole("button", { name: "Editar el texto para LinkedIn" }))
+    fireEvent.change(caja(), { target: { value: "Mi versión para LinkedIn." } })
+    fireEvent.click(screen.getByRole("button", { name: "Guardar el texto para LinkedIn" }))
+    fireEvent.change(caja(), { target: { value: "Mi versión para LinkedIn. Y más." } })
+    await act(async () => {
+      responder({ ok: true })
+    })
+    expect(caja()).toHaveValue("Mi versión para LinkedIn. Y más.")
+    expect(JSON.parse(window.localStorage.getItem(CLAVE) ?? "null")).toMatchObject({
+      texto: "Mi versión para LinkedIn. Y más.",
+      base: "Mi versión para LinkedIn.",
     })
   })
 })
