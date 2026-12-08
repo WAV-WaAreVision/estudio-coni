@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test"
 import { pool } from "../integration/db"
-import { bloquearRedExterna, disparosDelTaller, revisarConAxe, tocarHastaLlegar } from "./ayudas"
+import {
+  bloquearRedExterna,
+  desplazamientoAcumulado,
+  disparosDelTaller,
+  revisarConAxe,
+  tocarHastaLlegar,
+} from "./ayudas"
 import { limpiarEscenaDelTaller, sembrarEscenaDeSugerencias } from "./taller-escena"
 
 // Change 21b on the phone: «después de 10 combinaciones aparecen sugerencias con su razón», «No me interesa» removes
@@ -29,10 +35,11 @@ test("after 10 combinations Coni sees suggestions with their reason, dismisses o
   await sembrarEscenaDeSugerencias()
   await page.goto("/biblioteca/taller")
 
-  // The panel streams in after the picker (its own Suspense island): wait for it, not the first paint.
+  // Read with the page, not streamed in after it: the picker below does not move once the screen is there.
   const seccion = page.getByRole("region", { name: SECCION })
   const tarjetas = seccion.getByRole("article")
   await expect(tarjetas).toHaveCount(4)
+  expect(await desplazamientoAcumulado(page)).toBeLessThan(0.01)
   await expect(tarjetas.filter({ hasText: "Algo distinto" })).toHaveCount(1)
   await expect(seccion.getByText("Algo distinto a lo habitual: Autocuidado con Liderazgo femenino.")).toBeVisible()
   await expect(seccion.getByText(/^Combinas seguido /)).toHaveCount(3)

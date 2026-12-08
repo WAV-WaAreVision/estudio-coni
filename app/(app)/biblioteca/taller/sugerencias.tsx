@@ -3,6 +3,7 @@ import { ID_DE_LAS_SUGERENCIAS } from "@/lib/dominio/taller/sugerencias"
 import type { PanelDelTaller } from "@/lib/taller/panel"
 import { TarjetaDeSugerencia } from "./tarjeta-de-sugerencia"
 
+export const SIN_SUGERENCIAS = "No pude cargar las sugerencias de esta semana. Igual puedes elegir tus temas."
 export const SIN_MAS_SUGERENCIAS = "Esta semana no tengo más sugerencias para ti. El lunes te propongo otras."
 
 /**

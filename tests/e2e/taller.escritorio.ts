@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { bloquearRedExterna, revisarConAxe } from "./ayudas"
+import { bloquearRedExterna, desplazamientoAcumulado, revisarConAxe } from "./ayudas"
 import { cajaDe, sobraDeAncho } from "./medidas-de-escritorio"
 import {
   escribirOpcionesComoLaTarea,
@@ -95,9 +95,10 @@ for (const ancho of [768, 1024, 1280]) {
     const util = Math.min(ancho, 76 * 17) - 2 * 20
 
     await page.goto("/biblioteca/taller")
-    // The panel streams in after the picker (its own Suspense island): wait for the cards before measuring.
+    // Read with the page, not streamed in after it: the picker below does not move once the screen is there.
     const tarjetas = page.getByRole("region", { name: "Combinaciones que podrían interesarte" }).getByRole("article")
     await expect(tarjetas).toHaveCount(4)
+    expect(await desplazamientoAcumulado(page)).toBeLessThan(0.01)
     expect(await anchoUtil(page)).toBeGreaterThanOrEqual(util - 1)
     // Two columns from md, four from xl.
     const porFila = ancho >= 1280 ? 4 : 2

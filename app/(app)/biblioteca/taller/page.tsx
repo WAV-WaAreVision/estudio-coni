@@ -1,4 +1,3 @@
-import { Suspense } from "react"
 import { Seccion } from "@/components/seccion"
 import { leerPresupuesto } from "@/lib/datos/pantallas"
 import { leerPausasAbiertas } from "@/lib/datos/pausas"
@@ -15,12 +14,24 @@ import {
 } from "@/lib/dominio/taller/seleccion"
 import { TEXTO_LIMITE } from "@/lib/presupuesto/texto-limite"
 import { exigirConi } from "@/lib/sesion/coni"
+import { leerPanelDelTaller, type PanelDelTaller } from "@/lib/taller/panel"
 import { NavDeBiblioteca } from "../nav-de-biblioteca"
 import { BotonCombinar } from "./boton-combinar"
-import { PanelDeSugerencias } from "./panel-de-sugerencias"
 import { QueComparten } from "./que-comparten"
 import { SeleccionDeTemas } from "./seleccion-de-temas"
-import { IslaDeSugerencias } from "./sin-sugerencias"
+import { SIN_SUGERENCIAS, SugerenciasDelTaller } from "./sugerencias"
+
+type LecturaDelPanel = { estado: "listo"; panel: PanelDelTaller } | { estado: "error" }
+
+/** A failed panel leaves one calm line and the picker keeps working; the error stays in the log for WAV. */
+async function leerPanel(db: Parameters<typeof leerPanelDelTaller>[0]): Promise<LecturaDelPanel> {
+  try {
+    return { estado: "listo", panel: await leerPanelDelTaller(db, Date.now()) }
+  } catch (error) {
+    console.error("Las sugerencias del Taller no pudieron cargar", error)
+    return { estado: "error" }
+  }
+}
 
 /**
  * Change 21a: pick two or three topics, see for free what they share, and pay for options only with «Combinar».
@@ -36,12 +47,14 @@ export default async function Taller({
   const origen = origenDeLaDireccion(params)
   const busqueda = typeof params.buscar === "string" ? params.buscar : ""
   const sugerenciaPedida = temas.length > 0 ? sugerenciaDeLaDireccion(params) : null
-  const [disponibles, comun, pausas, presupuesto, sugerencia] = await Promise.all([
+  // The panel is read with the rest, never streamed in after the picker: arriving later it pushed the picker down.
+  const [disponibles, comun, pausas, presupuesto, sugerencia, lectura] = await Promise.all([
     listarTemasParaElegir(db, busqueda),
     temas.length > 0 ? leerComun(db, temas) : null,
     leerPausasAbiertas(db),
     leerPresupuesto(db, Date.now()),
     sugerenciaPedida ? leerSugerenciaNueva(db, sugerenciaPedida) : null,
+    temas.length === 0 ? leerPanel(db) : null,
   ])
   // `comun.temas` holds the resolved topics (a merged one is replaced by the one that survived).
   const elegidos = comun?.temas ?? []
@@ -60,14 +73,8 @@ export default async function Taller({
     <div className="grid gap-5">
       <h1 className="text-pantalla">Biblioteca</h1>
       <NavDeBiblioteca actual="taller" />
-      {temas.length === 0 ? (
-        // Its own island: a failed panel leaves one calm line and the picker below keeps working.
-        <IslaDeSugerencias>
-          <Suspense fallback={null}>
-            <PanelDeSugerencias db={db} />
-          </Suspense>
-        </IslaDeSugerencias>
-      ) : null}
+      {lectura?.estado === "listo" ? <SugerenciasDelTaller panel={lectura.panel} /> : null}
+      {lectura?.estado === "error" ? <p className="text-cuerpo text-apagado">{SIN_SUGERENCIAS}</p> : null}
       <div className="grid gap-8 md:grid-cols-2 md:items-start">
         <Seccion titulo="Elige dos o tres temas" id="taller-elegir" espacio="ninguno" className="min-w-0">
           <SeleccionDeTemas

@@ -298,6 +298,29 @@ export async function conLetraGrande(page: Page): Promise<void> {
   await expect(page.locator("html")).toHaveAttribute("data-letra", "grande")
 }
 
+/**
+ * Every layout shift since the navigation started, added up. Call it right after `goto`, before any tap: headless
+ * Chromium marks a page's first shifts `hadRecentInput` (the navigation counts as input), so none is left out.
+ */
+export async function desplazamientoAcumulado(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      new Promise<number>((resolver) => {
+        new PerformanceObserver((lista, observador) => {
+          observador.disconnect()
+          resolver(
+            lista
+              .getEntries()
+              .flatMap((e) => ("value" in e ? [Number(e.value)] : []))
+              .reduce((suma, valor) => suma + valor, 0),
+          )
+        }).observe({ type: "layout-shift", buffered: true })
+        // With no shift at all the observer never calls back.
+        setTimeout(() => resolver(0), 500)
+      }),
+  )
+}
+
 /** WCAG 2.x AA findings of the page as it is now, one line each, named after the state being checked. */
 export async function revisarConAxe(page: Page, estado: string): Promise<string[]> {
   const { violations } = await new AxeBuilder({ page })

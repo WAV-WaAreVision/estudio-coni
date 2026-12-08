@@ -29,12 +29,11 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
 }))
 
-import { type ReactElement, type ReactNode, Suspense } from "react"
+import type { ReactElement, ReactNode } from "react"
 import { BotonCombinar } from "@/app/(app)/biblioteca/taller/boton-combinar"
 import Taller from "@/app/(app)/biblioteca/taller/page"
-import { PanelDeSugerencias } from "@/app/(app)/biblioteca/taller/panel-de-sugerencias"
 import { SeleccionDeTemas } from "@/app/(app)/biblioteca/taller/seleccion-de-temas"
-import { IslaDeSugerencias } from "@/app/(app)/biblioteca/taller/sin-sugerencias"
+import { SIN_SUGERENCIAS, SugerenciasDelTaller } from "@/app/(app)/biblioteca/taller/sugerencias"
 import { presentarComun } from "@/lib/dominio/taller/comun"
 
 type Elemento = ReactElement<Record<string, unknown> & { children?: ReactNode }>
@@ -52,25 +51,31 @@ const conParams = (params: Record<string, string>) => ({ searchParams: Promise.r
 beforeEach(() => vi.clearAllMocks())
 
 describe("the Taller page", () => {
-  it("keeps the topic picker when the week's suggestions cannot be read", async () => {
+  it("reads the week's suggestions with the page and shows them above the picker", async () => {
+    const leido = { sugerencias: { tipo: "umbral", texto: "Llevas 3." }, balance: [] }
+    panel.leerPanelDelTaller.mockResolvedValue(leido)
+    const arbol = elementos(await Taller(conParams({})))
+    const sugerencias = arbol.findIndex((e) => e.type === SugerenciasDelTaller)
+    expect(arbol[sugerencias]?.props.panel).toBe(leido)
+    // Read before the first paint, not streamed in: the picker below never moves when they arrive.
+    expect(sugerencias).toBeLessThan(arbol.findIndex((e) => e.type === SeleccionDeTemas))
+  })
+
+  it("keeps the topic picker and shows one calm line when the week's suggestions cannot be read", async () => {
     const falla = new Error("No pude leer los pares de temas: se cortó")
     panel.leerPanelDelTaller.mockRejectedValue(falla)
+    const registro = vi.spyOn(console, "error").mockImplementation(() => {})
     const arbol = elementos(await Taller(conParams({})))
     expect(arbol.some((e) => e.type === SeleccionDeTemas)).toBe(true)
-
-    // The panel reads in its own island: a boundary around a Suspense, so its failure stays there and is not lost.
-    const isla = arbol.find((e) => e.type === IslaDeSugerencias)
-    if (!isla) throw new Error("Falta la isla de sugerencias")
-    const dentro = elementos(isla.props.children)
-    expect(dentro[0]?.type).toBe(Suspense)
-    const componente = dentro.find((e) => e.type === PanelDeSugerencias)
-    if (!componente) throw new Error("Falta el panel de sugerencias")
-    await expect(PanelDeSugerencias(componente.props as Parameters<typeof PanelDeSugerencias>[0])).rejects.toBe(falla)
+    expect(arbol.some((e) => e.type === SugerenciasDelTaller)).toBe(false)
+    expect(arbol.some((e) => e.props.children === SIN_SUGERENCIAS)).toBe(true)
+    expect(registro).toHaveBeenCalledWith("Las sugerencias del Taller no pudieron cargar", falla)
+    registro.mockRestore()
   })
 
   it("does not read the suggestions while she has topics picked", async () => {
     const arbol = elementos(await Taller(conParams({ temas: "11111111-1111-4111-8111-111111111111" })))
-    expect(arbol.some((e) => e.type === IslaDeSugerencias)).toBe(false)
+    expect(arbol.some((e) => e.type === SugerenciasDelTaller)).toBe(false)
     expect(panel.leerPanelDelTaller).not.toHaveBeenCalled()
   })
 })
