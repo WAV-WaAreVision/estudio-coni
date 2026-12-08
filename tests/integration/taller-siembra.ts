@@ -129,6 +129,27 @@ export async function sembrarCuatroTemas(): Promise<{
   return { impostor: par.impostor, tdah: par.tdah, liderazgo, autocuidado, afirmaciones }
 }
 
+/**
+ * `n` topics backed by one author, so every pair of them shares that author: 46 make 1035 pairs, more than one
+ * PostgREST page. Inserted set by set, since a topic at a time costs a round trip each.
+ */
+export async function sembrarTemasConUnAutor(n: number): Promise<void> {
+  const autorId = await autor("Autora de los pares")
+  const materialId = await material(autorId)
+  await pool.query(
+    `with nuevos as (
+       insert into public.temas (nombre, descripcion, centroide)
+       select 'Par ' || i || ' ' || $2, 'd',
+              (select ('[' || string_agg(case when k = i then '1' else '0' end, ',') || ']') from generate_series(0, 1023) k)::extensions.vector
+         from generate_series(1, $1::int) i
+       returning id
+     )
+     insert into public.afirmaciones (material_id, autor_id, tramo, ubicacion, texto, cita, tipo, evidencia, tema_id)
+     select $3, $4, 0, '{"pagina": 1}', 'Afirmación ' || id, 'cita', 'consejo', 'estudio', id from nuevos`,
+    [n, MARCA, materialId, autorId],
+  )
+}
+
 export async function limpiarTaller(): Promise<void> {
   await pool.query("delete from public.combinaciones")
   await pool.query("delete from public.taller_sugerencias")
@@ -144,6 +165,7 @@ export async function limpiarTaller(): Promise<void> {
   await pool.query(
     "delete from public.temas where nombre in ('Síndrome del impostor', 'TDAH en adultas', 'Tema tres', 'Liderazgo femenino', 'Autocuidado')",
   )
+  await pool.query("delete from public.temas where nombre like $1", [`Par % ${MARCA}`])
   await pool.query("delete from public.materiales where texto_pegado = $1", [MARCA])
   await pool.query("delete from public.autores where nombre like $1", [`%${MARCA}`])
 }

@@ -15,7 +15,14 @@ import { clave } from "@/lib/dominio/taller/perfil"
 import type { Database } from "@/lib/supabase/database.types"
 import { pool } from "./db"
 import { clienteDeConi } from "./sesion-coni"
-import { ideaDelMotor, limpiarTaller, sembrarCuatroTemas, sembrarHistorial, sugerencia } from "./taller-siembra"
+import {
+  ideaDelMotor,
+  limpiarTaller,
+  sembrarCuatroTemas,
+  sembrarHistorial,
+  sembrarTemasConUnAutor,
+  sugerencia,
+} from "./taller-siembra"
 
 /** A Monday long past: never the current week. */
 const OTRA_SEMANA = "2020-01-06"
@@ -78,6 +85,14 @@ describe("reads for the Taller's learning", () => {
     const pares = await leerPares(coni)
     expect(pares).toHaveLength(6)
     expect(pares.find((p) => clave(p.a, p.b) === clave(impostor, tdah))?.autoresComunes).toBe(2)
+  })
+
+  it("reads every pair past PostgREST's 1000 rows, each once", async () => {
+    await sembrarTemasConUnAutor(46)
+    const pares = await leerPares(coni)
+    expect(pares).toHaveLength(1035)
+    expect(new Set(pares.map((p) => clave(p.a, p.b))).size).toBe(1035)
+    expect(pares.every((p) => p.autoresComunes === 1)).toBe(true)
   })
 
   it("reads nothing for the current week while only another week has suggestions", async () => {
