@@ -1,11 +1,13 @@
 "use client"
 
 import Link from "next/link"
-import { type ChangeEvent, type FormEvent, useId, useState } from "react"
+import { type ChangeEvent, type FormEvent, type RefObject, useId, useRef, useState } from "react"
+import { BorradorRecuperado } from "@/components/borrador-recuperado"
 import { Boton } from "@/components/ui/boton"
 import { clasesDeBoton } from "@/components/ui/clases-de-boton"
 import { LineaDeError } from "@/components/ui/linea-de-error"
 import { useAccion } from "@/components/use-accion"
+import { type BorradorDelCampo, useBorrador } from "@/components/use-borrador"
 import { useIrA } from "@/components/use-ir-a"
 import {
   armarBorradorDeRed,
@@ -42,6 +44,30 @@ export function FormularioDeRed({ modo, inicial = CAMPOS_DE_RED_VACIOS, cancelar
   const id = useId()
   const idDelError = `${id}-error`
   const [campos, setCampos] = useState(inicial)
+  const idDelBorrador = modo.tipo === "editar" ? modo.id : "nuevo"
+  const cajaDelManual = useRef<HTMLTextAreaElement>(null)
+  const cajaDeLaReceta = useRef<HTMLTextAreaElement>(null)
+  const borradorDelManual = useBorrador({
+    campo: "red-manual",
+    id: idDelBorrador,
+    valor: campos.manual,
+    guardado: inicial.manual,
+    caja: cajaDelManual,
+  })
+  const borradorDeLaReceta = useBorrador({
+    campo: "red-receta",
+    id: idDelBorrador,
+    valor: campos.receta,
+    guardado: inicial.receta,
+    caja: cajaDeLaReceta,
+  })
+  // «Conexión» names accounts (decision 17): it never goes to the device's storage.
+  const conBorrador: Partial<
+    Record<CampoDeRed, { borrador: BorradorDelCampo; caja: RefObject<HTMLTextAreaElement | null> }>
+  > = {
+    manual: { borrador: borradorDelManual, caja: cajaDelManual },
+    receta: { borrador: borradorDeLaReceta, caja: cajaDeLaReceta },
+  }
   const [invalido, setInvalido] = useState<{ error: string; campo: CampoDeRed } | null>(null)
   const { pendiente, error, ejecutar } = useAccion()
   // The action names the next screen; this goes there and checks it landed (Next can drop it).
@@ -75,12 +101,20 @@ export function FormularioDeRed({ modo, inicial = CAMPOS_DE_RED_VACIOS, cancelar
     }
     setInvalido(null)
     const { datos } = armado
+    const enviados = { manual: campos.manual, receta: campos.receta }
+    // What the next form of this id opens with: a new network's form starts empty, an edit with what was saved.
+    const nuevo = modo.tipo === "nuevo"
     ejecutar<{ destino: string }>(
       () =>
         modo.tipo === "nuevo"
           ? guardarBorradorDeRedAccion(datos)
           : editarBorradorDeRedAccion({ ...datos, id: modo.id }),
-      ({ destino }) => ir(destino, formulario),
+      ({ destino }) => {
+        // The boxes stay editable while it saves: what she typed since stays as the draft.
+        borradorDelManual.limpiarSiSigue(enviados.manual, nuevo ? "" : datos.manual)
+        borradorDeLaReceta.limpiarSiSigue(enviados.receta, nuevo ? "" : datos.receta)
+        ir(destino, formulario)
+      },
     )
   }
 
@@ -97,18 +131,32 @@ export function FormularioDeRed({ modo, inicial = CAMPOS_DE_RED_VACIOS, cancelar
           className={CLASES_DE_CAMPO}
         />
       </Campo>
-      {NOTAS.map(({ campo, etiqueta, ayuda }) => (
-        <Campo key={campo} id={idDe(campo)} etiqueta={etiqueta} ayuda={ayuda}>
-          <textarea
-            rows={4}
-            maxLength={LARGOS.notaDeRed}
-            value={campos[campo]}
-            onChange={cambiar(campo)}
-            {...marca(campo, true)}
-            className={CLASES_DE_CAMPO}
-          />
-        </Campo>
-      ))}
+      {NOTAS.map(({ campo, etiqueta, ayuda }) => {
+        const nota = conBorrador[campo]
+        return (
+          <Campo key={campo} id={idDe(campo)} etiqueta={etiqueta} ayuda={ayuda}>
+            {nota?.borrador.recuperado ? (
+              <BorradorRecuperado
+                recuperado={nota.borrador.recuperado}
+                alUsar={() => {
+                  const texto = nota.borrador.usar()
+                  setCampos((actuales) => ({ ...actuales, [campo]: texto }))
+                }}
+                alDescartar={nota.borrador.descartar}
+              />
+            ) : null}
+            <textarea
+              ref={nota?.caja}
+              rows={4}
+              maxLength={LARGOS.notaDeRed}
+              value={campos[campo]}
+              onChange={cambiar(campo)}
+              {...marca(campo, true)}
+              className={CLASES_DE_CAMPO}
+            />
+          </Campo>
+        )
+      })}
       {invalido ? (
         <div id={idDelError}>
           <LineaDeError>{invalido.error}</LineaDeError>
