@@ -34,10 +34,12 @@ import {
   explicar,
   type Gastado,
   piezaCambio,
+  soltarParaReintentar,
 } from "@/lib/produccion/comun"
 import { type Contexto, cargarContexto, claveDeGasto } from "@/lib/produccion/contexto"
 import { asegurarVoz, type DepsVoz, leerLlaveDeVoz, TEXTO_SIN_VOZ } from "@/lib/produccion/voz"
 import {
+  cobroDeFalla,
   costoClaude,
   costoDeFallaDeClaude,
   escribirGuion,
@@ -229,6 +231,8 @@ export async function producirPieza(deps: DepsProduccion, piezaId: string): Prom
     estimadoUsd: ESTIMADO_GUION_CLAUDE_USD,
     clave: claveClaude,
     ahora: deps.ahora(),
+    // A billed failure that was not a refusal released it with sin_cobro: the next run asks Claude again.
+    reabrir: true,
   })
   if (reservaClaude.limite) {
     await explicar(deps, fila, TEXTO_LIMITE)
@@ -260,7 +264,12 @@ export async function producirPieza(deps: DepsProduccion, piezaId: string): Prom
           usd: gastado.usd + costoDeFallaDeClaude(error),
           ahora: deps.ahora(),
         })
-        if (!(error instanceof RechazoDeClaude)) throw error
+        if (!(error instanceof RechazoDeClaude)) {
+          // Trigger does not retry a billed failure: the key is released, not as a refusal, so the limit counts only
+          // the bill and the next attempt reopens it. A failure Claude never answered keeps it for Trigger's retry.
+          if (cobroDeFalla(error)) await soltarParaReintentar(db, claveClaude)
+          throw error
+        }
         await liberarGasto(db, claveClaude)
         await explicar(deps, fila, error.message)
         return { resultado: "rechazado" }

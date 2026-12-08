@@ -106,6 +106,14 @@ const gastos = async (id: string) =>
     )
   ).rows
 
+const gastosConMarca = async (id: string) =>
+  (
+    await pool.query(
+      "select estado, real_usd::float8 as real, sin_cobro from public.gastos where pieza_id = $1 order by id",
+      [id],
+    )
+  ).rows
+
 beforeEach(() => pool.query("update public.ajustes set tope_mensual_usd = 40"))
 afterAll(async () => {
   await pool.query("update public.ajustes set tope_mensual_usd = 40")
@@ -212,16 +220,19 @@ describe("producirPieza with a carousel", () => {
     expect((await gastos(id)).map((g) => g.estado)).toEqual(["liberado", "confirmado"])
   })
 
-  it("confirms what a cut answer cost and leaves the round's reservation for Trigger's retry", async () => {
+  it("confirms what a cut answer cost, releases the key without the refusal marker and asks again next time", async () => {
     const id = await carruselEnEscritura()
     simular({ corta: true })
 
     await expect(producirPieza(deps(), id)).rejects.toBeInstanceOf(RespuestaCortada)
 
-    expect(await gastos(id)).toEqual([
-      { paso: "carrusel", estado: "reservado", real: null },
-      { paso: "carrusel", estado: "confirmado", real: 0.042 },
+    expect(await gastosConMarca(id)).toEqual([
+      { estado: "liberado", real: null, sin_cobro: true },
+      { estado: "confirmado", real: 0.042, sin_cobro: false },
     ])
+    const sim = simular()
+    expect(await producirPieza(deps(), id)).toEqual({ resultado: "producida" })
+    expect(sim.escrituras).toHaveLength(1)
   })
 
   it("returns the version she read to gate 1 when Claude declines her change, and the attempt still counts", async () => {

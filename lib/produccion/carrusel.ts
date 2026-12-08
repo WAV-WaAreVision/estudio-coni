@@ -21,12 +21,14 @@ import {
   explicar,
   type Gastado,
   piezaCambio,
+  soltarParaReintentar,
 } from "@/lib/produccion/comun"
 import { type Contexto, cargarContexto, claveDeGasto } from "@/lib/produccion/contexto"
 // Types only: producir.ts imports this module's function, so a value import back would close a cycle.
 import type { DepsProduccion, ResultadoProduccion } from "@/lib/produccion/producir"
 import {
   type CambioDeCarrusel,
+  cobroDeFalla,
   costoClaude,
   costoDeFallaDeClaude,
   escribirCarrusel,
@@ -126,6 +128,8 @@ export async function producirCarrusel(deps: DepsProduccion, leida: FilaDePieza)
     estimadoUsd: ESTIMADO_CARRUSEL_CLAUDE_USD,
     clave,
     ahora: deps.ahora(),
+    // A billed failure that was not a refusal released it with sin_cobro: the next run asks Claude again.
+    reabrir: true,
   })
   if (reserva.limite) {
     await explicar(deps, fila, TEXTO_LIMITE)
@@ -171,7 +175,12 @@ export async function producirCarrusel(deps: DepsProduccion, leida: FilaDePieza)
           usd: gastado.usd + costoDeFallaDeClaude(error),
           ahora: deps.ahora(),
         })
-        if (!(error instanceof RechazoDeClaude)) throw error
+        if (!(error instanceof RechazoDeClaude)) {
+          // Trigger does not retry a billed failure: the key is released, not as a refusal, so the limit counts only
+          // the bill and the next attempt reopens it. A failure Claude never answered keeps it for Trigger's retry.
+          if (cobroDeFalla(error)) await soltarParaReintentar(db, clave)
+          throw error
+        }
         await liberarGasto(db, clave)
         return rechazado()
       }

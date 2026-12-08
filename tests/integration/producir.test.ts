@@ -210,6 +210,15 @@ async function gastos(id: string): Promise<FilaGasto[]> {
   return rows
 }
 
+/** Claude's rows of a piece, with the flag that tells a key released after a refusal from one that may reopen. */
+async function gastosConMarca(id: string): Promise<{ estado: string; real: number | null; sin_cobro: boolean }[]> {
+  const { rows } = await pool.query<{ estado: string; real: number | null; sin_cobro: boolean }>(
+    "select estado, real_usd::float8 as real, sin_cobro from public.gastos where pieza_id = $1 and proveedor = 'anthropic' order by id",
+    [id],
+  )
+  return rows
+}
+
 /** Coni asks for changes: the real transition, written as her, in a transaction that is committed. */
 async function comoConiConfirmado(id: string): Promise<void> {
   const c = await pool.connect()
@@ -498,17 +507,35 @@ describe("producirPieza", () => {
       { proveedor: "anthropic", paso: "guion", estado: "liberado", estimado: 0.5, real: null },
       { proveedor: "anthropic", paso: "guion", estado: "confirmado", estimado: COSTO_ESCRITURA, real: COSTO_ESCRITURA },
     ])
+    // The «do not ask again» marker: released without sin_cobro, so the next run never reopens it.
+    expect((await gastosConMarca(id))[0]?.sin_cobro).toBe(false)
   })
 
-  it("confirms what a cut answer cost and leaves the round's reservation for Trigger's retry", async () => {
+  it("confirms what a cut answer cost and releases the round's key without the refusal marker", async () => {
     const id = await crearPiezaEnProduccion()
     simular({ cortaEscritura: true })
 
     await expect(producirPieza(deps(), id)).rejects.toBeInstanceOf(RespuestaCortada)
 
-    expect((await gastos(id)).map((g) => [g.estado, g.real])).toEqual([
-      ["reservado", null],
-      ["confirmado", COSTO_ESCRITURA],
+    // The key charged nothing itself (sin_cobro), so the limit counts only the bill and nothing waits for the sweep.
+    expect(await gastosConMarca(id)).toEqual([
+      { estado: "liberado", real: null, sin_cobro: true },
+      { estado: "confirmado", real: COSTO_ESCRITURA, sin_cobro: false },
+    ])
+  })
+
+  it("asks Claude again on the next run after a billed failure that was not a refusal", async () => {
+    const id = await crearPiezaEnProduccion()
+    simular({ cortaEscritura: true })
+    await expect(producirPieza(deps(), id)).rejects.toBeInstanceOf(RespuestaCortada)
+    const sim = simular()
+
+    expect(await producirPieza(deps(), id)).toEqual({ resultado: "producida" })
+
+    expect(sim.escrituras).toHaveLength(1)
+    expect((await gastosConMarca(id)).filter((g) => g.estado === "confirmado").map((g) => g.real)).toEqual([
+      0.05,
+      COSTO_ESCRITURA,
     ])
   })
 
@@ -518,10 +545,19 @@ describe("producirPieza", () => {
 
     await expect(producirPieza(deps(), id)).rejects.toThrow("no tiene el formato pedido")
 
-    expect((await gastos(id)).map((g) => [g.estado, g.real])).toEqual([
-      ["reservado", null],
-      ["confirmado", 0.05],
+    expect(await gastosConMarca(id)).toEqual([
+      { estado: "liberado", real: null, sin_cobro: true },
+      { estado: "confirmado", real: 0.05, sin_cobro: false },
     ])
+  })
+
+  it("keeps the round's key reserved for Trigger's retry when Claude never answered", async () => {
+    const id = await crearPiezaEnProduccion()
+    servidor.use(http.post(URL_CLAUDE, () => HttpResponse.json({ error: "sobrecarga" }, { status: 529 })))
+
+    await expect(producirPieza(deps(), id)).rejects.toThrow()
+
+    expect(await gastosConMarca(id)).toEqual([{ estado: "reservado", real: null, sin_cobro: false }])
   })
 
   it("explains the refusal when Claude only refuses the review, after writing", async () => {
