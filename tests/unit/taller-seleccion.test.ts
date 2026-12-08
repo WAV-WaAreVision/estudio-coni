@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   ENFOQUES,
   NOMBRE_DE_ENFOQUE,
+  origenDeLaDireccion,
   rutaDeCombinacion,
   rutaDelTaller,
   temasDeLaDireccion,
@@ -52,5 +53,14 @@ describe("labels", () => {
   it("names every enfoque without a dash", () => {
     for (const enfoque of ENFOQUES)
       expect(NOMBRE_DE_ENFOQUE[enfoque]).not.toMatch(new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`))
+  })
+})
+
+describe("origenDeLaDireccion", () => {
+  it("knows the bank card, the Temas list and the Taller itself", () => {
+    expect(origenDeLaDireccion({ idea: A })).toEqual({ entrada: "idea", ideaOrigen: A })
+    expect(origenDeLaDireccion({ desde: "temas" })).toEqual({ entrada: "temas", ideaOrigen: null })
+    expect(origenDeLaDireccion({ idea: "basura" })).toEqual({ entrada: "taller", ideaOrigen: null })
+    expect(origenDeLaDireccion({})).toEqual({ entrada: "taller", ideaOrigen: null })
   })
 })

@@ -67,3 +67,16 @@ export function rutaDelTaller(temas: readonly string[]): string {
 export function rutaDeCombinacion(id: string): string {
   return `${RUTA_DEL_TALLER}/${id}`
 }
+
+export type EntradaDelTaller = "temas" | "idea" | "taller"
+
+/** Where she came from: `?idea=<id>` from a bank card, `?desde=temas` from the Temas list, else the Taller. */
+export function origenDeLaDireccion(params: Record<string, string | string[] | undefined>): {
+  entrada: EntradaDelTaller
+  ideaOrigen: string | null
+} {
+  const idea = typeof params.idea === "string" ? params.idea.toLowerCase() : ""
+  if (UUID.test(idea)) return { entrada: "idea", ideaOrigen: idea }
+  if (params.desde === "temas") return { entrada: "temas", ideaOrigen: null }
+  return { entrada: "taller", ideaOrigen: null }
+}
