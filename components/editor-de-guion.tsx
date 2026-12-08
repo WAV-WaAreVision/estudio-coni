@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { useEffect, useId, useRef, useState, useTransition } from "react"
 import { editarGuionAccion, volverAVersionDeClaudeAccion } from "@/app/(app)/piezas/acciones"
 import { AyudaDeMarcas } from "@/components/ayuda-de-marcas"
+import { BorradorRecuperado } from "@/components/borrador-recuperado"
 import { Seccion } from "@/components/seccion"
 import { Boton } from "@/components/ui/boton"
 import { ConfirmacionEnLinea } from "@/components/ui/confirmacion-en-linea"
@@ -12,6 +13,7 @@ import { ICONO } from "@/components/ui/icono"
 import { LineaDeEstado } from "@/components/ui/linea-de-estado"
 import { MarcaRevision } from "@/components/ui/marca-revision"
 import { useAutoAlto } from "@/components/use-auto-alto"
+import { useBorrador } from "@/components/use-borrador"
 import type { ResultadoDeGuion } from "@/lib/acciones/guion"
 import { ERROR_SESION_VENCIDA } from "@/lib/acciones/resultado"
 import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
@@ -72,6 +74,21 @@ export function EditorDeGuion({
   const cajaTexto = useRef<HTMLTextAreaElement>(null)
   useAutoAlto(cajaGuion, borrador.guion)
   useAutoAlto(cajaTexto, borrador.texto)
+  // Keyed by the piece, not the version: a draft from before Claude's new version comes back as «anterior».
+  const borradorDelGuion = useBorrador({
+    campo: "guion",
+    id: piezaId,
+    valor: borrador.guion,
+    guardado: base.guion,
+    caja: cajaGuion,
+  })
+  const borradorDelTexto = useBorrador({
+    campo: "guion-texto",
+    id: piezaId,
+    valor: borrador.texto,
+    guardado: base.texto,
+    caja: cajaTexto,
+  })
 
   // The screen sent other texts (a restore came back): they are the new starting point.
   if (vistos.guion !== guion || vistos.texto !== texto) {
@@ -108,6 +125,8 @@ export function EditorDeGuion({
           return
         }
         if (enviado) setBase(enviado)
+        borradorDelGuion.limpiar()
+        borradorDelTexto.limpiar()
         setEstado({ tipo: "guardado", observaciones: r.revision.filter((h) => h.tipo === "advierte").length })
         alGuardar({ version: r.version, revision: r.revision })
       } finally {
@@ -148,6 +167,13 @@ export function EditorDeGuion({
           </span>
         }
       >
+        {borradorDelGuion.recuperado ? (
+          <BorradorRecuperado
+            recuperado={borradorDelGuion.recuperado}
+            alUsar={() => cambiar("guion", borradorDelGuion.usar())}
+            alDescartar={borradorDelGuion.descartar}
+          />
+        ) : null}
         <textarea
           ref={cajaGuion}
           aria-labelledby={idGuion}
@@ -217,6 +243,13 @@ export function EditorDeGuion({
         id={idTexto}
         cifra={`${largoDelTexto.toLocaleString("es-CL")} de ${MAXIMO_DEL_TEXTO.toLocaleString("es-CL")}`}
       >
+        {borradorDelTexto.recuperado ? (
+          <BorradorRecuperado
+            recuperado={borradorDelTexto.recuperado}
+            alUsar={() => cambiar("texto", borradorDelTexto.usar())}
+            alDescartar={borradorDelTexto.descartar}
+          />
+        ) : null}
         <textarea
           ref={cajaTexto}
           aria-labelledby={idTexto}

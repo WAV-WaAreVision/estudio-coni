@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { TEXTOS_DEL_BORRADOR } from "@/components/borrador-recuperado"
 import { EditorDeGuion } from "@/components/editor-de-guion"
+import { claveDeBorrador } from "@/lib/dominio/borrador"
 import { ESTIMADO_REVISION_USD, estimarCostoVoz } from "@/lib/dominio/estimados"
 import { textoParaVoz } from "@/lib/dominio/etiquetas"
 import { dolares } from "@/lib/formato"
@@ -30,6 +32,9 @@ function montar(extra: Partial<Parameters<typeof EditorDeGuion>[0]> = {}) {
 const cajaGuion = () => screen.getByRole("textbox", { name: "Guion" })
 const cajaTexto = () => screen.getByRole("textbox", { name: "Texto de la publicación" })
 const guardar = () => screen.getByRole("button", { name: /Guardar cambios|Guardando…/ })
+const aviso = () => screen.findByText(TEXTOS_DEL_BORRADOR.recuperado)
+const usarlo = () => fireEvent.click(screen.getByRole("button", { name: TEXTOS_DEL_BORRADOR.usar }))
+const descartarlo = () => fireEvent.click(screen.getByRole("button", { name: TEXTOS_DEL_BORRADOR.descartar }))
 
 describe("EditorDeGuion", () => {
   beforeEach(() => {
@@ -246,5 +251,76 @@ describe("EditorDeGuion", () => {
 
     expect(screen.getByRole("region", { name: "Guion" })).toHaveTextContent(/palabras · ≈ \d+ s/)
     expect(screen.getByText(`${[...TEXTO].length} de 2.200`)).toBeInTheDocument()
+  })
+})
+
+describe("EditorDeGuion, drafts (28d)", () => {
+  const CLAVE = claveDeBorrador("guion", "pieza-1")
+
+  beforeEach(() => {
+    editar.mockReset()
+    volver.mockReset()
+  })
+
+  it("brings back the script after the screen closed; «Usarlo» fills the box, focused, without saving", async () => {
+    const primera = montar()
+    fireEvent.change(cajaGuion(), { target: { value: `${GUION} Y algo más.` } })
+    primera.unmount()
+
+    montar()
+    expect(cajaGuion()).toHaveValue(GUION)
+    await aviso()
+    usarlo()
+    expect(cajaGuion()).toHaveValue(`${GUION} Y algo más.`)
+    expect(cajaGuion()).toHaveFocus()
+    expect(screen.queryByText(TEXTOS_DEL_BORRADOR.recuperado)).toBeNull()
+    expect(editar).not.toHaveBeenCalled()
+  })
+
+  it("brings back the caption on its own", async () => {
+    const primera = montar()
+    fireEvent.change(cajaTexto(), { target: { value: `${TEXTO} Cuéntame.` } })
+    primera.unmount()
+
+    montar()
+    await aviso()
+    usarlo()
+    expect(cajaTexto()).toHaveValue(`${TEXTO} Cuéntame.`)
+    expect(cajaGuion()).toHaveValue(GUION)
+  })
+
+  it("«Descartar» forgets the draft and leaves the box as saved", async () => {
+    const primera = montar()
+    fireEvent.change(cajaGuion(), { target: { value: `${GUION} Y algo más.` } })
+    primera.unmount()
+
+    montar()
+    await aviso()
+    descartarlo()
+    expect(cajaGuion()).toHaveValue(GUION)
+    expect(window.localStorage.getItem(CLAVE)).toBeNull()
+  })
+
+  it("says the draft is from an older text when the script changed since", async () => {
+    window.localStorage.setItem(CLAVE, JSON.stringify({ texto: "Mi versión.", en: Date.now(), base: "Otro guion." }))
+    montar()
+    expect(await screen.findByText(TEXTOS_DEL_BORRADOR.desactualizado)).toBeInTheDocument()
+  })
+
+  it("keeps the draft when the save fails and clears it when the save works", async () => {
+    editar.mockResolvedValueOnce({ ok: false, error: "Este guion ya no se puede editar." })
+    montar()
+    fireEvent.change(cajaGuion(), { target: { value: `${GUION} Y algo más.` } })
+    fireEvent.click(guardar())
+    expect(await screen.findByText("Este guion ya no se puede editar.")).toBeInTheDocument()
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"))
+    })
+    expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
+
+    editar.mockResolvedValueOnce({ ok: true, version: 4, revision: [] })
+    fireEvent.click(guardar())
+    expect(await screen.findByText("Guardado")).toBeInTheDocument()
+    expect(window.localStorage.getItem(CLAVE)).toBeNull()
   })
 })
