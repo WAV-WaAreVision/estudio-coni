@@ -46,3 +46,9 @@ export const ESTIMADO_REVISION_USD = 0.1
  * with the guide cached is a few thousand tokens; the real cost is confirmed afterwards.
  */
 export const ESTIMADO_CLASIFICAR_USD = 0.1
+
+/**
+ * One round of the Taller (change 21a): one Opus call that writes 4 to 6 options. Provisional until the staging run
+ * of plan task 23 sets it to the real cost plus 50%.
+ */
+export const ESTIMADO_COMBINAR_USD = 0.3
