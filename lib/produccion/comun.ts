@@ -91,8 +91,9 @@ export async function confirmarCobroDeFalla(
  * Releases a round's key after any failure that was not a refusal. Whatever Claude billed is already confirmed on a key
  * of its own (none when she never answered), so the key itself charged nothing (`sin_cobro`): the sweep leaves it alone
  * instead of confirming its estimate, and the next attempt reopens it (`reabrir`) and asks Claude again. A refusal is
- * released without `sin_cobro` and never reopens. A run that dies before its catch leaves the key reserved for the
- * sweep. A failure releasing it is logged and never masks the one that brought us here.
+ * released without `sin_cobro` and never reopens. A run that dies before its catch leaves the key reserved: the sweep
+ * confirms its estimate when the step is over, or releases it with `sin_cobro` after a day so the next run asks again.
+ * A failure releasing it is logged and never masks the one that brought us here.
  */
 export async function soltarParaReintentar(db: SupabaseClient<Database>, clave: string): Promise<void> {
   try {

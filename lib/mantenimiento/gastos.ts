@@ -86,7 +86,9 @@ export async function barrerGastos(deps: DepsBarrido): Promise<{ confirmados: nu
       (pieza && vozSinToma(gasto, pieza)) ||
       ahora - Date.parse(gasto.creado_en) >= HORAS_PARA_LIBERAR * HORA_MS
     ) {
-      await liberarGasto(deps.db, gasto.clave)
+      // A Claude key released without sin_cobro reads as a refusal («do not ask again»), and refusals are released
+      // when they happen. This one is a run that died mid-round: the next run must reopen it and ask again.
+      await liberarGasto(deps.db, gasto.clave, { sinCobro: gasto.proveedor === "anthropic" })
       liberados += 1
     }
   }

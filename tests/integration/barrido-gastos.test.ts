@@ -139,6 +139,23 @@ describe("barrerGastos", () => {
     expect((await gasto(clave)).estado).toBe("liberado")
   })
 
+  it("releases a day-old Claude reservation without the refusal marker, so the next run asks Claude again", async () => {
+    const id = await pieza("guion_en_proceso")
+    const claude = await reservar(id, "anthropic", "guion")
+    const heygen = await reservar(id, "heygen", "grabar")
+
+    await barrerGastos(deps(dentroDe(25)))
+
+    const { rows } = await pool.query(
+      "select clave, estado, sin_cobro from public.gastos where clave = any($1) order by clave",
+      [[claude, heygen]],
+    )
+    expect(rows).toEqual([
+      { clave: claude, estado: "liberado", sin_cobro: true },
+      { clave: heygen, estado: "liberado", sin_cobro: false },
+    ])
+  })
+
   it("releases, after a day, a reservation that belongs to no piece", async () => {
     const clave = await reservar(null, "heygen", "grabar")
 
@@ -260,7 +277,7 @@ describe("barrerGastos con la clave de la voz por texto", () => {
     expect(await gasto(clave)).toEqual({ estado: "confirmado", real: 0.25 })
   })
 
-  it("never marks a release of its own as not charged", async () => {
+  it("never marks a release of a voice reservation as not charged", async () => {
     const id = await pieza("guion_por_aprobar")
     const clave = await reservarVoz(id, 3)
 
