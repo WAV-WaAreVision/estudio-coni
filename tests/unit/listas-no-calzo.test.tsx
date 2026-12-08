@@ -122,7 +122,7 @@ describe("GrupoQueNoCalzo", () => {
 })
 
 describe("GrupoQueNoCalzo, the new value's description draft (28d)", () => {
-  const CLAVE = claveDeBorrador("valor-descripcion", "dolor-instagram:nuevo")
+  const CLAVE = claveDeBorrador("valor-descripcion", "dolor-instagram:+nuevo")
   const TEXTO = "Lo que pesa criar mientras se trabaja."
 
   function abrirCrear() {

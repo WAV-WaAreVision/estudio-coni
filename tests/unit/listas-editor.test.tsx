@@ -290,11 +290,34 @@ describe("EditorDeLista, the description's draft (28d)", () => {
     })
   })
 
+  it("keeps the draft of a value whose key is «nuevo» apart from the add form's", async () => {
+    render(
+      <EditorDeLista
+        clave="gancho"
+        lista="gancho"
+        revision={0}
+        vista={vistaDeLista("gancho", [...GANCHO, { valor: "nuevo", etiqueta: "Nuevo" }], null, {})}
+        conGrupos={false}
+        admiteNuevos
+      />,
+    )
+    fireEvent.click(within(fila("Nuevo")).getByRole("button", { name: TEXTOS_DE_LISTAS.editar }))
+    fireEvent.change(screen.getByLabelText(TEXTOS_DE_LISTAS.descripcion), { target: { value: TEXTO } })
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DE_LISTAS.cerrar }))
+    expect(window.localStorage.getItem(claveDeBorrador("valor-descripcion", "gancho:nuevo"))).not.toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DE_LISTAS.agregar }))
+    expect(screen.getByLabelText(TEXTOS_DE_LISTAS.descripcion)).toHaveValue("")
+    await new Promise((listo) => setTimeout(listo, 0))
+    expect(screen.queryByText(TEXTOS_DEL_BORRADOR.recuperado)).toBeNull()
+    expect(window.localStorage.getItem(claveDeBorrador("valor-descripcion", "gancho:nuevo"))).not.toBeNull()
+  })
+
   it("keeps a new value's description under the list's new value", async () => {
     montarGancho()
     fireEvent.click(screen.getByRole("button", { name: TEXTOS_DE_LISTAS.agregar }))
     fireEvent.change(screen.getByLabelText(TEXTOS_DE_LISTAS.descripcion), { target: { value: TEXTO } })
     fireEvent.click(screen.getByRole("button", { name: TEXTOS_DE_LISTAS.cerrar }))
-    expect(window.localStorage.getItem(claveDeBorrador("valor-descripcion", "gancho:nuevo"))).not.toBeNull()
+    expect(window.localStorage.getItem(claveDeBorrador("valor-descripcion", "gancho:+nuevo"))).not.toBeNull()
   })
 })

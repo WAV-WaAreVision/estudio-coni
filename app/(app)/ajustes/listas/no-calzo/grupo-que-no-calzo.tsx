@@ -22,7 +22,7 @@ import {
   textoOtroEstaBien,
 } from "@/lib/dominio/listas"
 import { asignarOtrosAccion, cambiarListaAccion, confirmarOtrosAccion } from "../acciones"
-import { FormularioDeValor } from "../formulario-de-valor"
+import { FormularioDeValor, idDelBorradorDeValorNuevo } from "../formulario-de-valor"
 
 type Modo = "crear" | "asignar" | "otro"
 
@@ -115,7 +115,8 @@ export function GrupoQueNoCalzo({ grupo, opciones, revision }: Propiedades) {
               guardar={TEXTOS_DE_LISTAS.agregarACambios}
               pendiente={pendiente}
               error={error}
-              idDelBorrador={`${grupo.lista.clave}:nuevo`}
+              idDelBorrador={idDelBorradorDeValorNuevo(grupo.lista.clave)}
+              esNuevo
               alGuardar={(campos, alGuardarse) =>
                 ejecutar(
                   () =>

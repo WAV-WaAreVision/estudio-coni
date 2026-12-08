@@ -15,6 +15,9 @@ import {
   TEXTOS_DE_LISTAS,
 } from "@/lib/dominio/listas"
 
+/** A new value's draft id. `claveNueva` never puts «+» in a key, so a value saved as `nuevo` keeps its own draft. */
+export const idDelBorradorDeValorNuevo = (clave: string): string => `${clave}:+nuevo`
+
 interface Propiedades {
   /** Names the form: «Agregar valor», «Editar Agobio», «Crear valor». */
   titulo: string
@@ -25,8 +28,10 @@ interface Propiedades {
   guardar: string
   pendiente: boolean
   error: string | null
-  /** `<clave>:<valor>`, or `<clave>:nuevo` for a new value: where the description's draft lives (28d). */
+  /** Where the description's draft lives (28d): `<clave>:<valor>`, or `idDelBorradorDeValorNuevo` for a new value. */
   idDelBorrador: string
+  /** A create form: after a save the next one opens empty, so a draft typed meanwhile sits on "". */
+  esNuevo: boolean
   /** `alGuardarse` is for the parent's success callback: the form cannot see the result. */
   alGuardar: (campos: CamposDeValor, alGuardarse: () => void) => void
   alCerrar: () => void
@@ -44,6 +49,7 @@ export function FormularioDeValor({
   pendiente,
   error,
   idDelBorrador,
+  esNuevo,
   alGuardar,
   alCerrar,
 }: Propiedades) {
@@ -75,7 +81,7 @@ export function FormularioDeValor({
     }
     const enviada = descripcion
     // What the next form of this id opens with: a new value's form starts empty, an edit with what was saved.
-    const guardadaAhora = idDelBorrador.endsWith(":nuevo") ? "" : enviada
+    const guardadaAhora = esNuevo ? "" : enviada
     alGuardar(
       {
         etiqueta,

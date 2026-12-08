@@ -20,7 +20,7 @@ import {
 import type { Lista } from "@/lib/dominio/vocabulario"
 import { cn } from "@/lib/utils"
 import { cambiarListaAccion } from "../acciones"
-import { FormularioDeValor } from "../formulario-de-valor"
+import { FormularioDeValor, idDelBorradorDeValorNuevo } from "../formulario-de-valor"
 
 type Modo = "editar" | "retirar" | "fusionar"
 type Abierto = { valor: string; modo: Modo } | "agregar" | null
@@ -100,7 +100,8 @@ export function EditorDeLista({ clave, lista, revision, vista, conGrupos, admite
               guardar={TEXTOS_DE_LISTAS.agregarACambios}
               pendiente={pendiente}
               error={error}
-              idDelBorrador={`${clave}:nuevo`}
+              idDelBorrador={idDelBorradorDeValorNuevo(clave)}
+              esNuevo
               alGuardar={(campos, alGuardarse) => guardar({ accion: "agrega", ...campos }, alGuardarse)}
               alCerrar={cerrar}
             />
@@ -192,6 +193,7 @@ function FilaDeValor({
           pendiente={pendiente}
           error={error}
           idDelBorrador={`${clave}:${v.valor}`}
+          esNuevo={false}
           alGuardar={(campos, alGuardarse) => alGuardar({ accion: "edita", valor: v.valor, ...campos }, alGuardarse)}
           alCerrar={alCerrar}
         />
