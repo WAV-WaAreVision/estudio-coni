@@ -6,6 +6,7 @@ import {
   confirmarGasto,
   type FilaDeGasto,
   type FilaDePieza,
+  leerGasto,
   leerPieza,
   leerProduccion,
   leerSecreto,
@@ -397,6 +398,18 @@ async function ponerLaVoz(contexto: Contexto): Promise<void> {
   await escribir(contexto, { tipo: "voz_lista", audioId: voz.audioId })
 }
 
+/** The video is signed work (spec 2026-11-02, D1): the month's limit never stops it. */
+function reservarElVideo(contexto: Contexto): Promise<FilaDeGasto> {
+  return reservarGastoFirmado(contexto.deps.db, {
+    piezaId: contexto.fila.id,
+    proveedor: "heygen",
+    paso: "grabar",
+    estimadoUsd: estimarCostoVideo(contexto.guion, contexto.config.heygen.motor),
+    clave: contexto.clave,
+    ahora: contexto.deps.ahora(),
+  })
+}
+
 async function avanzar(contexto: Contexto): Promise<ResultadoGrabacion> {
   const { deps } = contexto
   const { db } = deps
@@ -421,22 +434,18 @@ async function avanzar(contexto: Contexto): Promise<ResultadoGrabacion> {
       avatarId: contexto.fila.avatar_id ?? undefined,
     })
   }
-  const estimado = estimarCostoVideo(contexto.guion, contexto.config.heygen.motor)
-  // The video is signed work (spec 2026-11-02, D1): the month's limit never stops it.
-  const gasto = await reservarGastoFirmado(db, {
-    piezaId: contexto.fila.id,
-    proveedor: "heygen",
-    paso: "grabar",
-    estimadoUsd: estimado,
-    clave: contexto.clave,
-    ahora: deps.ahora(),
-  })
-
+  let gasto: FilaDeGasto | null
   let video: EstadoVideo
   if (videoId === null) {
+    gasto = await reservarElVideo(contexto)
     videoId = await crearElVideo({ contexto, gasto })
     video = { estado: "pendiente" }
   } else {
+    // In render, a stored id is this attempt's own render (entering en_render clears it), so the reservation comes
+    // back as it is. A piece subtitling reads a render an earlier attempt already paid for: reserving again under the
+    // new attempt's key would count the video twice in the month (issue 144). It only finds this attempt's own
+    // reservation, left open by a run that died between delivering the render and confirming it.
+    gasto = enRender ? await reservarElVideo(contexto) : await leerGasto(db, contexto.clave)
     // A stored render may have finished while the run was away: read it before waiting for a callback that went to
     // another run's token.
     video = await leerVideo({ clave: contexto.llave, videoId })
@@ -466,7 +475,7 @@ async function avanzar(contexto: Contexto): Promise<ResultadoGrabacion> {
     case "listo": {
       if (enRender) await escribir(contexto, { tipo: "render_entregado" })
       // Paid for from here on: confirmed whether or not the subtitles work out.
-      if (gasto.estado === "reservado") await confirmarGasto(db, contexto.clave, gasto.estimado_usd)
+      if (gasto?.estado === "reservado") await confirmarGasto(db, contexto.clave, gasto.estimado_usd)
       const videoFinal = await ponerSubtitulos(contexto, video)
       return { resultado: "grabada", videoId: videoFinal }
     }
