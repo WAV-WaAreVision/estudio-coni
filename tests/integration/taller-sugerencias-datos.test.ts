@@ -13,6 +13,7 @@ import {
 } from "@/lib/datos/taller"
 import { clave } from "@/lib/dominio/taller/perfil"
 import type { Database } from "@/lib/supabase/database.types"
+import { pool } from "./db"
 import { clienteDeConi } from "./sesion-coni"
 import { ideaDelMotor, limpiarTaller, sembrarCuatroTemas, sembrarHistorial, sugerencia } from "./taller-siembra"
 
@@ -104,5 +105,22 @@ describe("reads for the Taller's learning", () => {
     expect(await leerSugerenciaNueva(coni, descartada)).toBeNull()
     const nueva = semana.nuevas[0]?.id ?? ""
     expect(await leerSugerenciaNueva(coni, nueva)).toEqual({ id: nueva, temas: [impostor, liderazgo].sort() })
+  })
+
+  it("breaks a tie in score by id, whatever order the rows were stored in", async () => {
+    const { impostor, tdah, liderazgo } = await sembrarCuatroTemas()
+    const ultima = "ffffffff-ffff-4fff-8fff-ffffffffffff"
+    const primera = "00000000-0000-4000-8000-000000000000"
+    for (const [id, temas] of [
+      [ultima, [impostor, liderazgo]],
+      [primera, [impostor, tdah]],
+    ] as const) {
+      await pool.query(
+        `insert into public.taller_sugerencias (id, semana, temas, razon, puntaje)
+         values ($1, public.semana_del_taller(), array(select x from unnest($2::uuid[]) as x order by x), 'R', 0.5)`,
+        [id, temas],
+      )
+    }
+    expect((await leerSugerenciasDeLaSemana(coni)).nuevas.map((s) => s.id)).toEqual([primera, ultima])
   })
 })

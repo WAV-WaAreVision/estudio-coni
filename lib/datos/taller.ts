@@ -317,7 +317,7 @@ export interface SugerenciaDelTaller {
 
 /**
  * The current week's suggestions: `hay` says whether the week was already computed (even if she discarded every one),
- * `nuevas` are the ones still open, by score with the exploration last. The week comes from `semana_del_taller()`, the
+ * `nuevas` are the ones still open, by score (then id) with the exploration last. The week comes from `semana_del_taller()`, the
  * same clock `guardar_sugerencias` files them under.
  */
 export async function leerSugerenciasDeLaSemana(db: Db): Promise<{ hay: boolean; nuevas: SugerenciaDelTaller[] }> {
@@ -327,6 +327,8 @@ export async function leerSugerenciasDeLaSemana(db: Db): Promise<{ hay: boolean;
     .from("taller_sugerencias")
     .select("id, temas, razon, exploracion, estado, puntaje")
     .eq("semana", semana)
+    // A tie in score keeps this order (`toSorted` is stable), so the same week always shows the same way.
+    .order("id")
   if (error) throw fallo("No pude leer las sugerencias de la semana", error)
   const abiertas = data.filter((s) => s.estado === "nueva")
   const ids = [...new Set(abiertas.flatMap((s) => s.temas))]
