@@ -218,6 +218,8 @@ describe("design rules", () => {
       "app/(app)/estado-de-pieza.tsx",
       // The month's bar past the cap (plan 12a, P12): the raspberry is for signing, so the overrun is drawn in error.
       "app/(app)/ajustes/presupuesto/pantalla-de-presupuesto.tsx",
+      // The month's line past the cap (spec 28c): the same tone as the panel's bar, with its icon and words.
+      "components/indicador-de-gasto.tsx",
     ])
     const culpables = CODIGO.filter(
       (ruta) => /\b(text|bg|border|ring|outline|fill)-error\b/.test(leer(ruta)) && !permitidos.has(ruta),
