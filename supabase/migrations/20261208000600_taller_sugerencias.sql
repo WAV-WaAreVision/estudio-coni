@@ -24,8 +24,7 @@ alter table public.combinaciones
 create index combinaciones_sugerencia on public.combinaciones (sugerencia_id);
 -- One way only: deleting a suggestion sets the link null and the combination stays «propuesta por sugerencia».
 alter table public.combinaciones
-  add constraint combinaciones_sugerencia_propuesta check (sugerencia_id is null or propuesta_por = 'sugerencia') not valid;
-alter table public.combinaciones validate constraint combinaciones_sugerencia_propuesta;
+  add constraint combinaciones_sugerencia_propuesta check (sugerencia_id is null or propuesta_por = 'sugerencia');
 
 alter table public.taller_sugerencias enable row level security;
 revoke all on public.taller_sugerencias from anon, authenticated;
