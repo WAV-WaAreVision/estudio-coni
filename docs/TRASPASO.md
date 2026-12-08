@@ -436,22 +436,24 @@ extracción.
   consecuencia dice que acortar una lámina que no cabe cuesta cerca de US$ 0,20), «Reintentar (no se cobra)» y los
   reintentos de publicación. «Subir» no tiene precio: la estimación llega después, en «Lo estoy procesando».
 - Indicador (`lib/presupuesto/indicador.ts`, `components/indicador-de-gasto.tsx`, leído una vez por petición con
-  `cache` en `lib/datos/indicador-de-gasto.ts`): Inicio siempre («US$ 12 de 40», bajo «Hola, Coni»); las demás
-  pantallas desde el 80% del tope («Va en el 85% · …», «Pasaste el tope · …», o el texto del límite). Va dentro de
-  `main` y se esconde con `group-has-[[data-sin-indicador]]/main:hidden` donde la página ya lo dice: Inicio, Ajustes ›
-  Presupuesto y el texto del límite en `ExplicacionParaConi` y en la voz. Su nombre accesible es un solo
-  `aria-label` («Gasto del mes: …»), por la misma razón que `Boton`. Con tope 0 no hay indicador. Si la lectura
-  falla, se registra y la pantalla sigue sin la línea.
-- La copia escondida sigue en el DOM: `getByRole` no la ve, pero `getByLabel` sí, y «Tu límite de este mes» calza
-  dentro de «Llegaste a tu límite de este mes». Por eso esas pruebas usan `exact: true`. Mientras carga una pantalla
-  (`app/(app)/loading.tsx`) ya se ve la copia del layout; en Inicio, al cargar, la línea pasa bajo el saludo.
+  `cache` en `lib/datos/indicador-de-gasto.ts`): Inicio siempre («US$ 12 de 40», bajo «Hola, Coni», su propia copia);
+  las demás pantallas desde el 80% del tope («Va en el 85% · …», «Pasaste el tope · …», o el texto del límite). El
+  porcentaje sale del monto redondeado a centavos, como el tono. La copia del layout
+  (`components/indicador-fuera-de-inicio.tsx`, cliente) va dentro de `main` y no se dibuja en `/` ni en
+  `/ajustes/presupuesto` (decide la ruta, así el servidor tampoco la pone ni salta mientras carga Inicio). Donde la
+  página muestra el texto del límite (`ExplicacionParaConi`, la voz) se esconde con `data-sin-indicador` y
+  `group-has-[[data-sin-indicador]]/main:hidden`. Su nombre accesible es un solo `aria-label` («Gasto del mes: …»),
+  por la misma razón que `Boton`. Con tope 0 no hay indicador.
+- El layout no se vuelve a dibujar al navegar dentro de la app: la copia parte con su lectura y, en cada ruta nueva,
+  pide `leerIndicadorAccion` (`app/(app)/acciones.ts`), que lee con la sesión de Coni y nunca lanza. Si la lectura
+  falla, se registra y queda la línea anterior (o ninguna).
 - Tono y monto: `tonoDelGasto` y `montoContraElTope` en `lib/presupuesto/presentar.ts`, los mismos del panel y de la
   fila de Ajustes. Pasado el tope, la línea usa `text-error`, como la barra del panel (permitido en
   `diseno-reglas.test.ts`).
 - Pruebas: unit `estimados`, `costo-de-accion`, `indicador-de-gasto`, `indicador-de-gasto-componente`,
   `presentar-presupuesto`, `ui-boton` y las pantallas de cada botón; e2e `gasto.spec.ts` (nombres exactos de los
-  botones con precio, 375 px) y `gasto.escritorio.ts` (la línea arriba del título y en una línea a 768, 1024 y
-  1280 px).
+  botones con precio, 375 px, un gasto nuevo visto al navegar sin recargar) y `gasto.escritorio.ts` (la línea arriba
+  del título y en una línea a 768, 1024 y 1280 px). Unit `indicador-fuera-de-inicio` (rutas y relectura).
 
 ## Siguiente
 
