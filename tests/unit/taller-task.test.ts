@@ -3,8 +3,9 @@ import Anthropic from "@anthropic-ai/sdk"
 import { HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
 import { CLAUDE_ESPERA_MOTOR_MS } from "@/lib/produccion/deps-reales"
+import { decisionSinRepetirCobro } from "@/lib/produccion/reintentos"
 import { escribirOpcionesTaller } from "@/lib/proveedores/anthropic"
-import { decisionDeReintentoDelTaller, ENTRADA_DEL_TALLER } from "@/lib/taller/tarea"
+import { ENTRADA_DEL_TALLER } from "@/lib/taller/tarea"
 import { COLA_DEL_TALLER, CONFIGURACION_TALLER, tallerCombinarTask } from "../../trigger/taller-combinar"
 import { PILARES_DE_PRUEBA } from "../fixtures/pilares"
 import { servidor } from "../msw"
@@ -59,14 +60,14 @@ async function errorFueraDeEsquema(): Promise<unknown> {
   )
 }
 
-describe("decisionDeReintentoDelTaller", () => {
+describe("the Taller's retry decision (decisionSinRepetirCobro)", () => {
   it("skips the retries when Claude billed an answer that breaks the schema, so a round never pays three times", async () => {
     const error = await errorFueraDeEsquema()
     expect(error).toBeInstanceOf(Error)
-    expect(decisionDeReintentoDelTaller(error)).toEqual({ skipRetrying: true })
+    expect(decisionSinRepetirCobro(error)).toEqual({ skipRetrying: true })
   })
 
   it("keeps the retry policy for an error Claude did not bill, which may be transient", () => {
-    expect(decisionDeReintentoDelTaller(new Error("Anthropic respondió HTTP 529"))).toBeUndefined()
+    expect(decisionSinRepetirCobro(new Error("Anthropic respondió HTTP 529"))).toBeUndefined()
   })
 })

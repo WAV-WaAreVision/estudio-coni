@@ -3,7 +3,7 @@ import { z } from "zod"
 import { alFallarMaterial } from "@/lib/ingesta/falla-material"
 import { procesarMaterial } from "@/lib/ingesta/procesar"
 import { depsFalla, depsProcesar } from "@/lib/produccion/deps-reales"
-import { decisionDeReintento } from "@/lib/produccion/reintentos"
+import { decisionSinRepetirCobro } from "@/lib/produccion/reintentos"
 
 export const procesarMaterialTask = schemaTask({
   id: "procesar-material",
@@ -12,7 +12,8 @@ export const procesarMaterialTask = schemaTask({
   queue: { concurrencyLimit: 2 },
   // A video of an hour is transcribed and read frame by frame: longer than the 900 s of the config.
   maxDuration: 1800,
-  catchError: ({ error }) => decisionDeReintento(error),
+  // A billed failure (refusal, cut, an answer out of schema) is never paid again: Coni retries the material herself.
+  catchError: ({ error }) => decisionSinRepetirCobro(error),
   // Once the retries are over: the material says why, in words Coni can read, and WAV is told.
   onFailure: ({ payload, error, ctx }) =>
     alFallarMaterial(depsFalla(), { materialId: payload.materialId, corrida: ctx.run.id, error }),
