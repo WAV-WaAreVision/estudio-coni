@@ -1,9 +1,11 @@
 "use client"
 
-import { type FormEvent, useId, useState } from "react"
+import { type FormEvent, useId, useRef, useState } from "react"
 import { CLASES_DE_CAMPO } from "@/app/(app)/biblioteca/campo"
+import { BorradorRecuperado } from "@/components/borrador-recuperado"
 import { Boton } from "@/components/ui/boton"
 import { LineaDeError } from "@/components/ui/linea-de-error"
+import { useBorrador } from "@/components/use-borrador"
 import {
   ACTIVACIONES,
   type Activacion,
@@ -23,7 +25,10 @@ interface Propiedades {
   guardar: string
   pendiente: boolean
   error: string | null
-  alGuardar: (campos: CamposDeValor) => void
+  /** `<clave>:<valor>`, or `<clave>:nuevo` for a new value: where the description's draft lives (28d). */
+  idDelBorrador: string
+  /** `alGuardarse` is for the parent's success callback: the form cannot see the result. */
+  alGuardar: (campos: CamposDeValor, alGuardarse: () => void) => void
   alCerrar: () => void
 }
 
@@ -38,12 +43,21 @@ export function FormularioDeValor({
   guardar,
   pendiente,
   error,
+  idDelBorrador,
   alGuardar,
   alCerrar,
 }: Propiedades) {
   const id = useId()
   const [etiqueta, setEtiqueta] = useState(inicial.etiqueta)
   const [descripcion, setDescripcion] = useState(inicial.descripcion)
+  const cajaDeDescripcion = useRef<HTMLTextAreaElement>(null)
+  const borradorDeDescripcion = useBorrador({
+    campo: "valor-descripcion",
+    id: idDelBorrador,
+    valor: descripcion,
+    guardado: inicial.descripcion,
+    caja: cajaDeDescripcion,
+  })
   const [grupo, setGrupo] = useState<string>(inicial.grupo ?? "")
   const [activacion, setActivacion] = useState<string>(inicial.activacion ?? "")
   const [aviso, setAviso] = useState<string | null>(null)
@@ -59,12 +73,19 @@ export function FormularioDeValor({
       setAviso(TEXTOS_DE_LISTAS.faltaGrupo)
       return
     }
-    alGuardar({
-      etiqueta,
-      descripcion,
-      ...(conGrupos && esGrupo(grupo) ? { grupo } : {}),
-      ...(conGrupos && esActivacion(activacion) ? { activacion } : {}),
-    })
+    const enviada = descripcion
+    // What the next form of this id opens with: a new value's form starts empty, an edit with what was saved.
+    const guardadaAhora = idDelBorrador.endsWith(":nuevo") ? "" : enviada
+    alGuardar(
+      {
+        etiqueta,
+        descripcion,
+        ...(conGrupos && esGrupo(grupo) ? { grupo } : {}),
+        ...(conGrupos && esActivacion(activacion) ? { activacion } : {}),
+      },
+      // The box stays editable while it saves: what she typed since stays as the draft.
+      () => borradorDeDescripcion.limpiarSiSigue(enviada, guardadaAhora),
+    )
   }
 
   const problema = aviso ?? error
@@ -86,7 +107,15 @@ export function FormularioDeValor({
         <label htmlFor={`${id}-descripcion`} className="text-cuerpo font-semibold">
           {TEXTOS_DE_LISTAS.descripcion}
         </label>
+        {borradorDeDescripcion.recuperado ? (
+          <BorradorRecuperado
+            recuperado={borradorDeDescripcion.recuperado}
+            alUsar={() => setDescripcion(borradorDeDescripcion.usar())}
+            alDescartar={borradorDeDescripcion.descartar}
+          />
+        ) : null}
         <textarea
+          ref={cajaDeDescripcion}
           id={`${id}-descripcion`}
           className={CLASES_DE_CAMPO}
           rows={2}

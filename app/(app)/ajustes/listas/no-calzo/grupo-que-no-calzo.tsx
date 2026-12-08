@@ -115,7 +115,8 @@ export function GrupoQueNoCalzo({ grupo, opciones, revision }: Propiedades) {
               guardar={TEXTOS_DE_LISTAS.agregarACambios}
               pendiente={pendiente}
               error={error}
-              alGuardar={(campos) =>
+              idDelBorrador={`${grupo.lista.clave}:nuevo`}
+              alGuardar={(campos, alGuardarse) =>
                 ejecutar(
                   () =>
                     cambiarListaAccion({
@@ -123,7 +124,10 @@ export function GrupoQueNoCalzo({ grupo, opciones, revision }: Propiedades) {
                       revision,
                       operacion: { accion: "agrega", ...campos, marcas: elegidas },
                     }),
-                  () => router.push(rutaDeLista(grupo.lista.clave)),
+                  () => {
+                    alGuardarse()
+                    router.push(rutaDeLista(grupo.lista.clave))
+                  },
                 )
               }
               alCerrar={cerrar}

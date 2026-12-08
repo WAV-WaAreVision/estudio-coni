@@ -18,6 +18,8 @@ vi.mock("@/app/(app)/ajustes/listas/acciones", () => acciones)
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn() }) }))
 
 import { GrupoQueNoCalzo } from "@/app/(app)/ajustes/listas/no-calzo/grupo-que-no-calzo"
+import { TEXTOS_DEL_BORRADOR } from "@/components/borrador-recuperado"
+import { claveDeBorrador } from "@/lib/dominio/borrador"
 import { agruparNoCalzo, type FilaNoCalzo, TEXTOS_DE_LISTAS } from "@/lib/dominio/listas"
 
 const M1 = "aaaaaaaa-0000-4000-8000-000000000001"
@@ -116,5 +118,38 @@ describe("GrupoQueNoCalzo", () => {
       "href",
       "/biblioteca/afirmaciones/11111111-2222-4333-8444-555555555555",
     )
+  })
+})
+
+describe("GrupoQueNoCalzo, the new value's description draft (28d)", () => {
+  const CLAVE = claveDeBorrador("valor-descripcion", "dolor-instagram:nuevo")
+  const TEXTO = "Lo que pesa criar mientras se trabaja."
+
+  function abrirCrear() {
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DE_LISTAS.crearValor }))
+    return within(screen.getByRole("form", { name: TEXTOS_DE_LISTAS.crearValor })).getByLabelText(
+      TEXTOS_DE_LISTAS.descripcion,
+    )
+  }
+
+  it("brings back the description after she closed «Crear valor», and clears it once the value is created", async () => {
+    render(<GrupoQueNoCalzo grupo={grupo()} opciones={OPCIONES} revision={0} />)
+    fireEvent.click(screen.getByRole("checkbox", { name: "depresión posparto" }))
+    fireEvent.change(abrirCrear(), { target: { value: TEXTO } })
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DE_LISTAS.cerrar }))
+    expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
+
+    const descripcion = abrirCrear()
+    await screen.findByText(TEXTOS_DEL_BORRADOR.recuperado)
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DEL_BORRADOR.usar }))
+    expect(descripcion).toHaveValue(TEXTO)
+    expect(acciones.cambiarListaAccion).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DE_LISTAS.agregarACambios }))
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/ajustes/listas/dolor-instagram"))
+    expect(acciones.cambiarListaAccion).toHaveBeenCalledWith(
+      expect.objectContaining({ operacion: expect.objectContaining({ descripcion: TEXTO }) }),
+    )
+    expect(Object.keys(window.localStorage).filter((k) => k.startsWith("borrador:valor-descripcion:"))).toEqual([])
   })
 })
