@@ -173,16 +173,15 @@ export function proponerIdea(deps: DepsIdeas, entrada: unknown): Promise<Resulta
     })
     if (reserva.limite) throw new Falla(TEXTO_LIMITE)
 
+    let clasificada: Awaited<ReturnType<typeof clasificarIdea>>
     try {
-      const { propuesta, uso } = await clasificarIdea({
+      clasificada = await clasificarIdea({
         cliente: deps.crearClaude(llave),
         guia: guia.texto,
         gancho: idea.data.gancho,
         tema: idea.data.tema,
         pilares,
       })
-      await confirmarGasto(servicio, clave, Number(costoClaude(uso, MODELO_POR_TAREA.clasificarIdea.modelo).toFixed(4)))
-      return { propuesta }
     } catch (error) {
       // An answer Claude could not give us (a refusal, a cut, out of the schema) was billed all the same: it counts
       // against the limit. Nothing billed, nothing to pay.
@@ -197,6 +196,13 @@ export function proponerIdea(deps: DepsIdeas, entrada: unknown): Promise<Resulta
       console.error("No pude clasificar la idea con Claude", error)
       throw new Falla("No pude proponerte el pilar ahora. Elígelo tú y confirma las alertas.")
     }
+    // Claude already answered and was paid: a failure here must not release the reservation, so it propagates.
+    await confirmarGasto(
+      servicio,
+      clave,
+      Number(costoClaude(clasificada.uso, MODELO_POR_TAREA.clasificarIdea.modelo).toFixed(4)),
+    )
+    return { propuesta: clasificada.propuesta }
   })
 }
 

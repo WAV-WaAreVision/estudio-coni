@@ -38,3 +38,20 @@ export function clienteDeServicio(): SupabaseClient<Database> {
   const { url, clave } = credencialesDeServicio()
   return createClient<Database>(url, clave, { auth: { persistSession: false, autoRefreshToken: false } })
 }
+
+/** A service client whose RPC `funcion` answers a database error, as if the connection dropped at that moment. */
+export function servicioQueFallaEn(funcion: string): SupabaseClient<Database> {
+  const real = clienteDeServicio()
+  return new Proxy(real, {
+    get(destino, propiedad) {
+      if (propiedad === "rpc") {
+        return (llamada: string, ...resto: unknown[]) =>
+          llamada === funcion
+            ? Promise.resolve({ data: null, error: { message: "sin conexión" } })
+            : Reflect.apply(destino.rpc, destino, [llamada, ...resto])
+      }
+      const valor = Reflect.get(destino, propiedad)
+      return typeof valor === "function" ? valor.bind(destino) : valor
+    },
+  })
+}

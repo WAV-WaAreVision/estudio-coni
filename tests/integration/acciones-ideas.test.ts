@@ -20,7 +20,7 @@ import { notificadorEnMemoria } from "@/lib/proveedores/avisos"
 import type { Database } from "@/lib/supabase/database.types"
 import { servidor } from "../msw"
 import { CONI, pool, sinLimiteFijado } from "./db"
-import { clienteDeServicio } from "./servicio"
+import { clienteDeServicio, servicioQueFallaEn } from "./servicio"
 import { clienteDeConi, clienteDelMantenedor } from "./sesion-coni"
 import { sembrarIdea, sembrarPieza } from "./siembra"
 
@@ -279,6 +279,19 @@ describe("proponerIdea", () => {
     expect(await gastosDeIdeas()).toMatchObject([
       { estado: "confirmado", real: Number(costoClaude(USO, "claude-opus-5-5").toFixed(4)) },
     ])
+  })
+
+  it("keeps a paid proposal reserved, never released, when confirming its spend fails", async () => {
+    claudeResponde(PROPUESTA)
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+
+    const resultado = await proponerIdea(
+      { ...deps(), servicio: () => servicioQueFallaEn("confirmar_gasto") },
+      { gancho: "Una idea propia suficientemente larga.", tema: "" },
+    )
+
+    expect(resultado.ok).toBe(false)
+    expect(await gastosDeIdeas()).toMatchObject([{ estado: "reservado" }])
   })
 
   it("opens the Claude pause and shows its text when the proposal meets one", async () => {
