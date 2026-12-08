@@ -12,7 +12,7 @@ import {
 import { AUTORA, type EscenaDeAutoresYTemas, sembrarAutoresYTemas, TEMA_PRINCIPAL } from "./biblioteca-escena"
 import { CORREO_DEL_MANTENEDOR } from "./entorno"
 
-const SECCIONES = ["Materiales", "Autores", "Temas", "Semana", "Ganchos"]
+const SECCIONES = ["Materiales", "Autores", "Temas", "Taller", "Semana", "Ganchos"]
 
 let escena: EscenaDeAutoresYTemas
 
@@ -63,7 +63,7 @@ test("the section menu moves between the sections; at 375 and 390 px its button 
   }
 })
 
-test("the section menu opens the four sections, folds on Escape back to its button and on a tap outside, and goes to Autores", async ({
+test("the section menu opens the six sections, folds on Escape back to its button and on a tap outside, and goes to Autores", async ({
   page,
 }) => {
   await page.goto("/biblioteca/temas")
