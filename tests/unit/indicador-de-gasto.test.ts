@@ -73,6 +73,10 @@ describe("indicadorLeido", () => {
     })
   })
 
+  it("shows nothing when there is no month to read (not Coni's session)", async () => {
+    expect(await indicadorLeido(async () => null)).toBeNull()
+  })
+
   it("logs a failed read and shows no indicator, so a status line never breaks the screen", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
     const fallo = new Error("sin base")

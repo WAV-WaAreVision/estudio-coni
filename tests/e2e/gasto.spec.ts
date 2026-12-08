@@ -1,7 +1,14 @@
 import { expect, type Page, test } from "@playwright/test"
 import { pool } from "../integration/db"
 import { sembrarIdea, vaciarPiezasEIdeas } from "../integration/siembra"
-import { bloquearRedExterna, capturar, limpiarPresupuesto, revisarConAxe } from "./ayudas"
+import {
+  abrirDesplegable,
+  bloquearRedExterna,
+  capturar,
+  limpiarPresupuesto,
+  revisarConAxe,
+  tocarHastaLlegar,
+} from "./ayudas"
 
 async function gastado(usd: number) {
   await pool.query(
@@ -48,6 +55,21 @@ test("from 80% Ideas says it with its words, and Inicio and the panel show it on
   await page.goto("/ajustes/presupuesto")
   await expect(page.getByText("Llevas US$ 34,00 de tu tope de US$ 40,00 este mes")).toBeVisible()
   await expect(indicador(page)).toHaveCount(0)
+})
+
+test("a spend made after the first load shows on the next screen she taps to, without a reload", async ({ page }) => {
+  await sembrarIdea({ pilar: "practica-clinica", gancho: "Uno de prueba.", numero: 1 })
+  await page.goto("/")
+  await expect(indicador(page)).toHaveAccessibleName("Gasto del mes: US$ 0 de 40")
+  // A full load would clear this mark: it proves the move to Ideas is a client navigation.
+  await page.evaluate(() => {
+    document.documentElement.dataset.sinRecarga = "1"
+  })
+  await gastado(34)
+  await abrirDesplegable(page, "Elegir ideas de la semana")
+  await tocarHastaLlegar(page, page.getByRole("link", { name: "Ver todas las ideas" }), /\/ideas$/)
+  await expect(indicador(page)).toHaveAccessibleName("Gasto del mes: Va en el 85% · US$ 34 de 40")
+  expect(await page.evaluate(() => document.documentElement.dataset.sinRecarga)).toBe("1")
 })
 
 test("at the hard limit every screen says the limit text", async ({ page }) => {

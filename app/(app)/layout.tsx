@@ -6,6 +6,7 @@ import { RastroDeNavegacion } from "@/components/rastro-de-navegacion"
 import { leerIndicadorDeGasto } from "@/lib/datos/indicador-de-gasto"
 import { leerSesion } from "@/lib/sesion/coni"
 import { RUTA_DE_INGRESO } from "@/lib/sesion/rutas"
+import { leerIndicadorAccion } from "./acciones"
 import { SoloParaConi } from "./solo-para-coni"
 
 // One centred column on every screen size; on a tablet or a computer the bar goes to the top (brandkit 5). The
@@ -30,7 +31,7 @@ export default async function DisenoDeLaApp({ children }: Readonly<{ children: R
       <BarraSinConexion />
       <main className="group/main flex-1 px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[var(--final-pagina)]">
         {/* Inside main: the column is flex-col-reverse on a computer, so a sibling would land under the content. */}
-        <IndicadorFueraDeInicio inicial={indicador} />
+        <IndicadorFueraDeInicio inicial={indicador} leer={leerIndicadorAccion} />
         {children}
       </main>
       <NavInferior />

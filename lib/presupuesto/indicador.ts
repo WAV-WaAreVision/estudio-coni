@@ -40,10 +40,14 @@ export function indicadorDeGasto(p: GastoDelMes): Indicador | null {
   return { texto: monto, tono, fueraDeInicio: false }
 }
 
-/** The read of the month for the layout and Inicio: a failure is logged and the screen goes on without the line. */
-export async function indicadorLeido(leer: () => Promise<GastoDelMes>): Promise<Indicador | null> {
+/**
+ * The read of the month for the layout, Inicio and the refresh on navigation: no month (not her session) is no line,
+ * and a failure is logged and the screen goes on without it.
+ */
+export async function indicadorLeido(leer: () => Promise<GastoDelMes | null>): Promise<Indicador | null> {
   try {
-    return indicadorDeGasto(await leer())
+    const mes = await leer()
+    return mes === null ? null : indicadorDeGasto(mes)
   } catch (error) {
     console.error("No pude leer el gasto del mes para el indicador", error)
     return null
