@@ -3,6 +3,7 @@
 import { PencilSimple, Warning } from "@phosphor-icons/react"
 import { useEffect, useRef, useState } from "react"
 import { editarTextoAccion } from "@/app/(app)/piezas/acciones"
+import { BorradorRecuperado } from "@/components/borrador-recuperado"
 import { Boton } from "@/components/ui/boton"
 import { ICONO } from "@/components/ui/icono"
 import { LineaDeEstado } from "@/components/ui/linea-de-estado"
@@ -10,6 +11,7 @@ import { Panel } from "@/components/ui/panel"
 import { cn } from "@/lib/utils"
 import { useAccion } from "./use-accion"
 import { useAutoAlto } from "./use-auto-alto"
+import { useBorrador } from "./use-borrador"
 
 const MAXIMO = 2200
 
@@ -34,10 +36,31 @@ export function TextoDeInstagram({ piezaId, version, texto, puedeEditar = true, 
     return () => alEditar?.(false)
   }, [editando, alEditar])
   useAutoAlto(caja, borrador)
+  // Reading mode shows the saved text: only an open editor can hold a draft.
+  const borradorDelTexto = useBorrador({
+    campo: "texto-instagram",
+    id: piezaId,
+    valor: editando ? borrador : texto,
+    guardado: texto,
+    caja,
+  })
+  const aviso =
+    puedeEditar && borradorDelTexto.recuperado ? (
+      <BorradorRecuperado
+        recuperado={borradorDelTexto.recuperado}
+        alUsar={() => {
+          const recuperado = borradorDelTexto.usar()
+          setBorrador(recuperado)
+          setEditando(true)
+        }}
+        alDescartar={borradorDelTexto.descartar}
+      />
+    ) : null
 
   if (!editando) {
     return (
       <div className="grid gap-3">
+        {aviso}
         <Panel>
           <p className="whitespace-pre-line text-cuerpo leading-prosa">{texto}</p>
         </Panel>
@@ -67,10 +90,14 @@ export function TextoDeInstagram({ piezaId, version, texto, puedeEditar = true, 
         evento.preventDefault()
         ejecutar(
           () => editarTextoAccion(piezaId, version, borrador),
-          () => setEditando(false),
+          () => {
+            borradorDelTexto.limpiar()
+            setEditando(false)
+          },
         )
       }}
     >
+      {aviso}
       <label className="grid gap-2">
         <span className="text-meta font-semibold">Texto de la publicación</span>
         <textarea
@@ -101,6 +128,7 @@ export function TextoDeInstagram({ piezaId, version, texto, puedeEditar = true, 
           variante="callado"
           onClick={() => {
             limpiarError()
+            borradorDelTexto.limpiar()
             setEditando(false)
           }}
         >
