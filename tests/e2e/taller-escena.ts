@@ -1,5 +1,5 @@
 import { pool } from "../integration/db"
-import { limpiarTaller, sembrarPar, uno } from "../integration/taller-siembra"
+import { limpiarTaller, sembrarCuatroTemas, sembrarHistorial, sembrarPar, uno } from "../integration/taller-siembra"
 import { limpiarDisparos, limpiarPresupuesto } from "./ayudas"
 
 // The Taller's scene (change 21a): the integration tests' pair, so the e2e and `pnpm test:db` share one seed.
@@ -49,4 +49,21 @@ export async function escribirOpcionesComoLaTarea(afirmaciones: readonly string[
     [ronda, JSON.stringify(opciones)],
   )
   if (rows[0]?.ok !== true) throw new Error("La escena no pudo guardar las opciones de la ronda")
+}
+
+/**
+ * 21b's scene: the four topics and `combinaciones` of Coni's own combinations of impostor with TDAH (each with a saved
+ * «Contraste» and a weak «Escena»), with room in the month for a round.
+ */
+export async function sembrarEscenaDeSugerencias(combinaciones = 10): Promise<{
+  impostor: string
+  tdah: string
+  liderazgo: string
+  autocuidado: string
+}> {
+  await limpiarEscenaDelTaller()
+  await limpiarPresupuesto()
+  const temas = await sembrarCuatroTemas()
+  await sembrarHistorial([temas.impostor, temas.tdah], combinaciones)
+  return temas
 }

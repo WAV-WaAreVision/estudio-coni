@@ -346,6 +346,9 @@ export async function leerSugerenciasDeLaSemana(db: Db): Promise<{ hay: boolean;
     .eq("semana", semana)
     // A tie in score keeps this order (`toSorted` is stable), so the same week always shows the same way.
     .order("id")
+    // The panel reads the week, stores it and reads it again in one render. Next memoizes identical GETs within a
+    // render, so the second read would answer the first one's empty list; a fetch with its own signal is never deduped.
+    .abortSignal(new AbortController().signal)
   if (error) throw fallo("No pude leer las sugerencias de la semana", error)
   const abiertas = data.filter((s) => s.estado === "nueva")
   const ids = [...new Set(abiertas.flatMap((s) => s.temas))]
