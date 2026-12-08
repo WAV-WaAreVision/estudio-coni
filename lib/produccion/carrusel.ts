@@ -14,13 +14,23 @@ import { hashTextoDeCarrusel } from "@/lib/dominio/puertas"
 import { ajenoDelRespaldo, paraElGuion } from "@/lib/dominio/respaldo"
 import { bloquea, pideLineasDeAyuda, revisarCarrusel } from "@/lib/dominio/revision"
 import { avisarLimite, TEXTO_LIMITE } from "@/lib/presupuesto/limite"
-import { aCuatroDecimales, ESTIMADO_CARRUSEL_CLAUDE_USD, explicar, piezaCambio } from "@/lib/produccion/comun"
+import {
+  aCuatroDecimales,
+  confirmarCobroDeFalla,
+  ESTIMADO_CARRUSEL_CLAUDE_USD,
+  explicar,
+  type Gastado,
+  piezaCambio,
+  soltarParaReintentar,
+} from "@/lib/produccion/comun"
 import { type Contexto, cargarContexto, claveDeGasto } from "@/lib/produccion/contexto"
 // Types only: producir.ts imports this module's function, so a value import back would close a cycle.
 import type { DepsProduccion, ResultadoProduccion } from "@/lib/produccion/producir"
 import {
   type CambioDeCarrusel,
+  cobroDeFalla,
   costoClaude,
+  costoDeFallaDeClaude,
   escribirCarrusel,
   MODELO_POR_TAREA,
   RechazoDeClaude,
@@ -38,11 +48,15 @@ interface Redactado {
   costoUsd: number
 }
 
-/** One structured call, the deterministic review, one correction round if it blocks, then Claude's review (D3). */
+/**
+ * One structured call, the deterministic review, one correction round if it blocks, then Claude's review (D3). Each
+ * answer is added to `gastado` as it comes, so a failure half way still knows what was paid before it.
+ */
 async function redactarCarrusel(
   deps: DepsProduccion,
   contexto: Contexto,
   cambio: CambioDeCarrusel | null,
+  gastado: Gastado,
 ): Promise<Redactado> {
   const { claude: cliente } = deps
   const { idea, pilar, angulo, guia, respaldo } = contexto
@@ -66,29 +80,28 @@ async function redactarCarrusel(
   })
   const revisar = (texto: TextoDeCarrusel, lineasAyuda: boolean) =>
     revisarCarrusel({ ...texto, requiereLineasAyuda: lineasAyuda, ajeno })
-  let costoUsd = 0
 
   let escrito = await escribirCarrusel(base)
-  costoUsd += costoClaude(escrito.uso, MODELO_POR_TAREA.escribirCarrusel.modelo)
+  gastado.usd += costoClaude(escrito.uso, MODELO_POR_TAREA.escribirCarrusel.modelo)
   let texto = armar(escrito)
   let hallazgos = revisar(texto, requiereLineasAyuda)
   if (bloquea(hallazgos)) {
     // One correction round only: whatever still blocks after it is left for Coni to see.
     escrito = await escribirCarrusel({ ...base, correcciones: hallazgos })
-    costoUsd += costoClaude(escrito.uso, MODELO_POR_TAREA.escribirCarrusel.modelo)
+    gastado.usd += costoClaude(escrito.uso, MODELO_POR_TAREA.escribirCarrusel.modelo)
     texto = armar(escrito)
     hallazgos = revisar(texto, requiereLineasAyuda)
   }
 
   const juicio = await revisarCarruselConClaude({ cliente, guia, ...texto, alertas: idea.alertas })
-  costoUsd += costoClaude(juicio.uso, MODELO_POR_TAREA.revisarCarrusel.modelo)
+  gastado.usd += costoClaude(juicio.uso, MODELO_POR_TAREA.revisarCarrusel.modelo)
   if (juicio.hallazgos.some((h) => h.regla === "tema_de_riesgo")) hallazgos = revisar(texto, true)
 
   return {
     texto,
     revision: revisionAJson([...hallazgos, ...juicio.hallazgos]),
     respaldo: respaldoAJson(respaldo),
-    costoUsd,
+    costoUsd: gastado.usd,
   }
 }
 
@@ -115,6 +128,8 @@ export async function producirCarrusel(deps: DepsProduccion, leida: FilaDePieza)
     estimadoUsd: ESTIMADO_CARRUSEL_CLAUDE_USD,
     clave,
     ahora: deps.ahora(),
+    // A billed failure that was not a refusal released it with sin_cobro: the next run asks Claude again.
+    reabrir: true,
   })
   if (reserva.limite) {
     await explicar(deps, fila, TEXTO_LIMITE)
@@ -141,17 +156,31 @@ export async function producirCarrusel(deps: DepsProduccion, leida: FilaDePieza)
 
   switch (reserva.gasto.estado) {
     case "liberado":
-      // A refusal released it earlier: asking again would only be refused again, and cost money.
+      // Only a refusal leaves it released here (a billed failure released it with sin_cobro, which the reservation
+      // reopens): asking again would only be refused again, and cost money. What the refusal cost is on its own key.
       return rechazado()
     case "confirmado":
       // The version is saved in the same transaction that confirms its spend (guardar_carrusel): it is there.
       break
     default: {
       let redactado: Redactado
+      const gastado: Gastado = { usd: 0 }
       try {
-        redactado = await redactarCarrusel(deps, contexto, cambio)
+        redactado = await redactarCarrusel(deps, contexto, cambio, gastado)
       } catch (error) {
-        if (!(error instanceof RechazoDeClaude)) throw error
+        await confirmarCobroDeFalla(db, {
+          piezaId: fila.id,
+          paso: "carrusel",
+          clave,
+          usd: gastado.usd + costoDeFallaDeClaude(error),
+          ahora: deps.ahora(),
+        })
+        if (!(error instanceof RechazoDeClaude)) {
+          // Trigger does not retry a billed failure: the key is released, not as a refusal, so the limit counts only
+          // the bill and the next attempt reopens it. A failure Claude never answered keeps it for Trigger's retry.
+          if (cobroDeFalla(error)) await soltarParaReintentar(db, clave)
+          throw error
+        }
         await liberarGasto(db, clave)
         return rechazado()
       }

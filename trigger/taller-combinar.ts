@@ -1,6 +1,7 @@
 import { queue, schemaTask } from "@trigger.dev/sdk"
 import { depsFalla, depsTaller, servicioDelTaller } from "@/lib/produccion/deps-reales"
-import { alFallarElTaller, decisionDeReintentoDelTaller, ENTRADA_DEL_TALLER, ejecutarTaller } from "@/lib/taller/tarea"
+import { decisionSinRepetirCobro } from "@/lib/produccion/reintentos"
+import { alFallarElTaller, ENTRADA_DEL_TALLER, ejecutarTaller } from "@/lib/taller/tarea"
 
 /** Its own queue: a round never waits behind the Sunday engine, and two rounds never pay at once. */
 export const COLA_DEL_TALLER = queue({ name: "taller", concurrencyLimit: 1 })
@@ -11,7 +12,8 @@ export const CONFIGURACION_TALLER = { id: "taller-combinar", queue: COLA_DEL_TAL
 export const tallerCombinarTask = schemaTask({
   ...CONFIGURACION_TALLER,
   schema: ENTRADA_DEL_TALLER,
-  catchError: ({ error }) => decisionDeReintentoDelTaller(error),
+  // Coni can retry the round herself: a billed failure is never paid again automatically.
+  catchError: ({ error }) => decisionSinRepetirCobro(error),
   onFailure: alFallarElTaller(depsFalla),
   run: async (entrada) => ejecutarTaller(entrada, depsTaller, servicioDelTaller),
 })

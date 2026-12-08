@@ -11,7 +11,7 @@ import {
 import type { Fuente } from "@/lib/dominio/fuente"
 import { type Alerta, type Hallazgo, LARGO_DE_LAMINA, LINEAS_AYUDA } from "@/lib/dominio/revision"
 import { sinCierre } from "@/lib/ingesta/texto-seguro"
-import { pedirJson, type UsoClaude } from "./nucleo"
+import { marcarCobro, modeloQueCobra, pedirJson, type UsoClaude } from "./nucleo"
 import {
   describirHallazgo,
   type IdeaParaGuion,
@@ -209,7 +209,7 @@ export async function acortarLaminas(entrada: {
   laminas: readonly Lamina[]
   largas: readonly number[]
 }): Promise<{ textos: Map<number, string>; uso: UsoClaude }> {
-  const { salida, uso } = await pedirJson(entrada.cliente, "acortarLaminas", {
+  const { salida, uso, modelo } = await pedirJson(entrada.cliente, "acortarLaminas", {
     guia: entrada.guia,
     usuario: pedidoDeAcortado(entrada.laminas, entrada.largas),
     esquema: SalidaAcortado,
@@ -217,7 +217,10 @@ export async function acortarLaminas(entrada: {
   const pedidas = new Set(entrada.largas.map((indice) => indice + 1))
   const devueltas = new Set(salida.laminas.map((lamina) => lamina.numero))
   if (devueltas.size !== pedidas.size || [...pedidas].some((numero) => !devueltas.has(numero))) {
-    throw new Error("Claude no devolvió las láminas que pedí acortar.")
+    throw marcarCobro(new Error("Claude no devolvió las láminas que pedí acortar."), {
+      uso,
+      modelo: modeloQueCobra(modelo),
+    })
   }
   return { textos: new Map(salida.laminas.map((lamina) => [lamina.numero - 1, lamina.texto])), uso }
 }

@@ -2,7 +2,7 @@
 import Anthropic from "@anthropic-ai/sdk"
 import { HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
-import { costoClaude, leerTextoEnImagenes } from "@/lib/proveedores/anthropic"
+import { cobroDeFalla, costoClaude, leerTextoEnImagenes } from "@/lib/proveedores/anthropic"
 import { servidor } from "../msw"
 
 const URL_MENSAJES = "https://api.anthropic.com/v1/messages"
@@ -124,6 +124,34 @@ describe("leerTextoEnImagenes", () => {
     respondiendo((l) => [l[0] ?? { id: "f0", texto: "", idioma: "" }, l[0] ?? { id: "f0", texto: "", idioma: "" }])
 
     await expect(leerTextoEnImagenes({ cliente: cliente(), imagenes: imagenes(2) })).rejects.toThrow(/ids/)
+  })
+
+  it("marks the mismatch with what Claude billed for every request so far, so the failure is counted", async () => {
+    let pedidos = 0
+    respondiendo((l) => {
+      pedidos += 1
+      return pedidos === 2 ? l.map((x) => ({ ...x, id: "otro" })) : l
+    })
+
+    const error = await leerTextoEnImagenes({ cliente: cliente(), imagenes: imagenes(25) }).catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(Error)
+    expect(cobroDeFalla(error)).toEqual({
+      uso: { input_tokens: 2000, output_tokens: 200, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
+      modelo: "claude-opus-5-5",
+    })
+  })
+
+  it("keeps the earlier requests in the bill when a later one fails inside pedirJson", async () => {
+    let pedidos = 0
+    respondiendo((l) => {
+      pedidos += 1
+      return pedidos === 2 ? [{ id: "f20" }] : l
+    })
+
+    const error = await leerTextoEnImagenes({ cliente: cliente(), imagenes: imagenes(25) }).catch((e: unknown) => e)
+
+    expect(cobroDeFalla(error)?.uso).toMatchObject({ input_tokens: 2000, output_tokens: 200 })
   })
 
   it("makes no request for an empty list", async () => {

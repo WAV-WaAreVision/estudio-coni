@@ -38,6 +38,7 @@ export {
   costoDeFallaDeClaude,
   MODELO_POR_TAREA,
   type ModeloClaude,
+  marcarCobro,
   modeloQueCobra,
   RechazoDeClaude,
   RespuestaCortada,

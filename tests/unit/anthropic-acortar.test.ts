@@ -2,7 +2,7 @@
 import Anthropic from "@anthropic-ai/sdk"
 import { HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
-import { acortarLaminas, MODELO_POR_TAREA, RechazoDeClaude } from "@/lib/proveedores/anthropic"
+import { acortarLaminas, cobroDeFalla, MODELO_POR_TAREA, RechazoDeClaude } from "@/lib/proveedores/anthropic"
 import { LAMINAS_DE_PRUEBA } from "../fixtures/carrusel"
 import { servidor } from "../msw"
 
@@ -72,6 +72,19 @@ describe("acortarLaminas", () => {
     await expect(
       acortarLaminas({ cliente: cliente(), guia: GUIA, laminas: LAMINAS_DE_PRUEBA, largas: [2] }),
     ).rejects.toThrow("Claude no devolvió las láminas que pedí acortar.")
+  })
+
+  it("marks an answer without the slides asked for with what Claude billed for it", async () => {
+    respondiendo(() => mensaje({ laminas: [{ numero: 4, texto: "Otra." }] }))
+
+    const error = await acortarLaminas({
+      cliente: cliente(),
+      guia: GUIA,
+      laminas: LAMINAS_DE_PRUEBA,
+      largas: [2],
+    }).catch((e: unknown) => e)
+
+    expect(cobroDeFalla(error)).toEqual({ uso: USO, modelo: "claude-opus-5-5" })
   })
 
   it("passes a refusal through as RechazoDeClaude", async () => {

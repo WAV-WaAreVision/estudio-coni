@@ -3,7 +3,7 @@ import { z } from "zod"
 import { armarCarrusel } from "@/lib/produccion/armar-carrusel"
 import { depsArmado, depsFalla } from "@/lib/produccion/deps-reales"
 import { alFallarDeTarea } from "@/lib/produccion/fallas"
-import { decisionDeReintento } from "@/lib/produccion/reintentos"
+import { decisionSinRepetirCobro } from "@/lib/produccion/reintentos"
 
 /**
  * Chromium renders a carousel in a minute (design 2026-10-26, D4): medium-1x for its memory, one run at a time, two
@@ -19,10 +19,13 @@ export const CONFIGURACION_ARMAR = {
 
 export const ENTRADA_DE_ARMAR = z.object({ piezaId: z.string().uuid() })
 
+/** A failure Claude billed (refusal, cut, an answer out of schema) is never retried: it would be paid again. */
+export const reintentoDeArmar = ({ error }: { error: unknown }) => decisionSinRepetirCobro(error)
+
 export const armarCarruselTask = schemaTask({
   ...CONFIGURACION_ARMAR,
   schema: ENTRADA_DE_ARMAR,
-  catchError: ({ error }) => decisionDeReintento(error),
+  catchError: reintentoDeArmar,
   // Once the retries are over: the version is marked fallo and the piece waits in error_produccion for Reintentar.
   onFailure: alFallarDeTarea("armar-carrusel", depsFalla),
   run: async ({ piezaId }) => armarCarrusel(await depsArmado(), piezaId),

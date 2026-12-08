@@ -13,6 +13,7 @@ import { estimarCostoVoz } from "@/lib/produccion/comun"
 import { type DepsProduccion, producirPieza } from "@/lib/produccion/producir"
 import { huellaDelGuion, TEXTO_SIN_VOZ } from "@/lib/produccion/voz"
 import { almacenEnMemoria } from "@/lib/proveedores/almacen"
+import { RespuestaCortada } from "@/lib/proveedores/anthropic"
 import { notificadorEnMemoria } from "@/lib/proveedores/avisos"
 import { leerConfigProduccion } from "@/lib/proveedores/config"
 import coniConfig from "../fixtures/coni.config.json"
@@ -104,6 +105,10 @@ interface OpcionesSimulacion {
   hallazgos?: { regla: string; frase: string; mensaje: string }[]
   rechazaEscritura?: boolean
   rechazaRevision?: boolean
+  /** The writer's answer hits max_tokens. */
+  cortaEscritura?: boolean
+  /** The review answers a JSON that breaks its schema. */
+  revisionRota?: boolean
   /** The ElevenLabs answer to the n-th call (0 based); the default is a good audio. */
   voz?: (n: number) => Response | Promise<Response>
   /** Runs while Claude is "writing", after the spend was reserved. */
@@ -120,12 +125,15 @@ function simular(opciones: OpcionesSimulacion = {}): Simulacion {
         sim.revisiones.push(cuerpo)
         if (opciones.rechazaRevision)
           return HttpResponse.json(mensajeClaude({}, USO_REVISION, { content: [], stop_reason: "refusal" }))
+        if (opciones.revisionRota) return HttpResponse.json(mensajeClaude({ hallazgos: "ninguno" }, USO_REVISION))
         return HttpResponse.json(mensajeClaude({ hallazgos: opciones.hallazgos ?? [] }, USO_REVISION))
       }
       sim.escrituras.push(cuerpo)
       await opciones.enEscritura?.()
       if (opciones.rechazaEscritura)
         return HttpResponse.json(mensajeClaude({}, USO_ESCRITURA, { content: [], stop_reason: "refusal" }))
+      if (opciones.cortaEscritura)
+        return HttpResponse.json(mensajeClaude({}, USO_ESCRITURA, { content: [], stop_reason: "max_tokens" }))
       const borrador = opciones.borrador?.(sim.escrituras.length - 1) ?? { guion: GUION_BUENO, texto: TEXTO_BUENO }
       return HttpResponse.json(mensajeClaude({ textoLinkedin: LINKEDIN_BUENO, ...borrador }, USO_ESCRITURA))
     }),
@@ -197,6 +205,15 @@ async function gastos(id: string): Promise<FilaGasto[]> {
   const { rows } = await pool.query<FilaGasto>(
     `select proveedor, paso, estado, estimado_usd::float8 as estimado, real_usd::float8 as real
      from public.gastos where pieza_id = $1 order by id`,
+    [id],
+  )
+  return rows
+}
+
+/** Claude's rows of a piece, with the flag that tells a key released after a refusal from one that may reopen. */
+async function gastosConMarca(id: string): Promise<{ estado: string; real: number | null; sin_cobro: boolean }[]> {
+  const { rows } = await pool.query<{ estado: string; real: number | null; sin_cobro: boolean }>(
+    "select estado, real_usd::float8 as real, sin_cobro from public.gastos where pieza_id = $1 and proveedor = 'anthropic' order by id",
     [id],
   )
   return rows
@@ -477,8 +494,70 @@ describe("producirPieza", () => {
 
     expect(resultado).toEqual({ resultado: "rechazado" })
     expect(await pieza(id)).toMatchObject({ estado: "guion_en_proceso", explicacion: RECHAZO, guion: null })
-    expect(await gastos(id)).toMatchObject([{ proveedor: "anthropic", estado: "liberado" }])
     expect(sim.voces).toHaveLength(0)
+  })
+
+  it("confirms what Claude billed for the refusal on a key of its own and keeps the round's key released", async () => {
+    const id = await crearPiezaEnProduccion()
+    simular({ rechazaEscritura: true })
+
+    await producirPieza(deps(), id)
+
+    expect(await gastos(id)).toEqual([
+      { proveedor: "anthropic", paso: "guion", estado: "liberado", estimado: 0.5, real: null },
+      { proveedor: "anthropic", paso: "guion", estado: "confirmado", estimado: COSTO_ESCRITURA, real: COSTO_ESCRITURA },
+    ])
+    // The «do not ask again» marker: released without sin_cobro, so the next run never reopens it.
+    expect((await gastosConMarca(id))[0]?.sin_cobro).toBe(false)
+  })
+
+  it("confirms what a cut answer cost and releases the round's key without the refusal marker", async () => {
+    const id = await crearPiezaEnProduccion()
+    simular({ cortaEscritura: true })
+
+    await expect(producirPieza(deps(), id)).rejects.toBeInstanceOf(RespuestaCortada)
+
+    // The key charged nothing itself (sin_cobro), so the limit counts only the bill and nothing waits for the sweep.
+    expect(await gastosConMarca(id)).toEqual([
+      { estado: "liberado", real: null, sin_cobro: true },
+      { estado: "confirmado", real: COSTO_ESCRITURA, sin_cobro: false },
+    ])
+  })
+
+  it("asks Claude again on the next run after a billed failure that was not a refusal", async () => {
+    const id = await crearPiezaEnProduccion()
+    simular({ cortaEscritura: true })
+    await expect(producirPieza(deps(), id)).rejects.toBeInstanceOf(RespuestaCortada)
+    const sim = simular()
+
+    expect(await producirPieza(deps(), id)).toEqual({ resultado: "producida" })
+
+    expect(sim.escrituras).toHaveLength(1)
+    expect((await gastosConMarca(id)).filter((g) => g.estado === "confirmado").map((g) => g.real)).toEqual([
+      0.05,
+      COSTO_ESCRITURA,
+    ])
+  })
+
+  it("confirms the script already written when the review answers out of schema", async () => {
+    const id = await crearPiezaEnProduccion()
+    simular({ revisionRota: true })
+
+    await expect(producirPieza(deps(), id)).rejects.toThrow("no tiene el formato pedido")
+
+    expect(await gastosConMarca(id)).toEqual([
+      { estado: "liberado", real: null, sin_cobro: true },
+      { estado: "confirmado", real: 0.05, sin_cobro: false },
+    ])
+  })
+
+  it("keeps the round's key reserved for Trigger's retry when Claude never answered", async () => {
+    const id = await crearPiezaEnProduccion()
+    servidor.use(http.post(URL_CLAUDE, () => HttpResponse.json({ error: "sobrecarga" }, { status: 529 })))
+
+    await expect(producirPieza(deps(), id)).rejects.toThrow()
+
+    expect(await gastosConMarca(id)).toEqual([{ estado: "reservado", real: null, sin_cobro: false }])
   })
 
   it("explains the refusal when Claude only refuses the review, after writing", async () => {
@@ -490,7 +569,11 @@ describe("producirPieza", () => {
     expect(resultado).toEqual({ resultado: "rechazado" })
     expect(sim.escrituras).toHaveLength(1)
     expect(await pieza(id)).toMatchObject({ explicacion: RECHAZO, guion: null })
-    expect((await gastos(id)).map((g) => g.estado)).toEqual(["liberado"])
+    // The script written before the refusal was paid too.
+    expect((await gastos(id)).map((g) => [g.estado, g.real])).toEqual([
+      ["liberado", null],
+      ["confirmado", 0.05],
+    ])
   })
 
   it("does not ask Claude again for a key whose reservation was released by a refusal", async () => {
@@ -503,6 +586,7 @@ describe("producirPieza", () => {
     expect(otra).toEqual({ resultado: "rechazado" })
     expect(sim.escrituras).toHaveLength(1)
     expect(await pieza(id)).toMatchObject({ explicacion: RECHAZO })
+    expect((await gastos(id)).map((g) => g.estado)).toEqual(["liberado", "confirmado"])
   })
 
   it("does nothing, and calls nobody, when the piece is no longer in production", async () => {

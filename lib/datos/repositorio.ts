@@ -187,7 +187,7 @@ export interface PedidoDeReserva {
   estimadoUsd: number
   clave: string
   ahora: string
-  /** Reopen a released key (only the voice, whose release means "refused, not charged"). */
+  /** Reopen a key released with sin_cobro (a refused voice, or a billed Claude failure confirmed on its own key). */
   reabrir?: boolean
   /** The caller's token: the reservation it gets back is its own only when `reservado_por` matches. */
   reservadoPor?: string
@@ -277,7 +277,8 @@ export async function confirmarGasto(db: Db, clave: string, realUsd: number): Pr
 
 /**
  * Releasing a reservation that is no longer `reservado` changes nothing, so it is safe to repeat. `sinCobro` only when
- * the provider refused the request: it is what lets the screen say the attempt was not charged.
+ * this key charged nothing and may be reopened: the provider refused the voice (the screen says the attempt was not
+ * charged), or Claude's billed failure was confirmed on a key of its own (`soltarParaReintentar`).
  */
 export async function liberarGasto(db: Db, clave: string, opciones: { sinCobro?: boolean } = {}): Promise<void> {
   const { error } = await db.rpc("liberar_gasto", { p_clave: clave, p_sin_cobro: opciones.sinCobro ?? false })

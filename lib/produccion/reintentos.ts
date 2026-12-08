@@ -1,6 +1,6 @@
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
-import { RechazoDeClaude, RespuestaCortada } from "@/lib/proveedores/anthropic"
+import { cobroDeFalla, RechazoDeClaude, RespuestaCortada } from "@/lib/proveedores/anthropic"
 
 /**
  * What the task's `catchError` hook answers to Trigger.dev. A configuration problem, a provider pause (payment, quota
@@ -15,4 +15,13 @@ export function decisionDeReintento(error: unknown): { skipRetrying: true } | un
     error instanceof RechazoDeClaude ||
     error instanceof RespuestaCortada
   return definitivo ? { skipRetrying: true } : undefined
+}
+
+/**
+ * The shared decision, plus any failure Claude billed (an answer that breaks the schema too): asking again would pay
+ * again for what is most likely the same answer, and the work can be retried by hand. For the tasks whose retry repeats
+ * a paid Claude call.
+ */
+export function decisionSinRepetirCobro(error: unknown): { skipRetrying: true } | undefined {
+  return decisionDeReintento(error) ?? (cobroDeFalla(error) ? { skipRetrying: true } : undefined)
 }
