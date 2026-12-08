@@ -147,6 +147,12 @@ export function cobroDeFalla(error: unknown): { uso: UsoClaude; modelo: ModeloCl
   return typeof error === "object" && error !== null ? (COBROS.get(error) ?? null) : null
 }
 
+/** What a failure of `pedirJson` was billed, in USD; 0 when Claude never answered. */
+export function costoDeFallaDeClaude(error: unknown): number {
+  const cobro = cobroDeFalla(error)
+  return cobro ? costoClaude(cobro.uso, cobro.modelo) : 0
+}
+
 /**
  * One structured call. It uses `create` and parses by hand because `parse` reads the answer before the caller can
  * look at `stop_reason`: a refusal that carries half a JSON would surface as a parsing error instead of a refusal.

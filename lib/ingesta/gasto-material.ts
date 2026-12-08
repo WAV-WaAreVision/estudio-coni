@@ -3,6 +3,7 @@ import { z } from "zod"
 import { confirmarGasto, liberarGasto, reservarGastoGeneral } from "@/lib/datos/repositorio"
 import type { DepsProcesar } from "@/lib/ingesta/procesar"
 import type { Almacen } from "@/lib/proveedores/almacen"
+import { costoDeFallaDeClaude } from "@/lib/proveedores/anthropic"
 import type { Database } from "@/lib/supabase/database.types"
 
 type Db = SupabaseClient<Database>
@@ -105,7 +106,10 @@ interface PasoPagado<T> {
   paso: string
   estimadoUsd: number
   llamar: () => Promise<{ datos: T; realUsd: number }>
-  /** What a failed call was billed (Claude bills a refusal, a cut or an unreadable answer); 0 when nothing was. */
+  /**
+   * What a failed call was billed; 0 when nothing was. Defaults to what Claude billed for the answer behind the failure
+   * (a refusal, a cut or an unreadable answer) when the provider is anthropic, and to 0 for the others.
+   */
   cobroDeFalla?: (error: unknown) => number
 }
 
@@ -124,8 +128,8 @@ async function cerrarTrasFalla(db: Db, clave: string, cobradoUsd: number): Promi
 /**
  * One paid provider call: reserve against the monthly limit, call, keep the result in the store (when the step names a
  * file) and only then confirm the real cost. The reservation key is new on every attempt: reserving an old key returns the old row, even a
- * released one, and the retry would run unmetered. A failed call releases its reservation unless the step says it was
- * billed anyway, which confirms that amount; a call that was paid for is confirmed even when keeping its result fails.
+ * released one, and the retry would run unmetered. A failed call releases its reservation unless it was billed anyway
+ * (Claude's answer behind the failure, or the step's own `cobroDeFalla`), which confirms that amount; a call that was paid for is confirmed even when keeping its result fails.
  */
 export async function pagarPaso<T>(
   ctx: ContextoDePago,
@@ -146,7 +150,8 @@ export async function pagarPaso<T>(
   try {
     resultado = await paso.llamar()
   } catch (error) {
-    await cerrarTrasFalla(db, clave, paso.cobroDeFalla?.(error) ?? 0)
+    const cobroDeFalla = paso.cobroDeFalla ?? (paso.proveedor === "anthropic" ? costoDeFallaDeClaude : () => 0)
+    await cerrarTrasFalla(db, clave, cobroDeFalla(error))
     throw error
   }
   const realUsd = redondear(resultado.realUsd)
