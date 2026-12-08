@@ -1,13 +1,16 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { BorradorRecuperado } from "@/components/borrador-recuperado"
 import { Boton } from "@/components/ui/boton"
 import { ConfirmacionEnLinea } from "@/components/ui/confirmacion-en-linea"
 import { LineaDeError } from "@/components/ui/linea-de-error"
 import { useAccion } from "@/components/use-accion"
+import { useBorrador } from "@/components/use-borrador"
 import {
   ANIO_MAXIMO,
   ANIO_MINIMO,
+  type BorradorDeFicha,
   esEnlaceWeb,
   type FichaLeida,
   LARGO_DE_AUTOR,
@@ -15,6 +18,7 @@ import {
   LARGO_DE_ENLACE,
   LARGO_DE_IDEA,
   LARGO_DE_RESUMEN,
+  leerBorradorDeFicha,
   leerEdicion,
   MAXIMO_DE_IDEAS,
   textoDeUbicacion,
@@ -75,14 +79,7 @@ function Lectura({ ficha }: { ficha: FichaLeida }) {
   )
 }
 
-interface Borrador {
-  resumen: string
-  ideas: string[]
-  citas: FichaLeida["citas"]
-  autor: string
-  anio: string
-  enlace: string
-}
+type Borrador = BorradorDeFicha
 
 function aBorrador(ficha: FichaLeida): Borrador {
   return {
@@ -106,6 +103,35 @@ export function FichaEditable({ materialId, ficha: inicial }: { materialId: stri
   const editar = useRef<HTMLButtonElement>(null)
   const cancelar = useRef<HTMLButtonElement>(null)
   const { pendiente, error, ejecutar, limpiarError } = useAccion()
+  // One draft for the whole card: the key ideas and quotes are edited by position, a key per box would drift.
+  const guardadoComoTexto = JSON.stringify(aBorrador(ficha))
+  const borradorDeLaFicha = useBorrador({
+    campo: "ficha",
+    id: materialId,
+    valor: borrador === null ? guardadoComoTexto : JSON.stringify(borrador),
+    guardado: guardadoComoTexto,
+    caja: resumen,
+  })
+
+  function usarBorrador() {
+    const recuperado = leerBorradorDeFicha(borradorDeLaFicha.usar())
+    if (recuperado === null) {
+      // Written by an older card: nothing in it can be put back safely.
+      borradorDeLaFicha.descartar()
+      return
+    }
+    setErrorDeLaFicha(null)
+    limpiarError()
+    setBorrador(recuperado)
+  }
+
+  const avisoDelBorrador = borradorDeLaFicha.recuperado ? (
+    <BorradorRecuperado
+      recuperado={borradorDeLaFicha.recuperado}
+      alUsar={usarBorrador}
+      alDescartar={borradorDeLaFicha.descartar}
+    />
+  ) : null
 
   // No dependency list: the target appears in a later render than the one that asked for it.
   useEffect(() => {
@@ -125,6 +151,7 @@ export function FichaEditable({ materialId, ficha: inicial }: { materialId: stri
   if (borrador === null) {
     return (
       <div className="grid gap-5">
+        {avisoDelBorrador}
         <Lectura ficha={ficha} />
         <Boton
           ref={editar}
@@ -163,12 +190,15 @@ export function FichaEditable({ materialId, ficha: inicial }: { materialId: stri
       return
     }
     setErrorDeLaFicha(null)
+    const enviado = JSON.stringify(actual)
     ejecutar(
       () => editarFichaAccion(leida.datos),
       () => {
         const { resumen, ideasClave, citas, fuente } = leida.datos
-        setFicha({ resumen, ideasClave, citas, fuente })
-        cerrar()
+        const guardada = { resumen, ideasClave, citas, fuente }
+        setFicha(guardada)
+        // The boxes stay editable while it saves: if she kept typing, the editor stays open with her text.
+        if (borradorDeLaFicha.limpiarSiSigue(enviado, JSON.stringify(aBorrador(guardada)))) cerrar()
       },
     )
   }
@@ -183,6 +213,7 @@ export function FichaEditable({ materialId, ficha: inicial }: { materialId: stri
         guardar(borrador)
       }}
     >
+      {avisoDelBorrador}
       <Campo id="ficha-resumen" etiqueta="Resumen">
         <textarea
           ref={resumen}
@@ -321,7 +352,10 @@ export function FichaEditable({ materialId, ficha: inicial }: { materialId: stri
           pregunta="¿Descartar lo que cambiaste?"
           confirmar="Sí, descartar"
           volver="Seguir editando"
-          alConfirmar={cerrar}
+          alConfirmar={() => {
+            borradorDeLaFicha.limpiar()
+            cerrar()
+          }}
           alVolver={() => {
             setPreguntandoDescartar(false)
             setEnfocar("cancelar")

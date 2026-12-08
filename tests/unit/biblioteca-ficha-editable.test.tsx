@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 type R = { ok: true } | { ok: false; error: string }
@@ -9,6 +9,7 @@ vi.mock("@/app/(app)/biblioteca/acciones", () => ({ editarFichaAccion }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }))
 
 import { FichaEditable } from "@/app/(app)/biblioteca/materiales/[id]/ficha-editable"
+import { TEXTOS_DEL_BORRADOR } from "@/components/borrador-recuperado"
 import {
   ANIO_MAXIMO,
   ANIO_MINIMO,
@@ -19,6 +20,7 @@ import {
   LARGO_DE_IDEA,
   LARGO_DE_RESUMEN,
 } from "@/lib/dominio/biblioteca/ficha"
+import { claveDeBorrador } from "@/lib/dominio/borrador"
 
 const ID = "11111111-2222-4333-8444-555555555555"
 const FICHA: FichaLeida = {
@@ -143,5 +145,90 @@ describe("FichaEditable", () => {
       expect(boton).toHaveTextContent("Quitar")
       expect(boton.className).toContain("w-fit")
     }
+  })
+})
+
+describe("FichaEditable, its draft (28d)", () => {
+  const CLAVE = claveDeBorrador("ficha", ID)
+
+  function editarYSalir() {
+    const primera = render(<FichaEditable materialId={ID} ficha={FICHA} />)
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }))
+    fireEvent.change(screen.getByLabelText("Resumen"), { target: { value: "Un plan mejor." } })
+    fireEvent.change(screen.getByLabelText("Idea clave 2"), { target: { value: "Dos y media" } })
+    primera.unmount()
+  }
+
+  it("offers the card she was editing while reading; «Usarlo» opens the editor with every field back", async () => {
+    editarYSalir()
+    render(<FichaEditable materialId={ID} ficha={FICHA} />)
+    await screen.findByText(TEXTOS_DEL_BORRADOR.recuperado)
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DEL_BORRADOR.usar }))
+    expect(screen.getByLabelText("Resumen")).toHaveValue("Un plan mejor.")
+    expect(screen.getByLabelText("Idea clave 2")).toHaveValue("Dos y media")
+    expect(screen.getByLabelText("Resumen")).toHaveFocus()
+    expect(editarFichaAccion).not.toHaveBeenCalled()
+  })
+
+  it("clears the draft once the card is saved", async () => {
+    editarYSalir()
+    render(<FichaEditable materialId={ID} ficha={FICHA} />)
+    await screen.findByText(TEXTOS_DEL_BORRADOR.recuperado)
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DEL_BORRADOR.usar }))
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }))
+    await screen.findByRole("button", { name: "Editar" })
+    expect(editarFichaAccion).toHaveBeenCalled()
+    expect(window.localStorage.getItem(CLAVE)).toBeNull()
+  })
+
+  it("keeps what she typed while it saved as the draft, and the editor open", async () => {
+    let soltar: (resultado: R) => void = () => undefined
+    editarFichaAccion.mockImplementationOnce(
+      () =>
+        new Promise<R>((resolver) => {
+          soltar = resolver
+        }),
+    )
+    render(<FichaEditable materialId={ID} ficha={FICHA} />)
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }))
+    fireEvent.change(screen.getByLabelText("Resumen"), { target: { value: "Un plan mejor." } })
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }))
+    fireEvent.change(screen.getByLabelText("Resumen"), { target: { value: "Un plan mucho mejor." } })
+    await act(async () => soltar({ ok: true }))
+    expect(screen.getByLabelText("Resumen")).toHaveValue("Un plan mucho mejor.")
+    const guardado = JSON.parse(window.localStorage.getItem(CLAVE) ?? "null")
+    expect(JSON.parse(guardado.texto)).toMatchObject({ resumen: "Un plan mucho mejor." })
+    expect(JSON.parse(guardado.base)).toMatchObject({ resumen: "Un plan mejor." })
+  })
+
+  it("keeps the draft when the save fails", async () => {
+    editarFichaAccion.mockResolvedValueOnce({ ok: false, error: "No pude guardar la ficha." })
+    render(<FichaEditable materialId={ID} ficha={FICHA} />)
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }))
+    fireEvent.change(screen.getByLabelText("Resumen"), { target: { value: "Un plan mejor." } })
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }))
+    expect(await screen.findByText("No pude guardar la ficha.")).toBeInTheDocument()
+    window.dispatchEvent(new Event("pagehide"))
+    expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
+  })
+
+  it("forgets the draft when she confirms «Sí, descartar»", () => {
+    render(<FichaEditable materialId={ID} ficha={FICHA} />)
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }))
+    fireEvent.change(screen.getByLabelText("Resumen"), { target: { value: "Un plan mejor." } })
+    window.dispatchEvent(new Event("pagehide"))
+    expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }))
+    fireEvent.click(screen.getByRole("button", { name: "Sí, descartar" }))
+    expect(window.localStorage.getItem(CLAVE)).toBeNull()
+  })
+
+  it("throws away a draft that no longer reads as a card", async () => {
+    window.localStorage.setItem(CLAVE, JSON.stringify({ texto: "no es una ficha", en: Date.now(), base: "" }))
+    render(<FichaEditable materialId={ID} ficha={FICHA} />)
+    await screen.findByText(TEXTOS_DEL_BORRADOR.recuperado)
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DEL_BORRADOR.usar }))
+    expect(screen.queryByLabelText("Resumen")).toBeNull()
+    expect(window.localStorage.getItem(CLAVE)).toBeNull()
   })
 })
