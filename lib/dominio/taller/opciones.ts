@@ -1,3 +1,4 @@
+import { ANTES, DESPUES } from "@/lib/dominio/revision"
 import {
   type Enfoque,
   FORMATOS_DEL_TALLER,
@@ -70,7 +71,11 @@ export const MOTIVO = {
 } as const
 
 const PACIENTES = /\b(?:mi|mis|una|un|la|el)\s+pacientes?\b/i
-const CIFRA = /\d+(?:[.,]\d+)?\s*%?/g
+// A number with thousands grouped by a point or a space («1.000», «1 000») or with decimals by either mark.
+const NUMERO = "\\d{1,3}(?:[. \\u00A0\\u202F]\\d{3})+(?:,\\d+)?|\\d+(?:[.,]\\d+)?"
+const MILES = /^\d{1,3}(?:[. \u00A0\u202F]\d{3})+(?:,\d+)?$/u
+const PROPORCION = new RegExp(`${ANTES}(${NUMERO})\\s+de\\s+cada\\s+(${NUMERO})${DESPUES}`, "giu")
+const CIFRA = new RegExp(`${ANTES}(${NUMERO})${DESPUES}(\\s*%)?`, "gu")
 
 const esRed = (valor: string): valor is RedDelTaller => (REDES_DEL_TALLER as readonly string[]).includes(valor)
 const esFormato = (valor: string): valor is FormatoDelTaller =>
@@ -94,14 +99,32 @@ function tramos(texto: string): Set<string> {
   return salida
 }
 
-/** A one-digit count («3 señales») is wording; any longer number, decimal or percentage must come from a source. */
-function cifrasSinFuente(texto: string, fuentes: string): boolean {
-  for (const encontrada of texto.matchAll(CIFRA)) {
-    const cifra = encontrada[0].replace(/\s*%$/, "").trim()
-    if (/^\d$/.test(cifra) && !encontrada[0].includes("%")) continue
-    if (!fuentes.includes(cifra)) return true
+function valorDe(numero: string): string {
+  const sinMiles = MILES.test(numero) ? numero.replace(/[. \u00A0\u202F]/gu, "") : numero
+  return String(Number(sinMiles.replace(",", ".")))
+}
+
+/** Every figure in `texto` as a comparable key: «1.000» and «1000» are one, «10%» and «10» are two, «1 de cada 5» is «1/5». */
+function cifras(texto: string): { clave: string; esPalabra: boolean }[] {
+  const salida: { clave: string; esPalabra: boolean }[] = []
+  const resto = texto.replace(PROPORCION, (_todo, parte: string, total: string) => {
+    salida.push({ clave: `${valorDe(parte)}/${valorDe(total)}`, esPalabra: false })
+    return " "
+  })
+  for (const [, numero = "", porcentaje] of resto.matchAll(CIFRA)) {
+    const valor = valorDe(numero)
+    salida.push({
+      clave: porcentaje ? `${valor}%` : valor,
+      esPalabra: !porcentaje && /^\d$/.test(numero),
+    })
   }
-  return false
+  return salida
+}
+
+/** A one-digit count («3 señales») is wording; any other number, decimal, percentage or ratio must come from a source. */
+function cifrasSinFuente(texto: string, fuentes: string): boolean {
+  const deFuentes = new Set(cifras(fuentes).map((c) => c.clave))
+  return cifras(texto).some((c) => !c.esPalabra && !deFuentes.has(c.clave))
 }
 
 function nombraSinCitar(

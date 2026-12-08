@@ -103,6 +103,45 @@ describe("revisarOpciones", () => {
     expect(r?.visible).toBe(true)
   })
 
+  describe("figures", () => {
+    const conTexto = (texto: string) => CANDIDATAS.map((c) => (c.id === "f1" ? { ...c, texto } : c))
+
+    it("handles a smaller percentage when the source only says a larger one: «10%» is not «100%»", () => {
+      const [r] = revisar([opcion({ gancho: "Un 10% lo vive" })], conTexto("El 100% de las personas lo reporta"))
+      expect(r).toMatchObject({ visible: false, motivoRechazo: MOTIVO.cifra })
+    })
+
+    it("handles a bare number when the source says it as a percentage: «10» is not «10%»", () => {
+      const [r] = revisar([opcion({ gancho: "Son 10 las que lo viven" })], conTexto("El 10% lo reporta"))
+      expect(r).toMatchObject({ visible: false, motivoRechazo: MOTIVO.cifra })
+    })
+
+    it("handles «1 de cada 5» when no source has it: a ratio is a figure even with single digits", () => {
+      const [r] = revisar([opcion({ gancho: "1 de cada 5 personas lo vive" })])
+      expect(r).toMatchObject({ visible: false, motivoRechazo: MOTIVO.cifra })
+    })
+
+    it("accepts «1 de cada 5» when a cited source says it", () => {
+      const [r] = revisar([opcion({ gancho: "1 de cada 5 personas lo vive" })], conTexto("Afecta a 1 de cada 5 personas"))
+      expect(r?.visible).toBe(true)
+    })
+
+    it("accepts «1.000 personas» when the source writes «1000 personas»", () => {
+      const [r] = revisar([opcion({ gancho: "Más de 1.000 personas lo dicen" })], conTexto("Se encuestó a 1000 personas"))
+      expect(r?.visible).toBe(true)
+    })
+
+    it("accepts «el 10%» when the source writes «10 %»", () => {
+      const [r] = revisar([opcion({ gancho: "Solo el 10% lo nota" })], conTexto("Apenas un 10 % lo nota"))
+      expect(r?.visible).toBe(true)
+    })
+
+    it("accepts a decimal comma when the source writes a decimal point", () => {
+      const [r] = revisar([opcion({ gancho: "Un 2,5% lo nota" })], conTexto("Un 2.5% lo nota"))
+      expect(r?.visible).toBe(true)
+    })
+  })
+
   it("accepts one author when the topics have only one", () => {
     const soloAna = CANDIDATAS.filter((c) => c.autor === "Ana Pérez")
     const [r] = revisar(

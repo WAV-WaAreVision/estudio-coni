@@ -338,8 +338,8 @@ export const MAXIMO_GANCHO_LINKEDIN = 140
 const MAXIMO_LINEAS_DE_GANCHO = 2
 
 // `\b` only knows ASCII letters, so "está" or "podís" would never end at a boundary: these look at letters instead.
-const ANTES = "(?<![\\p{L}\\p{N}_])"
-const DESPUES = "(?![\\p{L}\\p{N}_])"
+export const ANTES = "(?<![\\p{L}\\p{N}_])"
+export const DESPUES = "(?![\\p{L}\\p{N}_])"
 const patron = (fuente: string, banderas = "giu") => new RegExp(fuente, banderas)
 
 // A hashtag starts a word: a number sign inside a word or standing alone is not one.
