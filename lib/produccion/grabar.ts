@@ -9,6 +9,7 @@ import {
   leerGasto,
   leerPieza,
   leerProduccion,
+  leerReservasAbiertasDeVideo,
   leerSecreto,
   liberarGasto,
   reservarGastoFirmado,
@@ -398,6 +399,13 @@ async function ponerLaVoz(contexto: Contexto): Promise<void> {
   await escribir(contexto, { tipo: "voz_lista", audioId: voz.audioId })
 }
 
+async function confirmarReservasAnteriores(contexto: Contexto): Promise<void> {
+  const { db } = contexto.deps
+  for (const abierta of await leerReservasAbiertasDeVideo(db, contexto.fila.id)) {
+    await confirmarGasto(db, abierta.clave, abierta.estimado_usd)
+  }
+}
+
 /** The video is signed work (spec 2026-11-02, D1): the month's limit never stops it. */
 function reservarElVideo(contexto: Contexto): Promise<FilaDeGasto> {
   return reservarGastoFirmado(contexto.deps.db, {
@@ -442,10 +450,17 @@ async function avanzar(contexto: Contexto): Promise<ResultadoGrabacion> {
     video = { estado: "pendiente" }
   } else {
     // In render, a stored id is this attempt's own render (entering en_render clears it), so the reservation comes
-    // back as it is. A piece subtitling reads a render an earlier attempt already paid for: reserving again under the
-    // new attempt's key would count the video twice in the month (issue 144). It only finds this attempt's own
-    // reservation, left open by a run that died between delivering the render and confirming it.
-    gasto = enRender ? await reservarElVideo(contexto) : await leerGasto(db, contexto.clave)
+    // back as it is. A piece subtitling reads a render that was already paid for: reserving again under the new
+    // attempt's key would count the video twice in the month (issue 144). It looks up this attempt's own reservation,
+    // left open by a run that died between delivering the render and confirming it. Without one, the render belongs to
+    // an earlier attempt, and any reservation that attempt left open is confirmed now at its estimate: a Regrabar
+    // before the sweep would clear render_id, and the sweep would then release a render that HeyGen charged.
+    if (enRender) {
+      gasto = await reservarElVideo(contexto)
+    } else {
+      gasto = await leerGasto(db, contexto.clave)
+      if (gasto === null) await confirmarReservasAnteriores(contexto)
+    }
     // A stored render may have finished while the run was away: read it before waiting for a callback that went to
     // another run's token.
     video = await leerVideo({ clave: contexto.llave, videoId })
