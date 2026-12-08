@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { EditorDePaginaDeIa, type VersionParaMostrar } from "@/app/(app)/ajustes/pagina-de-ia/editor-de-pagina-de-ia"
+import { TEXTOS_DEL_BORRADOR } from "@/components/borrador-recuperado"
 import type { Resultado } from "@/lib/acciones/resultado"
+import { claveDeBorrador } from "@/lib/dominio/borrador"
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
 
@@ -226,5 +228,88 @@ describe("EditorDePaginaDeIa on a computer (issue 103)", () => {
     expect(within(panel).getByRole("heading", { name: "Versiones" })).toBeInTheDocument()
     expect(within(panel).getByRole("heading", { name: "Para tu bio" })).toBeInTheDocument()
     expect(principal.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+describe("EditorDePaginaDeIa, the page's draft (28d)", () => {
+  const CLAVE = claveDeBorrador("pagina-de-ia", "transparencia")
+  const SUYO = `${BORRADOR} Con mis palabras.`
+
+  function montar(publicar: Publicar = async () => ({ ok: true, version: 1 })) {
+    const accion = vi.fn<Publicar>(publicar)
+    const vista = render(
+      <EditorDePaginaDeIa
+        publicada={null}
+        inicial={BORRADOR}
+        esPropuesta
+        historial={[]}
+        lineaParaLaBio={LINEA}
+        publicar={accion}
+        volverA={vi.fn<VolverA>()}
+      />,
+    )
+    return { accion, ...vista }
+  }
+  const botonPublicar = () => screen.getByRole("button", { name: "Publicar" })
+
+  it("brings back the page she was writing; «Usarlo» fills the box without publishing", async () => {
+    const primera = montar()
+    fireEvent.change(editor(), { target: { value: SUYO } })
+    primera.unmount()
+    expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
+
+    const { accion } = montar()
+    await screen.findByText(TEXTOS_DEL_BORRADOR.recuperado)
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS_DEL_BORRADOR.usar }))
+    expect(editor()).toHaveValue(SUYO)
+    expect(accion).not.toHaveBeenCalled()
+  })
+
+  it("keeps the draft when publishing fails and clears it once it is published", async () => {
+    const { accion } = montar(async () => ({ ok: false, error: "No pude publicar." }))
+    fireEvent.change(editor(), { target: { value: SUYO } })
+    fireEvent.change(screen.getByLabelText("¿Por qué lo cambias?"), { target: { value: "Más claro" } })
+    fireEvent.click(botonPublicar())
+    expect(await screen.findByText("No pude publicar.")).toBeInTheDocument()
+    window.dispatchEvent(new Event("pagehide"))
+    expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
+
+    await waitFor(() => expect(botonPublicar()).not.toHaveAttribute("aria-busy"))
+    accion.mockResolvedValueOnce({ ok: true, version: 1 })
+    fireEvent.click(botonPublicar())
+    expect(await screen.findByText("Publicaste la versión 1.")).toBeInTheDocument()
+    expect(window.localStorage.getItem(CLAVE)).toBeNull()
+  })
+
+  it("keeps what she typed while it published as a draft on the published text", async () => {
+    let responder: (respuesta: Resultado<{ version: number }>) => void = () => {}
+    montar(
+      () =>
+        new Promise((resolver) => {
+          responder = resolver
+        }),
+    )
+    fireEvent.change(editor(), { target: { value: SUYO } })
+    fireEvent.change(screen.getByLabelText("¿Por qué lo cambias?"), { target: { value: "Más claro" } })
+    fireEvent.click(botonPublicar())
+    fireEvent.change(editor(), { target: { value: `${SUYO} Y algo más.` } })
+    await act(async () => responder({ ok: true, version: 1 }))
+    expect(await screen.findByText("Publicaste la versión 1.")).toBeInTheDocument()
+    expect(JSON.parse(window.localStorage.getItem(CLAVE) ?? "null")).toMatchObject({
+      texto: `${SUYO} Y algo más.`,
+      base: SUYO,
+    })
+  })
+
+  it("forgets her unsaved edits once she goes back to an old version", async () => {
+    conVersiones()
+    fireEvent.change(editor(), { target: { value: `${VIGENTE.texto} Cambio a medias.` } })
+    window.dispatchEvent(new Event("pagehide"))
+    expect(window.localStorage.getItem(CLAVE)).not.toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: "Volver a esta" }))
+    expect(await screen.findByText(/^Volviste al texto de la versión 1/)).toBeInTheDocument()
+    expect(editor()).toHaveValue(PRIMERA.texto)
+    expect(window.localStorage.getItem(CLAVE)).toBeNull()
   })
 })

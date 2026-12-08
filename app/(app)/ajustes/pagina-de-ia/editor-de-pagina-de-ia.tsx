@@ -2,6 +2,7 @@
 
 import { Check } from "@phosphor-icons/react"
 import { useId, useRef, useState } from "react"
+import { BorradorRecuperado } from "@/components/borrador-recuperado"
 import { FORMULARIO_Y_PANEL } from "@/components/pagina-en-columnas"
 import { Seccion } from "@/components/seccion"
 import { TextoEnParrafos } from "@/components/texto-en-parrafos"
@@ -12,6 +13,7 @@ import { LineaDeEstado } from "@/components/ui/linea-de-estado"
 import { Panel } from "@/components/ui/panel"
 import { useAccion } from "@/components/use-accion"
 import { useAutoAlto } from "@/components/use-auto-alto"
+import { useBorrador } from "@/components/use-borrador"
 import type { Resultado } from "@/lib/acciones/resultado"
 import { LARGO_MAXIMO_TRANSPARENCIA, LARGO_MINIMO_TRANSPARENCIA, largoDeTexto } from "@/lib/transparencia/texto"
 
@@ -59,6 +61,14 @@ export function EditorDePaginaDeIa({
   const vuelta = useAccion()
   const caja = useRef<HTMLTextAreaElement>(null)
   useAutoAlto(caja, texto)
+  // One page per account: its id is fixed.
+  const borradorDelTexto = useBorrador({
+    campo: "pagina-de-ia",
+    id: "transparencia",
+    valor: texto,
+    guardado: inicial,
+    caja,
+  })
   const idDelContador = useId()
   const idDeLaRazon = useId()
 
@@ -94,6 +104,7 @@ export function EditorDePaginaDeIa({
       () => volverA(version.version),
       (resultado) => {
         // The old text is now the published one, so the editor starts from it (her unsaved edits are replaced).
+        borradorDelTexto.limpiar()
         setTexto(version.texto)
         setAvisoDeVuelta(
           `Volviste al texto de la versión ${version.version}: ahora es la versión ${resultado.version}.`,
@@ -132,15 +143,25 @@ export function EditorDePaginaDeIa({
               setAviso(null)
               setAvisoDeVuelta(null)
               vuelta.limpiarError()
+              const enviado = texto
               publicacion.ejecutar(
-                () => publicar(texto, motivo),
+                () => publicar(enviado, motivo),
                 (resultado) => {
+                  // The box stays editable while it publishes: what she typed since stays as the draft.
+                  borradorDelTexto.limpiarSiSigue(enviado)
                   setMotivo("")
                   setAviso(`Publicaste la versión ${resultado.version}.`)
                 },
               )
             }}
           >
+            {borradorDelTexto.recuperado ? (
+              <BorradorRecuperado
+                recuperado={borradorDelTexto.recuperado}
+                alUsar={() => setTexto(borradorDelTexto.usar())}
+                alDescartar={borradorDelTexto.descartar}
+              />
+            ) : null}
             <label className="grid gap-2">
               <span className="text-meta font-semibold">Texto de la página</span>
               <textarea
