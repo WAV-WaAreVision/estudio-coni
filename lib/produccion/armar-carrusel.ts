@@ -36,10 +36,16 @@ import { claveIdempotencia, hashTexto, hashTextoDeCarrusel, puedeArmar } from "@
 import { ajenoDelRespaldo } from "@/lib/dominio/respaldo"
 import { pideLineasDeAyuda, revisarCarrusel } from "@/lib/dominio/revision"
 import { type Almacen, claveLaminaDeCarrusel, clavePdfDeCarrusel } from "@/lib/proveedores/almacen"
-import { acortarLaminas, costoClaude, MODELO_POR_TAREA, RechazoDeClaude } from "@/lib/proveedores/anthropic"
+import {
+  acortarLaminas,
+  costoClaude,
+  costoDeFallaDeClaude,
+  MODELO_POR_TAREA,
+  RechazoDeClaude,
+} from "@/lib/proveedores/anthropic"
 import type { Notificador } from "@/lib/proveedores/avisos"
 import type { Database } from "@/lib/supabase/database.types"
-import { aCuatroDecimales, ESTIMADO_ACORTAR_CLAUDE_USD, piezaCambio } from "./comun"
+import { aCuatroDecimales, confirmarCobroDeFalla, ESTIMADO_ACORTAR_CLAUDE_USD, piezaCambio } from "./comun"
 
 export interface DepsArmado {
   /** A `service_role` client: the database functions keep the gates on everything it writes. */
@@ -153,8 +159,9 @@ async function acortar(deps: DepsArmado, fila: FilaDePieza, version: VersionDeCa
     clave,
     ahora: deps.ahora(),
   })
-  // A refusal released it before: asking again would only be refused again, and cost money. A confirmed one means
-  // Claude already answered and the save failed: asking again would pay twice for the one shortening.
+  // A refusal released it before (what it cost was confirmed on a key of its own): asking again would only be refused
+  // again, and cost money. A confirmed one means Claude already answered and the save failed: asking again would pay
+  // twice for the one shortening.
   if (gasto.estado !== "reservado") {
     if (gasto.estado === "confirmado") {
       await deps.avisos.aWav(
@@ -176,6 +183,14 @@ async function acortar(deps: DepsArmado, fila: FilaDePieza, version: VersionDeCa
       largas,
     })
   } catch (error) {
+    // Billed or not, the key keeps its meaning: released after a refusal (never asked again), reserved for the retry.
+    await confirmarCobroDeFalla(db, {
+      piezaId: fila.id,
+      paso: "carrusel",
+      clave,
+      usd: costoDeFallaDeClaude(error),
+      ahora: deps.ahora(),
+    })
     if (!(error instanceof RechazoDeClaude)) throw error
     await liberarGasto(db, clave)
     return devolver(deps, fila, version, textoMuyLarga(largas))

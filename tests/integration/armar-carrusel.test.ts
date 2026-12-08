@@ -83,6 +83,26 @@ async function firmarDeNuevo(id: string) {
 
 beforeEach(sinLimiteFijado)
 
+// 1000 tokens in and 100 out on Opus: 0.006 USD.
+const RESPUESTA_DE_ACORTADO = {
+  id: "msg_prueba",
+  type: "message",
+  role: "assistant",
+  model: "claude-opus-5-5",
+  content: [{ type: "text", text: JSON.stringify({ laminas: [{ numero: 4, texto: "No ve cómo cambia tu voz." }] }) }],
+  stop_reason: "end_turn",
+  stop_sequence: null,
+  usage: { input_tokens: 1000, output_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
+}
+
+async function gastosDelCarrusel(id: string) {
+  const { rows } = await pool.query(
+    "select estado, real_usd::float8 as real from public.gastos where pieza_id = $1 and paso = 'carrusel' order by id",
+    [id],
+  )
+  return rows
+}
+
 describe("armarCarrusel", () => {
   it("renders the signed version, uploads one PNG per slide and the PDF, and puts the piece at gate 2", async () => {
     const id = await carrusel()
@@ -248,6 +268,48 @@ describe("armarCarrusel", () => {
     expect(await armarCarrusel(reintento.deps, id)).toEqual({ resultado: "muy_largo" })
     expect(cuerpos).toHaveLength(1)
     expect(reintento.avisos.aWavEnviados.map((a) => a.asunto)).toEqual(["Se perdió un acortado pagado de un carrusel"])
+  })
+
+  it("confirms what a refused shortening cost on a key of its own and sends the version back to gate 1", async () => {
+    const id = await carrusel()
+    let pedidos = 0
+    servidor.use(
+      http.post("https://api.anthropic.com/v1/messages", () => {
+        pedidos += 1
+        return HttpResponse.json({ ...RESPUESTA_DE_ACORTADO, content: [], stop_reason: "refusal" })
+      }),
+    )
+
+    expect(await armarCarrusel(doble([{ tipo: "desborda", laminas: [3] }]).deps, id)).toEqual({
+      resultado: "muy_largo",
+    })
+
+    expect(pedidos).toBe(1)
+    expect(await gastosDelCarrusel(id)).toEqual([
+      { estado: "liberado", real: null },
+      { estado: "confirmado", real: 0.006 },
+    ])
+  })
+
+  it("confirms what an answer without the slides asked for cost and leaves the reservation for the retry", async () => {
+    const id = await carrusel()
+    servidor.use(
+      http.post("https://api.anthropic.com/v1/messages", () =>
+        HttpResponse.json({
+          ...RESPUESTA_DE_ACORTADO,
+          content: [{ type: "text", text: JSON.stringify({ laminas: [{ numero: 9, texto: "Otra." }] }) }],
+        }),
+      ),
+    )
+
+    await expect(armarCarrusel(doble([{ tipo: "desborda", laminas: [3] }]).deps, id)).rejects.toThrow(
+      "Claude no devolvió las láminas que pedí acortar.",
+    )
+
+    expect(await gastosDelCarrusel(id)).toEqual([
+      { estado: "reservado", real: null },
+      { estado: "confirmado", real: 0.006 },
+    ])
   })
 
   it("never pays Claude twice for one version when Reintentar starts a new attempt after a failed save", async () => {
