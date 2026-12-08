@@ -1,6 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { type ComunPresentado, ESQUEMA_COMUN, presentarComun } from "@/lib/dominio/taller/comun"
+import { z } from "zod"
+import type { CatalogoDePilares } from "@/lib/dominio/pilares"
+import { type ComunCrudo, type ComunPresentado, ESQUEMA_COMUN, presentarComun } from "@/lib/dominio/taller/comun"
 import { lineaDeRechazadas, type NivelDeEvidencia } from "@/lib/dominio/taller/opciones"
+import {
+  aprendizajeParaOrdenar,
+  type CombinacionRegistrada,
+  ESTADOS_DE_IDEA,
+  type IdeaDelMotor,
+  type OpcionRegistrada,
+  ordenarOpciones,
+} from "@/lib/dominio/taller/perfil"
 import { ESTADOS_DE_RONDA, type EstadoDeRonda, rondaEnCurso, rondaReintentable } from "@/lib/dominio/taller/rondas"
 import {
   ENFOQUES,
@@ -14,7 +24,9 @@ import {
   REDES_DEL_TALLER,
   type RedDelTaller,
 } from "@/lib/dominio/taller/seleccion"
+import type { ParPosible, Sugerencia, TemaParaSugerir } from "@/lib/dominio/taller/sugerencias"
 import type { Database } from "@/lib/supabase/database.types"
+import { leerPorRangos, leerTodas } from "./paginas"
 
 type Db = SupabaseClient<Database>
 
@@ -167,4 +179,233 @@ export async function leerCombinacion(db: Db, id: string, ahora: number): Promis
       ideaOrigen: data.idea_origen,
     },
   }
+}
+
+/**
+ * The combination with each round's options in the order she tends to keep, learned from her other combinations
+ * (Claude's order while she has fewer than 5 reactions). Display only: `orden` is not touched. The history (every
+ * combination) is read only when some round has options to order: a waiting round polls this screen.
+ */
+export async function leerCombinacionOrdenada(db: Db, id: string, ahora: number): Promise<CombinacionDelTaller | null> {
+  const combinacion = await leerCombinacion(db, id, ahora)
+  if (!combinacion?.rondas.some((ronda) => ronda.opciones.length > 0)) return combinacion
+  const aprendizaje = aprendizajeParaOrdenar(await leerHistorialDelTaller(db), id)
+  return {
+    ...combinacion,
+    rondas: combinacion.rondas.map((ronda) => ({ ...ronda, opciones: ordenarOpciones(ronda.opciones, aprendizaje) })),
+  }
+}
+
+const PROPUESTAS = ["coni", "sugerencia"] as const
+const FUERZAS = ["alta", "media", "baja"] as const
+/**
+ * `creada_en` as PostgREST sends a timestamptz. Validated because the balance reads it with `Date.parse`, and a value it
+ * cannot parse would silently leave the combination out of the month.
+ */
+const Instante = z.iso.datetime({ offset: true })
+
+/** Every Taller combination with its visible options and her reactions: what the profile learns from. */
+export async function leerHistorialDelTaller(db: Db): Promise<CombinacionRegistrada[]> {
+  const filas = await leerTodas("las combinaciones del taller", (despuesDe, limite) => {
+    const consulta = db
+      .from("combinaciones")
+      .select(
+        "id, temas, propuesta_por, creada_en, rondas_taller(opciones_taller(enfoque, visible, reaccion, motivo_descarte))",
+      )
+    return (despuesDe === null ? consulta : consulta.gt("id", despuesDe)).order("id").limit(limite)
+  })
+  return filas.map((c) => ({
+    id: c.id,
+    temas: c.temas,
+    propuestaPor: deLista(PROPUESTAS, c.propuesta_por, "combinaciones.propuesta_por"),
+    creadaEn: Instante.parse(c.creada_en),
+    opciones: c.rondas_taller.flatMap((r) =>
+      r.opciones_taller.flatMap((o): OpcionRegistrada[] =>
+        o.visible
+          ? [
+              {
+                enfoque: deLista(ENFOQUES, o.enfoque, "opciones_taller.enfoque"),
+                reaccion: deListaONulo(REACCIONES, o.reaccion, "opciones_taller.reaccion"),
+                motivo: deListaONulo(MOTIVOS_DE_DESCARTE, o.motivo_descarte, "opciones_taller.motivo_descarte"),
+              },
+            ]
+          : [],
+      ),
+    ),
+  }))
+}
+
+/** The weekly engine's ideas with their theory's topics (the engine informs pairs at half weight). */
+export async function leerIdeasDelMotor(db: Db): Promise<IdeaDelMotor[]> {
+  const filas = await leerTodas("las ideas del motor", (despuesDe, limite) => {
+    const consulta = db.from("ideas").select("id, estado, fijada_en, teorias!inner(temas)").eq("origen", "motor")
+    return (despuesDe === null ? consulta : consulta.gt("id", despuesDe)).order("id").limit(limite)
+  })
+  return filas.map((f) => ({
+    temas: f.teorias.temas,
+    estado: deLista(ESTADOS_DE_IDEA, f.estado, "ideas.estado"),
+    fijada: f.fijada_en !== null,
+  }))
+}
+
+/**
+ * Live topics with their pillars per network (layers and retired pillars out). Two flat reads instead of an embed:
+ * `tema_pilares` points to `categorias` through a composite key, and its rows can pass max_rows.
+ */
+export async function leerTemasParaSugerir(db: Db, catalogo: CatalogoDePilares): Promise<Map<string, TemaParaSugerir>> {
+  const [temas, filas] = await Promise.all([
+    leerTodas("los temas para sugerir", (despuesDe, limite) => {
+      const consulta = db.from("temas").select("id, nombre").is("fusionado_en", null)
+      return (despuesDe === null ? consulta : consulta.gt("id", despuesDe)).order("id").limit(limite)
+    }),
+    leerPorRangos("los pilares de los temas", (desde, hasta) =>
+      db
+        .from("tema_pilares")
+        .select("tema_id, pilar_id, red, fuerza")
+        .eq("es_capa", false)
+        .order("tema_id")
+        .order("pilar_id")
+        .range(desde, hasta),
+    ),
+  ])
+  const pilares = new Map(catalogo.map((p) => [p.id, p]))
+  const porTema = new Map<string, ComunCrudo["pilares"]>()
+  for (const fila of filas) {
+    const pilar = pilares.get(fila.pilar_id)
+    if (!pilar?.activa) continue
+    porTema.set(fila.tema_id, [
+      ...(porTema.get(fila.tema_id) ?? []),
+      {
+        temaId: fila.tema_id,
+        slug: pilar.slug,
+        nombre: pilar.nombre,
+        red: deLista(REDES_DEL_TALLER, fila.red, "tema_pilares.red"),
+        fuerza: deListaONulo(FUERZAS, fila.fuerza, "tema_pilares.fuerza"),
+      },
+    ])
+  }
+  return new Map(
+    temas.map((t) => [
+      t.id,
+      { nombre: t.nombre, pilares: porTema.get(t.id) ?? [], interes: null, territorioNuevo: null },
+    ]),
+  )
+}
+
+/** Each merged topic with the one that absorbed it (`fusionado_en`): the balance counts old combinations there. */
+export async function leerFusiones(db: Db): Promise<Map<string, string>> {
+  const filas = await leerTodas("los temas fusionados", (despuesDe, limite) => {
+    const consulta = db.from("temas").select("id, fusionado_en").not("fusionado_en", "is", null)
+    return (despuesDe === null ? consulta : consulta.gt("id", despuesDe)).order("id").limit(limite)
+  })
+  return new Map(filas.flatMap((f) => (f.fusionado_en === null ? [] : [[f.id, f.fusionado_en] as const])))
+}
+
+/**
+ * Every pair of live topics with at least one author (`taller_pares`), page by page. 46 topics make 1035 pairs and
+ * PostgREST caps an answer at max_rows (1000), so it pages like `lib/motor/datos.ts:83`: `.rpc(...)` then
+ * `.order("a").order("b")` (a stable order over the function's table) and `.range(desde, hasta)`. Never one call.
+ */
+export async function leerPares(db: Db): Promise<ParPosible[]> {
+  const filas = await leerPorRangos("los pares de temas", (desde, hasta) =>
+    db.rpc("taller_pares", { p_minimo_autores: 1 }).order("a").order("b").range(desde, hasta),
+  )
+  return filas.map((f) => ({ a: f.a, b: f.b, puente: f.puente, autoresComunes: f.autores_comunes }))
+}
+
+/**
+ * Pairs she answered «No me interesa», any week, one entry per discard: `sugerir` never offers them again and
+ * `aprender` counts each one against its pair (`Historial.sugerenciasDescartadas`).
+ */
+export async function leerSugerenciasDescartadas(db: Db): Promise<[string, string][]> {
+  const filas = await leerTodas("las sugerencias descartadas", (despuesDe, limite) => {
+    const consulta = db.from("taller_sugerencias").select("id, temas").eq("estado", "descartada")
+    return (despuesDe === null ? consulta : consulta.gt("id", despuesDe)).order("id").limit(limite)
+  })
+  return filas.flatMap((f): [string, string][] => {
+    const [a, b] = f.temas
+    return a && b ? [[a, b]] : []
+  })
+}
+
+export interface TemaDeSugerencia {
+  id: string
+  nombre: string
+}
+
+export interface SugerenciaDelTaller {
+  id: string
+  /** In alphabetical order of their names. */
+  temas: [TemaDeSugerencia, TemaDeSugerencia]
+  razon: string
+  exploracion: boolean
+}
+
+/**
+ * The current week's suggestions: `hay` says whether the week was already computed (even if she discarded every one),
+ * `nuevas` are the ones still open, by score (then id) with the exploration last. The week comes from `semana_del_taller()`, the
+ * same clock `guardar_sugerencias` files them under.
+ */
+export async function leerSugerenciasDeLaSemana(db: Db): Promise<{ hay: boolean; nuevas: SugerenciaDelTaller[] }> {
+  const { data: semana, error: errorSemana } = await db.rpc("semana_del_taller")
+  if (errorSemana) throw fallo("No pude saber qué semana es", errorSemana)
+  const { data, error } = await db
+    .from("taller_sugerencias")
+    .select("id, temas, razon, exploracion, estado, puntaje")
+    .eq("semana", semana)
+    // A tie in score keeps this order (`toSorted` is stable), so the same week always shows the same way.
+    .order("id")
+    // The panel reads the week, stores it and reads it again in one render. Next memoizes identical GETs within a
+    // render, so the second read would answer the first one's empty list; a fetch with its own signal is never deduped.
+    .abortSignal(new AbortController().signal)
+  if (error) throw fallo("No pude leer las sugerencias de la semana", error)
+  const abiertas = data.filter((s) => s.estado === "nueva")
+  const ids = [...new Set(abiertas.flatMap((s) => s.temas))]
+  // A merged topic has no name here, so its suggestion drops instead of offering a topic she no longer has.
+  const { data: temas, error: errorTemas } =
+    ids.length === 0
+      ? { data: [], error: null }
+      : await db.from("temas").select("id, nombre").in("id", ids).is("fusionado_en", null)
+  if (errorTemas) throw fallo("No pude leer los temas de las sugerencias", errorTemas)
+  const nombres = new Map(temas.map((t) => [t.id, t.nombre]))
+  return {
+    hay: data.length > 0,
+    nuevas: abiertas
+      .toSorted((a, b) => Number(a.exploracion) - Number(b.exploracion) || b.puntaje - a.puntaje)
+      .flatMap((s): SugerenciaDelTaller[] => {
+        const [a, b] = s.temas
+          .flatMap((id) => {
+            const nombre = nombres.get(id)
+            return nombre === undefined ? [] : [{ id, nombre }]
+          })
+          .toSorted((x, y) => x.nombre.localeCompare(y.nombre, "es"))
+        return a && b ? [{ id: s.id, temas: [a, b], razon: s.razon, exploracion: s.exploracion }] : []
+      }),
+  }
+}
+
+/** Files them under the current week (`semana_del_taller()`), chosen by the database, never by the caller. */
+export async function guardarSugerencias(db: Db, sugerencias: readonly Sugerencia[]): Promise<void> {
+  const { error } = await db.rpc("guardar_sugerencias", {
+    p_sugerencias: sugerencias.map((s) => ({
+      temas: [...s.temas],
+      razon: s.razon,
+      exploracion: s.exploracion,
+      origen: s.origen,
+      puntaje: s.puntaje,
+    })),
+  })
+  if (error) throw fallo("No pude guardar las sugerencias de la semana", error)
+}
+
+/** The suggestion a Taller address carries, while it is still open. */
+export async function leerSugerenciaNueva(db: Db, id: string): Promise<{ id: string; temas: string[] } | null> {
+  const { data, error } = await db
+    .from("taller_sugerencias")
+    .select("id, temas")
+    .eq("id", id)
+    .eq("estado", "nueva")
+    .maybeSingle()
+  if (error) throw fallo("No pude leer la sugerencia", error)
+  return data
 }

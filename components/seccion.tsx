@@ -12,6 +12,8 @@ interface PropiedadesDeSeccion {
   espacio?: "amplio" | "ninguno"
   /** 3 when the section sits under a heading of its own (a panel's h2). */
   nivel?: 2 | 3
+  /** The heading can take the focus from code (tabIndex -1): where it lands when what had it goes away. */
+  enfocable?: boolean
   /** Placement from the screen around it (a grid column on a computer). */
   className?: string
   children: ReactNode
@@ -25,6 +27,7 @@ export function Seccion({
   varia = false,
   espacio = "amplio",
   nivel = 2,
+  enfocable = false,
   className,
   children,
 }: PropiedadesDeSeccion) {
@@ -35,7 +38,12 @@ export function Seccion({
       className={cn(espacio === "amplio" ? "mt-8 grid gap-3 first:mt-0" : "grid gap-3", className)}
     >
       <div className="mx-0.5 flex flex-wrap items-baseline justify-between gap-x-3">
-        <Titulo id={id} data-snapshot={varia ? "varia" : undefined} className="text-meta font-semibold text-tinta">
+        <Titulo
+          id={id}
+          tabIndex={enfocable ? -1 : undefined}
+          data-snapshot={varia ? "varia" : undefined}
+          className={cn("text-meta font-semibold text-tinta", enfocable && "outline-none")}
+        >
           {titulo}
         </Titulo>
         {cifra !== undefined ? <span className="text-meta font-medium text-apagado tabular-nums">{cifra}</span> : null}

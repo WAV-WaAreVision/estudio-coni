@@ -1,0 +1,152 @@
+import type { SupabaseClient } from "@supabase/supabase-js"
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
+import { leerPilares } from "@/lib/datos/pilares"
+import {
+  guardarSugerencias,
+  leerHistorialDelTaller,
+  leerIdeasDelMotor,
+  leerPares,
+  leerSugerenciaNueva,
+  leerSugerenciasDeLaSemana,
+  leerSugerenciasDescartadas,
+  leerTemasParaSugerir,
+} from "@/lib/datos/taller"
+import { clave } from "@/lib/dominio/taller/perfil"
+import type { Database } from "@/lib/supabase/database.types"
+import { pool } from "./db"
+import { clienteDeConi } from "./sesion-coni"
+import {
+  ideaDelMotor,
+  limpiarTaller,
+  sembrarCuatroTemas,
+  sembrarHistorial,
+  sembrarTemasConUnAutor,
+  sugerencia,
+} from "./taller-siembra"
+
+/** A Monday long past: never the current week. */
+const OTRA_SEMANA = "2020-01-06"
+
+let coni: SupabaseClient<Database>
+beforeAll(async () => {
+  coni = await clienteDeConi()
+})
+beforeEach(limpiarTaller)
+afterEach(limpiarTaller)
+
+describe("reads for the Taller's learning", () => {
+  it("reads every combination with who proposed it, its visible options and her reactions", async () => {
+    const { impostor, tdah } = await sembrarCuatroTemas()
+    await sembrarHistorial([impostor, tdah], 2)
+    await sembrarHistorial([impostor, tdah], 1, "sugerencia")
+    const historial = await leerHistorialDelTaller(coni)
+    expect(historial).toHaveLength(3)
+    expect(historial.filter((c) => c.propuestaPor === "coni")).toHaveLength(2)
+    expect(historial[0]?.temas).toEqual([impostor, tdah])
+    expect(historial[0]?.opciones).toHaveLength(2)
+    expect(historial[0]?.opciones).toEqual(
+      expect.arrayContaining([
+        { enfoque: "contraste", reaccion: "guardada", motivo: null },
+        { enfoque: "escena", reaccion: "descartada", motivo: "debil" },
+      ]),
+    )
+  })
+
+  it("reads the engine's ideas with their theory's topics and whether they are pinned", async () => {
+    const { impostor, tdah, liderazgo } = await sembrarCuatroTemas()
+    await ideaDelMotor([impostor, tdah], "usada")
+    await ideaDelMotor([impostor, liderazgo], "idea", true)
+    expect(await leerIdeasDelMotor(coni)).toEqual(
+      expect.arrayContaining([
+        { temas: [impostor, tdah], estado: "usada", fijada: false },
+        { temas: [impostor, liderazgo], estado: "idea", fijada: true },
+      ]),
+    )
+  })
+
+  it("reads live topics with their pillars per network, layers left out", async () => {
+    const { tdah, liderazgo } = await sembrarCuatroTemas()
+    const temas = await leerTemasParaSugerir(coni, await leerPilares(coni))
+    expect(temas.get(tdah)?.pilares.map((p) => p.slug)).toEqual(["mi-nueva-partida"])
+    expect(
+      temas
+        .get(liderazgo)
+        ?.pilares.map((p) => [p.slug, p.red, p.fuerza])
+        .sort(),
+    ).toEqual([
+      ["bienestar-e-impacto", "linkedin", "media"],
+      ["mujeres-lideres", "linkedin", "alta"],
+    ])
+    expect(temas.get(tdah)).toMatchObject({ nombre: "TDAH en adultas", interes: null, territorioNuevo: null })
+  })
+
+  it("reads every pair of topics", async () => {
+    const { impostor, tdah } = await sembrarCuatroTemas()
+    const pares = await leerPares(coni)
+    expect(pares).toHaveLength(6)
+    expect(pares.find((p) => clave(p.a, p.b) === clave(impostor, tdah))?.autoresComunes).toBe(2)
+  })
+
+  it("reads every pair past PostgREST's 1000 rows, each once", async () => {
+    await sembrarTemasConUnAutor(46)
+    const pares = await leerPares(coni)
+    expect(pares).toHaveLength(1035)
+    expect(new Set(pares.map((p) => clave(p.a, p.b))).size).toBe(1035)
+    expect(pares.every((p) => p.autoresComunes === 1)).toBe(true)
+  })
+
+  it("reads nothing for the current week while only another week has suggestions", async () => {
+    const { impostor, liderazgo } = await sembrarCuatroTemas()
+    await sugerencia([impostor, liderazgo], "nueva", OTRA_SEMANA)
+    expect(await leerSugerenciasDeLaSemana(coni)).toEqual({ hay: false, nuevas: [] })
+  })
+
+  it("saves the current week's suggestions and reads the new ones with names, then the discarded pairs", async () => {
+    const { impostor, tdah, liderazgo, autocuidado } = await sembrarCuatroTemas()
+    await guardarSugerencias(coni, [
+      { temas: [impostor, liderazgo], razon: "R1", exploracion: false, origen: "aprendizaje", puntaje: 0.9 },
+      { temas: [liderazgo, autocuidado], razon: "R2", exploracion: true, origen: "aprendizaje", puntaje: 0.1 },
+    ])
+    const semana = await leerSugerenciasDeLaSemana(coni)
+    expect(semana.hay).toBe(true)
+    expect(semana.nuevas.map((s) => [s.razon, s.exploracion, s.temas.map((t) => t.nombre)])).toEqual([
+      ["R1", false, ["Liderazgo femenino", "Síndrome del impostor"]],
+      ["R2", true, ["Autocuidado", "Liderazgo femenino"]],
+    ])
+
+    const descartada = await sugerencia([tdah, autocuidado], "descartada", OTRA_SEMANA)
+    await sugerencia([autocuidado, tdah], "descartada", "2020-01-13")
+    expect(await leerSugerenciasDescartadas(coni)).toEqual([[tdah, autocuidado].sort(), [tdah, autocuidado].sort()])
+    expect(await leerSugerenciaNueva(coni, descartada)).toBeNull()
+    const nueva = semana.nuevas[0]?.id ?? ""
+    expect(await leerSugerenciaNueva(coni, nueva)).toEqual({ id: nueva, temas: [impostor, liderazgo].sort() })
+  })
+
+  it("drops a suggestion once one of its topics was merged into another", async () => {
+    const { impostor, tdah, liderazgo, autocuidado } = await sembrarCuatroTemas()
+    await guardarSugerencias(coni, [
+      { temas: [impostor, liderazgo], razon: "R1", exploracion: false, origen: "aprendizaje", puntaje: 0.9 },
+      { temas: [tdah, autocuidado], razon: "R2", exploracion: false, origen: "aprendizaje", puntaje: 0.5 },
+    ])
+    await pool.query("update public.temas set fusionado_en = $1 where id = $2", [impostor, liderazgo])
+    const semana = await leerSugerenciasDeLaSemana(coni)
+    expect(semana.nuevas.map((s) => s.razon)).toEqual(["R2"])
+  })
+
+  it("breaks a tie in score by id, whatever order the rows were stored in", async () => {
+    const { impostor, tdah, liderazgo } = await sembrarCuatroTemas()
+    const ultima = "ffffffff-ffff-4fff-8fff-ffffffffffff"
+    const primera = "00000000-0000-4000-8000-000000000000"
+    for (const [id, temas] of [
+      [ultima, [impostor, liderazgo]],
+      [primera, [impostor, tdah]],
+    ] as const) {
+      await pool.query(
+        `insert into public.taller_sugerencias (id, semana, temas, razon, puntaje)
+         values ($1, public.semana_del_taller(), array(select x from unnest($2::uuid[]) as x order by x), 'R', 0.5)`,
+        [id, temas],
+      )
+    }
+    expect((await leerSugerenciasDeLaSemana(coni)).nuevas.map((s) => s.id)).toEqual([primera, ultima])
+  })
+})

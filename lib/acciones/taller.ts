@@ -20,7 +20,7 @@ export interface DepsTaller {
   ahora: () => Date
 }
 
-/** The RPCs' error codes (migrations 20261208000300 and 000400) in Coni's words. */
+/** The RPCs' error codes (migrations 20261208000300, 000400, 000600 and 000800) in Coni's words. */
 const TEXTOS: Record<string, string> = {
   temas_invalidos: "Elige dos o tres temas distintos.",
   ronda_en_curso: "Todavía estoy escribiendo las opciones anteriores.",
@@ -31,6 +31,7 @@ const TEXTOS: Record<string, string> = {
   gancho_vacio: "El gancho no puede quedar vacío.",
   fuera_de_plazo: "Ya pasó el momento de deshacer.",
   idea_en_uso: "Esa idea ya se está usando en una pieza, así que queda guardada.",
+  sugerencia_no_disponible: "Esa sugerencia ya no está disponible.",
 }
 
 const CombinacionPedida = z.object({ combinacion_id: z.uuid(), ronda_id: z.uuid() })
@@ -66,7 +67,13 @@ async function antesDePagar(deps: DepsTaller): Promise<void> {
 
 export function combinar(
   deps: DepsTaller,
-  entrada: { temas: string[]; entrada: "temas" | "idea" | "taller"; ideaOrigen: string | null },
+  entrada: {
+    temas: string[]
+    entrada: "temas" | "idea" | "taller"
+    ideaOrigen: string | null
+    /** The suggestion the Taller's address carried (change 21b); the RPC records it and marks it combinada. */
+    sugerenciaId?: string | null
+  },
 ): Promise<Resultado<{ combinacionId: string }>> {
   return aResultado("combinar", async () => {
     const seleccion = validarSeleccion(entrada.temas)
@@ -76,6 +83,7 @@ export function combinar(
       p_temas: entrada.temas,
       p_entrada: entrada.entrada,
       p_idea_origen: entrada.ideaOrigen ?? undefined,
+      p_sugerencia: entrada.sugerenciaId ?? undefined,
     })
     if (error) throw fallaDeRpc("pedir_combinacion", error)
     const pedida = CombinacionPedida.parse(data)
@@ -131,6 +139,19 @@ export function deshacer(deps: DepsTaller, entrada: { opcionId: string }): Promi
     await exigirConi(deps.db)
     const { error } = await deps.db.rpc("deshacer_reaccion", { p_opcion: entrada.opcionId })
     if (error) throw fallaDeRpc("deshacer_reaccion", error)
+    return {}
+  })
+}
+
+/** «No me interesa»: free; the pair never comes back and counts against itself. */
+export function descartarSugerencia(
+  deps: Pick<DepsTaller, "db">,
+  entrada: { sugerenciaId: string },
+): Promise<Resultado> {
+  return aResultado("descartarSugerencia", async () => {
+    await exigirConi(deps.db)
+    const { error } = await deps.db.rpc("descartar_sugerencia", { p_id: entrada.sugerenciaId })
+    if (error) throw fallaDeRpc("descartar_sugerencia", error)
     return {}
   })
 }

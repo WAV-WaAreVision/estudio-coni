@@ -5,7 +5,15 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import type { Resultado } from "@/lib/acciones/resultado"
 import { conSesionDeConi, disparosDeBibliotecaDeLaApp } from "@/lib/acciones/servidor"
-import { combinar, type DepsTaller, deshacer, pedirMas, reaccionar, reintentar } from "@/lib/acciones/taller"
+import {
+  combinar,
+  type DepsTaller,
+  descartarSugerencia,
+  deshacer,
+  pedirMas,
+  reaccionar,
+  reintentar,
+} from "@/lib/acciones/taller"
 import { MOTIVOS_DE_DESCARTE, RUTA_DEL_TALLER } from "@/lib/dominio/taller/seleccion"
 import type { Database } from "@/lib/supabase/database.types"
 
@@ -19,6 +27,7 @@ const Combinacion = z.object({
   temas: z.array(Id).min(1).max(4),
   entrada: z.enum(["temas", "idea", "taller"]),
   ideaOrigen: Id.nullable(),
+  sugerenciaId: Id.nullable().optional(),
 })
 
 const Reaccion = z.object({
@@ -70,5 +79,14 @@ export async function reaccionarAccion(entrada: unknown): Promise<Resultado<{ id
 export async function deshacerAccion(entrada: unknown): Promise<Resultado> {
   return refrescarConBanco(
     await conSesionDeConi("deshacer", z.object({ opcionId: Id }), entrada, (db, datos) => deshacer(deps(db), datos)),
+  )
+}
+
+/** Free: the suggestion leaves the Taller's entry, which the refresh redraws without it. */
+export async function descartarSugerenciaAccion(entrada: unknown): Promise<Resultado> {
+  return refrescarTaller(
+    await conSesionDeConi("descartarSugerencia", z.object({ sugerenciaId: Id }), entrada, (db, datos) =>
+      descartarSugerencia({ db }, datos),
+    ),
   )
 }

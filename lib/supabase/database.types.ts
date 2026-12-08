@@ -729,6 +729,7 @@ export type Database = {
           id: string
           idea_origen: string | null
           propuesta_por: string
+          sugerencia_id: string | null
           temas: string[]
         }
         Insert: {
@@ -738,6 +739,7 @@ export type Database = {
           id?: string
           idea_origen?: string | null
           propuesta_por?: string
+          sugerencia_id?: string | null
           temas: string[]
         }
         Update: {
@@ -747,6 +749,7 @@ export type Database = {
           id?: string
           idea_origen?: string | null
           propuesta_por?: string
+          sugerencia_id?: string | null
           temas?: string[]
         }
         Relationships: [
@@ -755,6 +758,13 @@ export type Database = {
             columns: ["idea_origen"]
             isOneToOne: false
             referencedRelation: "ideas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "combinaciones_sugerencia_id_fkey"
+            columns: ["sugerencia_id"]
+            isOneToOne: false
+            referencedRelation: "taller_sugerencias"
             referencedColumns: ["id"]
           },
         ]
@@ -2970,6 +2980,42 @@ export type Database = {
         }
         Relationships: []
       }
+      taller_sugerencias: {
+        Row: {
+          creada_en: string
+          estado: string
+          exploracion: boolean
+          id: string
+          origen: string
+          puntaje: number
+          razon: string
+          semana: string
+          temas: string[]
+        }
+        Insert: {
+          creada_en?: string
+          estado?: string
+          exploracion?: boolean
+          id?: string
+          origen?: string
+          puntaje?: number
+          razon: string
+          semana: string
+          temas: string[]
+        }
+        Update: {
+          creada_en?: string
+          estado?: string
+          exploracion?: boolean
+          id?: string
+          origen?: string
+          puntaje?: number
+          razon?: string
+          semana?: string
+          temas?: string[]
+        }
+        Relationships: []
+      }
       tema_pilares: {
         Row: {
           creado_en: string
@@ -4039,6 +4085,7 @@ export type Database = {
         Args: { p_ids: string[]; p_motivo: string }
         Returns: undefined
       }
+      descartar_sugerencia: { Args: { p_id: string }; Returns: undefined }
       desconectar_linkedin: { Args: never; Returns: undefined }
       deshacer_fusion: { Args: { p_fusion: string }; Returns: undefined }
       deshacer_lote_de_pilares: { Args: { p_lote: string }; Returns: Json }
@@ -4612,6 +4659,7 @@ export type Database = {
         Args: { p_nombre: string; p_valor: string }
         Returns: undefined
       }
+      guardar_sugerencias: { Args: { p_sugerencias: Json }; Returns: number }
       guardar_token_meta: {
         Args: { p_expira_en: string; p_token: string }
         Returns: undefined
@@ -4901,7 +4949,12 @@ export type Database = {
         }
       }
       pedir_combinacion: {
-        Args: { p_entrada: string; p_idea_origen?: string; p_temas: string[] }
+        Args: {
+          p_entrada: string
+          p_idea_origen?: string
+          p_sugerencia?: string
+          p_temas: string[]
+        }
         Returns: Json
       }
       pedir_mas_opciones: { Args: { p_combinacion: string }; Returns: string }
@@ -5108,11 +5161,21 @@ export type Database = {
           revertidas: number
         }[]
       }
+      semana_del_taller: { Args: never; Returns: string }
       siguiente_version_de_guion: { Args: { p_pieza: string }; Returns: number }
       sin_repetidos: { Args: { p: string[] }; Returns: boolean }
       soltar_aviso_a_federico: { Args: { p_clave: string }; Returns: undefined }
       soltar_aviso_de_pausa: { Args: { p_id: string }; Returns: undefined }
       taller_comun: { Args: { p_temas: string[] }; Returns: Json }
+      taller_pares: {
+        Args: { p_minimo_autores: number }
+        Returns: {
+          a: string
+          autores_comunes: number
+          b: string
+          puente: number
+        }[]
+      }
       tema_mas_cercano: {
         Args: { p_umbral: number; p_vector: string }
         Returns: {

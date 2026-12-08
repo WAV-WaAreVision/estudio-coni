@@ -13,20 +13,26 @@ function parametrosDeOrigen(origen: { entrada: EntradaDelTaller; ideaOrigen: str
   return []
 }
 
-function direccion(temas: readonly string[], origen: [string, string][]): string {
-  const partes = [...(temas.length > 0 ? [`temas=${temas.join(",")}`] : []), ...origen.map(([k, v]) => `${k}=${v}`)]
+function direccion(temas: readonly string[], parametros: [string, string][]): string {
+  const partes = [...(temas.length > 0 ? [`temas=${temas.join(",")}`] : []), ...parametros.map(([k, v]) => `${k}=${v}`)]
   return partes.length === 0 ? RUTA_DEL_TALLER : `${RUTA_DEL_TALLER}?${partes.join("&")}`
 }
 
-/** Links and a GET form only: picking a topic changes the address, so the back button undoes it. */
+/**
+ * Links and a GET form only: picking a topic changes the address, so the back button undoes it. The attached
+ * suggestion rides along too: a third topic keeps it (spec amendment 8), and removing one of its two topics drops it
+ * on the next page, where it no longer fits.
+ */
 export function SeleccionDeTemas(props: {
   elegidos: readonly { id: string; nombre: string }[]
   disponibles: readonly TemaParaElegir[]
   busqueda: string
   origen: { entrada: EntradaDelTaller; ideaOrigen: string | null }
+  sugerencia: string | null
 }) {
   const ids = props.elegidos.map((t) => t.id)
-  const origen = parametrosDeOrigen(props.origen)
+  const sugerencia: [string, string][] = props.sugerencia ? [["sugerencia", props.sugerencia]] : []
+  const parametros = [...parametrosDeOrigen(props.origen), ...sugerencia]
   const otros = props.disponibles.filter((t) => !ids.includes(t.id))
   return (
     <div className="grid gap-4">
@@ -38,7 +44,7 @@ export function SeleccionDeTemas(props: {
               <Link
                 href={direccion(
                   ids.filter((id) => id !== t.id),
-                  origen,
+                  parametros,
                 )}
                 className="grid size-objetivo place-items-center rounded-control text-apagado active:opacity-70"
                 aria-label={`Quitar ${t.nombre}`}
@@ -56,7 +62,7 @@ export function SeleccionDeTemas(props: {
           <search>
             <form method="get" action={RUTA_DEL_TALLER} className="grid gap-2">
               {ids.length > 0 ? <input type="hidden" name="temas" value={ids.join(",")} /> : null}
-              {origen.map(([nombre, valor]) => (
+              {parametros.map(([nombre, valor]) => (
                 <input key={nombre} type="hidden" name={nombre} value={valor} />
               ))}
               <Campo id="buscar-tema" etiqueta="Buscar entre tus temas">
@@ -80,7 +86,7 @@ export function SeleccionDeTemas(props: {
               {otros.map((t) => (
                 <li key={t.id} className="min-w-0">
                   <Link
-                    href={direccion([...ids, t.id], origen)}
+                    href={direccion([...ids, t.id], parametros)}
                     className={clasesDeBoton({ variante: "secundario", tamano: "chico", className: "w-full" })}
                   >
                     <span className="min-w-0 break-words">{t.nombre}</span>
