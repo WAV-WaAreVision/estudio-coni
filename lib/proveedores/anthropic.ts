@@ -55,6 +55,12 @@ export {
 } from "./anthropic/pilares"
 export type { IdeaParaGuion, RespaldoParaGuion } from "./anthropic/secciones"
 export {
+  escribirOpcionesTaller,
+  GUIA_DEL_TALLER,
+  type PedidoDelTaller,
+  salidaDelTaller,
+} from "./anthropic/taller"
+export {
   confirmarFusiones,
   type GrupoPorNombrar,
   MAXIMO_PARES_POR_FUSION,

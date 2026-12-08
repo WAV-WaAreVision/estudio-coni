@@ -72,7 +72,14 @@ const DisparoDeMaterial = z.object({
 
 const DisparoDelMotor = z.object({ tarea: z.literal("motor-manual"), semana: z.string(), clave: z.string() })
 
-const CualquierDisparo = z.union([Disparo, DisparoDeMaterial, DisparoDelMotor])
+const DisparoDelTaller = z.object({
+  tarea: z.literal("taller-combinar"),
+  rondaId: z.string(),
+  intento: z.number(),
+  clave: z.string(),
+})
+
+const CualquierDisparo = z.union([Disparo, DisparoDeMaterial, DisparoDelMotor, DisparoDelTaller])
 
 export function limpiarDisparos(): void {
   mkdirSync(dirname(ARCHIVO_DE_DISPAROS), { recursive: true })
@@ -90,7 +97,9 @@ function leerDisparos(): z.infer<typeof CualquierDisparo>[] {
 /** The piece runs the app would have started (Trigger.dev is never called in tests). */
 export function disparosRegistrados(): z.infer<typeof Disparo>[] {
   return leerDisparos().flatMap((disparo) =>
-    disparo.tarea === "procesar-material" || disparo.tarea === "motor-manual" ? [] : [disparo],
+    disparo.tarea === "procesar-material" || disparo.tarea === "motor-manual" || disparo.tarea === "taller-combinar"
+      ? []
+      : [disparo],
   )
 }
 
@@ -102,6 +111,11 @@ export function disparosDeMateriales(): z.infer<typeof DisparoDeMaterial>[] {
 /** The engine runs «Proponer ahora» would have started, each with its key. */
 export function disparosDelMotor(): z.infer<typeof DisparoDelMotor>[] {
   return leerDisparos().flatMap((disparo) => (disparo.tarea === "motor-manual" ? [disparo] : []))
+}
+
+/** The Taller rounds the app would have started, each with its attempt and key. */
+export function disparosDelTaller(): z.infer<typeof DisparoDelTaller>[] {
+  return leerDisparos().flatMap((disparo) => (disparo.tarea === "taller-combinar" ? [disparo] : []))
 }
 
 /** An alert with that text. Next adds its own empty `role=alert` (the route announcer), so a bare role matches two. */

@@ -31,6 +31,8 @@ function idea(parcial: Partial<IdeaDeBanco> & { id: string }): IdeaDeBanco {
     fijada: false,
     nueva: false,
     porQue: null,
+    origen: "motor",
+    temasDeTeoria: [],
     ...parcial,
     nombrePilar: nombreDePilar(PILARES_DE_PRUEBA, parcial.pilar ?? "pareja"),
     nombreCortoPilar: pilarVisible(PILARES_DE_PRUEBA, parcial.pilar ?? "pareja").nombreCorto,
@@ -125,6 +127,20 @@ describe("BancoDeIdeas: composition", () => {
     expect(mas).not.toBeNull()
     expect(mas).toContainElement(screen.getByRole("button", { name: "Descartar" }))
     expect(mas).toContainElement(screen.getByRole("button", { name: "Escribir una idea mía" }))
+  })
+
+  it("offers «Combinar con otro tema» under Más when the idea's theory has room for one more topic", () => {
+    const tema = "11111111-1111-4111-8111-111111111111"
+    mostrar({}, [{ ...NUEVA_PARA_ORDEN, id: "i9", temasDeTeoria: [tema] }])
+    const mas = screen.getByText("Más", { selector: "summary *" }).closest("details")
+    const enlace = screen.getByRole("link", { name: "Combinar con otro tema" })
+    expect(mas).toContainElement(enlace)
+    expect(enlace).toHaveAttribute("href", `/biblioteca/taller?temas=${tema}&idea=i9`)
+  })
+
+  it("leaves «Combinar con otro tema» out for an idea without a theory", () => {
+    mostrar({}, [{ ...NUEVA_PARA_ORDEN, temasDeTeoria: [] }])
+    expect(screen.queryByRole("link", { name: "Combinar con otro tema" })).toBeNull()
   })
 
   it("draws discard as a quiet action, never filled and never magenta", () => {

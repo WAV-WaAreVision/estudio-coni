@@ -444,6 +444,10 @@ export function PantallaDePresupuesto({
               </li>
             ))}
           </ul>
+          <p className="mt-3 flex justify-between gap-3 border-t border-hilo pt-3 text-cuerpo tabular-nums">
+            <span>Taller de combinaciones</span>
+            <span data-testid="gasto-taller">{dolares(estado.taller.usd)}</span>
+          </p>
         </Seccion>
       </div>
 

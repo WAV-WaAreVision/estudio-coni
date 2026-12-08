@@ -506,6 +506,37 @@ extracción.
   y escribir con el aviso a la vista, recargar y que el aviso ofrezca lo más nuevo), con los pasos en
   `tests/e2e/borrador-comun.ts`.
 
+## Taller de combinaciones (issue 32, cambio 21, entrega 21a)
+
+- Qué hace: Coni elige 2 o 3 temas (desde Temas «Combinar», desde una idea del banco «Combinar con otro tema» o en
+  Biblioteca > Taller), ve gratis qué comparten (pilares y fuerza por red, red sugerida, personas en común, respaldo y
+  avisos) y paga una ronda («Combinar, cuesta cerca de US$ 0,30») que escribe 4 a 6 opciones. Cada opción se guarda en
+  el banco (teoría e idea con origen `taller`, fijada; con su gancho si lo editó: «Guardada con tu gancho.») o se
+  descarta con motivo; «Deshacer» dura 8 s en pantalla y 20 s en la base. Después de una ronda lista: «Pedir más
+  opciones» y «Sumar un tercer tema».
+- Piezas: migraciones `20261208000100` a `000500`; `lib/dominio/taller/*` (selección, qué comparten, opciones,
+  rondas); `lib/proveedores/anthropic/taller.ts` (prompt con caché); `lib/taller/generar.ts` y `tarea.ts`; tarea
+  Trigger `taller-combinar` (cola `taller`, una a la vez, 300 s); acciones en `lib/acciones/taller.ts`; lecturas en
+  `lib/datos/taller.ts`; pantallas en `app/(app)/biblioteca/taller/` y el modo `?combinar=1` de Temas (vive en
+  `FiltrosDeTemas`, así un filtro no lo apaga); línea «Taller de combinaciones» en Ajustes > Presupuesto.
+- Decisiones (ver «Amendments» de la spec): cada intento usa una clave de reserva nueva y lo pagado queda en
+  `taller/<ronda>/opciones.json`, así un reintento no cobra dos veces; una ronda pagada se guarda aunque Claude quede en
+  pausa; si una ronda falla después de pagar, se anota lo que Claude cobró y no se reintenta; una corrida vieja que
+  llega tarde no hace nada. El estado vive en `rondas_taller`. Si Trigger no toma el disparo, la acción igual responde
+  bien (la ronda ya quedó guardada) y a los 2 minutos la pantalla ofrece «Intentar de nuevo». La opción lleva pilar;
+  «Sumar un tercer tema» no crea nada hasta «Combinar». `ESTIMADO_COMBINAR_USD` (0,30) es provisorio: staging no tiene llave de Claude (la
+  ronda de prueba del 08-12 dio 401 y quedó como pausa, sin cobro), así que se calibra con las primeras rondas reales:
+  `select estimado_usd, real_usd from gastos where paso = 'taller'`, nuevo valor = costo real × 1,5.
+- Escritorio: la Biblioteca usa su ancho (76rem). La entrada pone «Qué comparten» al lado del selector desde md; las
+  opciones van en 2 columnas desde md y 3 desde xl; Temas en modo combinar, casillas en 2 columnas junto al panel.
+- Cómo probar: `pnpm test:db tests/integration/taller-`, `pnpm exec playwright test tests/e2e/taller.spec.ts
+  --project=app` (impostor + TDAH, cinco opciones, guarda dos, descarta una) y `tests/e2e/taller.escritorio.ts
+  --project=escritorio` (anchos medidos a 768, 1024 y 1280 px, axe). La escena e2e usa la siembra de integración
+  (`tests/integration/taller-siembra.ts`) y escribe las opciones como la tarea.
+- Pendiente: 21b (aprender de las reacciones, sugerir pares), 21c (retirar la selección de cruces del motor).
+  Producción: migración con dry-run, merge y deploy de Trigger con OK de Federico. Hasta que corre el deploy de
+  Trigger, «Combinar» deja rondas esperando sin cobrar, así que el deploy va justo después del merge.
+
 ## Siguiente
 
 - **Cambio 7 (reprocesar la Biblioteca):** debe conservar los ids de las afirmaciones, o se pierden los favoritos de

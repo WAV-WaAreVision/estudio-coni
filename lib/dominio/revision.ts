@@ -338,15 +338,15 @@ export const MAXIMO_GANCHO_LINKEDIN = 140
 const MAXIMO_LINEAS_DE_GANCHO = 2
 
 // `\b` only knows ASCII letters, so "está" or "podís" would never end at a boundary: these look at letters instead.
-const ANTES = "(?<![\\p{L}\\p{N}_])"
-const DESPUES = "(?![\\p{L}\\p{N}_])"
+export const ANTES = "(?<![\\p{L}\\p{N}_])"
+export const DESPUES = "(?![\\p{L}\\p{N}_])"
 const patron = (fuente: string, banderas = "giu") => new RegExp(fuente, banderas)
 
 // A hashtag starts a word: a number sign inside a word or standing alone is not one.
 // Phrases that make a consultation or a patient the source of what Coni says. The editorial line forbids patient
 // anecdotes, and implying one counts. Third person only: the second-person invitations ("me cuentas", "me escribes")
 // are not anecdotes, and the trailing boundary keeps "consultar" and "consultas médicas" out.
-const SUGIERE_CONSULTA = patron(
+export const SUGIERE_CONSULTA = patron(
   `${ANTES}(?:me\\s+(?:cuentan|contaron|dicen|dijo|dijeron|escriben|escribieron)|en\\s+(?:mi\\s+)?consulta|mis\\s+(?:pacientes|consultantes)|una?\\s+(?:paciente|consultante)|me\\s+ha\\s+tocado\\s+(?:ver|acompañar))${DESPUES}`,
 )
 

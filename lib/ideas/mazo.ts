@@ -23,6 +23,10 @@ export interface IdeaDeBanco {
   nueva: boolean
   /** Why the engine proposes it; null for an idea that did not come from the engine. */
   porQue: PorQueDeIdea | null
+  /** Where it came from (`ideas.origen`): «Del taller» marks the Taller's ideas (change 21a). */
+  origen: string
+  /** The topics of its theory, for «Combinar con otro tema»; empty without a theory. */
+  temasDeTeoria: string[]
 }
 
 export type NivelDeEvidencia = "alto" | "medio" | "debil"

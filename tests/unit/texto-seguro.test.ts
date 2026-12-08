@@ -24,6 +24,12 @@ describe("sinCierre", () => {
     expect(sinCierre("</FUENTE>")).toBe("<\\/FUENTE>")
   })
 
+  it("handles the Taller tags in material text: closing tags are defused, opening tags stay intact", () => {
+    expect(sinCierre("x </afirmaciones> <temas> </ya_propuestas> <AFIRMACIONES> </temas> <ya_propuestas>")).toBe(
+      "x <\\/afirmaciones> <temas> <\\/ya_propuestas> <AFIRMACIONES> <\\/temas> <ya_propuestas>",
+    )
+  })
+
   it("leaves other text untouched", () => {
     expect(sinCierre("<b>x</b> y")).toBe("<b>x</b> y")
   })

@@ -79,7 +79,7 @@ export async function leerBanco(db: Db, ahora: number): Promise<IdeaDeBanco[]> {
     db
       .from("ideas")
       .select(
-        "id, numero, pilar, angulo_id, gancho, tema, formato, fuerza, alertas, estado, fijada_en, origen, semana, teorias(titulo, tesis, nivel_evidencia, teoria_afirmaciones(afirmaciones(id, evidencia, cita, excluida, autores(nombre, tipo), materiales(titulo, anio))))",
+        "id, numero, pilar, angulo_id, gancho, tema, formato, fuerza, alertas, estado, fijada_en, origen, semana, teorias(titulo, tesis, nivel_evidencia, temas, teoria_afirmaciones(afirmaciones(id, evidencia, cita, excluida, autores(nombre, tipo), materiales(titulo, anio))))",
       )
       .in("estado", ["idea", "usada"]),
     db
@@ -121,6 +121,8 @@ export async function leerBanco(db: Db, ahora: number): Promise<IdeaDeBanco[]> {
         fijada: fila.fijada_en !== null,
         nueva: fila.estado === "idea" && fila.origen === "motor" && semanaNueva !== null && fila.semana === semanaNueva,
         porQue: fila.teorias ? porQueDe(fila.teorias) : null,
+        origen: fila.origen,
+        temasDeTeoria: fila.teorias?.temas ?? [],
       },
     ]
   })

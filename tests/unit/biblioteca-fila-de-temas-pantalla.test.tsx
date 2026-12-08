@@ -142,6 +142,16 @@ describe("FilaDeTemas", () => {
   })
 })
 
+describe("FilaDeTemas while combining", () => {
+  it("keeps ?combinar=1 on the network and pillar links, so a filter never drops her out of combining", () => {
+    render(<FilaDeTemas filtros={{ red: "linkedin", combinar: true }} pilares={PILARES} sinTratar={0} />)
+    const fila = screen.getByRole("group", { name: "Filtrar temas" })
+    for (const nombre of ["Sin tratar", "Instagram", "LinkedIn", "Todos los pilares", "Bienestar e impacto"]) {
+      expect(within(fila).getByRole("link", { name: nombre }).getAttribute("href")).toContain("combinar=1")
+    }
+  })
+})
+
 describe("EnlaceABorradores", () => {
   it("links to Borradores with the count, and is not there with none", () => {
     const { container, rerender } = render(<EnlaceABorradores cantidad={0} />)

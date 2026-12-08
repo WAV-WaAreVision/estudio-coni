@@ -30,6 +30,8 @@ export const MODELO_POR_TAREA = {
   extraerAfirmaciones: { modelo: "claude-sonnet-5-5", effort: "low" },
   nombrarTemas: { modelo: "claude-sonnet-5-5", effort: "low" },
   escribirTeorias: { modelo: "claude-opus-5-5", effort: "medium" },
+  // The Taller's options (change 21a): the teorías task's model, as the spec says.
+  escribirOpcionesTaller: { modelo: "claude-opus-5-5", effort: "medium" },
   confirmarFusiones: { modelo: "claude-sonnet-5-5", effort: "low" },
   leerTextoEnImagenes: { modelo: "claude-sonnet-5-5", effort: "low" },
 } as const satisfies Record<string, ConfigDeTarea>

@@ -3,6 +3,7 @@ import {
   ESTIMADO_ACORTAR_CLAUDE_USD,
   ESTIMADO_CARRUSEL_CLAUDE_USD,
   ESTIMADO_CLASIFICAR_USD,
+  ESTIMADO_COMBINAR_USD,
   ESTIMADO_GUION_CLAUDE_USD,
   ESTIMADO_REVISION_USD,
   estimarCostoVoz,
@@ -35,6 +36,8 @@ export type Accion =
   | { tipo: "reintentar-video"; estimadoUsd: number }
   /** Biblioteca «Reprocesar» and «Reintentar», with `materiales.costo_estimado_usd`. */
   | { tipo: "material"; estimadoUsd: number }
+  /** The Taller's «Combinar» and «Pedir más opciones»: one round each. */
+  | { tipo: "combinar" }
 
 export function costoDeAccion(accion: Accion): number {
   switch (accion.tipo) {
@@ -47,6 +50,8 @@ export function costoDeAccion(accion: Accion): number {
       return ESTIMADO_GUION_CLAUDE_USD
     case "clasificar":
       return ESTIMADO_CLASIFICAR_USD
+    case "combinar":
+      return ESTIMADO_COMBINAR_USD
     case "acortar-carrusel":
       return ESTIMADO_ACORTAR_CLAUDE_USD
     case "revisar-edicion":

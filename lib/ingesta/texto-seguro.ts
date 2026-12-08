@@ -1,7 +1,10 @@
-/** The data may hold a closing tag; `<\\/` is still `</` to a JSON reader but cannot end the data block. */
+/**
+ * The data may hold a closing tag; `<\\/` is still `</` to a JSON reader but cannot end the data block. Some callers
+ * send raw text rather than JSON, so opening tags stay intact here; the Taller defuses its own in its prompt.
+ */
 export function sinCierre(texto: string): string {
   return texto.replace(
-    /<\/(fuente|ficha_base|candidatas|fichas|cruces|estrategia|voz_propia|respaldo|guion|texto_de_publicacion|texto_linkedin|elementos)/gi,
+    /<\/(fuente|ficha_base|candidatas|fichas|cruces|estrategia|voz_propia|respaldo|guion|texto_de_publicacion|texto_linkedin|elementos|temas|afirmaciones|ya_propuestas)/gi,
     "<\\/$1",
   )
 }

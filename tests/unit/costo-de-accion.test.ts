@@ -6,6 +6,7 @@ import {
   ESTIMADO_ACORTAR_CLAUDE_USD,
   ESTIMADO_CARRUSEL_CLAUDE_USD,
   ESTIMADO_CLASIFICAR_USD,
+  ESTIMADO_COMBINAR_USD,
   ESTIMADO_GUION_CLAUDE_USD,
   ESTIMADO_REVISION_USD,
   estimarCostoVoz,
@@ -57,6 +58,11 @@ describe("costoDeAccion", () => {
     expect(costoDeAccion({ tipo: "guiones", cantidad: -2 })).toBe(0)
     expect(costoDeAccion({ tipo: "material", estimadoUsd: -1 })).toBe(0)
     expect(costoDeAccion({ tipo: "reintentar-video", estimadoUsd: -0.5 })).toBe(0)
+  })
+
+  it("prices «Combinar» and «Pedir más opciones» at the Taller's estimate", () => {
+    expect(costoDeAccion({ tipo: "combinar" })).toBe(ESTIMADO_COMBINAR_USD)
+    expect(textoDePrecio(costoDeAccion({ tipo: "combinar" }))).toBe("cerca de US$ 0,30")
   })
 })
 

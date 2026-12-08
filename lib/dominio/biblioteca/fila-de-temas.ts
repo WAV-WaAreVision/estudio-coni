@@ -20,6 +20,8 @@ export interface FiltrosDeTemas {
   tratados?: true
   /** Backed by one author («Un solo autor»); combines with everything. */
   unAutor?: true
+  /** Not a filter: the Taller's mode (change 21a), boxes to mark topics. Every filter link keeps it. */
+  combinar?: true
 }
 
 export interface ContextoDeTemas {
@@ -42,18 +44,24 @@ interface Interruptores {
   sinTratar: boolean
   tratados: boolean
   unAutor: boolean
+  combinar: boolean
 }
 
 const ENCENDIDO = "1"
 
 const primero = (valor: string | string[] | undefined) => (Array.isArray(valor) ? valor[0] : valor)?.trim()
 
-function armar(red: Red, pilar: string | undefined, { sinTratar, tratados, unAutor }: Interruptores): FiltrosDeTemas {
+function armar(
+  red: Red,
+  pilar: string | undefined,
+  { sinTratar, tratados, unAutor, combinar }: Interruptores,
+): FiltrosDeTemas {
   const filtros: FiltrosDeTemas = { red }
   if (pilar) filtros.pilar = pilar
   if (sinTratar) filtros.sinTratar = true
   if (tratados) filtros.tratados = true
   if (unAutor) filtros.unAutor = true
+  if (combinar) filtros.combinar = true
   return filtros
 }
 
@@ -61,6 +69,7 @@ const interruptores = (filtros: FiltrosDeTemas): Interruptores => ({
   sinTratar: filtros.sinTratar === true,
   tratados: filtros.tratados === true,
   unAutor: filtros.unAutor === true,
+  combinar: filtros.combinar === true,
 })
 
 /** The row from the address; an invalid value reads as absent, never as an error. */
@@ -72,7 +81,7 @@ export function leerFiltrosDeTemas(params: Params, { pilares, ultimaRed }: Conte
   const red = esRed(pedida) ? pedida : (pilar?.red ?? ultimaRed ?? RED_POR_DEFECTO)
   // Batch 3's addresses (`?cobertura=`) read as the switch they named.
   const cobertura = primero(params.cobertura)
-  const encendido = (clave: "sin-tratar" | "tratados" | "un-autor") =>
+  const encendido = (clave: "sin-tratar" | "tratados" | "un-autor" | "combinar") =>
     primero(params[clave]) === ENCENDIDO || cobertura === clave
   const sinTratar = encendido("sin-tratar")
   const tratados = encendido("tratados")
@@ -81,6 +90,7 @@ export function leerFiltrosDeTemas(params: Params, { pilares, ultimaRed }: Conte
     sinTratar: sinTratar && !tratados,
     tratados: tratados && !sinTratar,
     unAutor: encendido("un-autor"),
+    combinar: encendido("combinar"),
   })
 }
 
@@ -96,6 +106,7 @@ export function hrefDeTemas(filtros: FiltrosDeTemas, seleccion: string | null = 
   if (filtros.sinTratar) params.set("sin-tratar", ENCENDIDO)
   if (filtros.tratados) params.set("tratados", ENCENDIDO)
   if (filtros.unAutor) params.set("un-autor", ENCENDIDO)
+  if (filtros.combinar) params.set("combinar", ENCENDIDO)
   if (seleccion) params.set("t", seleccion)
   return `${RUTA_DE_TEMAS}?${params}`
 }
@@ -118,6 +129,10 @@ export function alternarTratados(filtros: FiltrosDeTemas): FiltrosDeTemas {
 
 export function alternarUnAutor(filtros: FiltrosDeTemas): FiltrosDeTemas {
   return armar(filtros.red, filtros.pilar, { ...interruptores(filtros), unAutor: !filtros.unAutor })
+}
+
+export function alternarCombinar(filtros: FiltrosDeTemas): FiltrosDeTemas {
+  return armar(filtros.red, filtros.pilar, { ...interruptores(filtros), combinar: !filtros.combinar })
 }
 
 /** Another network closes this one's pillars; the chosen one again goes back to «Todos los pilares». */

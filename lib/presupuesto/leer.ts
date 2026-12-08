@@ -32,7 +32,8 @@ async function hayAvisoSinLeer(db: Db, mes: string, fijadoEn: string | null): Pr
 
 /**
  * Ajustes › Presupuesto, read through Coni's session (every table here is hers to read), for the Santiago month of
- * `ahora`. The engine's spend is its `motor` step; the nightly merges are the `temas:fusionar:` reservations.
+ * `ahora`. The engine's spend is its `motor` step; the nightly merges are the `temas:fusionar:` reservations; the
+ * Taller is its `taller` step.
  */
 export async function leerPresupuestoDelMes(db: Db, ahora: number): Promise<PresupuestoDelMes> {
   const instante = new Date(ahora).toISOString()
@@ -61,12 +62,14 @@ export async function leerPresupuestoDelMes(db: Db, ahora: number): Promise<Pres
   let usado = 0
   let motor = 0
   let fusiones = 0
+  let taller = 0
   for (const gasto of gastos.data) {
     const monto = montoDe(gasto)
     usado += monto
     if (esProveedor(gasto.proveedor)) porProveedor[gasto.proveedor] += monto
     if (gasto.paso === "motor") motor += monto
     if (gasto.clave.startsWith("temas:fusionar:")) fusiones += monto
+    if (gasto.paso === "taller") taller += monto
   }
   return {
     tope: ajustes.data.tope_mensual_usd,
@@ -83,6 +86,7 @@ export async function leerPresupuestoDelMes(db: Db, ahora: number): Promise<Pres
     },
     motor: { activo: ajustes.data.motor_semanal_activo, usd: aCuatroDecimales(motor) },
     fusiones: { activas: ajustes.data.fusiones_nocturnas_activas, usd: aCuatroDecimales(fusiones) },
+    taller: { usd: aCuatroDecimales(taller) },
     avisoSinLeer,
     margenUsd: ESTIMADO_POR_GUION_USD,
   }

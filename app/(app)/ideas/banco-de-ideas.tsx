@@ -16,6 +16,7 @@ import type { MotivoDeDescarte } from "@/lib/acciones/ideas"
 import type { Resultado } from "@/lib/acciones/resultado"
 import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import type { PilarDeEleccion } from "@/lib/dominio/pilares"
+import { enlaceParaCombinar } from "@/lib/dominio/taller/seleccion"
 import type { IdeaDeBanco } from "@/lib/ideas/mazo"
 import type { PropuestaDeIdea } from "@/lib/proveedores/anthropic"
 import { cn } from "@/lib/utils"
@@ -102,6 +103,7 @@ export function BancoDeIdeas({
   const actual = libres.find((idea) => idea.id === frente) ?? [...seguidas, ...alFinal][0]
   const posicion = actual ? libres.indexOf(actual) + 1 : 0
   const formato: FormatoDePieza = actual ? (formatos[actual.id] ?? "reel") : "reel"
+  const combinarCon = actual ? enlaceParaCombinar(actual.id, actual.temasDeTeoria) : null
   const angulosDe = (slug: string) => pilares.find((pilar) => pilar.slug === slug)?.angulos ?? []
 
   function despues(idea: IdeaDeBanco) {
@@ -319,6 +321,11 @@ export function BancoDeIdeas({
           <div data-testid="idea-lateral" className="md:col-start-2 md:row-start-2 md:self-start">
             <MasOpciones forma="linea" titulo="Más">
               <DescartarIdea key={actual.id} ocupada={pendiente} alElegir={(motivo) => descartar(actual, motivo)} />
+              {combinarCon ? (
+                <Link href={combinarCon} className={clasesDeBoton({ variante: "callado" })}>
+                  Combinar con otro tema
+                </Link>
+              ) : null}
               <BotonIdeaPropia alTocar={abrirPropia} />
             </MasOpciones>
           </div>

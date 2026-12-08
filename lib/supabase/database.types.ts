@@ -721,6 +721,44 @@ export type Database = {
         }
         Relationships: []
       }
+      combinaciones: {
+        Row: {
+          creada_en: string
+          creada_por: string
+          entrada: string
+          id: string
+          idea_origen: string | null
+          propuesta_por: string
+          temas: string[]
+        }
+        Insert: {
+          creada_en?: string
+          creada_por: string
+          entrada: string
+          id?: string
+          idea_origen?: string | null
+          propuesta_por?: string
+          temas: string[]
+        }
+        Update: {
+          creada_en?: string
+          creada_por?: string
+          entrada?: string
+          id?: string
+          idea_origen?: string | null
+          propuesta_por?: string
+          temas?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "combinaciones_idea_origen_fkey"
+            columns: ["idea_origen"]
+            isOneToOne: false
+            referencedRelation: "ideas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       consultas: {
         Row: {
           anotada_en: string
@@ -1585,6 +1623,7 @@ export type Database = {
         Row: {
           alertas: Json
           angulo_id: string | null
+          combinacion_id: string | null
           creada_en: string
           descartada_en: string | null
           descartada_por: string | null
@@ -1606,6 +1645,7 @@ export type Database = {
         Insert: {
           alertas?: Json
           angulo_id?: string | null
+          combinacion_id?: string | null
           creada_en?: string
           descartada_en?: string | null
           descartada_por?: string | null
@@ -1627,6 +1667,7 @@ export type Database = {
         Update: {
           alertas?: Json
           angulo_id?: string | null
+          combinacion_id?: string | null
           creada_en?: string
           descartada_en?: string | null
           descartada_por?: string | null
@@ -1651,6 +1692,13 @@ export type Database = {
             columns: ["angulo_id"]
             isOneToOne: false
             referencedRelation: "pilar_angulos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ideas_combinacion_id_fkey"
+            columns: ["combinacion_id"]
+            isOneToOne: false
+            referencedRelation: "combinaciones"
             referencedColumns: ["id"]
           },
           {
@@ -2307,6 +2355,135 @@ export type Database = {
         }
         Relationships: []
       }
+      opcion_afirmaciones: {
+        Row: {
+          afirmacion_id: string
+          aporte: string
+          opcion_id: string
+        }
+        Insert: {
+          afirmacion_id: string
+          aporte: string
+          opcion_id: string
+        }
+        Update: {
+          afirmacion_id?: string
+          aporte?: string
+          opcion_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "opcion_afirmaciones_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "afirmaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opcion_afirmaciones_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "biblioteca_de_ganchos"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "opcion_afirmaciones_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "pilares_provisorios"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "opcion_afirmaciones_opcion_id_fkey"
+            columns: ["opcion_id"]
+            isOneToOne: false
+            referencedRelation: "opciones_taller"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      opciones_taller: {
+        Row: {
+          advertencias: string[]
+          desarrollo: string
+          enfoque: string
+          formato: string | null
+          gancho: string
+          id: string
+          idea_id: string | null
+          motivo_descarte: string | null
+          motivo_rechazo: string | null
+          nivel_evidencia: string | null
+          orden: number
+          pilar: string | null
+          reaccion: string | null
+          reaccionada_en: string | null
+          red: string | null
+          ronda_id: string
+          visible: boolean
+        }
+        Insert: {
+          advertencias?: string[]
+          desarrollo: string
+          enfoque: string
+          formato?: string | null
+          gancho: string
+          id?: string
+          idea_id?: string | null
+          motivo_descarte?: string | null
+          motivo_rechazo?: string | null
+          nivel_evidencia?: string | null
+          orden: number
+          pilar?: string | null
+          reaccion?: string | null
+          reaccionada_en?: string | null
+          red?: string | null
+          ronda_id: string
+          visible: boolean
+        }
+        Update: {
+          advertencias?: string[]
+          desarrollo?: string
+          enfoque?: string
+          formato?: string | null
+          gancho?: string
+          id?: string
+          idea_id?: string | null
+          motivo_descarte?: string | null
+          motivo_rechazo?: string | null
+          nivel_evidencia?: string | null
+          orden?: number
+          pilar?: string | null
+          reaccion?: string | null
+          reaccionada_en?: string | null
+          red?: string | null
+          ronda_id?: string
+          visible?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "opciones_taller_idea_id_fkey"
+            columns: ["idea_id"]
+            isOneToOne: false
+            referencedRelation: "ideas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opciones_taller_pilar_fkey"
+            columns: ["pilar"]
+            isOneToOne: false
+            referencedRelation: "categorias"
+            referencedColumns: ["slug"]
+          },
+          {
+            foreignKeyName: "opciones_taller_ronda_id_fkey"
+            columns: ["ronda_id"]
+            isOneToOne: false
+            referencedRelation: "rondas_taller"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pausas_de_proveedor: {
         Row: {
           avisada_en: string | null
@@ -2709,6 +2886,53 @@ export type Database = {
           revisado_por?: string | null
         }
         Relationships: []
+      }
+      rondas_taller: {
+        Row: {
+          combinacion_id: string
+          costo_usd: number | null
+          estado: string
+          id: string
+          intento: number
+          motivo_fallo: string | null
+          numero: number
+          pedida_en: string
+          terminada_en: string | null
+          tomada_en: string | null
+        }
+        Insert: {
+          combinacion_id: string
+          costo_usd?: number | null
+          estado?: string
+          id?: string
+          intento?: number
+          motivo_fallo?: string | null
+          numero: number
+          pedida_en?: string
+          terminada_en?: string | null
+          tomada_en?: string | null
+        }
+        Update: {
+          combinacion_id?: string
+          costo_usd?: number | null
+          estado?: string
+          id?: string
+          intento?: number
+          motivo_fallo?: string | null
+          numero?: number
+          pedida_en?: string
+          terminada_en?: string | null
+          tomada_en?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rondas_taller_combinacion_id_fkey"
+            columns: ["combinacion_id"]
+            isOneToOne: false
+            referencedRelation: "combinaciones"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       suscripciones_push: {
         Row: {
@@ -3818,6 +4042,7 @@ export type Database = {
       desconectar_linkedin: { Args: never; Returns: undefined }
       deshacer_fusion: { Args: { p_fusion: string }; Returns: undefined }
       deshacer_lote_de_pilares: { Args: { p_lote: string }; Returns: Json }
+      deshacer_reaccion: { Args: { p_opcion: string }; Returns: undefined }
       editar_guion_como_coni: {
         Args: {
           p_guion: string
@@ -4374,6 +4599,15 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      guardar_opciones_taller: {
+        Args: {
+          p_costo: number
+          p_intento: number
+          p_opciones: Json
+          p_ronda: string
+        }
+        Returns: boolean
+      }
       guardar_secreto: {
         Args: { p_nombre: string; p_valor: string }
         Returns: undefined
@@ -4608,6 +4842,7 @@ export type Database = {
           tema_id: string
         }[]
       }
+      nombre_de_enfoque: { Args: { p: string }; Returns: string }
       olvidar_visitas_clic: { Args: { p_antes_de: string }; Returns: number }
       palabras_de: { Args: { p_texto: string }; Returns: string[] }
       palabras_de_laminas: { Args: { p_laminas: Json }; Returns: string }
@@ -4665,6 +4900,11 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      pedir_combinacion: {
+        Args: { p_entrada: string; p_idea_origen?: string; p_temas: string[] }
+        Returns: Json
+      }
+      pedir_mas_opciones: { Args: { p_combinacion: string }; Returns: string }
       pilares_automaticos_de_tema: {
         Args: { p_filas: Json; p_tema: string }
         Returns: number
@@ -4695,6 +4935,15 @@ export type Database = {
           p_red: string
         }
         Returns: undefined
+      }
+      reaccionar_opcion: {
+        Args: {
+          p_gancho?: string
+          p_motivo?: string
+          p_opcion: string
+          p_reaccion: string
+        }
+        Returns: string
       }
       recalcular_tema: { Args: { p_tema: string }; Returns: undefined }
       rechazar_diseno_que_no_cabe: {
@@ -4765,6 +5014,7 @@ export type Database = {
         Returns: boolean
       }
       reintentar_material: { Args: { p_id: string }; Returns: undefined }
+      reintentar_ronda: { Args: { p_ronda: string }; Returns: number }
       renombrar_categoria: {
         Args: { p_id: string; p_nombre: string }
         Returns: undefined
@@ -4859,8 +5109,10 @@ export type Database = {
         }[]
       }
       siguiente_version_de_guion: { Args: { p_pieza: string }; Returns: number }
+      sin_repetidos: { Args: { p: string[] }; Returns: boolean }
       soltar_aviso_a_federico: { Args: { p_clave: string }; Returns: undefined }
       soltar_aviso_de_pausa: { Args: { p_id: string }; Returns: undefined }
+      taller_comun: { Args: { p_temas: string[] }; Returns: Json }
       tema_mas_cercano: {
         Args: { p_umbral: number; p_vector: string }
         Returns: {

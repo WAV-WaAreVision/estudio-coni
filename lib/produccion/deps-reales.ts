@@ -24,6 +24,7 @@ import { baseDe } from "@/lib/proveedores/bases"
 import { chequearProveedor, type ResultadoDeChequeo } from "@/lib/proveedores/chequeos"
 import type { DepsPublicacion } from "@/lib/publicacion/publicar"
 import type { Database } from "@/lib/supabase/database.types"
+import type { DepsDelTaller } from "@/lib/taller/generar"
 import type { DepsTraduccion } from "@/lib/traduccion/traducir"
 import { buscarFfmpeg, buscarFfprobe, exigirMontserratBold, quemarSubtitulos, sondear } from "@/lib/video/ffmpeg"
 import type { DepsArmado } from "./armar-carrusel"
@@ -278,6 +279,22 @@ export async function depsMotor(): Promise<DepsDelMotor | null> {
     claude: clienteDelMotor(llave),
     ahora: () => new Date().toISOString(),
   }
+}
+
+/**
+ * The Taller's dependencies. Unlike the engine, a tap is waiting: without Claude's key the run fails, so the round
+ * ends with a reason instead of waiting.
+ */
+export async function depsTaller(): Promise<DepsDelTaller> {
+  const db = clienteDeServicio()
+  const llave = await leerSecreto(db, "anthropic")
+  if (!llave) throw new FallaDeConfiguracion("Falta la llave de Claude en el Vault: el Taller no puede escribir.")
+  return { db, almacen: almacenReal(), claude: clienteDelMotor(llave), ahora: () => new Date().toISOString() }
+}
+
+/** The service client and the store, for a run that reads a pause and its checkpoint before building Claude's client. */
+export async function servicioDelTaller(): Promise<Pick<DepsDelTaller, "db" | "almacen">> {
+  return { db: clienteDeServicio(), almacen: almacenReal() }
 }
 
 /** The dependencies of the 08:30 summary: the channel, not the notifier that stores notices (the summary stores none). */

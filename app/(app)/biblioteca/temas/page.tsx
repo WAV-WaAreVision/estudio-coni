@@ -1,3 +1,5 @@
+import Link from "next/link"
+import { clasesDeBoton } from "@/components/ui/clases-de-boton"
 import { Panel } from "@/components/ui/panel"
 import { leerFaltasDeAngulo } from "@/lib/datos/angulos"
 import { leerUltimaRed, listarPilaresDeTemas, listarTemas } from "@/lib/datos/biblioteca"
@@ -6,9 +8,11 @@ import { contarPropuestasDeFusion } from "@/lib/datos/fusiones"
 import { faltasPorPilar } from "@/lib/dominio/angulos"
 import { leerAviso } from "@/lib/dominio/biblioteca/borradores"
 import {
+  alternarCombinar,
   contarFiltros,
   filtrarTemas,
   hayFiltrosDeTemas,
+  hrefDeTemas,
   leerFiltrosDeTemas,
 } from "@/lib/dominio/biblioteca/fila-de-temas"
 import { leerSeleccion } from "@/lib/dominio/biblioteca/filtros"
@@ -22,6 +26,7 @@ import { EnlaceABorradores } from "./enlace-a-borradores"
 import { EnlaceAFusiones } from "./enlace-a-fusiones"
 import { FilaDeTemas } from "./fila-de-temas"
 import { MasFiltrosDeTemas } from "./mas-filtros-de-temas"
+import { ModoCombinar } from "./modo-combinar"
 import { PanelDeTema } from "./panel-de-tema"
 import { RecordarRed } from "./recordar-red"
 import { TablaDeTemas } from "./tabla-de-temas"
@@ -50,6 +55,8 @@ export default async function Temas({
   const ocultaLaUltima = leerIdeaOculta(params) !== null
   // A draft's form (15c) came back with its note; hiding a topic's last idea says its own instead.
   const aviso = ocultaLaUltima ? null : leerAviso(params)
+  // Change 21a: `?combinar=1` swaps the cards and the table for boxes to mark two or three topics for the Taller.
+  const combinando = filtros.combinar === true
 
   return (
     <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_20rem] md:items-start md:gap-8">
@@ -63,6 +70,12 @@ export default async function Temas({
         {params.aviso === undefined ? null : <TrasElAviso parametro="aviso" />}
         <NavDeBiblioteca actual="temas" />
         <div className="grid min-w-0 gap-3">
+          <Link
+            href={hrefDeTemas(alternarCombinar(filtros))}
+            className={clasesDeBoton({ variante: "secundario", tamano: "chico", className: "w-fit" })}
+          >
+            {combinando ? "Salir de combinar" : "Combinar"}
+          </Link>
           <FilaDeTemas
             filtros={filtros}
             pilares={pilares}
@@ -79,6 +92,8 @@ export default async function Temas({
               ? "Ningún tema coincide con esos filtros."
               : "Los temas aparecen solos cuando varias ideas sacadas hablan de lo mismo. Sube más material de distintos autores."}
           </p>
+        ) : combinando ? (
+          <ModoCombinar temas={visibles.map((tema) => ({ id: tema.id, nombre: tema.nombre }))} />
         ) : (
           <>
             <ul aria-label="Temas" className="grid gap-3 md:hidden">
@@ -96,7 +111,13 @@ export default async function Temas({
         aria-label="Tema elegido"
         className="hidden md:sticky md:top-24 md:block md:max-h-[calc(100dvh-7rem)] md:overflow-y-auto"
       >
-        {elegido ? (
+        {combinando ? (
+          <Panel>
+            <p className="text-cuerpo text-apagado">
+              En el Taller verás gratis qué comparten los temas que marques. Solo pagas si pides opciones.
+            </p>
+          </Panel>
+        ) : elegido ? (
           <PanelDeTema tema={elegido} filtros={filtros} />
         ) : (
           <Panel>
