@@ -3,11 +3,12 @@ import { HttpResponse, http } from "msw"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { TEXTO_LIMITE } from "@/lib/presupuesto/limite"
 import { almacenEnMemoria } from "@/lib/proveedores/almacen"
-import { type DepsDelTaller, generarRonda } from "@/lib/taller/generar"
+import { type DepsDelTaller, generarRonda, marcarFallida } from "@/lib/taller/generar"
 import { servidor } from "../msw"
 import { CONI, pool, sinLimiteFijado } from "./db"
 import { URL_CLAUDE, USO } from "./procesar-comun"
 import { clienteDeServicio } from "./servicio"
+import { clienteDeConi } from "./sesion-coni"
 import { limpiarTaller, sembrarPar } from "./taller-siembra"
 
 let llamadas = 0
@@ -157,6 +158,23 @@ describe("generarRonda", () => {
     expect(llamadas).toBe(1)
     const { rows } = await pool.query("select count(*)::int as n from public.gastos where paso = 'taller'")
     expect(rows[0].n).toBe(1)
+  })
+
+  it("ends a late run of the old attempt as omitted, without calling Claude, once Coni retried the round", async () => {
+    const { rondaId } = await ronda()
+    claudeResponde([], 500)
+    await expect(generarRonda(deps(), { rondaId, intento: 1 })).rejects.toThrow()
+    // What the task's onFailure does once Trigger gives up on attempt 1.
+    await marcarFallida(clienteDeServicio(), rondaId, 1, "No pude escribir las opciones.")
+    const coni = await clienteDeConi()
+    const { data: intento, error } = await coni.rpc("reintentar_ronda", { p_ronda: rondaId })
+    expect(error).toBeNull()
+    expect(intento).toBe(2)
+    const antes = llamadas
+    expect(await generarRonda(deps(), { rondaId, intento: 1 })).toEqual({ resultado: "omitida" })
+    expect(llamadas).toBe(antes)
+    const { rows } = await pool.query("select estado, intento from public.rondas_taller where id = $1", [rondaId])
+    expect(rows[0]).toEqual({ estado: "pedida", intento: 2 })
   })
 
   it("releases the reservation and leaves the round running when Claude fails, so Trigger can retry", async () => {
