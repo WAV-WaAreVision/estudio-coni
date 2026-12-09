@@ -214,7 +214,15 @@ export async function verificarVoz(entrada: {
 
 const RespuestaScribe = z.object({
   language_code: z.string().min(1),
-  words: z.array(z.object({ text: z.string(), start: z.number().optional(), type: z.string() })),
+  words: z.array(
+    z.object({
+      text: z.string(),
+      start: z.number().optional(),
+      end: z.number().optional(),
+      type: z.string(),
+      speaker_id: z.string().optional(),
+    }),
+  ),
 })
 
 // Scribe may answer ISO 639-3 ("spa"); consumers expect ISO 639-1. Unknown codes pass through lowercased.
@@ -237,7 +245,18 @@ const IDIOMA_639_3_A_639_1: Record<string, string> = {
 
 export interface SegmentoTranscrito {
   segundo: number
+  /** End of the segment's last word. */
+  hasta: number
+  /** Scribe's raw label (speaker_0...), or null when it sent none. */
+  hablante: string | null
   texto: string
+}
+
+interface PalabraDicha {
+  text: string
+  start: number
+  end: number
+  hablante: string | null
 }
 
 // A period after these does not end a sentence. Spanish + English, compared case-insensitively.
@@ -265,18 +284,27 @@ function finDeOracion(texto: string): boolean {
   return /[.!?…]["')\]]*$/.test(texto)
 }
 
-function agruparEnSegmentos(palabras: { text: string; start: number }[]): SegmentoTranscrito[] {
+function agruparEnSegmentos(palabras: PalabraDicha[]): SegmentoTranscrito[] {
   const segmentos: SegmentoTranscrito[] = []
-  let inicio = 0
-  let actuales: string[] = []
+  let actuales: PalabraDicha[] = []
   const cerrar = () => {
-    if (actuales.length > 0) segmentos.push({ segundo: inicio, texto: actuales.join(" ") })
+    const primera = actuales[0]
+    const ultima = actuales.at(-1)
+    if (primera && ultima)
+      segmentos.push({
+        segundo: primera.start,
+        hasta: ultima.end,
+        hablante: primera.hablante,
+        texto: actuales.map((p) => p.text).join(" "),
+      })
     actuales = []
   }
   for (const palabra of palabras) {
-    if (actuales.length > 0 && palabra.start - inicio >= SEGMENTO_MAXIMO_SEGUNDOS) cerrar()
-    if (actuales.length === 0) inicio = palabra.start
-    actuales.push(palabra.text)
+    const primera = actuales[0]
+    // A segment never mixes two voices (change 5a): a new speaker closes it like a sentence end.
+    if (primera && (palabra.start - primera.start >= SEGMENTO_MAXIMO_SEGUNDOS || palabra.hablante !== primera.hablante))
+      cerrar()
+    actuales.push(palabra)
     if (finDeOracion(palabra.text)) cerrar()
   }
   cerrar()
@@ -294,6 +322,7 @@ export async function transcribir(entrada: {
   const formulario = new FormData()
   formulario.append("model_id", MODELO_TRANSCRIPCION)
   formulario.append("timestamps_granularity", "word")
+  formulario.append("diarize", "true")
   formulario.append("file", new Blob([new Uint8Array(entrada.audio)], { type: entrada.tipo }), "audio")
 
   return pedir(
@@ -321,7 +350,9 @@ export async function transcribir(entrada: {
         throw new Error("ElevenLabs devolvió una transcripción con un formato inesperado.", { cause: leido.error })
       }
       const palabras = leido.data.words.flatMap((w) =>
-        w.type === "word" && w.start !== undefined ? [{ text: w.text, start: w.start }] : [],
+        w.type === "word" && w.start !== undefined
+          ? [{ text: w.text, start: w.start, end: w.end ?? w.start, hablante: w.speaker_id ?? null }]
+          : [],
       )
       const codigo = leido.data.language_code.toLowerCase()
       return { idioma: IDIOMA_639_3_A_639_1[codigo] ?? codigo, segmentos: agruparEnSegmentos(palabras) }

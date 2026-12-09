@@ -388,7 +388,13 @@ describe("verificarVoz", () => {
 
 describe("transcribir", () => {
   const AUDIO_ENTRADA = new Uint8Array([1, 2, 3, 4])
-  const palabra = (text: string, start: number) => ({ text, start, end: start + 0.4, type: "word" })
+  const palabra = (text: string, start: number, speaker_id?: string) => ({
+    text,
+    start,
+    end: start + 0.4,
+    type: "word",
+    ...(speaker_id ? { speaker_id } : {}),
+  })
   const espacio = (start: number) => ({ text: " ", start, end: start + 0.1, type: "spacing" })
 
   function respuestaScribe(languageCode: string, words: unknown[]): Response {
@@ -423,6 +429,40 @@ describe("transcribir", () => {
     expect(archivo instanceof File ? archivo.type : "").toBe("audio/mpeg")
   })
 
+  it("asks Scribe to separate speakers", async () => {
+    const { capturas } = capturandoFormulario(() => respuestaScribe("spa", [palabra("Hola.", 1.5)]))
+    await transcribir({ clave: CLAVE, audio: AUDIO_ENTRADA, tipo: "audio/mpeg" })
+    expect(capturas[0]?.form.get("diarize")).toBe("true")
+  })
+
+  it("closes a segment when the speaker changes and keeps end and speaker", async () => {
+    capturandoFormulario(() =>
+      respuestaScribe("spa", [
+        palabra("Gracias", 0, "speaker_0"),
+        palabra("María", 0.5, "speaker_0"),
+        palabra("Hola", 1.2, "speaker_1"),
+        palabra("a todos.", 1.7, "speaker_1"),
+      ]),
+    )
+    const { segmentos } = await transcribir({ clave: CLAVE, audio: AUDIO_ENTRADA, tipo: "audio/mpeg" })
+    expect(segmentos).toEqual([
+      { segundo: 0, hasta: 0.9, hablante: "speaker_0", texto: "Gracias María" },
+      { segundo: 1.2, hasta: 2.1, hablante: "speaker_1", texto: "Hola a todos." },
+    ])
+  })
+
+  it("leaves the speaker empty when Scribe sends none", async () => {
+    capturandoFormulario(() => respuestaScribe("spa", [palabra("Hola.", 0)]))
+    const { segmentos } = await transcribir({ clave: CLAVE, audio: AUDIO_ENTRADA, tipo: "audio/mpeg" })
+    expect(segmentos).toEqual([{ segundo: 0, hasta: 0.4, hablante: null, texto: "Hola." }])
+  })
+
+  it("uses the start as the end of a word without an end", async () => {
+    capturandoFormulario(() => respuestaScribe("spa", [{ text: "Hola.", start: 3, type: "word" }]))
+    const { segmentos } = await transcribir({ clave: CLAVE, audio: AUDIO_ENTRADA, tipo: "audio/mpeg" })
+    expect(segmentos[0]?.hasta).toBe(3)
+  })
+
   it.each([
     ["spa", "es"],
     ["eng", "en"],
@@ -453,9 +493,9 @@ describe("transcribir", () => {
     )
     const resultado = await transcribir({ clave: CLAVE, audio: AUDIO_ENTRADA, tipo: "audio/mpeg" })
     expect(resultado.segmentos).toEqual([
-      { segundo: 1, texto: "Hola a todos." },
-      { segundo: 4, texto: "Segunda frase?" },
-      { segundo: 6, texto: "Tercera" },
+      { segundo: 1, hasta: 2.4, hablante: null, texto: "Hola a todos." },
+      { segundo: 4, hasta: 4.9, hablante: null, texto: "Segunda frase?" },
+      { segundo: 6, hasta: 6.4, hablante: null, texto: "Tercera" },
     ])
   })
 
@@ -483,8 +523,8 @@ describe("transcribir", () => {
     )
     const { segmentos } = await transcribir({ clave: CLAVE, audio: AUDIO_ENTRADA, tipo: "audio/mpeg" })
     expect(segmentos).toEqual([
-      { segundo: 0, texto: "Habló el Dr. Pérez sobre el deseo." },
-      { segundo: 7, texto: "Hay temas, etc. y más e.g. esto." },
+      { segundo: 0, hasta: 6.4, hablante: null, texto: "Habló el Dr. Pérez sobre el deseo." },
+      { segundo: 7, hasta: 13.4, hablante: null, texto: "Hay temas, etc. y más e.g. esto." },
     ])
   })
 
