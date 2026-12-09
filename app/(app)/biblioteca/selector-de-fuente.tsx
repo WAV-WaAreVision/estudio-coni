@@ -192,13 +192,7 @@ export function SelectorDeFuente({
 
   const encontradas = buscarFuentes(fuentes, texto)
   return (
-    // Escape leaves the search as it was, like «Dejar».
-    <div
-      className="grid gap-3"
-      onKeyDown={(evento) => {
-        if (evento.key === "Escape") cerrar()
-      }}
-    >
+    <div className="grid gap-3">
       <Campo id={`${id}-fuente-busqueda`} etiqueta="Evento" ayuda="Busca por nombre.">
         <input
           ref={busqueda}
@@ -207,7 +201,11 @@ export function SelectorDeFuente({
           autoComplete="off"
           value={texto}
           aria-describedby={`${id}-fuente-busqueda-ayuda`}
-          onKeyDown={sinEnviar}
+          onKeyDown={(evento) => {
+            // Escape leaves the search as it was, like «Dejar».
+            if (evento.key === "Escape") cerrar()
+            else sinEnviar(evento)
+          }}
           onChange={(evento) => setTexto(evento.target.value)}
           className={CLASES_DE_CAMPO}
         />

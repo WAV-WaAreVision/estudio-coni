@@ -115,7 +115,12 @@ describe("EventoDelMaterial", () => {
 
   it("cannot change or edit the event again while a change is saving", async () => {
     let terminar: (r: R) => void = () => {}
-    asignarFuenteAccion.mockImplementationOnce(() => new Promise<R>((listo) => (terminar = listo)))
+    asignarFuenteAccion.mockImplementationOnce(
+      () =>
+        new Promise<R>((listo) => {
+          terminar = listo
+        }),
+    )
     render(<EventoDelMaterial materialId={ID} fuentes={FUENTES} fuente={conMateriales(1)} />)
     fireEvent.click(screen.getByRole("button", { name: "Cambiar evento" }))
     fireEvent.click(screen.getByRole("button", { name: "Congreso de Sexología" }))
