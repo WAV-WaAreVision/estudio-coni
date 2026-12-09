@@ -4200,6 +4200,10 @@ export type Database = {
         Args: { p_autor?: string; p_rol?: string; p_voz: string }
         Returns: undefined
       }
+      contar_afirmaciones_de_voces: {
+        Args: { p_material: string }
+        Returns: undefined
+      }
       corregir_etiqueta: {
         Args: {
           p_afirmacion: string
@@ -4831,6 +4835,16 @@ export type Database = {
       guardar_token_meta: {
         Args: { p_expira_en: string; p_token: string }
         Returns: undefined
+      }
+      guardar_voces: {
+        Args: { p_material: string; p_voces: Json }
+        Returns: {
+          autor_id: string
+          estado: string
+          etiqueta: string
+          rol: string
+          voz_id: string
+        }[]
       }
       huella_de_asignaciones: { Args: never; Returns: string }
       importar_excel_linkedin: {

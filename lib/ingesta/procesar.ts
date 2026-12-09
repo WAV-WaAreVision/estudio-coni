@@ -38,6 +38,7 @@ import { extraerAudio, imagenAJpeg, sondearMedio } from "@/lib/ingesta/medios"
 import { Parte } from "@/lib/ingesta/partes"
 import { descargarEnlace, type FetchDeEnlace, type Resolver } from "@/lib/ingesta/red-segura"
 import { renderizarPartes } from "@/lib/ingesta/texto-material"
+import { ESTIMADO_VOCES_USD, tieneVoces } from "@/lib/ingesta/voces"
 import { avisarLimite, TEXTO_LIMITE } from "@/lib/presupuesto/limite"
 import type { Almacen } from "@/lib/proveedores/almacen"
 import {
@@ -589,10 +590,12 @@ async function afirmacionesDe(
 
 /**
  * What the steps after the extraction will cost: the card for `estrategia`, and for every other role one claim
- * request per chunk plus the embeddings. Over-estimates, like the reservations.
+ * request per chunk plus the embeddings, and the voice step when two or more speakers talk (change 5b-2).
+ * Over-estimates, like the reservations.
  */
 export function estimarCostoRestante(partes: readonly Parte[], rol: string): number {
-  return rol === "estrategia" ? estimarFicha(partes) : estimarAfirmaciones(partes)
+  if (rol === "estrategia") return estimarFicha(partes)
+  return redondear(estimarAfirmaciones(partes) + (tieneVoces(partes) ? ESTIMADO_VOCES_USD : 0))
 }
 
 export { ESTIMADO_POR_TRAMO_USD } from "@/lib/ingesta/afirmar"

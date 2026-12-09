@@ -146,3 +146,77 @@ end $$;
 
 revoke execute on function public.fusionar_autores(uuid, uuid) from public, anon;
 grant execute on function public.fusionar_autores(uuid, uuid) to authenticated;
+
+-- service_role (processing): writes the voices proposed for a material and answers every voice it has. A voice Coni
+-- confirmed keeps its author and role; a new name becomes an author the way crear_autor finds or makes one; a proposed
+-- author that is gone or marked for deletion leaves the voice proposed; voices the transcription no longer has go.
+create function public.guardar_voces(p_material uuid, p_voces jsonb)
+returns table (etiqueta text, voz_id uuid, autor_id uuid, rol text, estado text)
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_column
+declare
+  v jsonb;
+  autor uuid;
+  normalizado text;
+  confirmada boolean;
+begin
+  delete from public.voces vo
+  where vo.material_id = p_material
+    and vo.etiqueta not in (select e ->> 'etiqueta' from jsonb_array_elements(p_voces) e);
+  for v in select e from jsonb_array_elements(p_voces) e loop
+    if exists (
+      select 1 from public.voces vo
+      where vo.material_id = p_material and vo.etiqueta = v ->> 'etiqueta' and vo.confirmada_en is not null
+    ) then
+      continue;
+    end if;
+    autor := nullif(v ->> 'autor_id', '')::uuid;
+    if autor is not null and not exists (select 1 from public.autores a where a.id = autor and a.borrar_desde is null) then
+      autor := null;
+    end if;
+    normalizado := public.unaccent_inmutable(lower(btrim(coalesce(v ->> 'crear', ''))));
+    if autor is null and normalizado <> '' then
+      select a.id into autor from public.autores a
+      where a.nombre_normalizado = normalizado
+         or exists (select 1 from unnest(a.alias) al where public.unaccent_inmutable(lower(btrim(al))) = normalizado)
+      limit 1;
+      if autor is null then
+        -- Atomic: a concurrent run with the same name conflicts here instead of raising.
+        insert into public.autores (nombre, tipo) values (btrim(v ->> 'crear'), 'persona')
+        on conflict (nombre_normalizado) do nothing
+        returning id into autor;
+        if autor is null then
+          select a.id into autor from public.autores a where a.nombre_normalizado = normalizado;
+        end if;
+      end if;
+    end if;
+    confirmada := v ->> 'estado' = 'confirmada' and (autor is not null or v ->> 'rol' = 'publico');
+    insert into public.voces as vo
+      (material_id, etiqueta, rol, nombre_propuesto, frase, frase_segundo, certeza, autor_id, estado)
+    values (
+      p_material, v ->> 'etiqueta', v ->> 'rol', v ->> 'nombre_propuesto', v ->> 'frase',
+      round((v ->> 'frase_segundo')::numeric)::integer, v ->> 'certeza',
+      case when confirmada and v ->> 'rol' <> 'publico' then autor end,
+      case when confirmada then 'confirmada' else 'propuesta' end
+    )
+    on conflict (material_id, etiqueta) do update set
+      rol = excluded.rol, nombre_propuesto = excluded.nombre_propuesto, frase = excluded.frase,
+      frase_segundo = excluded.frase_segundo, certeza = excluded.certeza, autor_id = excluded.autor_id,
+      estado = excluded.estado, confirmada_en = null;
+  end loop;
+  return query
+    select vo.etiqueta, vo.id, vo.autor_id, vo.rol, vo.estado from public.voces vo where vo.material_id = p_material;
+end $$;
+
+-- service_role: how many claims each voice of the material has, after the claims are replaced.
+create function public.contar_afirmaciones_de_voces(p_material uuid) returns void
+language sql security definer set search_path = '' as $$
+  update public.voces v
+  set afirmaciones = (select count(*)::integer from public.afirmaciones f where f.voz_id = v.id)
+  where v.material_id = p_material
+$$;
+
+revoke execute on function public.guardar_voces(uuid, jsonb), public.contar_afirmaciones_de_voces(uuid)
+  from public, anon, authenticated;
+grant execute on function public.guardar_voces(uuid, jsonb), public.contar_afirmaciones_de_voces(uuid)
+  to service_role;

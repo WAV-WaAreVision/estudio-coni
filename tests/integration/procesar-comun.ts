@@ -215,6 +215,8 @@ export interface OpcionesClaude {
    * gets the chunk's source text, to answer differently per chunk.
    */
   extraDeAfirmacion?: Record<string, unknown> | ((fuente: string) => Record<string, unknown>)
+  /** What Claude says about each voice (change 5b-2); every speaker as a doubtful expositor when absent. */
+  voces?: Record<string, unknown>[]
 }
 
 export interface LlamadasClaude {
@@ -223,6 +225,8 @@ export interface LlamadasClaude {
   afirmaciones: string[]
   visiones: string[][]
   adaptaciones: string[]
+  /** The request of each voice step (change 5b-2). */
+  voces: string[]
   idiomas: number
   total: number
 }
@@ -233,6 +237,7 @@ export function simularClaude(opciones: OpcionesClaude = {}): LlamadasClaude {
     afirmaciones: [],
     visiones: [],
     adaptaciones: [],
+    voces: [],
     idiomas: 0,
     total: 0,
   }
@@ -289,6 +294,22 @@ export function simularClaude(opciones: OpcionesClaude = {}): LlamadasClaude {
             idioma: opciones.idioma ?? "es",
           }),
         )
+      }
+      if (texto.includes("Identifica las voces de este material")) {
+        llamadas.voces.push(texto)
+        const etiquetas = [...texto.matchAll(/"etiqueta":"([^"]+)"/g)].map((m) => m[1] ?? "")
+        const voces =
+          opciones.voces ??
+          etiquetas.map((etiqueta) => ({
+            etiqueta,
+            rol: "expositor",
+            nombre: null,
+            frase: null,
+            frase_segundo: null,
+            certeza: "baja",
+            autor_existente: null,
+          }))
+        return HttpResponse.json(mensajeClaude({ voces }))
       }
       if (texto.includes("¿En qué idioma está este texto?")) {
         llamadas.idiomas += 1

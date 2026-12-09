@@ -19,6 +19,13 @@ import {
 import { type Parte, Ubicacion } from "@/lib/ingesta/partes"
 import { asignarATemas, recalcularTema } from "@/lib/ingesta/temas"
 import { aTramos, type Tramo } from "@/lib/ingesta/tramos"
+import {
+  autoriaDe,
+  contarAfirmacionesDeVoces,
+  esDelPublico,
+  type VocesDelMaterial,
+  vocesDelMaterial,
+} from "@/lib/ingesta/voces"
 import { abrirPausa } from "@/lib/pausas/abrir"
 import {
   costoClaude,
@@ -241,6 +248,7 @@ async function reemplazarAfirmaciones(
   extraidas: readonly Extraidas[],
   vectores: readonly (number[] | null)[],
   modelo: ModeloDeHuellas,
+  voces: VocesDelMaterial | null,
 ): Promise<string[]> {
   const { db } = ctx.deps
   const { id, autor_id } = ctx.material
@@ -261,7 +269,7 @@ async function reemplazarAfirmaciones(
       lote.map((f) => ({
         id: f.id,
         material_id: id,
-        autor_id,
+        ...autoriaDe(f.ubicacion, voces, autor_id),
         tramo: f.tramo,
         ubicacion: f.ubicacion,
         idioma: f.idioma,
@@ -343,16 +351,23 @@ export async function afirmarMaterial(
   partes: readonly Parte[],
 ): Promise<Limite | { limite: false; idioma: string | null }> {
   const { db } = ctx.deps
+  const voces = await vocesDelMaterial(ctx, partes)
+  if (voces.limite) return LIMITE
   const tramos = aTramos(partes)
   const vocabulario = await leerVocabulario(db)
   const extraccion = await extraerPorTramo(ctx, tramos, vocabulario)
   if (extraccion.limite) return LIMITE
-  const { extraidas } = extraccion
+  // The audience's claims are never kept, nor embedded (change 5b-2).
+  const extraidas = extraccion.extraidas.map((e) => ({
+    ...e,
+    afirmaciones: e.afirmaciones.filter((a) => !esDelPublico(a.ubicacion, voces.voces)),
+  }))
   const calibracion = await leerCalibracion(db)
   const textos = extraidas.flatMap((e) => e.afirmaciones.map((a) => a.texto))
   const vectores = await embeberAfirmaciones(ctx, textos, calibracion.modelo)
   const temasAnteriores = await temasDeLasAfirmaciones(db, ctx.material.id)
-  const ids = await reemplazarAfirmaciones(ctx, tramos, extraidas, vectores, calibracion.modelo)
+  const ids = await reemplazarAfirmaciones(ctx, tramos, extraidas, vectores, calibracion.modelo, voces.voces)
+  if (voces.voces) await contarAfirmacionesDeVoces(db, ctx.material.id)
   for (let desde = 0; desde < ids.length; desde += IDS_POR_CONSULTA) {
     await asignarATemas({ db }, ids.slice(desde, desde + IDS_POR_CONSULTA), calibracion)
   }
