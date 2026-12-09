@@ -64,8 +64,8 @@ interface Subtitulo {
 }
 
 /**
- * The lines after each clock. A clock lower than the last one read is not a clock but something said ("a las
- * 0:10"), so it stays as text.
+ * The lines after each clock. A clock lower than the last one read does not open a subtitle: it is dropped like the
+ * cleaner drops it, and the words after it stay with the subtitle before.
  */
 function subtitulos(texto: string): { antesDelPrimerReloj: string[]; lista: Subtitulo[] } {
   const antesDelPrimerReloj: string[] = []
@@ -79,7 +79,7 @@ function subtitulos(texto: string): { antesDelPrimerReloj: string[]; lista: Subt
       lista.push({ segundo, lineas: [recortada.slice(reloj[0].length)] })
       continue
     }
-    ;(anterior?.lineas ?? antesDelPrimerReloj).push(recortada)
+    ;(anterior?.lineas ?? antesDelPrimerReloj).push(reloj ? sinMarcaDeTiempo(recortada) : recortada)
   }
   return { antesDelPrimerReloj, lista }
 }

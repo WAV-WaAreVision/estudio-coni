@@ -67,7 +67,7 @@ paid before 5a is read as it is and never paid again; its parts simply carry no 
 ### 4. Pasted YouTube transcript keeps its minutes (`lib/ingesta/limpiar-transcripcion-youtube.ts`)
 
 - New `partesDeTranscripcionDeYoutube(texto): Parte[]`. A clock is a line that is only M:SS or H:MM:SS, or one glued
-  to its spoken duration («0:000 segundos»); a clock lower than the last one read is not a clock and stays as speech.
+  to its spoken duration («0:000 segundos»); a clock lower than the last one read opens nothing: it is dropped and its line's words stay in the open stanza.
   Subtitle lines are grouped into stanzas like Scribe's segments (`finDeOracion`, shared in `lib/dominio/oraciones.ts`):
   a stanza closes at a sentence end, or before a clock 30 s or more after its first one. A stanza's `segundo` is its
   first clock and its `hasta` the next stanza's first clock; the last stanza has no `hasta`. So a sentence split over
@@ -92,7 +92,8 @@ paid before 5a is read as it is and never paid again; its parts simply carry no 
 ## Errors and edge cases
 
 - Scribe answers without `speaker_id` (diarization off on their side): segments get `hablante: null`, nothing fails.
-- A pasted transcript with a clock lower than the one before: that clock is read as speech, so parts stay in order.
+- A pasted transcript with a clock lower than the one before: that clock is dropped and its words join the stanza
+  before, so parts stay in order.
 - Price saved as 0 or over 5: rejected by the schema and the check, with «El precio tiene que estar entre US$ 0,01 y
   US$ 5 por hora.»
 

@@ -149,9 +149,12 @@ describe("partesDeTranscripcionDeYoutube", () => {
     expect(partesDeTranscripcionDeYoutube(texto).map((p) => p.texto)).toEqual(["Hola.", "Chao."])
   })
 
-  it("reads a clock lower than the one before as speech, not as a clock", () => {
-    expect(partesDeTranscripcionDeYoutube("0:30\nA las\n0:10\nB.")).toEqual([
-      { texto: "A las 0:10 B.", ubicacion: { segundo: 30, pista: "voz" } },
+  it("drops a clock lower than the one before and keeps its words in the open stanza", () => {
+    expect(partesDeTranscripcionDeYoutube("0:00\nuno\n0:10\ndos\n0:05\ntres")).toEqual([
+      { texto: "uno dos tres", ubicacion: { segundo: 0, pista: "voz" } },
+    ])
+    expect(partesDeTranscripcionDeYoutube("0:00\nuno\n0:10\ndos\n0:055 segundostres.")).toEqual([
+      { texto: "uno dos tres.", ubicacion: { segundo: 0, pista: "voz" } },
     ])
   })
 
