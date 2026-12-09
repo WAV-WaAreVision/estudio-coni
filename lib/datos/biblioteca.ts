@@ -294,7 +294,10 @@ export async function resumirAutores(db: Db): Promise<AutorResumido[]> {
   return armarResumenDeAutores(
     autores,
     materiales.map((material) => ({ autorId: material.autor_id })),
-    ideas.map((idea) => ({ autorId: idea.autor_id, temaId: idea.tema_id, tema: idea.temas?.nombre ?? "" })),
+    // A claim whose voice is not confirmed yet (change 5b-2) belongs to no author.
+    ideas.flatMap((idea) =>
+      idea.autor_id === null ? [] : [{ autorId: idea.autor_id, temaId: idea.tema_id, tema: idea.temas?.nombre ?? "" }],
+    ),
   )
 }
 
@@ -483,21 +486,27 @@ export async function leerTema(db: Db, id: string): Promise<TemaLeido | null> {
       .is("materiales.borrar_desde", null)
     return (despuesDe === null ? consulta : consulta.gt("id", despuesDe)).order("id").limit(limite)
   })
+  // A claim whose voice is not confirmed yet (change 5b-2) stays out of the topic until Coni names its author.
+  const conAutor = filas.flatMap((fila) =>
+    fila.autor_id === null
+      ? []
+      : [
+          {
+            id: fila.id,
+            texto: fila.texto,
+            tipo: fila.tipo,
+            evidencia: fila.evidencia,
+            creadaEn: fila.creada_en,
+            autorId: fila.autor_id,
+            autor: fila.autores?.nombre ?? "",
+            credencial: fila.autores?.credencial ?? null,
+          },
+        ],
+  )
   return {
     tema: { id: tema.id, nombre: tema.nombre, descripcion: tema.descripcion },
-    ideas: filas.length,
-    autores: agruparPorAutor(
-      filas.map((fila) => ({
-        id: fila.id,
-        texto: fila.texto,
-        tipo: fila.tipo,
-        evidencia: fila.evidencia,
-        creadaEn: fila.creada_en,
-        autorId: fila.autor_id,
-        autor: fila.autores?.nombre ?? "",
-        credencial: fila.autores?.credencial ?? null,
-      })),
-    ),
+    ideas: conAutor.length,
+    autores: agruparPorAutor(conAutor),
   }
 }
 

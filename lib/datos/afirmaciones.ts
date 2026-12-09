@@ -47,7 +47,7 @@ const FilaDeAfirmacion = z.object({
   emocion: z.string().nullable(),
   gancho: z.string().nullable(),
   material_id: z.string(),
-  autor_id: z.string(),
+  autor_id: z.string().nullable(),
   tema_id: z.string().nullable(),
   materiales: z.object({ titulo: z.string().nullable() }),
   autores: z.object({ nombre: z.string(), borrar_desde: z.string().nullable() }).nullable(),
@@ -120,9 +120,12 @@ export async function leerAfirmacion(db: Db, id: string): Promise<AfirmacionLeid
     evidencia: fila.evidencia,
     ubicacion: ubicacion.success ? ubicacion.data : null,
     material: { id: fila.material_id, titulo: fila.materiales.titulo },
-    // An author marked for deletion shows no name and no link, like `autores_visibles`.
+    // An author marked for deletion shows no name and no link, like `autores_visibles`. A voice not yet confirmed
+    // (change 5b-2) has no author either.
     autor:
-      fila.autores && fila.autores.borrar_desde === null ? { id: fila.autor_id, nombre: fila.autores.nombre } : null,
+      fila.autor_id !== null && fila.autores && fila.autores.borrar_desde === null
+        ? { id: fila.autor_id, nombre: fila.autores.nombre }
+        : null,
     tema: fila.tema_id && fila.temas ? { id: fila.tema_id, nombre: fila.temas.nombre } : null,
     pilaresProvisorios,
     etiquetasAntiguas: fila.etiquetas_antiguas,
