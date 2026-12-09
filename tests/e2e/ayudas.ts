@@ -30,7 +30,7 @@ const Mensajes = z.object({
 export async function limpiarPresupuesto(): Promise<void> {
   exigirBaseLocal(URL_DB)
   await pool.query(
-    "update public.ajustes set tope_mensual_usd = 40, limite_duro_usd = null, motor_semanal_activo = true, fusiones_nocturnas_activas = true",
+    "update public.ajustes set tope_mensual_usd = 40, limite_duro_usd = null, motor_semanal_activo = true, fusiones_nocturnas_activas = true, usd_por_hora_transcripcion = 0.22",
   )
   await pool.query("delete from public.gastos")
   await pool.query("delete from public.limites_del_mes")

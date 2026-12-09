@@ -20,6 +20,7 @@ const BASE: PresupuestoDelMes = {
   taller: { usd: 0 },
   avisoSinLeer: false,
   margenUsd: 1.1,
+  usdPorHoraTranscripcion: 0.22,
 }
 
 describe("presentarPresupuesto", () => {

@@ -21,6 +21,7 @@ const INICIAL: PresupuestoDelMes = {
   taller: { usd: 0.6 },
   avisoSinLeer: false,
   margenUsd: 1.1,
+  usdPorHoraTranscripcion: 0.22,
 }
 
 const ANTERIOR = { campo: "tope", valor: 40 } as CambioDeAjuste

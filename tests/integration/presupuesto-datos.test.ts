@@ -66,6 +66,7 @@ describe("leerPresupuestoDelMes", () => {
       taller: { usd: 0 },
       avisoSinLeer: false,
       margenUsd: ESTIMADO_POR_GUION_USD,
+      usdPorHoraTranscripcion: 0.22,
     })
   })
 

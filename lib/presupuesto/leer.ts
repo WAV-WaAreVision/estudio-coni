@@ -42,7 +42,9 @@ export async function leerPresupuestoDelMes(db: Db, ahora: number): Promise<Pres
   const [ajustes, gastos, filaDelMes, limite] = await Promise.all([
     db
       .from("ajustes")
-      .select("tope_mensual_usd, limite_duro_usd, motor_semanal_activo, fusiones_nocturnas_activas")
+      .select(
+        "tope_mensual_usd, limite_duro_usd, motor_semanal_activo, fusiones_nocturnas_activas, usd_por_hora_transcripcion",
+      )
       .maybeSingle(),
     db
       .from("gastos")
@@ -89,5 +91,6 @@ export async function leerPresupuestoDelMes(db: Db, ahora: number): Promise<Pres
     taller: { usd: aCuatroDecimales(taller) },
     avisoSinLeer,
     margenUsd: ESTIMADO_POR_GUION_USD,
+    usdPorHoraTranscripcion: Number(ajustes.data.usd_por_hora_transcripcion),
   }
 }
