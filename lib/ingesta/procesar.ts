@@ -116,7 +116,15 @@ type Extraccion = z.infer<typeof Extraccion>
 
 const Voz = z.object({
   idioma: z.string(),
-  segmentos: z.array(z.object({ segundo: z.number(), texto: z.string() })),
+  // `hasta` and `hablante` are absent in transcriptions stored before change 5a: read them as they are, never pay again.
+  segmentos: z.array(
+    z.object({
+      segundo: z.number(),
+      hasta: z.number().optional(),
+      hablante: z.string().nullable().optional(),
+      texto: z.string(),
+    }),
+  ),
 })
 type Voz = z.infer<typeof Voz>
 
@@ -215,7 +223,15 @@ async function transcribirAudio(
 const aPartesDeVoz = (voz: Voz | null): Parte[] =>
   (voz?.segmentos ?? [])
     .filter((s) => s.texto.trim() !== "")
-    .map((s) => ({ texto: s.texto, ubicacion: { segundo: s.segundo, pista: "voz" } }))
+    .map((s) => ({
+      texto: s.texto,
+      ubicacion: {
+        segundo: s.segundo,
+        ...(s.hasta === undefined ? {} : { hasta: s.hasta }),
+        ...(s.hablante === undefined ? {} : { hablante: s.hablante }),
+        pista: "voz" as const,
+      },
+    }))
 
 export function estimarLectura(imagenes: number): number {
   return redondear(
