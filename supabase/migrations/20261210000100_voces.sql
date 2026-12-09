@@ -220,3 +220,37 @@ revoke execute on function public.guardar_voces(uuid, jsonb), public.contar_afir
   from public, anon, authenticated;
 grant execute on function public.guardar_voces(uuid, jsonb), public.contar_afirmaciones_de_voces(uuid)
   to service_role;
+
+-- Topic counts leave out a claim whose voice has no author yet, like the engine and the backing (they join autores).
+-- Same body as 20261106000100, plus `autor_id is not null` in the join and in the evidence subquery.
+create or replace view public.temas_resumen with (security_invoker = true) as
+select
+  t.id, t.nombre, t.descripcion, t.categoria_id, t.alias, t.creado_en, t.actualizado_en,
+  coalesce(r.afirmaciones, 0) as afirmaciones,
+  coalesce(r.autores, 0) as autores,
+  coalesce(r.evidencia, '{}'::jsonb) as evidencia,
+  coalesce(r.cubierto_por_coni, false) as cubierto_por_coni,
+  r.ultima_afirmacion
+from public.temas t
+left join lateral (
+  select
+    count(*)::int as afirmaciones,
+    count(distinct x.autor_id)::int as autores,
+    (select jsonb_object_agg(e.evidencia, e.n)
+     from (
+       select a2.evidencia, count(*)::int as n
+       from public.afirmaciones a2
+       join public.materiales m2 on m2.id = a2.material_id
+       where a2.tema_id = t.id and not a2.excluida and m2.borrar_desde is null and a2.autor_id is not null
+       group by a2.evidencia
+     ) e) as evidencia,
+    bool_or(x.rol = 'voz_propia') as cubierto_por_coni,
+    max(x.creada_en) as ultima_afirmacion
+  from (
+    select a.autor_id, a.creada_en, m.rol
+    from public.afirmaciones a
+    join public.materiales m on m.id = a.material_id
+    where a.tema_id = t.id and not a.excluida and m.borrar_desde is null and a.autor_id is not null
+  ) x
+) r on true
+where t.fusionado_en is null;

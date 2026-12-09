@@ -264,6 +264,25 @@ describe("voces", () => {
     })
   })
 
+  it("leaves a claim with no author out of the topic counts", async () => {
+    await como(comoPostgres, async (c) => {
+      const autor = await crearAutor(c, "Ana Voz")
+      const material = await crearMaterial(c, autor)
+      const voz = await crearVoz(c, material)
+      const tema = await id(
+        c,
+        "insert into public.temas (nombre, descripcion, centroide) values ('Voces', 'd', array_fill(0.01, array[1024])::extensions.vector) returning id",
+      )
+      await crearAfirmacion(c, material, autor, null, { tema })
+      await crearAfirmacion(c, material, null, voz, { tema })
+      const { rows } = await c.query(
+        "select afirmaciones, autores, evidencia from public.temas_resumen where id = $1",
+        [tema],
+      )
+      expect(rows).toEqual([{ afirmaciones: 1, autores: 1, evidencia: { estudio: 1 } }])
+    })
+  })
+
   it("moves voices to the destination when two authors merge", async () => {
     await como(comoConi, async (c) => {
       const { autor, otro, material, voz } = await sembrar(c)
