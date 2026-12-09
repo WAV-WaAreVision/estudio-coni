@@ -112,4 +112,33 @@ describe("EventoDelMaterial", () => {
     fireEvent.click(screen.getByRole("button", { name: "Editar evento" }))
     expect(screen.getByLabelText("Nombre del evento")).toHaveValue("Simposio de Salud Digital")
   })
+
+  it("cannot change or edit the event again while a change is saving", async () => {
+    let terminar: (r: R) => void = () => {}
+    asignarFuenteAccion.mockImplementationOnce(() => new Promise<R>((listo) => (terminar = listo)))
+    render(<EventoDelMaterial materialId={ID} fuentes={FUENTES} fuente={conMateriales(1)} />)
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar evento" }))
+    fireEvent.click(screen.getByRole("button", { name: "Congreso de Sexología" }))
+    await waitFor(() => expect(asignarFuenteAccion).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole("button", { name: "Cambiar evento" })).toHaveAttribute("aria-disabled", "true")
+    terminar({ ok: true })
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Cambiar evento" })).not.toHaveAttribute("aria-disabled"),
+    )
+  })
+
+  it("follows the event the page brings, as the other copy of the detail does after a change", () => {
+    const { rerender } = render(<EventoDelMaterial materialId={ID} fuentes={FUENTES} fuente={conMateriales(1)} />)
+    rerender(<EventoDelMaterial materialId={ID} fuentes={FUENTES} fuente={{ ...CONGRESO, materiales: 1 }} />)
+    expect(within(region()).getByText("Congreso de Sexología")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Editar evento" })).toBeInTheDocument()
+    rerender(<EventoDelMaterial materialId={ID} fuentes={FUENTES} fuente={null} />)
+    expect(within(region()).getByText("Sin evento")).toBeInTheDocument()
+  })
+
+  it("moves the focus to the name when Editar evento opens the form", () => {
+    render(<EventoDelMaterial materialId={ID} fuentes={FUENTES} fuente={conMateriales(1)} />)
+    fireEvent.click(screen.getByRole("button", { name: "Editar evento" }))
+    expect(screen.getByLabelText("Nombre del evento")).toHaveFocus()
+  })
 })

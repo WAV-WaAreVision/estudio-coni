@@ -24,21 +24,35 @@ interface Propiedades {
 /** The event of a material (5b-1): change it, take it out, or edit the event itself, next to its author and role. */
 export function EventoDelMaterial({ materialId, fuentes, fuente }: Propiedades) {
   const id = useId()
-  const [fuenteId, setFuenteId] = useState<string | null>(fuente?.id ?? null)
+  const deLaPagina = fuente?.id ?? null
+  const [fuenteId, setFuenteId] = useState<string | null>(deLaPagina)
+  // The page mounts a phone copy and a computer copy: when the refresh brings another event, this copy shows it too.
+  const [leida, setLeida] = useState<string | null>(deLaPagina)
+  if (leida !== deLaPagina) {
+    setLeida(deLaPagina)
+    setFuenteId(deLaPagina)
+  }
   const [editando, setEditando] = useState(false)
   const [valores, setValores] = useState<ValoresDeFuente | null>(null)
   /** What the form refused before asking the server, in the same words the server would use. */
   const [problema, setProblema] = useState<string | null>(null)
-  const [enfocar, setEnfocar] = useState(false)
+  const [enfocar, setEnfocar] = useState<"abrir" | "nombre" | null>(null)
   const abrir = useRef<HTMLButtonElement>(null)
   const asignacion = useAccion()
   const edicion = useAccion()
 
+  // The element to focus only exists after the render that shows it.
   useEffect(() => {
-    if (!enfocar || editando) return
-    abrir.current?.focus()
-    setEnfocar(false)
-  }, [enfocar, editando])
+    const destino =
+      enfocar === "abrir" && !editando
+        ? abrir.current
+        : enfocar === "nombre" && editando
+          ? document.getElementById(`${id}-fuente-nombre`)
+          : null
+    if (!destino) return
+    destino.focus()
+    setEnfocar(null)
+  }, [enfocar, editando, id])
 
   function cambiar(nuevo: string | null) {
     const anterior = fuenteId
@@ -56,7 +70,7 @@ export function EventoDelMaterial({ materialId, fuentes, fuente }: Propiedades) 
     edicion.limpiarError()
     setProblema(null)
     setEditando(false)
-    setEnfocar(true)
+    setEnfocar("abrir")
   }
 
   function guardar(actual: FuenteDelMaterial, escritos: ValoresDeFuente) {
@@ -91,7 +105,13 @@ export function EventoDelMaterial({ materialId, fuentes, fuente }: Propiedades) 
         </div>
       ) : (
         <>
-          <SelectorDeFuente fuentes={fuentes} valor={fuenteId} alCambiar={cambiar} alCrear={crearFuenteAccion} />
+          <SelectorDeFuente
+            fuentes={fuentes}
+            valor={fuenteId}
+            alCambiar={cambiar}
+            alCrear={crearFuenteAccion}
+            deshabilitado={asignacion.pendiente}
+          />
           {asignacion.error ? <LineaDeError>{asignacion.error}</LineaDeError> : null}
           {editable ? (
             <Boton
@@ -99,9 +119,11 @@ export function EventoDelMaterial({ materialId, fuentes, fuente }: Propiedades) 
               variante="secundario"
               tamano="chico"
               className="w-fit"
+              deshabilitado={asignacion.pendiente}
               onClick={() => {
                 setValores(valoresDe(editable))
                 setEditando(true)
+                setEnfocar("nombre")
               }}
             >
               Editar evento
