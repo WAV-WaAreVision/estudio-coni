@@ -33,7 +33,7 @@ import {
   redondear,
 } from "@/lib/ingesta/gasto-material"
 import { idiomaPorHeuristica } from "@/lib/ingesta/idioma"
-import { limpiarTranscripcionDeYoutube } from "@/lib/ingesta/limpiar-transcripcion-youtube"
+import { partesDeTranscripcionDeYoutube } from "@/lib/ingesta/limpiar-transcripcion-youtube"
 import { extraerAudio, imagenAJpeg, sondearMedio } from "@/lib/ingesta/medios"
 import { Parte } from "@/lib/ingesta/partes"
 import { descargarEnlace, type FetchDeEnlace, type Resolver } from "@/lib/ingesta/red-segura"
@@ -116,7 +116,15 @@ type Extraccion = z.infer<typeof Extraccion>
 
 const Voz = z.object({
   idioma: z.string(),
-  segmentos: z.array(z.object({ segundo: z.number(), texto: z.string() })),
+  // `hasta` and `hablante` are absent in transcriptions stored before change 5a: read them as they are, never pay again.
+  segmentos: z.array(
+    z.object({
+      segundo: z.number(),
+      hasta: z.number().optional(),
+      hablante: z.string().nullable().optional(),
+      texto: z.string(),
+    }),
+  ),
 })
 type Voz = z.infer<typeof Voz>
 
@@ -179,6 +187,15 @@ function extensionDe(clave: string): string {
 const aPartesDePagina = (paginas: PaginaExtraida[]): Parte[] =>
   paginas.map((p) => ({ texto: p.texto, ubicacion: { pagina: p.pagina } }))
 
+/** Coni's transcription price (change 5a); a missing settings row fails like every other spend. */
+async function precioDeTranscripcion(db: Db): Promise<number> {
+  const { data, error } = await db.from("ajustes").select("usd_por_hora_transcripcion").maybeSingle()
+  if (error) throw falloDeBase("No pude leer el precio de transcripción", error)
+  // Like reserving a spend without it (lib/datos/repositorio.ts): retrying will not create the row.
+  if (!data) throw new FallaDeConfiguracion("Falta la fila de ajustes: sin ella no hay límite de gasto que revisar.")
+  return Number(data.usd_por_hora_transcripcion)
+}
+
 const TIPO_DE_AUDIO: Record<string, string> = { mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav" }
 
 /** Scribe on the audio of `bytes`; null when there is no speech track to read (no audio stream). */
@@ -194,7 +211,7 @@ async function transcribirAudio(
   const info = await sondearMedio({ ffmpeg, bytes: entrada.bytes })
   if (!info.conAudio) return { limite: false, voz: null }
   const audio = entrada.esVideo ? await extraerAudio({ ffmpeg, video: entrada.bytes }) : entrada.bytes
-  const costo = redondear(estimarCostoTranscripcion(info.duracion))
+  const costo = redondear(estimarCostoTranscripcion(info.duracion, await precioDeTranscripcion(deps.db)))
   const pagado = await pagar(ctx, {
     archivo,
     proveedor: "elevenlabs",
@@ -215,7 +232,15 @@ async function transcribirAudio(
 const aPartesDeVoz = (voz: Voz | null): Parte[] =>
   (voz?.segmentos ?? [])
     .filter((s) => s.texto.trim() !== "")
-    .map((s) => ({ texto: s.texto, ubicacion: { segundo: s.segundo, pista: "voz" } }))
+    .map((s) => ({
+      texto: s.texto,
+      ubicacion: {
+        segundo: s.segundo,
+        ...(s.hasta === undefined ? {} : { hasta: s.hasta }),
+        ...(s.hablante === undefined ? {} : { hablante: s.hablante }),
+        pista: "voz" as const,
+      },
+    }))
 
 export function estimarLectura(imagenes: number): number {
   return redondear(
@@ -316,13 +341,12 @@ async function extraerLink(ctx: Contexto): Promise<Extraccion> {
   })()
   if (esAnfitrionDe(ANFITRIONES_DE_YOUTUBE, anfitrion)) {
     // Third-party video: it is never downloaded, only the transcript a person pastes is read.
-    if (material.texto_pegado)
-      return {
-        titulo: null,
-        partes: aPartesDePagina(
-          extraerTexto(new TextEncoder().encode(limpiarTranscripcionDeYoutube(material.texto_pegado))),
-        ),
-      }
+    if (material.texto_pegado) {
+      const partes = partesDeTranscripcionDeYoutube(material.texto_pegado)
+      // Only clocks, cards or sound labels: nothing was said, as before 5a.
+      if (partes.length === 0) throw new SinTexto()
+      return { titulo: null, partes }
+    }
     throw new MaterialNoProcesable(MOTIVO_YOUTUBE)
   }
   if (esAnfitrionDe(REDES_QUE_NO_SE_ABREN, anfitrion)) {

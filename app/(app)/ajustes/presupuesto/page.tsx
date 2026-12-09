@@ -5,6 +5,7 @@ import { exigirConi } from "@/lib/sesion/coni"
 import { cn } from "@/lib/utils"
 import { guardarAjusteAccion, reactivarLimiteAccion } from "../acciones"
 import { PantallaDePresupuesto } from "./pantalla-de-presupuesto"
+import { PrecioDeTranscripcion } from "./precio-de-transcripcion"
 
 /** Ajustes › Presupuesto (spec 2026-11-02): Coni only. The cap is a reference; the limit is the brake. */
 export default async function Presupuesto() {
@@ -24,6 +25,9 @@ export default async function Presupuesto() {
           inicial={presupuesto}
           acciones={{ guardar: guardarAjusteAccion, reactivar: reactivarLimiteAccion }}
         />
+      </div>
+      <div className="mt-8">
+        <PrecioDeTranscripcion inicial={presupuesto.usdPorHoraTranscripcion} guardar={guardarAjusteAccion} />
       </div>
     </div>
   )

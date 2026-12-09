@@ -14,6 +14,7 @@ import {
   leerEdicion,
   leerFicha,
   textoDeUbicacion,
+  Ubicacion,
 } from "@/lib/dominio/biblioteca/ficha"
 import { EVIDENCIAS_DE_AFIRMACION, TIPOS_DE_AFIRMACION } from "@/lib/proveedores/anthropic"
 
@@ -201,5 +202,17 @@ describe("leerBorradorDeFicha", () => {
   it("answers null for what is not that shape", () => {
     expect(leerBorradorDeFicha("Un texto suelto")).toBeNull()
     expect(leerBorradorDeFicha(JSON.stringify({ ...BORRADOR, ideas: "Una" }))).toBeNull()
+  })
+})
+
+describe("Ubicacion as a claim is read", () => {
+  it("reads a voice stretch saved with its end and speaker (5a)", () => {
+    const ubicacion = { segundo: 75, hasta: 80.5, hablante: "speaker_0", pista: "voz" }
+    expect(Ubicacion.safeParse(ubicacion).data).toEqual(ubicacion)
+    expect(textoDeUbicacion({ segundo: 75, hasta: 80.5, hablante: null, pista: "voz" })).toBe("1:15")
+  })
+
+  it("keeps the screen track without speaker", () => {
+    expect(Ubicacion.safeParse({ segundo: 4, hablante: "speaker_1", pista: "pantalla" }).success).toBe(false)
   })
 })

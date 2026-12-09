@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Parte } from "@/lib/ingesta/partes"
-import { aTramos, CARACTERES_POR_TRAMO, trocear, ubicacionDeCita } from "@/lib/ingesta/tramos"
+import { aTramos, CARACTERES_POR_TRAMO, type Tramo, trocear, ubicacionDeCita } from "@/lib/ingesta/tramos"
 
 const SEPARADOR = "\n\n"
 
@@ -119,5 +119,54 @@ describe("ubicacionDeCita", () => {
 
   it("falls back to the first location when the quote is not in the chunk", () => {
     expect(ubicacionDeCita(tramo, "nada que ver")).toEqual({ pagina: 1 })
+  })
+})
+
+describe("ubicacionDeCita with voice stretches", () => {
+  const voz = (segundo: number, hasta: number, hablante: string) =>
+    ({ segundo, hasta, hablante, pista: "voz" }) as const
+  const [tramo] = aTramos([
+    { texto: "La ansiedad no es un defecto.", ubicacion: voz(10, 14, "speaker_1") },
+    { texto: "Es una alarma que se puede calibrar.", ubicacion: voz(14.2, 19, "speaker_1") },
+    { texto: "Gracias, Andrés.", ubicacion: voz(19.5, 21, "speaker_0") },
+  ])
+  if (!tramo) throw new Error("expected one chunk")
+
+  it("takes the start of the first piece and the end of the piece where the quote ends", () => {
+    expect(ubicacionDeCita(tramo, "defecto. Es una alarma")).toEqual(voz(10, 19, "speaker_1"))
+  })
+
+  it("keeps the starting speaker when the quote crosses into another voice", () => {
+    expect(ubicacionDeCita(tramo, "calibrar. Gracias")).toEqual(voz(14.2, 21, "speaker_1"))
+  })
+
+  it("ends at least where the end piece starts when that piece has no end", () => {
+    const [sinFinAlFinal] = aTramos([
+      { texto: "La ansiedad no es un defecto.", ubicacion: voz(10, 14, "speaker_1") },
+      { texto: "Es una alarma.", ubicacion: { segundo: 15, pista: "voz" } },
+    ])
+    if (!sinFinAlFinal) throw new Error("expected one chunk")
+    expect(ubicacionDeCita(sinFinAlFinal, "defecto. Es una")).toEqual(voz(10, 15, "speaker_1"))
+  })
+
+  it("takes the last piece before the separator when the quote's end falls on it", () => {
+    // posicionTalCual trims the quote, so today its end always lands in a piece: this chunk is built by hand.
+    const aMano: Tramo = {
+      numero: 1,
+      texto: "Uno dos.\n\nTres.",
+      ubicacion: voz(0, 4, "speaker_0"),
+      piezas: [
+        { desde: 0, hasta: 3, ubicacion: voz(0, 2, "speaker_0") },
+        { desde: 4, hasta: 7, ubicacion: voz(2, 4, "speaker_0") },
+        { desde: 10, hasta: 15, ubicacion: voz(5, 9, "speaker_0") },
+      ],
+    }
+    expect(ubicacionDeCita(aMano, "Uno dos.")).toEqual(voz(0, 4, "speaker_0"))
+  })
+
+  it("leaves a location without end as it is", () => {
+    const [sinFin] = aTramos([{ texto: "Hola a todos.", ubicacion: { segundo: 3, pista: "voz" } }])
+    if (!sinFin) throw new Error("expected one chunk")
+    expect(ubicacionDeCita(sinFin, "Hola")).toEqual({ segundo: 3, pista: "voz" })
   })
 })

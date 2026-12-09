@@ -7,7 +7,7 @@ afterAll(() => pool.end())
 afterEach(async () => {
   await pool.query("delete from vault.secrets where name = 'meta'")
   await pool.query(
-    "update public.ajustes set meta_cuenta_id = null, meta_token_expira_en = null, dias_publicacion = '{2,4,6}', tope_mensual_usd = 40",
+    "update public.ajustes set meta_cuenta_id = null, meta_token_expira_en = null, dias_publicacion = '{2,4,6}', tope_mensual_usd = 40, usd_por_hora_transcripcion = 0.22",
   )
 })
 
@@ -78,6 +78,25 @@ describe("ajustes que edita Coni", () => {
         const err = await fallaCon(c, "update public.ajustes set dias_publicacion = $1", [malos])
         expect(err.constraint).toBe(nombre)
       }
+    })
+  })
+
+  it("prices transcription at US$ 0.22 per hour by default and refuses 0 or more than 5 (5a)", async () => {
+    const { rows } = await pool.query("select usd_por_hora_transcripcion from public.ajustes")
+    expect(Number(rows[0]?.usd_por_hora_transcripcion)).toBe(0.22)
+    await como(comoConi, async (c) => {
+      for (const malo of [0, 5.01]) {
+        const err = await fallaCon(c, "update public.ajustes set usd_por_hora_transcripcion = $1", [malo])
+        expect(err.code).toBe("23514")
+        expect(err.constraint).toBe("precio_de_transcripcion_valido")
+      }
+    })
+  })
+
+  it("does not let the maintainer change the transcription price", async () => {
+    await como(comoMantenedor, async (c) => {
+      const { rowCount } = await c.query("update public.ajustes set usd_por_hora_transcripcion = 1")
+      expect(rowCount).toBe(0)
     })
   })
 

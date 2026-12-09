@@ -2,6 +2,7 @@
 import Anthropic from "@anthropic-ai/sdk"
 import { HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
+import { partesDeTranscripcionDeYoutube } from "@/lib/ingesta/limpiar-transcripcion-youtube"
 import { escribirFicha, MAXIMO_CARACTERES_PARA_FICHA } from "@/lib/proveedores/anthropic"
 import { servidor } from "../msw"
 
@@ -189,5 +190,40 @@ describe("escribirFicha", () => {
     expect(sistema?.text).toMatch(/diagn/i)
     const enviado = cuerpos[0]?.messages[0]?.content ?? ""
     expect(enviado.match(/<\/fuente>/g)).toHaveLength(1)
+  })
+})
+
+describe("escribirFicha with 5a voice stretches", () => {
+  it("sends and cites a voice stretch as before 5a, without its end or speaker", async () => {
+    const cuerpos = respondiendo(
+      ficha({ citas: [{ texto: "Hablar de límites", ubicacion: { segundo: 42, pista: "voz" } }] }),
+    )
+    const conHablante = [
+      {
+        texto: "Hablar de límites es parte del consentimiento.",
+        ubicacion: { segundo: 42, hasta: 47.5, hablante: "speaker_1", pista: "voz" as const },
+      },
+    ]
+
+    const resultado = await pedir(conHablante)
+
+    const usuario = cuerpos[0]?.messages[0]?.content ?? ""
+    expect(usuario).not.toContain("speaker_1")
+    expect(usuario).not.toContain("hasta")
+    expect(resultado.citas).toEqual([{ texto: "Hablar de límites", ubicacion: { segundo: 42, pista: "voz" } }])
+  })
+})
+
+describe("escribirFicha with a pasted YouTube transcript", () => {
+  it("keeps a quote that crosses subtitle lines of one sentence", async () => {
+    const cita = "no es un defecto, es una alarma"
+    respondiendo(ficha({ citas: [{ texto: cita, ubicacion: { segundo: 0, pista: "voz" } }] }))
+    const partes = partesDeTranscripcionDeYoutube(
+      "0:00\nLa ansiedad no es\n0:03\nun defecto, es una alarma\n0:06\nque se puede calibrar.",
+    )
+
+    const resultado = await escribirFicha({ cliente: cliente(), titulo: "Charla", autor: null, partes })
+
+    expect(resultado.citas).toEqual([{ texto: cita, ubicacion: { segundo: 0, pista: "voz" } }])
   })
 })

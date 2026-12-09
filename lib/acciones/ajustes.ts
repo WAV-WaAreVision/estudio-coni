@@ -60,6 +60,8 @@ const CambioDeAjuste = z.discriminatedUnion("campo", [
   z.object({ campo: z.literal("destinos"), valor: destinos }),
   // «Mis tipos» of the hooks library (spec 6b); `soloLoVigente` keeps only values of the vigente list.
   z.object({ campo: z.literal("tipos_de_gancho"), valor: z.array(z.string().min(1).max(60)).max(40) }),
+  // Change 5a: what ElevenLabs charges per audio hour, in cents (column precio_de_transcripcion_valido).
+  z.object({ campo: z.literal("transcripcion"), valor: z.number().min(0.01).max(5).multipleOf(0.01) }),
 ])
 
 export type CambioDeAjuste = z.infer<typeof CambioDeAjuste>
@@ -76,6 +78,7 @@ const COLUMNAS = {
   avisos_urgentes: "avisos_urgentes",
   destinos: "destinos_por_defecto",
   tipos_de_gancho: "tipos_de_gancho_preferidos",
+  transcripcion: "usd_por_hora_transcripcion",
 } as const
 
 function limiteBajoElTope(tope: number): string {
@@ -83,6 +86,11 @@ function limiteBajoElTope(tope: number): string {
 }
 
 const ERROR_DE_CAMBIO = "No entendí ese cambio. Vuelve a abrir Ajustes."
+const ERROR_DE_PRECIO = "El precio tiene que estar entre US$ 0,01 y US$ 5 por hora."
+
+function esCambioDePrecio(entrada: unknown): boolean {
+  return typeof entrada === "object" && entrada !== null && "campo" in entrada && entrada.campo === "transcripcion"
+}
 
 type FilaDeAjustes = Database["public"]["Tables"]["ajustes"]["Row"]
 
@@ -110,6 +118,8 @@ function valorActual(fila: FilaDeAjustes, campo: CambioDeAjuste["campo"]): Cambi
       return { campo, valor: destinosDe(fila.destinos_por_defecto) }
     case "tipos_de_gancho":
       return { campo, valor: fila.tipos_de_gancho_preferidos }
+    case "transcripcion":
+      return { campo, valor: Number(fila.usd_por_hora_transcripcion) }
   }
 }
 
@@ -134,7 +144,7 @@ export function guardarAjuste(
 ): Promise<Resultado<{ anterior: CambioDeAjuste; aviso?: string }>> {
   return aResultado("guardarAjuste", async () => {
     const leido = CambioDeAjuste.safeParse(entrada)
-    if (!leido.success) throw new Falla(ERROR_DE_CAMBIO)
+    if (!leido.success) throw new Falla(esCambioDePrecio(entrada) ? ERROR_DE_PRECIO : ERROR_DE_CAMBIO)
     const cambio = await soloLoVigente(deps.db, leido.data)
 
     const { data: antes, error } = await deps.db.from("ajustes").select("*").maybeSingle()

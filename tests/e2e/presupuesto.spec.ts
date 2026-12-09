@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { pool } from "../integration/db"
-import { alerta, capturar, limpiarPresupuesto } from "./ayudas"
+import { alerta, capturar, limpiarPresupuesto, revisarConAxe } from "./ayudas"
 
 const CONI = "c0000000-0000-4000-8000-000000000001"
 
@@ -110,3 +110,33 @@ test("a cap that leaves the limit under what was spent is saved with a warning",
   ).toBeVisible()
   await expect.poll(async () => Number((await ajustes()).tope_mensual_usd)).toBe(10)
 })
+
+for (const [pantalla, tamano] of [
+  ["phone", null],
+  ["computer", { width: 1280, height: 900 }],
+] as const) {
+  test(`she changes the transcription price on the ${pantalla} and it stays after a reload (5a)`, async ({ page }) => {
+    if (tamano) await page.setViewportSize(tamano)
+    await page.goto("/ajustes/presupuesto")
+    const campo = page.getByLabel("Transcribir audio, US$ por hora")
+    await expect(campo).toHaveValue("0,22")
+    await expect(page.getByText("Es el precio de ElevenLabs. Cámbialo solo si ellos lo cambian.")).toBeVisible()
+    expect(await revisarConAxe(page, `precio de transcripción (${pantalla})`)).toEqual([])
+
+    await campo.fill("0,25")
+    await campo.press("Enter")
+    await expect.poll(async () => Number((await ajustes()).usd_por_hora_transcripcion)).toBe(0.25)
+    await page.reload()
+    await expect(page.getByLabel("Transcribir audio, US$ por hora")).toHaveValue("0,25")
+
+    await page.getByLabel("Transcribir audio, US$ por hora").fill("9")
+    await page.getByLabel("Transcribir audio, US$ por hora").press("Enter")
+    await expect(page.getByText("El precio tiene que estar entre US$ 0,01 y US$ 5 por hora.")).toBeVisible()
+    await expect(page.getByLabel("Transcribir audio, US$ por hora")).toHaveValue("0,25")
+    expect(await revisarConAxe(page, `precio rechazado (${pantalla})`)).toEqual([])
+
+    await page.getByLabel("Transcribir audio, US$ por hora").fill("0,22")
+    await page.getByLabel("Transcribir audio, US$ por hora").press("Enter")
+    await expect.poll(async () => Number((await ajustes()).usd_por_hora_transcripcion)).toBe(0.22)
+  })
+}

@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util"
 import type Anthropic from "@anthropic-ai/sdk"
 import { z } from "zod"
-import { type Parte, Ubicacion } from "@/lib/ingesta/partes"
+import type { Parte, Ubicacion } from "@/lib/ingesta/partes"
 import { fragmentoTalCual, sinCierre } from "@/lib/ingesta/texto-seguro"
 import { pedirJson, type UsoClaude } from "./nucleo"
 
@@ -27,10 +27,24 @@ REGLAS (escritas en inglés; la ficha va en español de Chile, tuteando)
 FORMATO
 - Recibes una lista de partes, cada una con su texto y su ubicación (pagina, segundo con pista, o imagen).`
 
+// The card sees voice stretches as before change 5a: their end and speaker stay out of the prompt (speakers reach
+// Claude in 5b) and out of the location it echoes, so the card request does not change.
+const UbicacionDeFicha = z.union([
+  z.object({ pagina: z.number().nullable() }).strict(),
+  z.object({ segundo: z.number(), pista: z.enum(["voz", "pantalla"]) }).strict(),
+  z.object({ imagen: z.number() }).strict(),
+])
+type UbicacionDeFicha = z.infer<typeof UbicacionDeFicha>
+
+const comoAntesDe5a = (parte: Parte): Parte =>
+  "pista" in parte.ubicacion
+    ? { texto: parte.texto, ubicacion: { segundo: parte.ubicacion.segundo, pista: parte.ubicacion.pista } }
+    : parte
+
 const SalidaFicha = z.object({
   resumen: z.string(),
   ideasClave: z.array(z.string()).min(5),
-  citas: z.array(z.object({ texto: z.string(), ubicacion: Ubicacion })),
+  citas: z.array(z.object({ texto: z.string(), ubicacion: UbicacionDeFicha })),
   fuente: z.object({ autor: z.string().nullable(), anio: z.number().nullable(), enlace: z.string().nullable() }),
   autorSugerido: z.string().nullable(),
 })
@@ -85,7 +99,10 @@ ${sinCierre(JSON.stringify(partes))}
 }
 
 /** The quote as it appears in one of the parts at that location, or null when it is not literally there. */
-function citaTalCualEnLaFuente(cita: { texto: string; ubicacion: Ubicacion }, partes: readonly Parte[]): string | null {
+function citaTalCualEnLaFuente(
+  cita: { texto: string; ubicacion: UbicacionDeFicha },
+  partes: readonly Parte[],
+): string | null {
   for (const parte of partes) {
     if (!isDeepStrictEqual(parte.ubicacion, cita.ubicacion)) continue
     const fragmento = fragmentoTalCual(parte.texto, cita.texto)
@@ -104,7 +121,7 @@ export async function escribirFicha(entrada: {
   autor: string | null
   partes: readonly Parte[]
 }): Promise<FichaEscrita> {
-  const { enviadas, recortado } = recortarPartes(entrada.partes)
+  const { enviadas, recortado } = recortarPartes(entrada.partes.map(comoAntesDe5a))
   const { salida, uso } = await pedirJson(entrada.cliente, "escribirFicha", {
     guia: GUIA_DE_FICHA,
     usuario: pedidoDeFicha(entrada, enviadas, recortado),

@@ -34,7 +34,7 @@ afterEach(async () => {
   await pool.query("delete from public.gastos where paso = 'prueba_ajustes'")
   await pool.query("delete from public.limites_del_mes")
   await pool.query(
-    "update public.ajustes set meta = 'consultas', dias_publicacion = '{2,4,6}', hora_publicacion = '19:00', tope_mensual_usd = 40, limite_duro_usd = null, motor_semanal_activo = true, fusiones_nocturnas_activas = true, avisos_resumen = true, avisos_urgentes = true, destinos_por_defecto = '{instagram}', produccion = '{}'::jsonb",
+    "update public.ajustes set meta = 'consultas', dias_publicacion = '{2,4,6}', hora_publicacion = '19:00', tope_mensual_usd = 40, limite_duro_usd = null, motor_semanal_activo = true, fusiones_nocturnas_activas = true, avisos_resumen = true, avisos_urgentes = true, destinos_por_defecto = '{instagram}', produccion = '{}'::jsonb, usd_por_hora_transcripcion = 0.22",
   )
 })
 
@@ -303,6 +303,29 @@ describe("guardarAjuste", () => {
 
     expect(resultado).toMatchObject({ ok: true })
     expect(resultado.ok && resultado.aviso).toBeUndefined()
+  })
+
+  it("saves the transcription price for Coni and gives back the previous one", async () => {
+    expect(await guardarAjuste(deps(), { campo: "transcripcion", valor: 0.25 })).toMatchObject({
+      ok: true,
+      anterior: { campo: "transcripcion", valor: 0.22 },
+    })
+    expect(Number((await ajustes()).usd_por_hora_transcripcion)).toBe(0.25)
+  })
+
+  it.each([0, 5.01, -1, 0.255])("refuses a transcription price of %s and says what is allowed", async (valor) => {
+    expect(await guardarAjuste(deps(), { campo: "transcripcion", valor })).toEqual({
+      ok: false,
+      error: "El precio tiene que estar entre US$ 0,01 y US$ 5 por hora.",
+    })
+    expect(Number((await ajustes()).usd_por_hora_transcripcion)).toBe(0.22)
+  })
+
+  it("does not let the maintainer change the transcription price", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+
+    expect(await guardarAjuste(deps(mantenedor), { campo: "transcripcion", valor: 1 })).toMatchObject({ ok: false })
+    expect(Number((await ajustes()).usd_por_hora_transcripcion)).toBe(0.22)
   })
 
   it("does not let the maintainer change anything", async () => {

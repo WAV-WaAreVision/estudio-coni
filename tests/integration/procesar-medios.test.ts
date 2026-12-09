@@ -74,6 +74,35 @@ describe.skipIf(!FFMPEG)("audio y video (necesitan ffmpeg)", () => {
     expect((await material(id)).estado).toBe("listo")
   })
 
+  it("reads a transcription stored before 5a as it is, without paying Scribe again", async () => {
+    const almacen = almacenEnMemoria()
+    simularClaude()
+    const scribe = simularScribe("spa", HABLA)
+    const id = await crearMaterial(almacen, {
+      tipo: "audio",
+      archivo: { extension: "mp3", tipo: "audio/mpeg", datos: await audioDePrueba() },
+    })
+    const antes5a = { idioma: "es", segmentos: [{ segundo: 0, texto: "Hola, soy Coni." }] }
+    await almacen.subir(
+      `materiales/${id}/transcripcion.json`,
+      new TextEncoder().encode(
+        JSON.stringify({ gasto: { clave: `pagado-antes-${id}`, realUsd: 0.0003 }, datos: antes5a }),
+      ),
+      "application/json",
+    )
+
+    await procesarMaterial(await deps(almacen), id)
+
+    expect(scribe.n).toBe(0)
+    expect((await gastos(id)).filter((g) => g.proveedor === "elevenlabs")).toEqual([])
+    const { rows } = await pool.query<{ ubicacion: unknown }>(
+      "select ubicacion from public.afirmaciones where material_id = $1",
+      [id],
+    )
+    expect(rows.map((r) => r.ubicacion)).toEqual([{ segundo: 0, pista: "voz" }])
+    expect((await material(id)).estado).toBe("listo")
+  })
+
   it("fails an audio where Scribe hears nothing", async () => {
     const almacen = almacenEnMemoria()
     simularClaude()

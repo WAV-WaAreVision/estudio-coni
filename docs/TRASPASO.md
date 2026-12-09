@@ -613,6 +613,34 @@ no calzan. Antes esas fallas soltaban la reserva y el límite del mes no las ve�
 - **Huecos conocidos (#151):** si un lote de la lectura falla por un error pasajero, se pierde lo pagado por los
   lotes anteriores; si el proceso cae entre reservar y confirmar la fila `:falla:`, el barrido la suelta a las 24 h.
 
+## Cambio 5a (transcripción con hablantes, issue #20)
+
+Primera de cinco partes del cambio 5 (spec `docs/superpowers/specs/2026-12-09-transcripcion-5a-design.md`).
+
+- **Scribe con hablantes.** `transcribir` (`lib/proveedores/elevenlabs.ts`) pide `diarize=true` y lee `end` y
+  `speaker_id`. Un segmento se cierra al fin de una oración, a los 30 s o cuando cambia quien habla, así que nunca
+  mezcla dos voces. `SegmentoTranscrito` es `{ segundo, hasta, hablante, texto }`; `hablante` es la etiqueta cruda
+  de Scribe (`speaker_0`...) o `null`. Las personas detrás de cada etiqueta llegan en 5b.
+- **Ubicación de voz con fin y hablante.** `{ segundo, hasta?, hablante?, pista: "voz" }` en `lib/ingesta/partes.ts`
+  y en el lector de afirmaciones (`lib/dominio/biblioteca/ficha.ts`). `ubicacionDeCita` (`lib/ingesta/tramos.ts`) toma
+  el inicio y el hablante de la pieza donde empieza la cita y el `hasta` de la pieza donde termina.
+- **Claude no ve los hablantes todavía.** El texto de las afirmaciones no cambia y la ficha recibe la ubicación de voz
+  como antes de 5a (`comoAntesDe5a` en `lib/proveedores/anthropic/ficha.ts`): ninguna huella de extracción se mueve.
+- **Transcripciones guardadas antes de 5a** se leen tal cual (sin `hasta` ni `hablante`) y no se vuelven a pagar.
+- **YouTube pegado conserva sus minutos.** `partesDeTranscripcionDeYoutube`
+  (`lib/ingesta/limpiar-transcripcion-youtube.ts`) agrupa las líneas de «Mostrar transcripción» en estrofas como los
+  segmentos de Scribe (fin de oración o 30 s, `finDeOracion` en `lib/dominio/oraciones.ts`), cada una con su segundo;
+  un reloj menor que el anterior se descarta y sus palabras quedan en la estrofa abierta. Sin relojes queda el texto limpio de siempre; si no queda nada
+  dicho, falla con «No encontré texto en el archivo.» como antes. Reprocesar un material de
+  YouTube pegado ya existente vuelve a pagar su extracción con Claude porque sus tramos cambian (5e lo hace a
+  propósito).
+- **Precio de la transcripción como ajuste de Coni.** `ajustes.usd_por_hora_transcripcion` (US$ 0,22 por defecto,
+  entre 0,01 y 5; migración `20261209000100_precio_de_transcripcion.sql`). Coni lo edita en Ajustes › Presupuesto
+  («Precios de servicios»), por `guardarAjuste` con el campo `transcripcion`. `transcribirAudio` lo lee antes de
+  reservar; la constante `USD_POR_HORA_TRANSCRIPCION` ya no existe.
+- **Salida:** `supabase db push` (una columna nueva), merge y deploy de Trigger a producción (el procesamiento corre
+  ahí), con OK de Federico para el push y el deploy.
+
 ## Siguiente
 
 - **Cambio 7 partido en 7a y 7b (28-11-2026).** 7a (PR #138, merge `4db5ddf6`; base `20261128000100`, Trigger

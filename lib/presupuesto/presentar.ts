@@ -38,6 +38,8 @@ export interface PresupuestoDelMes {
   avisoSinLeer: boolean
   /** What one more script holds (`ESTIMADO_POR_GUION_USD`): without that room, new work is paused. */
   margenUsd: number
+  /** Coni's transcription price per audio hour (change 5a). */
+  usdPorHoraTranscripcion: number
 }
 
 export interface Marca {

@@ -2,7 +2,10 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { limpiarTranscripcionDeYoutube } from "@/lib/ingesta/limpiar-transcripcion-youtube"
+import {
+  limpiarTranscripcionDeYoutube,
+  partesDeTranscripcionDeYoutube,
+} from "@/lib/ingesta/limpiar-transcripcion-youtube"
 
 describe("limpiarTranscripcionDeYoutube", () => {
   it.each([
@@ -86,5 +89,89 @@ describe("limpiarTranscripcionDeYoutube", () => {
       expect(limpio).toContain("rapidly we forget what we knew last year.")
       expect(limpio).toContain("Final words from the stage.")
     })
+  })
+})
+
+describe("partesDeTranscripcionDeYoutube", () => {
+  it("closes a stanza at each sentence end and ends it at the next stanza's clock", () => {
+    const texto = "0:00\nBuenas tardes a todos.\n0:12\nHoy hablamos de ansiedad.\n1:02:05\nCerramos."
+    expect(partesDeTranscripcionDeYoutube(texto)).toEqual([
+      { texto: "Buenas tardes a todos.", ubicacion: { segundo: 0, hasta: 12, pista: "voz" } },
+      { texto: "Hoy hablamos de ansiedad.", ubicacion: { segundo: 12, hasta: 3725, pista: "voz" } },
+      { texto: "Cerramos.", ubicacion: { segundo: 3725, pista: "voz" } },
+    ])
+  })
+
+  it("reads the clock glued to its spoken duration", () => {
+    const texto = "0:000 segundosHola.\n0:055 segundosSeguimos.\n1:02:031 hora, 2 minutos y 3 segundosAl final."
+    expect(partesDeTranscripcionDeYoutube(texto)).toEqual([
+      { texto: "Hola.", ubicacion: { segundo: 0, hasta: 5, pista: "voz" } },
+      { texto: "Seguimos.", ubicacion: { segundo: 5, hasta: 3723, pista: "voz" } },
+      { texto: "Al final.", ubicacion: { segundo: 3723, pista: "voz" } },
+    ])
+  })
+
+  it("keeps a time that belongs to the speech inside its stanza", () => {
+    const texto = "0:000 segundosNos vemos a las\n8:00 in the morning.\n0:051 minutoChao."
+    expect(partesDeTranscripcionDeYoutube(texto).map((p) => p.texto)).toEqual([
+      "Nos vemos a las 8:00 in the morning.",
+      "Chao.",
+    ])
+  })
+
+  it("joins a sentence spread over three subtitle lines into one stanza", () => {
+    const texto =
+      "0:00\nLa ansiedad no es\n0:03\nun defecto, es una alarma\n0:06\nque se puede calibrar.\n0:09\nGracias."
+    expect(partesDeTranscripcionDeYoutube(texto)).toEqual([
+      {
+        texto: "La ansiedad no es un defecto, es una alarma que se puede calibrar.",
+        ubicacion: { segundo: 0, hasta: 9, pista: "voz" },
+      },
+      { texto: "Gracias.", ubicacion: { segundo: 9, pista: "voz" } },
+    ])
+  })
+
+  it("does not close a stanza on an abbreviation", () => {
+    const texto = "0:00\nComo dijo el Dr.\n0:02\nPérez ayer.\n0:05\nOtra."
+    expect(partesDeTranscripcionDeYoutube(texto).map((p) => p.texto)).toEqual(["Como dijo el Dr. Pérez ayer.", "Otra."])
+  })
+
+  it("closes a stanza without a sentence end once the next clock is 30 seconds or more after its first", () => {
+    const texto = "0:00\nuno\n0:10\ndos\n0:29\ntres\n0:30\ncuatro\n0:45\ncinco"
+    expect(partesDeTranscripcionDeYoutube(texto)).toEqual([
+      { texto: "uno dos tres", ubicacion: { segundo: 0, hasta: 30, pista: "voz" } },
+      { texto: "cuatro cinco", ubicacion: { segundo: 30, pista: "voz" } },
+    ])
+  })
+
+  it("drops cards and sound labels like the cleaner", () => {
+    const texto = "0:00\n[Música] Hola.\n\nUniversidad Stanford\nLa Universidad es privada.\n...más\n\n0:10\nChao."
+    expect(partesDeTranscripcionDeYoutube(texto).map((p) => p.texto)).toEqual(["Hola.", "Chao."])
+  })
+
+  it("drops a clock lower than the one before and keeps its words in the open stanza", () => {
+    expect(partesDeTranscripcionDeYoutube("0:00\nuno\n0:10\ndos\n0:05\ntres")).toEqual([
+      { texto: "uno dos tres", ubicacion: { segundo: 0, pista: "voz" } },
+    ])
+    expect(partesDeTranscripcionDeYoutube("0:00\nuno\n0:10\ndos\n0:055 segundostres.")).toEqual([
+      { texto: "uno dos tres.", ubicacion: { segundo: 0, pista: "voz" } },
+    ])
+  })
+
+  it("keeps text written before the first clock as a part without minute", () => {
+    expect(partesDeTranscripcionDeYoutube("hola\n12:34\nchao")).toEqual([
+      { texto: "hola", ubicacion: { pagina: null } },
+      { texto: "chao", ubicacion: { segundo: 754, pista: "voz" } },
+    ])
+  })
+
+  it("returns today's single text when there is no clock", () => {
+    expect(partesDeTranscripcionDeYoutube("Sin marcas de tiempo.")).toEqual([
+      { texto: "Sin marcas de tiempo.", ubicacion: { pagina: null } },
+    ])
+  })
+
+  it("returns nothing when only noise remains", () => {
+    expect(partesDeTranscripcionDeYoutube("0:000 segundos[music]\n\n")).toEqual([])
   })
 })
