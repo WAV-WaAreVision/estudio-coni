@@ -187,6 +187,14 @@ function extensionDe(clave: string): string {
 const aPartesDePagina = (paginas: PaginaExtraida[]): Parte[] =>
   paginas.map((p) => ({ texto: p.texto, ubicacion: { pagina: p.pagina } }))
 
+/** Coni's transcription price (change 5a); a missing settings row fails like every other spend. */
+async function precioDeTranscripcion(db: Db): Promise<number> {
+  const { data, error } = await db.from("ajustes").select("usd_por_hora_transcripcion").maybeSingle()
+  if (error) throw falloDeBase("No pude leer el precio de transcripción", error)
+  if (!data) throw new Error("ajustes_faltantes")
+  return Number(data.usd_por_hora_transcripcion)
+}
+
 const TIPO_DE_AUDIO: Record<string, string> = { mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav" }
 
 /** Scribe on the audio of `bytes`; null when there is no speech track to read (no audio stream). */
@@ -202,7 +210,7 @@ async function transcribirAudio(
   const info = await sondearMedio({ ffmpeg, bytes: entrada.bytes })
   if (!info.conAudio) return { limite: false, voz: null }
   const audio = entrada.esVideo ? await extraerAudio({ ffmpeg, video: entrada.bytes }) : entrada.bytes
-  const costo = redondear(estimarCostoTranscripcion(info.duracion))
+  const costo = redondear(estimarCostoTranscripcion(info.duracion, await precioDeTranscripcion(deps.db)))
   const pagado = await pagar(ctx, {
     archivo,
     proveedor: "elevenlabs",

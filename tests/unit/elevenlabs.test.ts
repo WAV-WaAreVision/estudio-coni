@@ -595,9 +595,9 @@ describe("transcribir", () => {
 })
 
 describe("estimarCostoTranscripcion", () => {
-  it("charges US$ 0.40 per hour of audio", () => {
-    expect(estimarCostoTranscripcion(3600)).toBeCloseTo(0.4)
-    expect(estimarCostoTranscripcion(1800)).toBeCloseTo(0.2)
-    expect(estimarCostoTranscripcion(0)).toBe(0)
+  it("charges Coni's price per hour of audio", () => {
+    expect(estimarCostoTranscripcion(3 * 3600, 0.22)).toBeCloseTo(0.66)
+    expect(estimarCostoTranscripcion(1800, 0.4)).toBeCloseTo(0.2)
+    expect(estimarCostoTranscripcion(0, 0.22)).toBe(0)
   })
 })

@@ -17,7 +17,10 @@ import {
   texto,
 } from "./procesar-comun"
 
-afterEach(limpiar)
+afterEach(async () => {
+  await limpiar()
+  await pool.query("update public.ajustes set usd_por_hora_transcripcion = 0.22")
+})
 afterAll(() => pool.end())
 
 const FFMPEG = await buscarFfmpegBasico()
@@ -127,5 +130,41 @@ describe("el costo estimado, sin compuerta", () => {
     expect(claude.afirmaciones.length).toBeGreaterThan(0)
     expect(Number((await estado(id)).costo_estimado_usd)).toBeGreaterThan(1)
     expect((await material(id)).estado).toBe("listo")
+  })
+
+  describe.skipIf(!FFMPEG)("the transcription estimate (5a)", () => {
+    async function tresHoras(): Promise<Uint8Array> {
+      return conFfmpeg(
+        FFMPEG ?? "ffmpeg",
+        ["-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono", "-t", "10800", "-c:a", "libmp3lame", "-b:a", "8k"],
+        "salida.mp3",
+      )
+    }
+
+    async function estimadoDeTranscripcion(id: string): Promise<number | undefined> {
+      const { rows } = await pool.query<{ estimado: number }>(
+        "select estimado_usd::float8 as estimado from public.gastos where clave like $1 and proveedor = 'elevenlabs' and paso = 'transcripcion'",
+        [`material:${id}:%`],
+      )
+      return rows[0]?.estimado
+    }
+
+    it.each([
+      [null, 0.66],
+      [0.4, 1.2],
+    ])("reserves three hours of audio at Coni's price (%s per hour)", async (precio, esperado) => {
+      if (precio !== null) await pool.query("update public.ajustes set usd_por_hora_transcripcion = $1", [precio])
+      const almacen = almacenEnMemoria()
+      simularClaude()
+      simularScribe("spa", [["Hola.", 0]])
+      const id = await crearMaterial(almacen, {
+        tipo: "audio",
+        archivo: { extension: "mp3", tipo: "audio/mpeg", datos: await tresHoras() },
+      })
+
+      await procesarMaterial(await deps(almacen), id)
+
+      expect(await estimadoDeTranscripcion(id)).toBe(esperado)
+    })
   })
 })

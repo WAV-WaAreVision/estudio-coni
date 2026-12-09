@@ -14,8 +14,6 @@ const ESPERA_TRANSCRIPCION_MS = 900_000
 // scribe_v1 was removed by ElevenLabs on 2026-07-09.
 const MODELO_TRANSCRIPCION = "scribe_v2"
 const SEGMENTO_MAXIMO_SEGUNDOS = 30
-// Scribe list price per hour of audio. Must be checked against the account's plan before trusting the estimate.
-const USD_POR_HORA_TRANSCRIPCION = 0.4
 
 /** Still a plain Error for the retry policy; the class lets `verificarVoz` tell "no connection" apart. Nothing answered. */
 class SinConexion extends Error {
@@ -360,7 +358,7 @@ export async function transcribir(entrada: {
   )
 }
 
-/** Estimated cost in US$ of transcribing `segundos` of audio. */
-export function estimarCostoTranscripcion(segundos: number): number {
-  return (segundos / 3600) * USD_POR_HORA_TRANSCRIPCION
+/** Estimated cost in US$ of transcribing `segundos` of audio at Coni's price per hour (ajustes, change 5a). */
+export function estimarCostoTranscripcion(segundos: number, usdPorHora: number): number {
+  return (segundos / 3600) * usdPorHora
 }
