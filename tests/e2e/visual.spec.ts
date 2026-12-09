@@ -718,6 +718,8 @@ test("biblioteca: Subir with a document picked", async ({ page }) => {
 })
 
 test("biblioteca: Autores and Temas on the phone, and an author's and a topic's page", async ({ page }) => {
+  // Temas' pillar chips read the published pieces with an angle, which the scene does not own: none here.
+  await vaciarPiezasEIdeas()
   const escena = await sembrarAutoresYTemas()
   await page.goto("/biblioteca/autores")
   await expect(page.getByRole("list", { name: "Autores" })).toBeVisible()
