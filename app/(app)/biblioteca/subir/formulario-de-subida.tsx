@@ -26,6 +26,7 @@ import {
   PREPARANDO,
   progresoDeSubida,
 } from "@/lib/dominio/biblioteca/borrador-de-subida"
+import type { FuenteDeLista } from "@/lib/dominio/biblioteca/fuentes"
 import { AYUDA_DE_ROL, ETIQUETA_DE_ROL, ROLES, type Rol, type TipoDeMaterial } from "@/lib/dominio/biblioteca/modelo"
 import { PALABRAS } from "@/lib/dominio/biblioteca/palabras"
 import {
@@ -48,9 +49,16 @@ import {
 } from "@/lib/dominio/biblioteca/subir"
 import { AVISO_DE_PODCAST, esPodcast, esYoutube, PASOS_DE_YOUTUBE } from "@/lib/dominio/biblioteca/youtube"
 import { cn } from "@/lib/utils"
-import { confirmarMaterialAccion, crearAutorAccion, crearMaterialAccion, descartarMaterialAccion } from "../acciones"
+import {
+  confirmarMaterialAccion,
+  crearAutorAccion,
+  crearFuenteAccion,
+  crearMaterialAccion,
+  descartarMaterialAccion,
+} from "../acciones"
 import { Campo, CLASES_DE_CAMPO } from "../campo"
 import { SelectorDeAutor } from "../selector-de-autor"
+import { SelectorDeFuente } from "../selector-de-fuente"
 import { ListaDeImagenes } from "./lista-de-imagenes"
 import { subirArchivos } from "./subida-cliente"
 import { TipoDetectado } from "./tipo-detectado"
@@ -69,13 +77,14 @@ async function pedir<T extends object>(accion: () => Promise<Resultado<T>>): Pro
 
 interface Propiedades {
   autores: AutorDeLista[]
+  fuentes: FuenteDeLista[]
   /** The page's heading, between the way back and the form. */
   encabezado: ReactNode
   /** The Biblioteca's pause text while Claude is paused (A6): she can prepare the upload, not send it. */
   pausa?: string | null
 }
 
-export function FormularioDeSubida({ autores, encabezado, pausa = null }: Propiedades) {
+export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null }: Propiedades) {
   const router = useRouter()
   const id = useId()
   const principal = useRef<HTMLInputElement>(null)
@@ -99,6 +108,7 @@ export function FormularioDeSubida({ autores, encabezado, pausa = null }: Propie
   const [videoDelPost, setVideoDelPost] = useState<File | null>(null)
   const [titulo, setTitulo] = useState("")
   const [autorId, setAutorId] = useState("")
+  const [fuenteId, setFuenteId] = useState<string | null>(null)
   const [rol, setRol] = useState<Rol | "">("")
   const [declaracion, setDeclaracion] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -223,6 +233,7 @@ export function FormularioDeSubida({ autores, encabezado, pausa = null }: Propie
       referencia,
       titulo,
       autorId,
+      fuenteId,
       rol,
       declaracion,
     })
@@ -548,6 +559,22 @@ export function FormularioDeSubida({ autores, encabezado, pausa = null }: Propie
             }}
             alCrear={crearAutorAccion}
           />
+
+          <fieldset className="grid gap-1.5">
+            <legend className="mb-1.5 text-cuerpo font-semibold">
+              ¿Es parte de un evento? <span className="font-normal text-apagado">(opcional)</span>
+            </legend>
+            <SelectorDeFuente
+              fuentes={fuentes}
+              valor={fuenteId}
+              alCambiar={(elegido) => {
+                olvidarCreado()
+                setFuenteId(elegido)
+                setError(null)
+              }}
+              alCrear={crearFuenteAccion}
+            />
+          </fieldset>
         </div>
 
         <div className="grid min-w-0 gap-6 md:sticky md:top-24 md:rounded-panel md:bg-piedra-alta md:p-5">

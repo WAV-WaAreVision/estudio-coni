@@ -30,6 +30,7 @@ const borrador = (
   referencia: "",
   titulo: "",
   autorId: AUTOR,
+  fuenteId: null,
   rol: "referente",
   declaracion: true,
   ...extra,
@@ -46,6 +47,7 @@ describe("armarEntrada", () => {
       tipo: "documento",
       titulo: "",
       autorId: AUTOR,
+      fuenteId: null,
       rol: "referente",
       declaracion: true,
       url: "",
@@ -54,6 +56,14 @@ describe("armarEntrada", () => {
       archivos: [{ nombre: "tesis.pdf", tamano: 500 }],
     })
     expect(leerEntrada(entrada).ok).toBe(true)
+  })
+
+  it("sends the event she chose, which leerEntrada keeps", () => {
+    const evento = "e1111111-2222-4333-8444-555555555555"
+    const { entrada } = armarEntrada(borrador({ tipo: "link", texto: "https://x.cl", fuenteId: evento }))
+    expect(entrada.fuenteId).toBe(evento)
+    const leida = leerEntrada(entrada)
+    expect(leida.ok && leida.datos.fuenteId).toBe(evento)
   })
 
   it("sends a YouTube link with its transcript, and another link without the transcript", () => {

@@ -5,20 +5,29 @@ type R = { ok: true } | { ok: false; error: string }
 type Creado = { ok: true; materialId: string; subidas: unknown[] } | { ok: false; error: string }
 type Pedido = { alAvanzar?: (hechos: number, total: number) => void }
 
-const { crearMaterialAccion, confirmarMaterialAccion, descartarMaterialAccion, crearAutorAccion, subirArchivos, push } =
-  vi.hoisted(() => ({
-    crearMaterialAccion: vi.fn(async (..._: unknown[]): Promise<Creado> => ({ ok: false, error: "sin preparar" })),
-    confirmarMaterialAccion: vi.fn(async (..._: unknown[]): Promise<R> => ({ ok: true })),
-    descartarMaterialAccion: vi.fn(async (..._: unknown[]): Promise<R> => ({ ok: true })),
-    crearAutorAccion: vi.fn(),
-    subirArchivos: vi.fn(async (_: Pedido): Promise<void> => undefined),
-    push: vi.fn(),
-  }))
+const {
+  crearMaterialAccion,
+  confirmarMaterialAccion,
+  descartarMaterialAccion,
+  crearAutorAccion,
+  crearFuenteAccion,
+  subirArchivos,
+  push,
+} = vi.hoisted(() => ({
+  crearMaterialAccion: vi.fn(async (..._: unknown[]): Promise<Creado> => ({ ok: false, error: "sin preparar" })),
+  confirmarMaterialAccion: vi.fn(async (..._: unknown[]): Promise<R> => ({ ok: true })),
+  descartarMaterialAccion: vi.fn(async (..._: unknown[]): Promise<R> => ({ ok: true })),
+  crearAutorAccion: vi.fn(),
+  crearFuenteAccion: vi.fn(),
+  subirArchivos: vi.fn(async (_: Pedido): Promise<void> => undefined),
+  push: vi.fn(),
+}))
 vi.mock("@/app/(app)/biblioteca/acciones", () => ({
   crearMaterialAccion,
   confirmarMaterialAccion,
   descartarMaterialAccion,
   crearAutorAccion,
+  crearFuenteAccion,
 }))
 vi.mock("@/app/(app)/biblioteca/subir/subida-cliente", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/(app)/biblioteca/subir/subida-cliente")>()),
@@ -36,6 +45,8 @@ import { claveDeBorrador } from "@/lib/dominio/borrador"
 const ID = "11111111-2222-4333-8444-555555555555"
 const OTRO_ID = "22222222-2222-4333-8444-555555555555"
 const DANIELA = "d1111111-2222-4333-8444-555555555555"
+const EVENTO = "e1111111-2222-4333-8444-555555555555"
+const FUENTES = [{ id: EVENTO, nombre: "Simposio de Salud Digital", anio: 2025, organizador: null, enlace: null }]
 const AUTORES = [{ id: DANIELA, nombre: "Daniela Ruiz", credencial: "investigadora", tipo: "persona", alias: [] }]
 const SUBIDAS = [{ orden: 1, url: "https://r2.test/a", tipoContenido: "application/pdf" }]
 
@@ -46,7 +57,7 @@ function elegirArchivos(archivos: File[]) {
 }
 
 function conUnPdf(): { pdf: File; unmount: () => void } {
-  const { unmount } = render(<FormularioDeSubida autores={AUTORES} encabezado={null} />)
+  const { unmount } = render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
   const pdf = new File(["%PDF-1.4"], "tesis.pdf", { type: "application/pdf" })
   elegirArchivos([pdf])
   fireEvent.change(screen.getByLabelText("Autor"), { target: { value: "Daniela" } })
@@ -73,6 +84,7 @@ describe("FormularioDeSubida: the upload", () => {
       tipo: "documento",
       titulo: "",
       autorId: DANIELA,
+      fuenteId: null,
       rol: "evidencia",
       declaracion: true,
       url: "",
@@ -83,6 +95,15 @@ describe("FormularioDeSubida: the upload", () => {
     expect(subirArchivos).toHaveBeenCalledWith(expect.objectContaining({ subidas: SUBIDAS, archivos: [pdf] }))
     expect(confirmarMaterialAccion).toHaveBeenCalledWith(ID)
     expect(descartarMaterialAccion).not.toHaveBeenCalled()
+  })
+
+  it("sends the event she chose with the material", async () => {
+    conUnPdf()
+    fireEvent.click(screen.getByRole("button", { name: "Elegir evento" }))
+    fireEvent.click(screen.getByRole("button", { name: "Simposio de Salud Digital (2025)" }))
+    subir()
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/biblioteca?subido=1"))
+    expect(crearMaterialAccion).toHaveBeenCalledWith(expect.objectContaining({ fuenteId: EVENTO }))
   })
 
   it("says which file is going up, and hides Cancelar while it does", async () => {
@@ -322,12 +343,12 @@ describe("FormularioDeSubida, drafts (28d)", () => {
   }
 
   it("brings back the link, then the transcription it needs, each on «Usarlo»", async () => {
-    const primera = render(<FormularioDeSubida autores={AUTORES} encabezado={null} />)
+    const primera = render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
     fireEvent.change(entrada(), { target: { value: ENLACE } })
     fireEvent.change(screen.getByLabelText("Transcripción del video"), { target: { value: "Hola a todos." } })
     primera.unmount()
 
-    render(<FormularioDeSubida autores={AUTORES} encabezado={null} />)
+    render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
     await screen.findByText(TEXTOS_DEL_BORRADOR.recuperado)
     fireEvent.click(screen.getByRole("button", { name: TEXTOS_DEL_BORRADOR.usar }))
     expect(entrada()).toHaveValue(ENLACE)
@@ -338,7 +359,7 @@ describe("FormularioDeSubida, drafts (28d)", () => {
 
   it("clears both drafts once the material is saved", async () => {
     crearMaterialAccion.mockResolvedValue({ ok: true, materialId: ID, subidas: [] })
-    render(<FormularioDeSubida autores={AUTORES} encabezado={null} />)
+    render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
     llenarYoutube()
     window.dispatchEvent(new Event("pagehide"))
     expect(window.localStorage.getItem(ENTRADA)).not.toBeNull()
@@ -352,7 +373,7 @@ describe("FormularioDeSubida, drafts (28d)", () => {
   it("clears both drafts when the material is kept but could not start", async () => {
     crearMaterialAccion.mockResolvedValue({ ok: true, materialId: ID, subidas: [] })
     confirmarMaterialAccion.mockResolvedValueOnce({ ok: false, error: GUARDADO_SIN_INICIAR })
-    render(<FormularioDeSubida autores={AUTORES} encabezado={null} />)
+    render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
     llenarYoutube()
     window.dispatchEvent(new Event("pagehide"))
     expect(window.localStorage.getItem(ENTRADA)).not.toBeNull()
@@ -371,7 +392,7 @@ describe("FormularioDeSubida, drafts (28d)", () => {
           soltar = resolver
         }),
     )
-    render(<FormularioDeSubida autores={AUTORES} encabezado={null} />)
+    render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
     llenarYoutube()
     subir()
     await waitFor(() => expect(confirmarMaterialAccion).toHaveBeenCalled())
@@ -387,7 +408,7 @@ describe("FormularioDeSubida, drafts (28d)", () => {
 
   it("keeps the drafts when the material could not be created", async () => {
     crearMaterialAccion.mockResolvedValue({ ok: false, error: "No pude guardar el material." })
-    render(<FormularioDeSubida autores={AUTORES} encabezado={null} />)
+    render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
     llenarYoutube()
     subir()
     expect(await screen.findByText("No pude guardar el material.")).toBeInTheDocument()

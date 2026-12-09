@@ -34,6 +34,8 @@ export interface Borrador<A extends ArchivoElegido> {
   referencia: string
   titulo: string
   autorId: string
+  /** The event she chose (5b-1), null when the material is not part of one. */
+  fuenteId: string | null
   rol: Rol | ""
   declaracion: boolean
 }
@@ -43,6 +45,7 @@ export interface EntradaDeSubida {
   tipo: TipoDeMaterial
   titulo: string
   autorId: string
+  fuenteId: string | null
   rol: Rol | ""
   declaracion: boolean
   url: string
@@ -72,6 +75,7 @@ export function armarEntrada<A extends ArchivoElegido>(
       tipo,
       titulo: borrador.titulo,
       autorId: borrador.autorId,
+      fuenteId: borrador.fuenteId,
       rol: borrador.rol,
       declaracion: borrador.declaracion,
       url,
