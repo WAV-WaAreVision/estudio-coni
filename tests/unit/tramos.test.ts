@@ -121,3 +121,28 @@ describe("ubicacionDeCita", () => {
     expect(ubicacionDeCita(tramo, "nada que ver")).toEqual({ pagina: 1 })
   })
 })
+
+describe("ubicacionDeCita with voice stretches", () => {
+  const voz = (segundo: number, hasta: number, hablante: string) =>
+    ({ segundo, hasta, hablante, pista: "voz" }) as const
+  const [tramo] = aTramos([
+    { texto: "La ansiedad no es un defecto.", ubicacion: voz(10, 14, "speaker_1") },
+    { texto: "Es una alarma que se puede calibrar.", ubicacion: voz(14.2, 19, "speaker_1") },
+    { texto: "Gracias, Andrés.", ubicacion: voz(19.5, 21, "speaker_0") },
+  ])
+  if (!tramo) throw new Error("expected one chunk")
+
+  it("takes the start of the first piece and the end of the piece where the quote ends", () => {
+    expect(ubicacionDeCita(tramo, "defecto. Es una alarma")).toEqual(voz(10, 19, "speaker_1"))
+  })
+
+  it("keeps the starting speaker when the quote crosses into another voice", () => {
+    expect(ubicacionDeCita(tramo, "calibrar. Gracias")).toEqual(voz(14.2, 21, "speaker_1"))
+  })
+
+  it("leaves a location without end as it is", () => {
+    const [sinFin] = aTramos([{ texto: "Hola a todos.", ubicacion: { segundo: 3, pista: "voz" } }])
+    if (!sinFin) throw new Error("expected one chunk")
+    expect(ubicacionDeCita(sinFin, "Hola")).toEqual({ segundo: 3, pista: "voz" })
+  })
+})

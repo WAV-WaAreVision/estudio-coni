@@ -93,10 +93,17 @@ export function aTramos(partes: readonly Parte[]): Tramo[] {
   return tramos
 }
 
-/** The location of the piece where the quote starts; the chunk's first location when the quote is not in it. */
+/**
+ * The location of the piece where the quote starts; the chunk's first location when the quote is not in it. A voice
+ * stretch also takes the end of the piece where the quote ends (change 5a), keeping the speaker it starts with.
+ */
 export function ubicacionDeCita(tramo: Tramo, cita: string): Ubicacion {
   const posicion = posicionTalCual(tramo.texto, cita)
   if (!posicion) return tramo.ubicacion
-  const pieza = tramo.piezas.find((p) => posicion.desde >= p.desde && posicion.desde < p.hasta)
-  return pieza?.ubicacion ?? tramo.ubicacion
+  const enPosicion = (n: number) => tramo.piezas.find((p) => n >= p.desde && n < p.hasta)
+  const inicio = enPosicion(posicion.desde)?.ubicacion ?? tramo.ubicacion
+  const fin = enPosicion(Math.max(posicion.desde, posicion.hasta - 1))?.ubicacion
+  if (!("pista" in inicio) || inicio.pista !== "voz") return inicio
+  if (!fin || !("pista" in fin) || fin.pista !== "voz" || fin.hasta === undefined) return inicio
+  return { ...inicio, hasta: Math.max(fin.hasta, inicio.hasta ?? fin.hasta) }
 }
