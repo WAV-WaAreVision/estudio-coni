@@ -30,6 +30,7 @@ import { EditarAutorYRol } from "./editar-autor-y-rol"
 import { EventoDelMaterial } from "./evento-del-material"
 import { FichaEditable } from "./ficha-editable"
 import { MapaDelMaterial } from "./mapa-del-material"
+import { VocesDelMaterial } from "./voces-del-material"
 
 export default async function DetalleDeMaterial({ params }: { params: Promise<{ id: string }> }) {
   const [{ db }, { id }] = await Promise.all([exigirConi(), params])
@@ -83,6 +84,8 @@ export default async function DetalleDeMaterial({ params }: { params: Promise<{ 
     />
   )
   const evento = <EventoDelMaterial materialId={material.id} fuentes={fuentes} fuente={leido.fuente} />
+  // Hidden when the material has no voices (a single speaker, or a document).
+  const voces = <VocesDelMaterial voces={leido.voces} autores={autores} />
   const reprocesar =
     material.estado === "listo" ? (
       <BotonReprocesar materialId={material.id} rol={rol} costoUsd={material.costo_estimado_usd} />
@@ -114,6 +117,7 @@ export default async function DetalleDeMaterial({ params }: { params: Promise<{ 
         <div className="contents md:hidden">
           {editar}
           {evento}
+          {voces}
         </div>
 
         {procesadoConOtroRol ? (
@@ -171,6 +175,7 @@ export default async function DetalleDeMaterial({ params }: { params: Promise<{ 
         {reprocesar}
         <div className="w-full">{editar}</div>
         <div className="w-full">{evento}</div>
+        <div className="w-full">{voces}</div>
         <div className="w-full">{detalle}</div>
         {borrar}
       </aside>

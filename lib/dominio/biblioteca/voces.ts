@@ -116,3 +116,18 @@ export const esPorConfirmar = (voz: Pick<VozDelMaterial, "estado" | "rol">) =>
 export function textoDeVocesPorConfirmar(cuantas: number): string {
   return cuantas === 1 ? "1 voz por confirmar" : `${cuantas} voces por confirmar`
 }
+
+export const ROLES_ELEGIBLES: readonly RolDeVoz[] = ["expositor", "moderador", "publico", "coni"]
+
+export const ETIQUETA_DE_ROL_DE_VOZ: Record<RolDeVoz, string> = {
+  expositor: "Expone",
+  moderador: "Modera",
+  publico: "Público",
+  coni: "Tú",
+}
+
+/** The minute a phrase was said, `mm:ss` (minutes past 59 keep counting: a talk is one recording). */
+export function minutoDe(segundo: number): string {
+  const total = Math.max(0, Math.round(segundo))
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`
+}

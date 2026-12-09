@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react"
+import { cleanup, render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 vi.mock("@/app/(app)/biblioteca/acciones", () => ({
@@ -46,6 +46,12 @@ describe("TarjetaDeMaterial", () => {
     expect(li).toHaveTextContent("Listo")
     expect(li).toHaveTextContent("Hace 2 días")
     expect(within(li).queryByRole("button")).toBeNull()
+  })
+
+  it("marks a material whose voices wait for her, and says nothing otherwise", () => {
+    expect(tarjeta({ ...material, vocesPorConfirmar: 2 })).toHaveTextContent("2 voces por confirmar")
+    cleanup()
+    expect(tarjeta(material)).not.toHaveTextContent("por confirmar")
   })
 
   it("keeps Reintentar on a failed card, without its technical reason", () => {

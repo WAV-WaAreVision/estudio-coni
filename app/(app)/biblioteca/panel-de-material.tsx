@@ -15,6 +15,7 @@ import { type FiltrosDeMateriales, hrefDeLista } from "@/lib/dominio/biblioteca/
 import { etiquetaDeFuente } from "@/lib/dominio/biblioteca/fuentes"
 import { etiquetaDeRol, etiquetaDeTipo } from "@/lib/dominio/biblioteca/modelo"
 import { PALABRAS } from "@/lib/dominio/biblioteca/palabras"
+import { textoDeVocesPorConfirmar } from "@/lib/dominio/biblioteca/voces"
 import { BotonBorrar } from "./boton-borrar"
 import { BotonReintentar } from "./boton-reintentar"
 import { EstadoDeMaterial } from "./estado-de-material"
@@ -84,6 +85,9 @@ export function PanelDeMaterial({ panel, filtros, ahora, pausa = null, avisoAFed
         </p>
         <p className="text-meta text-apagado">{etiquetaDeRol(material.rol)}</p>
         {fuente ? <p className="text-meta text-apagado">{`Evento: ${etiquetaDeFuente(fuente)}`}</p> : null}
+        {panel.vocesPorConfirmar > 0 ? (
+          <p className="text-meta text-apagado">{textoDeVocesPorConfirmar(panel.vocesPorConfirmar)}</p>
+        ) : null}
       </Seccion>
       {sePuedeReintentar(material) ? (
         <BotonReintentar materialId={material.id} pausa={pausa} costoUsd={material.costo_estimado_usd} />

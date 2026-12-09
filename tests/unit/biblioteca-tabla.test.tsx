@@ -60,6 +60,20 @@ describe("TablaDeMateriales", () => {
     for (const celda of [tipo, estado]) expect(celda).toHaveClass("whitespace-nowrap")
   })
 
+  it("marks a row whose voices wait for her next to its state", () => {
+    const [primero, ...resto] = materiales
+    if (!primero) throw new Error("Falta un material")
+    render(
+      <TablaDeMateriales
+        materiales={[{ ...primero, vocesPorConfirmar: 1 }, ...resto]}
+        filtros={{}}
+        seleccion={null}
+        ahora={AHORA}
+      />,
+    )
+    expect(screen.getAllByText("1 voz por confirmar")).toHaveLength(1)
+  })
+
   it("links each main topic to its page (D9)", () => {
     render(<TablaDeMateriales materiales={materiales} filtros={{}} seleccion={null} ahora={AHORA} />)
     const temas = screen.getAllByRole("link", { name: "Carga mental" })

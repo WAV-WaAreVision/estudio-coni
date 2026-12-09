@@ -3,6 +3,7 @@ import type { MaterialDeLista } from "@/lib/datos/biblioteca"
 import { subidoHace, ZONA_DE_LA_BIBLIOTECA } from "@/lib/dominio/biblioteca/fechas"
 import { type FiltrosDeMateriales, hrefDeLista } from "@/lib/dominio/biblioteca/filtros"
 import { etiquetaDeTipo } from "@/lib/dominio/biblioteca/modelo"
+import { textoDeVocesPorConfirmar } from "@/lib/dominio/biblioteca/voces"
 import { cn } from "@/lib/utils"
 import { EstadoDeMaterial } from "./estado-de-material"
 import { TemaDelMaterial } from "./tema-del-material"
@@ -72,6 +73,11 @@ export function TablaDeMateriales({ materiales, filtros, seleccion, ahora }: Pro
               </td>
               <td className={CORTA}>
                 <EstadoDeMaterial material={material} />
+                {material.vocesPorConfirmar > 0 ? (
+                  <span className="block text-meta font-semibold text-tinta">
+                    {textoDeVocesPorConfirmar(material.vocesPorConfirmar)}
+                  </span>
+                ) : null}
               </td>
               <td data-snapshot="varia" className="px-2 py-3 text-meta text-apagado">
                 {subidoHace(material.creado_en, ahora, ZONA_DE_LA_BIBLIOTECA)}
