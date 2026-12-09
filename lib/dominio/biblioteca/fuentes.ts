@@ -52,3 +52,8 @@ export function buscarFuentes<T extends FuenteDeLista>(fuentes: T[], texto: stri
   if (buscado === "") return fuentes
   return fuentes.filter((fuente) => normalizar(fuente.nombre).includes(buscado))
 }
+
+/** «Simposio de Salud Digital (2025)», or only the name when the event has no year. */
+export function etiquetaDeFuente(fuente: FuenteDeLista): string {
+  return fuente.anio === null ? fuente.nombre : `${fuente.nombre} (${fuente.anio})`
+}

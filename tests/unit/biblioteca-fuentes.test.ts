@@ -4,6 +4,7 @@ import {
   anioDeTexto,
   buscarFuentes,
   ENLACE_INVALIDO,
+  etiquetaDeFuente,
   FUENTE_VACIA,
   type FuenteDeLista,
   validarFuente,
@@ -57,5 +58,13 @@ describe("buscarFuentes", () => {
     expect(buscarFuentes(fuentes, "SEXOLOGIA").map((f) => f.id)).toEqual(["2"])
     expect(buscarFuentes(fuentes, "salud dígital").map((f) => f.id)).toEqual(["1"])
     expect(buscarFuentes(fuentes, " ")).toEqual(fuentes)
+  })
+})
+
+describe("etiquetaDeFuente", () => {
+  it("says the event's name with its year in parentheses when it has one", () => {
+    const sinAnio = { id: "1", nombre: "Charla", anio: null, organizador: null, enlace: null }
+    expect(etiquetaDeFuente({ ...sinAnio, anio: 2025 })).toBe("Charla (2025)")
+    expect(etiquetaDeFuente(sinAnio)).toBe("Charla")
   })
 })
