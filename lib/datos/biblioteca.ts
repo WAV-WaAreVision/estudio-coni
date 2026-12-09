@@ -4,6 +4,7 @@ import { type AutorDeLista, type AutorResumido, armarResumenDeAutores } from "@/
 import type { LoBorrado } from "@/lib/dominio/biblioteca/borrado"
 import { type FichaLeida, leerFicha } from "@/lib/dominio/biblioteca/ficha"
 import type { FiltrosDeMateriales } from "@/lib/dominio/biblioteca/filtros"
+import type { FuenteDeLista } from "@/lib/dominio/biblioteca/fuentes"
 import {
   agruparPorAutor,
   agruparPorTema,
@@ -144,18 +145,20 @@ export async function leerMaterialConFicha(
   fichaIlegible: boolean
   /** The unreadable row's fingerprint (`ocurrenciaDeFicha`), the occurrence «Avisar a Federico» keys on; else null. */
   ocurrenciaDeFicha: string | null
+  /** The event it comes from (5b-1), with how many visible materials share it; null when it has none. */
+  fuente: FuenteDelMaterial | null
 } | null> {
   const { data, error } = await db
     .from("materiales")
     .select(
-      `${COLUMNAS}, idioma_original, origen_url, autores ( nombre, credencial ), fichas ( resumen, ideas_clave, citas, fuente )`,
+      `${COLUMNAS}, idioma_original, origen_url, autores ( nombre, credencial ), fichas ( resumen, ideas_clave, citas, fuente ), fuentes ( ${COLUMNAS_DE_FUENTE} )`,
     )
     .eq("id", id)
     .is("borrar_desde", null)
     .maybeSingle()
   if (error) throw new Error(`No pude leer el material ${id}: ${error.message}`, { cause: error })
   if (!data) return null
-  const { autores, fichas, ...material } = data
+  const { autores, fichas, fuentes, ...material } = data
   const fila = Array.isArray(fichas) ? fichas[0] : fichas
   const ficha = fila ? leerFicha(fila) : null
   if (fila && !ficha) console.error(`La ficha del material ${id} no tiene la forma que escribe la tarea`)
@@ -164,7 +167,31 @@ export async function leerMaterialConFicha(
     ficha,
     fichaIlegible: Boolean(fila) && ficha === null,
     ocurrenciaDeFicha: fila && ficha === null ? await ocurrenciaDeFicha(fila) : null,
+    fuente: fuentes ? await conMateriales(db, fuentes) : null,
   }
+}
+
+export interface FuenteDelMaterial extends FuenteDeLista {
+  /** Visible materials in the event, for «Cambia en los N materiales de este evento.» */
+  materiales: number
+}
+
+const COLUMNAS_DE_FUENTE = "id, nombre, anio, organizador, enlace"
+
+async function conMateriales(db: Db, fuente: FuenteDeLista): Promise<FuenteDelMaterial> {
+  const { data, error } = await db.rpc("materiales_de_fuente", { p_id: fuente.id })
+  if (error)
+    throw new Error(`No pude contar los materiales del evento ${fuente.id}: ${error.message}`, { cause: error })
+  return { ...fuente, materiales: data }
+}
+
+/** The events in alphabetical order, for the selector. Row level security shows nothing to someone else. */
+export async function listarFuentes(db: Db): Promise<FuenteDeLista[]> {
+  const fuentes = await leerTodas("los eventos", (despuesDe, limite) => {
+    const consulta = db.from("fuentes").select(COLUMNAS_DE_FUENTE)
+    return (despuesDe === null ? consulta : consulta.gt("id", despuesDe)).order("id").limit(limite)
+  })
+  return fuentes.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"))
 }
 
 /** The map of a material: what its ideas are about and how they are backed. Excluded ideas are not part of it. */
@@ -191,6 +218,8 @@ export interface PanelDelMaterial {
   fichaIlegible: boolean
   /** The unreadable card's fingerprint, the occurrence its email is keyed on; null when the card reads. */
   ocurrenciaDeFicha: string | null
+  /** The event it comes from (5b-1); null when it has none. */
+  fuente: FuenteDelMaterial | null
 }
 
 /** What the desktop side panel shows (D9): the ideas taken (count and first two) and the evidence for WAV. */
@@ -206,6 +235,7 @@ export async function leerPanelDelMaterial(db: Db, id: string): Promise<PanelDel
       evidencia: {},
       fichaIlegible,
       ocurrenciaDeFicha: leido.ocurrenciaDeFicha,
+      fuente: leido.fuente,
     }
   }
   const [mapa, primeras] = await Promise.all([
@@ -229,6 +259,7 @@ export async function leerPanelDelMaterial(db: Db, id: string): Promise<PanelDel
     evidencia: mapa.evidencia,
     fichaIlegible: false,
     ocurrenciaDeFicha: null,
+    fuente: leido.fuente,
   }
 }
 

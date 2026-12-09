@@ -119,6 +119,9 @@ export async function sembrarParRechazado(): Promise<void> {
 }
 
 export const TITULO_LISTO = "Burnout y teletrabajo: revisión 2024"
+/** The events the specs create (5b-1), and the name one of them is renamed to. */
+export const EVENTO = "Simposio de prueba"
+export const EVENTO_RENOMBRADO = "Simposio de prueba renombrado"
 export const TITULO_ESTRATEGIA = "Plan de contenidos de noviembre"
 export const RESUMEN_ESTRATEGIA = "Qué publicar en noviembre y por qué."
 
@@ -200,6 +203,8 @@ export async function vaciarBiblioteca(): Promise<void> {
   // seeded materials) and leave them for `pnpm test:db` to count: the engine's seed goes first.
   await vaciarMotor()
   await pool.query("delete from public.materiales")
+  // Their materials are gone (the key is on delete restrict): the events a spec created go after them.
+  await pool.query("delete from public.fuentes where nombre = any($1::text[])", [[EVENTO, EVENTO_RENOMBRADO]])
   await pool.query("delete from public.decisiones_de_tema where tema_nombre = any($1::text[])", [TEMAS_DE_FUSIONES])
   await pool.query("delete from public.temas where nombre = any($1::text[])", [
     [...TEMAS, ...TEMAS_DE_AUTORES_Y_TEMAS, ...TEMAS_DE_FUSIONES],

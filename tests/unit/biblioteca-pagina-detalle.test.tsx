@@ -9,6 +9,7 @@ const { esConi, datos, leerAvisoAFederico } = vi.hoisted(() => ({
     leerMaterialConFicha: vi.fn(async (): Promise<unknown> => null),
     leerMapaDelMaterial: vi.fn(async () => ({ total: 0, temas: [], sinTema: 0, tipos: {}, evidencia: {} })),
     listarAutores: vi.fn(async () => []),
+    listarFuentes: vi.fn(async () => [{ id: "f-1", nombre: "Simposio", anio: 2025, organizador: null, enlace: null }]),
   },
 }))
 vi.mock("@/lib/supabase/server", () => ({
@@ -43,10 +44,15 @@ vi.mock("@/app/(app)/biblioteca/acciones", () => ({
   editarFichaAccion: vi.fn(),
   crearAutorAccion: vi.fn(),
   borrarMaterialAccion: vi.fn(),
+  asignarFuenteAccion: vi.fn(),
+  editarFuenteAccion: vi.fn(),
+  crearFuenteAccion: vi.fn(),
 }))
 
 import { BotonBorrar } from "@/app/(app)/biblioteca/boton-borrar"
 import { BotonReintentar } from "@/app/(app)/biblioteca/boton-reintentar"
+import { EditarAutorYRol } from "@/app/(app)/biblioteca/materiales/[id]/editar-autor-y-rol"
+import { EventoDelMaterial } from "@/app/(app)/biblioteca/materiales/[id]/evento-del-material"
 import { MapaDelMaterial } from "@/app/(app)/biblioteca/materiales/[id]/mapa-del-material"
 import DetalleDeMaterial from "@/app/(app)/biblioteca/materiales/[id]/page"
 import { AvisarAFederico } from "@/components/avisar-a-federico"
@@ -193,6 +199,28 @@ describe("the material detail page", () => {
     const arbol = elementos(await DetalleDeMaterial(conId(ID)))
     const boton = arbol.find((elemento) => "rol" in elemento.props && !("autores" in elemento.props))
     expect(boton?.props.rol).toBe("estrategia")
+  })
+
+  it("shows the material's event right after the author and role, on the phone and in the side column", async () => {
+    esConi.valor = true
+    const fuente = { id: "f-1", nombre: "Simposio", anio: 2025, organizador: null, enlace: null, materiales: 3 }
+    datos.leerMaterialConFicha.mockResolvedValueOnce({ material: MATERIAL, ficha: null, fuente })
+    const arbol = elementos(await DetalleDeMaterial(conId(ID)))
+    const eventos = arbol.filter((elemento) => elemento.type === EventoDelMaterial)
+    expect(eventos.map((evento) => evento.props)).toEqual([
+      { materialId: ID, fuentes: await datos.listarFuentes(), fuente },
+      { materialId: ID, fuentes: await datos.listarFuentes(), fuente },
+    ])
+    for (const columna of [
+      arbol.filter((e) => e.props.className === "contents md:hidden")[1],
+      arbol.find((e) => e.type === "aside"),
+    ]) {
+      const dentro = elementos(columna?.props.children)
+      const autor = dentro.findIndex((e) => e.type === EditarAutorYRol)
+      const evento = dentro.findIndex((e) => e.type === EventoDelMaterial)
+      expect(autor).toBeGreaterThanOrEqual(0)
+      expect(evento).toBeGreaterThan(autor)
+    }
   })
 
   it("offers «Borrar material» once on the phone column and once in the desktop side column, at the end", async () => {

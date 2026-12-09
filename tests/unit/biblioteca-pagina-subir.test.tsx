@@ -2,9 +2,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 // The page gates itself, as Materiales does: a layout does not run again on client navigation.
-const { esConi, AUTORES, listarAutores } = vi.hoisted(() => {
+const { esConi, AUTORES, FUENTES, listarAutores, listarFuentes } = vi.hoisted(() => {
   const AUTORES = [{ id: "a-1", nombre: "Daniela Ruiz", credencial: null, tipo: "persona", alias: [] }]
-  return { esConi: { valor: false }, AUTORES, listarAutores: vi.fn(async () => AUTORES) }
+  const FUENTES = [{ id: "f-1", nombre: "Simposio", anio: 2025, organizador: null, enlace: null }]
+  return {
+    esConi: { valor: false },
+    AUTORES,
+    FUENTES,
+    listarAutores: vi.fn(async () => AUTORES),
+    listarFuentes: vi.fn(async () => FUENTES),
+  }
 })
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -21,7 +28,7 @@ vi.mock("next/navigation", () => ({
   },
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
 }))
-vi.mock("@/lib/datos/biblioteca", () => ({ listarAutores }))
+vi.mock("@/lib/datos/biblioteca", () => ({ listarAutores, listarFuentes }))
 // No provider paused: the pages read the open pauses through the same session.
 vi.mock("@/lib/datos/pausas", () => ({ leerPausasAbiertas: async () => [] }))
 vi.mock("@/app/(app)/biblioteca/acciones", () => ({
@@ -29,6 +36,7 @@ vi.mock("@/app/(app)/biblioteca/acciones", () => ({
   confirmarMaterialAccion: vi.fn(),
   descartarMaterialAccion: vi.fn(),
   crearAutorAccion: vi.fn(),
+  crearFuenteAccion: vi.fn(),
 }))
 
 import type { ReactElement, ReactNode } from "react"
@@ -59,6 +67,7 @@ describe("the Subir page", () => {
     const arbol = elementos(await Subir())
     const formulario = arbol.find((elemento) => elemento.type === FormularioDeSubida)
     expect(formulario?.props.autores).toEqual(AUTORES)
+    expect(formulario?.props.fuentes).toEqual(FUENTES)
     const encabezado = elementos(formulario?.props.encabezado as ReactNode)
     expect(encabezado.find((elemento) => elemento.type === "h1")?.props.children).toBe("Subir material")
   })

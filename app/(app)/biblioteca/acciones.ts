@@ -6,7 +6,9 @@ import { redirect } from "next/navigation"
 import { z } from "zod"
 import { guardarAjuste } from "@/lib/acciones/ajustes"
 import {
+  AsignacionDeFuente,
   AutorNuevo,
+  asignarFuente,
   borrarAutor,
   borrarMaterial,
   CambioDeIdea,
@@ -14,13 +16,17 @@ import {
   cambiarPilaresDeTema,
   confirmarMaterial,
   crearAutor,
+  crearFuente,
   crearMaterial,
   type DepsBiblioteca,
   type DepsSubir,
   descartarMaterial,
+  EdicionDeFuente,
   EdicionDeMaterial,
   editarFicha,
+  editarFuente,
   editarMaterial,
+  FuenteNueva,
   ocultarIdea,
   recuperarAutor,
   recuperarMaterial,
@@ -111,6 +117,20 @@ export async function editarFichaAccion(edicion: unknown) {
 
 export async function crearAutorAccion(nuevo: z.input<typeof AutorNuevo>) {
   return refrescar(await conSesionDeConi("crearAutor", AutorNuevo, nuevo, (db, d) => crearAutor({ db }, d)))
+}
+
+export async function crearFuenteAccion(nueva: z.input<typeof FuenteNueva>) {
+  return refrescar(await conSesionDeConi("crearFuente", FuenteNueva, nueva, (db, d) => crearFuente({ db }, d)))
+}
+
+export async function editarFuenteAccion(edicion: z.input<typeof EdicionDeFuente>) {
+  return refrescar(await conSesionDeConi("editarFuente", EdicionDeFuente, edicion, (db, d) => editarFuente({ db }, d)))
+}
+
+export async function asignarFuenteAccion(asignacion: z.input<typeof AsignacionDeFuente>) {
+  return refrescar(
+    await conSesionDeConi("asignarFuente", AsignacionDeFuente, asignacion, (db, d) => asignarFuente({ db }, d)),
+  )
 }
 
 /** The entry is validated inside `crearMaterial` with her words (leerEntrada), not here. Coni is still on the form. */

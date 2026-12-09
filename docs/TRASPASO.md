@@ -641,6 +641,28 @@ Primera de cinco partes del cambio 5 (spec `docs/superpowers/specs/2026-12-09-tr
 - **Salida:** `supabase db push` (una columna nueva), merge y deploy de Trigger a producción (el procesamiento corre
   ahí), con OK de Federico para el push y el deploy.
 
+## Cambio 5b-1 (eventos compartidos por materiales, issue #20)
+
+Segunda parte del cambio 5: un material puede venir de un evento (simposio, congreso, charla) que comparten varios
+materiales.
+
+- **Tabla `fuentes`** (migración `20261209000200_fuentes.sql`): `nombre`, `anio`, `organizador`, `enlace`; nombre
+  único sin mayúsculas ni tildes. Solo Coni y el mantenedor la leen; cada cambio queda en `eventos` por el trigger
+  `auditar`. `materiales.fuente_id` apunta a ella con `on delete restrict` (un evento con materiales no se borra).
+- **Funciones** (security definer, solo Coni): `crear_fuente` (si el nombre ya existe devuelve ese evento),
+  `editar_fuente`, `asignar_fuente(p_material, p_fuente)` (`null` lo quita; `fuente_no_existe` y
+  `material_no_existe`) y `materiales_de_fuente` (Coni o mantenedor), que cuenta los materiales visibles del evento.
+- **Regla del año:** el trigger `materiales_anio_del_evento` copia el año del evento al material solo si el material no
+  tenía año. Quitar el evento no borra el año.
+- **Sin relleno:** ningún material existente recibe evento; Coni los asigna desde el detalle.
+- **Pantallas:** Subir pregunta «¿Es parte de un evento? (opcional)» con buscador y «Evento nuevo»; el detalle muestra la
+  sección «Evento» junto a autor y rol (teléfono y columna de escritorio), con «Editar evento» y el aviso «Cambia en los
+  N materiales de este evento.» cuando N > 1; el panel lateral de la lista muestra «Evento: nombre (año)».
+- **«Fuente:» de las ideas no cambia** hasta 5d: sigue saliendo de la ficha.
+- **`materiales_visibles` no expone `fuente_id`**: quien necesite el evento lo lee de `materiales` o con
+  `materiales_de_fuente`.
+- **Salida:** `supabase db push` (tabla, columna y funciones nuevas), merge y deploy de Vercel; sin cambio de Trigger.
+
 ## Siguiente
 
 - **Cambio 7 partido en 7a y 7b (28-11-2026).** 7a (PR #138, merge `4db5ddf6`; base `20261128000100`, Trigger

@@ -7,6 +7,7 @@ import {
   leerMaterialConFicha,
   leerPanelDelMaterial,
   listarAutores,
+  listarFuentes,
   listarMateriales,
 } from "@/lib/datos/biblioteca"
 import { ocurrenciaDeFicha } from "@/lib/dominio/avisar-a-federico"
@@ -65,6 +66,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await borrarSembrado(materiales, temas, autores)
+  await pool.query("delete from public.fuentes where nombre like $1", [`%${SUFIJO}%`])
   await pool.end()
 })
 
@@ -170,6 +172,61 @@ describe("leerMaterialConFicha", () => {
       [ilegible],
     )
     expect(leido?.ocurrenciaDeFicha).toBe(await ocurrenciaDeFicha(rows[0]))
+  })
+})
+
+async function sembrarFuente(nombre: string, extra: { anio?: number; organizador?: string } = {}): Promise<string> {
+  const { rows } = await pool.query<{ id: string }>(
+    "insert into public.fuentes (nombre, anio, organizador) values ($1, $2, $3) returning id",
+    [nombre, extra.anio ?? null, extra.organizador ?? null],
+  )
+  const id = rows[0]?.id
+  if (!id) throw new Error("No se creó la fuente")
+  return id
+}
+
+describe("the event of a material", () => {
+  it("reads the material's event and how many visible materials share it", async () => {
+    const fuente = await sembrarFuente(`Simposio ${SUFIJO}`, { anio: 2025, organizador: "UC" })
+    const [uno, dos, borrado] = await Promise.all(
+      ["Uno", "Dos", "Borrado"].map((t) => sembrarMaterial({ titulo: `${t} ${SUFIJO}`, autorId: autor })),
+    )
+    if (!uno || !dos || !borrado) throw new Error("Faltan materiales")
+    materiales.push(uno, dos, borrado)
+    await pool.query("update public.materiales set fuente_id = $1 where id = any($2::uuid[])", [
+      fuente,
+      [uno, dos, borrado],
+    ])
+    await pool.query("update public.materiales set borrar_desde = now() where id = $1", [borrado])
+
+    expect((await leerMaterialConFicha(coni, uno))?.fuente).toEqual({
+      id: fuente,
+      nombre: `Simposio ${SUFIJO}`,
+      anio: 2025,
+      organizador: "UC",
+      enlace: null,
+      materiales: 2,
+    })
+    expect((await leerMaterialConFicha(coni, estrategia))?.fuente).toBeNull()
+    expect((await leerPanelDelMaterial(coni, uno))?.fuente).toMatchObject({ id: fuente, materiales: 2 })
+    expect((await leerPanelDelMaterial(coni, estrategia))?.fuente).toBeNull()
+  })
+})
+
+describe("listarFuentes", () => {
+  it("lists the events alphabetically with their data", async () => {
+    const id = await sembrarFuente(`Árbol ${SUFIJO}`, { anio: 2020 })
+    await sembrarFuente(`Zeta ${SUFIJO}`)
+    const lista = await listarFuentes(coni)
+    expect(lista.find((f) => f.id === id)).toEqual({
+      id,
+      nombre: `Árbol ${SUFIJO}`,
+      anio: 2020,
+      organizador: null,
+      enlace: null,
+    })
+    const nombres = lista.map((f) => f.nombre)
+    expect(nombres).toEqual([...nombres].sort((a, b) => a.localeCompare(b, "es")))
   })
 })
 

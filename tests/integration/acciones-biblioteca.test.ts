@@ -3,9 +3,12 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import * as accionesDeBiblioteca from "@/lib/acciones/biblioteca"
 import {
+  asignarFuente,
   crearAutor,
+  crearFuente,
   type DepsBiblioteca,
   editarFicha,
+  editarFuente,
   editarMaterial,
   pedirTextoOriginal,
   reintentarMaterial,
@@ -82,6 +85,7 @@ beforeEach(() => {
 afterAll(async () => {
   await pool.query("delete from public.autores where nombre = $1", [`Nueva ${SUFIJO}`])
   await borrarSembrado(materiales, [], autores)
+  await pool.query("delete from public.fuentes where nombre like $1", [`%${SUFIJO}%`])
   await pool.end()
 })
 
@@ -212,6 +216,112 @@ describe("crearAutor", () => {
       ok: false,
       error: "Escribe el nombre del autor.",
     })
+  })
+})
+
+const sinDatos = { anio: null, organizador: "", enlace: "" }
+
+async function fuente(nombre: string, anio: number | null = null): Promise<string> {
+  const creada = await crearFuente(deps(coni), { ...sinDatos, nombre: `${nombre} ${SUFIJO}`, anio })
+  if (!creada.ok) throw new Error(`crearFuente falló: ${creada.error}`)
+  return creada.fuente.id
+}
+
+async function eventoDe(id: string) {
+  const { rows } = await pool.query("select fuente_id, anio from public.materiales where id = $1", [id])
+  return rows[0]
+}
+
+describe("crearFuente, editarFuente and asignarFuente", () => {
+  it("creates an event with its data and answers the same one for a repeated name", async () => {
+    const nombre = `Simposio de Salud Digital ${SUFIJO}`
+    const primero = await crearFuente(deps(coni), {
+      nombre: ` ${nombre} `,
+      anio: 2025,
+      organizador: " UC ",
+      enlace: "https://uc.cl",
+    })
+    expect(primero).toMatchObject({
+      ok: true,
+      fuente: { nombre, anio: 2025, organizador: "UC", enlace: "https://uc.cl" },
+    })
+    const segundo = await crearFuente(deps(coni), { ...sinDatos, nombre: nombre.toUpperCase() })
+    expect(segundo.ok && primero.ok && segundo.fuente).toEqual(primero.ok && primero.fuente)
+  })
+
+  it.each([
+    ["an empty name", { nombre: "  " }, "Escribe el nombre del evento."],
+    [
+      "a link without http",
+      { nombre: `Mal enlace ${SUFIJO}`, enlace: "uc.cl" },
+      "El enlace tiene que empezar con http:// o https://.",
+    ],
+    ["a year out of range", { nombre: `Mal año ${SUFIJO}`, anio: 1800 }, "El año tiene que estar entre 1900 y 2100."],
+  ])("refuses %s in her words and creates nothing", async (_, cambio, error) => {
+    expect(await crearFuente(deps(coni), { ...sinDatos, ...cambio })).toEqual({ ok: false, error })
+  })
+
+  it("edits an event and refuses another event's name", async () => {
+    const a = await fuente("Evento A")
+    await fuente("Evento B")
+    const edicion = {
+      fuenteId: a,
+      nombre: `Evento A2 ${SUFIJO}`,
+      anio: 2021,
+      organizador: "Org",
+      enlace: "http://a.cl",
+    }
+    expect(await editarFuente(deps(coni), edicion)).toEqual({ ok: true })
+    const { rows } = await pool.query("select nombre, anio, organizador, enlace from public.fuentes where id = $1", [a])
+    expect(rows[0]).toEqual({ nombre: `Evento A2 ${SUFIJO}`, anio: 2021, organizador: "Org", enlace: "http://a.cl" })
+    expect(await editarFuente(deps(coni), { ...edicion, nombre: `evento b ${SUFIJO}` })).toEqual({
+      ok: false,
+      error: "Ya existe otro evento con ese nombre.",
+    })
+    expect(await editarFuente(deps(coni), { ...edicion, nombre: " " })).toEqual({
+      ok: false,
+      error: "Escribe el nombre del evento.",
+    })
+    expect(await editarFuente(deps(coni), { ...edicion, fuenteId: randomUUID() })).toEqual({
+      ok: false,
+      error: "Ese evento ya no existe. Elígelo de nuevo.",
+    })
+  })
+
+  it("puts a material in an event, which gives it its year, and removes it keeping the year", async () => {
+    const evento = await fuente("Congreso", 2024)
+    const id = await material()
+    expect(await asignarFuente(deps(coni), { materialId: id, fuenteId: evento })).toEqual({ ok: true })
+    expect(await eventoDe(id)).toEqual({ fuente_id: evento, anio: 2024 })
+    expect(await asignarFuente(deps(coni), { materialId: id, fuenteId: null })).toEqual({ ok: true })
+    expect(await eventoDe(id)).toEqual({ fuente_id: null, anio: 2024 })
+  })
+
+  it("says so when the event or the material is gone", async () => {
+    const evento = await fuente("Existe")
+    const id = await material()
+    expect(await asignarFuente(deps(coni), { materialId: id, fuenteId: randomUUID() })).toEqual({
+      ok: false,
+      error: "Ese evento ya no existe. Elígelo de nuevo.",
+    })
+    expect(await asignarFuente(deps(coni), { materialId: randomUUID(), fuenteId: evento })).toEqual({
+      ok: false,
+      error: "Ese material ya no está.",
+    })
+  })
+
+  it("refuses WAV on the three actions and changes nothing", async () => {
+    const evento = await fuente("Intocable")
+    const id = await material()
+    const resultados = [
+      await crearFuente(deps(wav), { ...sinDatos, nombre: `De WAV ${SUFIJO}` }),
+      await editarFuente(deps(wav), { ...sinDatos, fuenteId: evento, nombre: `Cambiado ${SUFIJO}` }),
+      await asignarFuente(deps(wav), { materialId: id, fuenteId: evento }),
+    ]
+    expect(resultados).toEqual(Array.from({ length: 3 }, () => ({ ok: false, error: SOLO_CONI })))
+    expect(await eventoDe(id)).toMatchObject({ fuente_id: null })
+    const { rows } = await pool.query("select nombre from public.fuentes where id = $1", [evento])
+    expect(rows[0]?.nombre).toBe(`Intocable ${SUFIJO}`)
   })
 })
 

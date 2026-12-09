@@ -26,14 +26,17 @@ vi.mock("@/lib/acciones/biblioteca", async (original) => ({
 }))
 
 import {
+  asignarFuenteAccion,
   borrarAutorAccion,
   borrarMaterialAccion,
   cambiarPilaresAccion,
   confirmarMaterialAccion,
   crearAutorAccion,
+  crearFuenteAccion,
   crearMaterialAccion,
   descartarMaterialAccion,
   editarFichaAccion,
+  editarFuenteAccion,
   editarMaterialAccion,
   ocultarIdeaAccion,
   recuperarAutorAccion,
@@ -43,13 +46,16 @@ import {
   unirAutoresAccion,
 } from "@/app/(app)/biblioteca/acciones"
 import {
+  AsignacionDeFuente,
   AutorNuevo,
   borrarAutor,
   borrarMaterial,
   CambioDeIdea,
   CambioDePilares,
   descartarMaterial,
+  EdicionDeFuente,
   EdicionDeMaterial,
+  FuenteNueva,
   ocultarIdea,
   recuperarAutor,
   recuperarMaterial,
@@ -64,6 +70,9 @@ const AUTOR = "22222222-3333-4444-8555-666666666666"
 const edicion = { materialId: ID, autorId: AUTOR, rol: "referente" as const }
 const autor = { nombre: "Daniela", credencial: "", tipo: "persona" as const }
 const ficha = { materialId: ID, resumen: "Un resumen" }
+const evento = { nombre: "Simposio", anio: 2025, organizador: "", enlace: "" }
+const edicionDeEvento = { ...evento, fuenteId: AUTOR }
+const asignacion = { materialId: ID, fuenteId: null }
 const pilares = { temaId: ID, filas: [{ pilar: "mujeres-lideres", fuerza: "alta" as const }] }
 
 beforeEach(() => vi.clearAllMocks())
@@ -79,6 +88,9 @@ describe("the Biblioteca's server actions", () => {
     ["reprocesarMaterial", () => reprocesarMaterialAccion(ID), SobreMaterial, { materialId: ID }],
     ["editarMaterial", () => editarMaterialAccion(edicion), EdicionDeMaterial, edicion],
     ["crearAutor", () => crearAutorAccion(autor), AutorNuevo, autor],
+    ["crearFuente", () => crearFuenteAccion(evento), FuenteNueva, evento],
+    ["editarFuente", () => editarFuenteAccion(edicionDeEvento), EdicionDeFuente, edicionDeEvento],
+    ["asignarFuente", () => asignarFuenteAccion(asignacion), AsignacionDeFuente, asignacion],
     ["cambiarPilaresDeTema", () => cambiarPilaresAccion(pilares), CambioDePilares, pilares],
   ] as const)(
     "%s checks Coni with its schema and refreshes the whole section",

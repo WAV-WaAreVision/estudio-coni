@@ -86,6 +86,7 @@ afterEach(async () => {
 
 afterAll(async () => {
   await borrarSembrado([], [], [autor])
+  await pool.query("delete from public.fuentes where nombre like $1", [`%${SUFIJO}%`])
   await pool.end()
 })
 
@@ -212,6 +213,40 @@ describe("crearMaterial", () => {
         archivos: [],
       }),
     ).toEqual({ ok: false, error: "Ese autor ya no existe. Elígelo de nuevo." })
+  })
+
+  it("puts the new material in the event she chose, which gives it its year", async () => {
+    const { rows } = await pool.query<{ id: string }>(
+      "insert into public.fuentes (nombre, anio) values ($1, 2025) returning id",
+      [`Simposio ${SUFIJO}`],
+    )
+    const fuenteId = rows[0]?.id
+    const { materialId } = await crearOk(coni, {
+      tipo: "link",
+      url: "https://example.com/evento",
+      archivos: [],
+      fuenteId,
+    })
+    expect(await fila(materialId)).toMatchObject({ fuente_id: fuenteId, anio: 2025 })
+  })
+
+  it("creates a material without event when she chose none", async () => {
+    const { materialId } = await crearOk(coni, { tipo: "link", url: "https://example.com/sin-evento", archivos: [] })
+    expect(await fila(materialId)).toMatchObject({ fuente_id: null, anio: null })
+  })
+
+  it("deletes the row and says so when the event she chose is gone", async () => {
+    const titulo = `Evento perdido ${SUFIJO}`
+    const resultado = await crearMaterial(deps(coni), {
+      ...base(),
+      titulo,
+      tipo: "link",
+      url: "https://example.com/perdido",
+      archivos: [],
+      fuenteId: randomUUID(),
+    })
+    expect(resultado).toEqual({ ok: false, error: "Ese evento ya no existe. Elígelo de nuevo." })
+    expect(await cuantosCon(titulo)).toBe(0)
   })
 
   it("deletes the row when the upload cannot be signed, and answers the generic notice", async () => {

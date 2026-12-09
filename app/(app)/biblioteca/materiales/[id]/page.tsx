@@ -8,7 +8,7 @@ import { LineaDeEstado } from "@/components/ui/linea-de-estado"
 import { Volver } from "@/components/ui/volver"
 import { leerIdeasDelMaterial, leerInsigniasDeIdeas } from "@/lib/datos/afirmaciones"
 import { leerAvisoAFederico } from "@/lib/datos/aviso-a-federico"
-import { leerMapaDelMaterial, leerMaterialConFicha, listarAutores } from "@/lib/datos/biblioteca"
+import { leerMapaDelMaterial, leerMaterialConFicha, listarAutores, listarFuentes } from "@/lib/datos/biblioteca"
 import { leerPausasAbiertas } from "@/lib/datos/pausas"
 import { TEXTO_FICHA_ILEGIBLE } from "@/lib/dominio/avisar-a-federico"
 import { lineasParaWav } from "@/lib/dominio/biblioteca/detalle"
@@ -27,6 +27,7 @@ import { BotonReintentar } from "../../boton-reintentar"
 import { EstadoDeMaterial } from "../../estado-de-material"
 import { BotonReprocesar } from "./boton-reprocesar"
 import { EditarAutorYRol } from "./editar-autor-y-rol"
+import { EventoDelMaterial } from "./evento-del-material"
 import { FichaEditable } from "./ficha-editable"
 import { MapaDelMaterial } from "./mapa-del-material"
 
@@ -40,8 +41,9 @@ export default async function DetalleDeMaterial({ params }: { params: Promise<{ 
   const conFicha = material.rol === "estrategia"
   // A card row that does not read is WAV's to fix (spec 2026-11-07, A11); no row at all is her change of role.
   const fallaDeFicha = conFicha && material.estado === "listo" && fichaIlegible ? TEXTO_FICHA_ILEGIBLE : null
-  const [autores, mapa, pausas, avisoDeFicha] = await Promise.all([
+  const [autores, fuentes, mapa, pausas, avisoDeFicha] = await Promise.all([
     listarAutores(db),
+    listarFuentes(db),
     conFicha ? null : leerMapaDelMaterial(db, material.id),
     leerPausasAbiertas(db),
     fallaDeFicha && leido.ocurrenciaDeFicha
@@ -80,6 +82,7 @@ export default async function DetalleDeMaterial({ params }: { params: Promise<{ 
       conIdeas={(mapa?.total ?? 0) > 0 || ficha !== null}
     />
   )
+  const evento = <EventoDelMaterial materialId={material.id} fuentes={fuentes} fuente={leido.fuente} />
   const reprocesar =
     material.estado === "listo" ? (
       <BotonReprocesar materialId={material.id} rol={rol} costoUsd={material.costo_estimado_usd} />
@@ -108,7 +111,10 @@ export default async function DetalleDeMaterial({ params }: { params: Promise<{ 
           <div className="contents md:hidden">{arrancar}</div>
         </header>
 
-        <div className="contents md:hidden">{editar}</div>
+        <div className="contents md:hidden">
+          {editar}
+          {evento}
+        </div>
 
         {procesadoConOtroRol ? (
           <LineaDeEstado tipo="aviso" titulo="Cambiaste quién es para ti: reprocesa el material para verlo así." />
@@ -164,6 +170,7 @@ export default async function DetalleDeMaterial({ params }: { params: Promise<{ 
         ) : null}
         {reprocesar}
         <div className="w-full">{editar}</div>
+        <div className="w-full">{evento}</div>
         <div className="w-full">{detalle}</div>
         {borrar}
       </aside>

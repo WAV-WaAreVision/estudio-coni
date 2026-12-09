@@ -33,6 +33,7 @@ const panel: PanelDelMaterial = {
   evidencia: { estudio: 9, opinion: 3 },
   fichaIlegible: false,
   ocurrenciaDeFicha: null,
+  fuente: null,
 }
 
 describe("PanelDeMaterial", () => {
@@ -89,6 +90,23 @@ describe("PanelDeMaterial", () => {
     expect(detalle).toHaveTextContent("Detalle para WAV")
     expect(detalle).toHaveTextContent("Evidencia: Estudio 9 · Opinión 3")
     expect(detalle).toHaveTextContent(`Material: ${ID}`)
+  })
+
+  it("says the event the material comes from under who it is for her, and nothing when it has none", () => {
+    const fuente = {
+      id: "f-1",
+      nombre: "Simposio de Salud Digital",
+      anio: 2025,
+      organizador: null,
+      enlace: null,
+      materiales: 6,
+    }
+    const { unmount } = render(<PanelDeMaterial panel={{ ...panel, fuente }} filtros={{}} ahora={AHORA} />)
+    const quien = screen.getByRole("region", { name: "¿Quién es para ti?" })
+    expect(within(quien).getByText("Evento: Simposio de Salud Digital (2025)")).toBeInTheDocument()
+    unmount()
+    render(<PanelDeMaterial panel={panel} filtros={{}} ahora={AHORA} />)
+    expect(screen.queryByText(/^Evento:/)).toBeNull()
   })
 
   it("links the author to its page; the reader already gives its id (deviation 6)", () => {
