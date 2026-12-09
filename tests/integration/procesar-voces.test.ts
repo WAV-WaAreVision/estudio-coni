@@ -2,8 +2,9 @@ import { afterAll, afterEach, describe, expect, it } from "vitest"
 import { estimarAfirmaciones } from "@/lib/ingesta/afirmar"
 import type { Parte } from "@/lib/ingesta/partes"
 import { estimarCostoRestante, estimarFicha, procesarMaterial } from "@/lib/ingesta/procesar"
-import { ESTIMADO_VOCES_USD } from "@/lib/ingesta/voces"
+import { estimarVoces } from "@/lib/ingesta/voces"
 import type { AlmacenEnMemoria } from "@/lib/proveedores/almacen"
+import { MAXIMO_AUTORES_PARA_VOCES } from "@/lib/proveedores/anthropic"
 import { pool } from "./db"
 import { almacenEnMemoria, crearMaterial, deps, gastos, limpiar, material, simularClaude } from "./procesar-comun"
 
@@ -231,6 +232,24 @@ describe("voces al procesar", () => {
     expect(filas.every((f) => f.autor === "Constanza del Rosario" && f.etiqueta === null)).toBe(true)
   })
 
+  it("reserves the voice step for its speakers and the authors it sends, never above the estimate shown", async () => {
+    const almacen = almacenEnMemoria()
+    simularClaude({ voces: RESPUESTA_TRES_VOCES })
+    const id = await audioTranscrito(almacen, TRES_VOCES)
+    // Counted before the run: the voice step itself creates the moderator's author after paying.
+    const antes = await pool.query<{ n: number }>(
+      "select count(*)::int as n from public.autores where borrar_desde is null",
+    )
+    await procesarMaterial(await deps(almacen), id)
+    const { rows } = await pool.query<{ estimado: number }>(
+      "select estimado_usd::float8 as estimado from public.gastos where clave like $1 and paso = 'voces'",
+      [`material:${id}:%`],
+    )
+    const autores = Math.min(antes.rows[0]?.n ?? 0, MAXIMO_AUTORES_PARA_VOCES)
+    expect(rows[0]?.estimado).toBeCloseTo(estimarVoces(3, autores), 6)
+    expect(rows[0]?.estimado).toBeLessThanOrEqual(estimarVoces(3, MAXIMO_AUTORES_PARA_VOCES))
+  })
+
   it("does not pay the voices again when a retry follows a later failure", async () => {
     const almacen = almacenEnMemoria()
     const primera = simularClaude({ voces: RESPUESTA_TRES_VOCES, afirmacionesFallanDesde: 1 })
@@ -328,11 +347,25 @@ describe("el estimado con voces", () => {
     ubicacion: { segundo: 0, hablante, pista: "voz" },
   })
 
-  it("adds the voice step only when claims come from two or more speakers", () => {
+  it("grows with the speakers and with the authors sent", () => {
+    expect(estimarVoces(2, 0)).toBeGreaterThan(0)
+    expect(estimarVoces(6, 0)).toBeGreaterThan(estimarVoces(2, 0))
+    expect(estimarVoces(2, 300)).toBeGreaterThan(estimarVoces(2, 0))
+    expect(estimarVoces(2, 5000)).toBe(estimarVoces(2, MAXIMO_AUTORES_PARA_VOCES))
+  })
+
+  it("adds the voice step only when claims come from two or more speakers, at its worst case", () => {
     const dos = [voz("speaker_0"), voz("speaker_1")]
     const una = [voz("speaker_0"), voz("speaker_0")]
-    expect(ESTIMADO_VOCES_USD).toBeGreaterThan(0)
-    expect(estimarCostoRestante(dos, "referente")).toBeCloseTo(estimarAfirmaciones(dos) + ESTIMADO_VOCES_USD, 6)
+    const seis = ["0", "1", "2", "3", "4", "5"].map((n) => voz(`speaker_${n}`))
+    expect(estimarCostoRestante(dos, "referente")).toBeCloseTo(
+      estimarAfirmaciones(dos) + estimarVoces(2, MAXIMO_AUTORES_PARA_VOCES),
+      6,
+    )
+    expect(estimarCostoRestante(seis, "referente")).toBeCloseTo(
+      estimarAfirmaciones(seis) + estimarVoces(6, MAXIMO_AUTORES_PARA_VOCES),
+      6,
+    )
     expect(estimarCostoRestante(una, "referente")).toBeCloseTo(estimarAfirmaciones(una), 6)
     expect(estimarCostoRestante(dos, "estrategia")).toBeCloseTo(estimarFicha(dos), 6)
   })

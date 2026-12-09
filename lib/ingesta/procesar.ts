@@ -2,6 +2,7 @@ import { extname } from "node:path"
 import type Anthropic from "@anthropic-ai/sdk"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
+import { hablantesDistintos } from "@/lib/dominio/biblioteca/voces"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { afirmarMaterial, autorDelMaterial, estimarAfirmaciones } from "@/lib/ingesta/afirmar"
 import {
@@ -38,7 +39,7 @@ import { extraerAudio, imagenAJpeg, sondearMedio } from "@/lib/ingesta/medios"
 import { Parte } from "@/lib/ingesta/partes"
 import { descargarEnlace, type FetchDeEnlace, type Resolver } from "@/lib/ingesta/red-segura"
 import { renderizarPartes } from "@/lib/ingesta/texto-material"
-import { ESTIMADO_VOCES_USD, tieneVoces } from "@/lib/ingesta/voces"
+import { estimarVoces, tieneVoces } from "@/lib/ingesta/voces"
 import { avisarLimite, TEXTO_LIMITE } from "@/lib/presupuesto/limite"
 import type { Almacen } from "@/lib/proveedores/almacen"
 import {
@@ -595,7 +596,9 @@ async function afirmacionesDe(
  */
 export function estimarCostoRestante(partes: readonly Parte[], rol: string): number {
   if (rol === "estrategia") return estimarFicha(partes)
-  return redondear(estimarAfirmaciones(partes) + (tieneVoces(partes) ? ESTIMADO_VOCES_USD : 0))
+  return redondear(
+    estimarAfirmaciones(partes) + (tieneVoces(partes) ? estimarVoces(hablantesDistintos(partes).length) : 0),
+  )
 }
 
 export { ESTIMADO_POR_TRAMO_USD } from "@/lib/ingesta/afirmar"

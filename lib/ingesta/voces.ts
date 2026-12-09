@@ -16,12 +16,31 @@ import { costoClaude, MAXIMO_AUTORES_PARA_VOCES, MODELO_POR_TAREA, proponerVoces
 const ROLES = ["expositor", "moderador", "publico", "coni"] as const satisfies readonly RolDeVoz[]
 
 /**
- * The reservation for the voice step (change 5b-2): Opus over the speakers' starts and introductions plus up to 300
- * authors, and a short answer per speaker. Over-estimates on purpose.
+ * Worst-case tokens of the voice request (change 5b-2), from the provider's caps: each speaker sends up to 1500
+ * characters of its start and 10 introductions of 400 (5500 characters, about 2000 tokens at a pessimistic 3 characters
+ * per token); each author sends its id, name and aliases (about 50 tokens); the instructions and the event are fixed.
  */
-export const ESTIMADO_VOCES_USD = redondear(
-  costoClaude({ input_tokens: 20_000, output_tokens: 2_000 }, MODELO_POR_TAREA.proponerVoces.modelo),
-)
+const TOKENS_FIJOS = 2_000
+const TOKENS_POR_HABLANTE = 2_000
+const TOKENS_POR_AUTOR = 50
+const TOKENS_DE_RESPUESTA_POR_HABLANTE = 250
+
+/**
+ * The reservation for the voice step: grows with the speakers and the authors sent (capped like the request). Before
+ * processing, the estimate takes the full author cap, so the reservation never exceeds what Coni was shown.
+ */
+export function estimarVoces(hablantes: number, autores: number = MAXIMO_AUTORES_PARA_VOCES): number {
+  const enviados = Math.min(autores, MAXIMO_AUTORES_PARA_VOCES)
+  return redondear(
+    costoClaude(
+      {
+        input_tokens: TOKENS_FIJOS + hablantes * TOKENS_POR_HABLANTE + enviados * TOKENS_POR_AUTOR,
+        output_tokens: hablantes * TOKENS_DE_RESPUESTA_POR_HABLANTE,
+      },
+      MODELO_POR_TAREA.proponerVoces.modelo,
+    ),
+  )
+}
 
 /** Only a material with two or more speakers has voices; the others keep the material's author on every claim. */
 export const tieneVoces = (partes: readonly Parte[]) => hablantesDistintos(partes).length >= 2
@@ -118,7 +137,7 @@ export async function vocesDelMaterial(
       archivo,
       proveedor: "anthropic",
       paso: "voces",
-      estimadoUsd: ESTIMADO_VOCES_USD,
+      estimadoUsd: estimarVoces(hablantesDistintos(partes).length, datos.autores.length),
       llamar: async () => {
         const r = await proponerVoces({
           cliente: deps.claude,
