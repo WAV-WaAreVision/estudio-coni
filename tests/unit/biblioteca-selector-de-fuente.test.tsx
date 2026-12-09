@@ -180,6 +180,21 @@ describe("SelectorDeFuente", () => {
     expect(screen.getByRole("button", { name: "Cambiar evento" })).toHaveFocus()
   })
 
+  it("shows the refreshed data of an event when the page brings it, keeping one she created here", async () => {
+    const alCrear = vi.fn(async () => ({ ok: true as const, fuente: fuente("3", "Charla UC") }))
+    const { rerender } = render(<SelectorDeFuente fuentes={FUENTES} valor="1" alCambiar={vi.fn()} alCrear={alCrear} />)
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar evento" }))
+    fireEvent.click(screen.getByRole("button", { name: "Evento nuevo" }))
+    fireEvent.change(screen.getByLabelText("Nombre del evento"), { target: { value: "Charla UC" } })
+    fireEvent.click(screen.getByRole("button", { name: "Crear evento" }))
+    await waitFor(() => expect(alCrear).toHaveBeenCalled())
+    const renombradas = [fuente("1", "Simposio renombrado", 2025), fuente("2", "Congreso de Sexología")]
+    rerender(<SelectorDeFuente fuentes={renombradas} valor="1" alCambiar={vi.fn()} alCrear={alCrear} />)
+    expect(screen.getByText("Simposio renombrado (2025)")).toBeInTheDocument()
+    rerender(<SelectorDeFuente fuentes={renombradas} valor="3" alCambiar={vi.fn()} alCrear={alCrear} />)
+    expect(screen.getByText("Charla UC")).toBeInTheDocument()
+  })
+
   it("two selectors on one page share no id", () => {
     render(
       <>

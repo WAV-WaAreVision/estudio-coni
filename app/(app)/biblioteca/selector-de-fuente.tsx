@@ -36,10 +36,12 @@ const cuantos = (total: number) =>
  * The optional event of a material (5b-1): search one by name, add one («Evento nuevo») or leave it without. Built
  * like SelectorDeAutor; whoever holds it only ever sees the picked id.
  */
-export function SelectorDeFuente({ fuentes: iniciales, valor, alCambiar, alCrear }: Propiedades) {
+export function SelectorDeFuente({ fuentes: deLaPagina, valor, alCambiar, alCrear }: Propiedades) {
   // The material's detail mounts a copy for the phone and one for the computer: the ids are this copy's own.
   const id = useId()
-  const [fuentes, setFuentes] = useState(iniciales)
+  // The page's list wins (a renamed event comes back with the refresh); one created here stays until the page has it.
+  const [creadas, setCreadas] = useState<FuenteDeLista[]>([])
+  const fuentes = [...deLaPagina, ...creadas.filter((creada) => !deLaPagina.some((f) => f.id === creada.id))]
   const [texto, setTexto] = useState("")
   const [buscando, setBuscando] = useState(false)
   const [creando, setCreando] = useState(false)
@@ -111,7 +113,7 @@ export function SelectorDeFuente({ fuentes: iniciales, valor, alCambiar, alCrear
       ({ fuente }) => {
         // crear_fuente answers the existing event when the name was already taken.
         const existente = conocidas.find((actual) => actual.id === fuente.id)
-        if (!existente) setFuentes([...conocidas, fuente])
+        if (!existente) setCreadas((antes) => [...antes, fuente])
         setYaExistia(existente ? `Ya existía como ${existente.nombre}; lo elegí.` : null)
         elegir(fuente.id)
       },
