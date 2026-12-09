@@ -67,7 +67,8 @@ paid before 5a is read as it is and never paid again; its parts simply carry no 
 ### 4. Pasted YouTube transcript keeps its minutes (`lib/ingesta/limpiar-transcripcion-youtube.ts`)
 
 - New `partesDeTranscripcionDeYoutube(texto): Parte[]`. A clock is a line that is only M:SS or H:MM:SS, or one glued
-  to its spoken duration («0:000 segundos»); a clock lower than the last one read opens nothing: it is dropped and its line's words stay in the open stanza.
+  to its spoken duration («0:000 segundos»); a clock lower than the last one read opens nothing: it is dropped and its
+  line's words stay in the open stanza.
   Subtitle lines are grouped into stanzas like Scribe's segments (`finDeOracion`, shared in `lib/dominio/oraciones.ts`):
   a stanza closes at a sentence end, or before a clock 30 s or more after its first one. A stanza's `segundo` is its
   first clock and its `hasta` the next stanza's first clock; the last stanza has no `hasta`. So a sentence split over
@@ -86,8 +87,11 @@ paid before 5a is read as it is and never paid again; its parts simply carry no 
   the column; same Coni-only path as `tope`.
 - `estimarCostoTranscripcion(segundos, usdPorHora)` takes the price; `transcribirAudio` reads it from `ajustes` before
   reserving. The constant is deleted. A missing settings row fails like every other spend (`ajustes_faltantes`).
-- Ajustes › Presupuesto shows «Transcribir audio: US$ 0,22 por hora» with the same edit pattern as the cap, and a short
-  line: «Es el precio de ElevenLabs. Cámbialo solo si ellos lo cambian.»
+- Ajustes › Presupuesto has a section «Precios de servicios» under the cap and the limit, with a text field labelled
+  «Transcribir audio, US$ por hora» showing the price with a decimal comma («0,22»). It reads «0,25», «0.25», «,25»
+  and «.25»; it saves on leaving the field or on Enter, offers «Deshacer» in the toast like the rest of Ajustes, and on
+  a refusal shows the server's message under the field (marked `aria-invalid`) and puts back the stored price. A help
+  line says «Es el precio de ElevenLabs. Cámbialo solo si ellos lo cambian.»
 
 ## Errors and edge cases
 
