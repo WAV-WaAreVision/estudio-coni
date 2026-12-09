@@ -191,7 +191,8 @@ const aPartesDePagina = (paginas: PaginaExtraida[]): Parte[] =>
 async function precioDeTranscripcion(db: Db): Promise<number> {
   const { data, error } = await db.from("ajustes").select("usd_por_hora_transcripcion").maybeSingle()
   if (error) throw falloDeBase("No pude leer el precio de transcripción", error)
-  if (!data) throw new Error("ajustes_faltantes")
+  // Like reserving a spend without it (lib/datos/repositorio.ts): retrying will not create the row.
+  if (!data) throw new FallaDeConfiguracion("Falta la fila de ajustes: sin ella no hay límite de gasto que revisar.")
   return Number(data.usd_por_hora_transcripcion)
 }
 

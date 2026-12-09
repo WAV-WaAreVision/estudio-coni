@@ -1,7 +1,11 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest"
+import { FallaDeConfiguracion } from "@/lib/dominio/falla"
+import { alFallarMaterial, MOTIVO_GENERICO } from "@/lib/ingesta/falla-material"
 import { buscarFfmpegBasico } from "@/lib/ingesta/fotogramas"
 import { estimarCostoRestante, procesarMaterial } from "@/lib/ingesta/procesar"
 import { TEXTO_LIMITE } from "@/lib/presupuesto/limite"
+import { notificadorEnMemoria } from "@/lib/proveedores/avisos"
+import { reintentoDeMaterial } from "@/trigger/procesar-material"
 import { pool } from "./db"
 import {
   almacenEnMemoria,
@@ -148,6 +152,42 @@ describe("el costo estimado, sin compuerta", () => {
       )
       return rows[0]?.estimado
     }
+
+    it("fails as a configuration error, without reserving or retrying, when the settings row is missing", async () => {
+      const almacen = almacenEnMemoria()
+      simularClaude()
+      const scribe = simularScribe("spa", [["Hola.", 0]])
+      const id = await crearMaterial(almacen, {
+        tipo: "audio",
+        archivo: { extension: "mp3", tipo: "audio/mpeg", datos: await tresHoras() },
+      })
+      const { rows: guardada } = await pool.query("select row_to_json(a) as fila from public.ajustes a")
+      await pool.query("delete from public.ajustes")
+      let error: unknown
+      try {
+        error = await procesarMaterial(await deps(almacen), id).then(
+          () => null,
+          (falla: unknown) => falla,
+        )
+      } finally {
+        await pool.query("insert into public.ajustes select * from json_populate_record(null::public.ajustes, $1)", [
+          guardada[0]?.fila,
+        ])
+      }
+
+      expect(error).toBeInstanceOf(FallaDeConfiguracion)
+      expect(error instanceof Error && error.message).toBe(
+        "Falta la fila de ajustes: sin ella no hay límite de gasto que revisar.",
+      )
+      expect(reintentoDeMaterial({ error })).toEqual({ skipRetrying: true })
+      expect(scribe.n).toBe(0)
+      expect(await gastos(id)).toEqual([])
+      const avisos = notificadorEnMemoria()
+      await alFallarMaterial({ db: (await deps(almacen)).db, avisos }, { materialId: id, corrida: "run_x", error })
+      // A configuration failure is for WAV: Coni reads the generic notice and WAV's email carries the detail.
+      expect(await material(id)).toMatchObject({ estado: "fallido", motivo_fallo: MOTIVO_GENERICO })
+      expect(avisos.aWavEnviados.map((a) => a.detalle).join("\n")).toContain("Falta la fila de ajustes")
+    })
 
     it.each([
       [null, 0.66],
