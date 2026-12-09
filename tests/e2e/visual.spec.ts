@@ -51,9 +51,8 @@ import {
  * 390 px captures of every screen, light only, for two jobs: the review sheet against the mockups (`pnpm comparar`,
  * which wants VISUAL_SHEET=1: device scale and no masks, to read) and the committed baselines every later run diffs
  * against (css scale, moving data masked). The app server reads the real clock, which a test cannot freeze: the masks
- * hide every element marked data-snapshot="varia" (dates, times, balances, durations, the month grid), but a month
- * change moves the calendar rows, so the baselines may need regenerating then
- * (`pnpm test:e2e tests/e2e/visual.spec.ts --update-snapshots`, after reviewing the diff). The Agenda also moves with
+ * hide every element marked data-snapshot="varia" (dates, times, balances, durations, the month grid), and the month
+ * grid is held at six rows whatever the month (`capturaDe`). The Agenda also moves with
  * the weekday (how many of this week's slots are left decides where every piece lands), so its two captures pin the
  * scene's dated pieces to next week's three slots and show only that week (`soloLaSemanaQueViene`).
  */
@@ -124,6 +123,13 @@ async function capturaDe(page: Page, nombre: string, ocultar: Locator[] = []) {
       // of day. No seeded date can hold the width (the month name changes it), so the label is one fixed short date.
       for (const nodo of document.querySelectorAll('section[aria-labelledby="fecha"] [data-snapshot="varia"]')) {
         if (nodo.childElementCount === 0) nodo.textContent = "jueves 8 de octubre · 19:00"
+      }
+      // The month grid is masked, but its height follows the real month: six weeks in November 2026, five in
+      // December, four in February 2027. Six rows as tall as a day's row keep the masked block, and everything below
+      // it, where the baseline has them in any month.
+      for (const grilla of document.querySelectorAll<HTMLElement>('ol[data-snapshot="varia"]')) {
+        const fila = grilla.firstElementChild?.getBoundingClientRect().height ?? 0
+        grilla.style.gridTemplateRows = `repeat(6, ${fila}px)`
       }
     })
   }
