@@ -195,6 +195,59 @@ describe("SelectorDeFuente", () => {
     expect(screen.getByText("Charla UC")).toBeInTheDocument()
   })
 
+  it("keeps the chosen event with Dejar, and with Escape, without changing it", () => {
+    const alCambiar = vi.fn()
+    render(<SelectorDeFuente fuentes={FUENTES} valor="1" alCambiar={alCambiar} alCrear={vi.fn()} />)
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar evento" }))
+    fireEvent.click(screen.getByRole("button", { name: "Dejar Simposio de Salud Digital" }))
+    expect(screen.getByRole("button", { name: "Cambiar evento" })).toHaveFocus()
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar evento" }))
+    fireEvent.keyDown(screen.getByLabelText("Evento"), { key: "Escape" })
+    expect(screen.getByRole("button", { name: "Cambiar evento" })).toBeInTheDocument()
+    expect(alCambiar).not.toHaveBeenCalled()
+  })
+
+  it("offers no Dejar when there is no event yet", () => {
+    render(<SelectorDeFuente fuentes={FUENTES} valor={null} alCambiar={vi.fn()} alCrear={vi.fn()} />)
+    fireEvent.click(screen.getByRole("button", { name: "Elegir evento" }))
+    expect(screen.queryByRole("button", { name: /^Dejar/ })).toBeNull()
+  })
+
+  it("moves the focus to the name on Evento nuevo and back to the search on Volver a buscar", () => {
+    render(<SelectorDeFuente fuentes={FUENTES} valor={null} alCambiar={vi.fn()} alCrear={vi.fn()} />)
+    abrirNuevo()
+    expect(screen.getByLabelText("Nombre del evento")).toHaveFocus()
+    fireEvent.click(screen.getByRole("button", { name: "Volver a buscar" }))
+    expect(screen.getByLabelText("Evento")).toHaveFocus()
+  })
+
+  it("says the other fields were not applied when the new name already existed and she typed them", async () => {
+    const alCambiar = vi.fn()
+    const alCrear = vi.fn(async () => ({ ok: true as const, fuente: FUENTES[1] as FuenteDeLista }))
+    const { rerender } = render(
+      <SelectorDeFuente fuentes={FUENTES} valor={null} alCambiar={alCambiar} alCrear={alCrear} />,
+    )
+    abrirNuevo()
+    fireEvent.change(screen.getByLabelText("Nombre del evento"), { target: { value: "congreso de sexologia" } })
+    fireEvent.change(screen.getByLabelText(/^Año/), { target: { value: "2024" } })
+    fireEvent.click(screen.getByRole("button", { name: "Crear evento" }))
+    await waitFor(() => expect(alCambiar).toHaveBeenCalledWith("2"))
+    rerender(<SelectorDeFuente fuentes={FUENTES} valor="2" alCambiar={alCambiar} alCrear={alCrear} />)
+    expect(
+      screen.getByText(
+        "Ya existía como Congreso de Sexología; lo elegí. Si quieres cambiar su año, organizador o enlace, usa Editar evento.",
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it("cannot be opened while disabled", () => {
+    render(<SelectorDeFuente fuentes={FUENTES} valor="1" alCambiar={vi.fn()} alCrear={vi.fn()} deshabilitado />)
+    const boton = screen.getByRole("button", { name: "Cambiar evento" })
+    expect(boton).toHaveAttribute("aria-disabled", "true")
+    fireEvent.click(boton)
+    expect(screen.queryByLabelText("Evento")).toBeNull()
+  })
+
   it("two selectors on one page share no id", () => {
     render(
       <>

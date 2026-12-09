@@ -20,6 +20,8 @@ interface Propiedades {
   valor: string | null
   alCambiar: (id: string | null) => void
   alCrear: (datos: FuenteEscrita) => Promise<Resultado<{ fuente: FuenteDeLista }>>
+  /** While the holder saves a change: a second choice must not race the first. */
+  deshabilitado?: boolean
 }
 
 const MAXIMO_DE_RESULTADOS = 6
@@ -36,7 +38,13 @@ const cuantos = (total: number) =>
  * The optional event of a material (5b-1): search one by name, add one («Evento nuevo») or leave it without. Built
  * like SelectorDeAutor; whoever holds it only ever sees the picked id.
  */
-export function SelectorDeFuente({ fuentes: deLaPagina, valor, alCambiar, alCrear }: Propiedades) {
+export function SelectorDeFuente({
+  fuentes: deLaPagina,
+  valor,
+  alCambiar,
+  alCrear,
+  deshabilitado = false,
+}: Propiedades) {
   // The material's detail mounts a copy for the phone and one for the computer: the ids are this copy's own.
   const id = useId()
   // The page's list wins (a renamed event comes back with the refresh); one created here stays until the page has it.
@@ -50,7 +58,7 @@ export function SelectorDeFuente({ fuentes: deLaPagina, valor, alCambiar, alCrea
   const [problema, setProblema] = useState<string | null>(null)
   /** "Ya existía como …": the new name was an event she already had. */
   const [yaExistia, setYaExistia] = useState<string | null>(null)
-  const [enfocar, setEnfocar] = useState<"busqueda" | "boton" | null>(null)
+  const [enfocar, setEnfocar] = useState<"busqueda" | "boton" | "nombre" | null>(null)
   const busqueda = useRef<HTMLInputElement>(null)
   const boton = useRef<HTMLButtonElement>(null)
   const { pendiente: guardando, error, ejecutar, limpiarError } = useAccion()
@@ -60,11 +68,18 @@ export function SelectorDeFuente({ fuentes: deLaPagina, valor, alCambiar, alCrea
 
   // The element to focus only exists after the render that shows it (and, after choosing, after the parent takes the id).
   useEffect(() => {
-    const destino = enfocar === "busqueda" ? busqueda.current : enfocar === "boton" && cerrado ? boton.current : null
+    const destino =
+      enfocar === "busqueda"
+        ? busqueda.current
+        : enfocar === "nombre"
+          ? document.getElementById(`${id}-fuente-nombre`)
+          : enfocar === "boton" && cerrado
+            ? boton.current
+            : null
     if (!destino) return
     destino.focus()
     setEnfocar(null)
-  }, [enfocar, cerrado])
+  }, [enfocar, cerrado, id])
 
   function cerrar() {
     setBuscando(false)
@@ -91,6 +106,7 @@ export function SelectorDeFuente({ fuentes: deLaPagina, valor, alCambiar, alCrea
     limpiarError()
     setProblema(null)
     setCreando(true)
+    setEnfocar("nombre")
   }
 
   function crear() {
@@ -114,7 +130,13 @@ export function SelectorDeFuente({ fuentes: deLaPagina, valor, alCambiar, alCrea
         // crear_fuente answers the existing event when the name was already taken.
         const existente = conocidas.find((actual) => actual.id === fuente.id)
         if (!existente) setCreadas((antes) => [...antes, fuente])
-        setYaExistia(existente ? `Ya existía como ${existente.nombre}; lo elegí.` : null)
+        // crear_fuente keeps the existing event as it was: what else she typed was not applied.
+        const otrosDatos = escrita.anio !== null || escrita.organizador.trim() !== "" || escrita.enlace.trim() !== ""
+        setYaExistia(
+          existente
+            ? `Ya existía como ${existente.nombre}; lo elegí.${otrosDatos ? " Si quieres cambiar su año, organizador o enlace, usa Editar evento." : ""}`
+            : null,
+        )
         elegir(fuente.id)
       },
     )
@@ -132,7 +154,7 @@ export function SelectorDeFuente({ fuentes: deLaPagina, valor, alCambiar, alCrea
           ) : (
             <p className="text-cuerpo text-apagado">Sin evento</p>
           )}
-          <Boton ref={boton} variante="callado" onClick={abrirBusqueda}>
+          <Boton ref={boton} variante="callado" deshabilitado={deshabilitado} onClick={abrirBusqueda}>
             {elegida ? "Cambiar evento" : "Elegir evento"}
           </Boton>
         </div>
@@ -159,6 +181,7 @@ export function SelectorDeFuente({ fuentes: deLaPagina, valor, alCambiar, alCrea
             limpiarError()
             setProblema(null)
             setCreando(false)
+            setEnfocar("busqueda")
           }}
         >
           Volver a buscar
@@ -169,7 +192,13 @@ export function SelectorDeFuente({ fuentes: deLaPagina, valor, alCambiar, alCrea
 
   const encontradas = buscarFuentes(fuentes, texto)
   return (
-    <div className="grid gap-3">
+    // Escape leaves the search as it was, like «Dejar».
+    <div
+      className="grid gap-3"
+      onKeyDown={(evento) => {
+        if (evento.key === "Escape") cerrar()
+      }}
+    >
       <Campo id={`${id}-fuente-busqueda`} etiqueta="Evento" ayuda="Busca por nombre.">
         <input
           ref={busqueda}
@@ -210,6 +239,11 @@ export function SelectorDeFuente({ fuentes: deLaPagina, valor, alCambiar, alCrea
       <Boton variante="secundario" tamano="chico" className="w-fit" onClick={empezarNueva}>
         Evento nuevo
       </Boton>
+      {elegida ? (
+        <Boton variante="callado" tamano="chico" className="w-fit" onClick={cerrar}>
+          Dejar {elegida.nombre}
+        </Boton>
+      ) : null}
       <Boton variante="callado" tamano="chico" className="w-fit" onClick={() => elegir(null)}>
         {elegida ? "Quitar evento" : "Sin evento"}
       </Boton>
