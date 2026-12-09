@@ -279,6 +279,93 @@ describe("voces", () => {
     })
   })
 
+  it("leaves a claim with no author out of the hooks library and the workshop counts", async () => {
+    await como(comoPostgres, async (c) => {
+      const autor = await crearAutor(c, "Ana Voz")
+      const material = await crearMaterial(c, autor)
+      const voz = await crearVoz(c, material)
+      const tema = await id(
+        c,
+        "insert into public.temas (nombre, descripcion, centroide) values ('Voces', 'd', array_fill(0.01, array[1024])::extensions.vector) returning id",
+      )
+      const conAutor = await crearAfirmacion(c, material, autor, null, { tema })
+      const sinAutor = await crearAfirmacion(c, material, null, voz, { tema })
+      await c.query("update public.afirmaciones set gancho = 'Un gancho' where id = any($1::uuid[])", [
+        [conAutor, sinAutor],
+      ])
+      const ganchos = await c.query("select afirmacion_id from public.biblioteca_de_ganchos where material_id = $1", [
+        material,
+      ])
+      expect(ganchos.rows).toEqual([{ afirmacion_id: conAutor }])
+      const comun = await c.query("select public.taller_comun(array[$1::uuid]) -> 'afirmaciones' as a", [tema])
+      expect(comun.rows[0]?.a).toEqual({ total: 1, fuertes: 1, autores: 1 })
+    })
+  })
+
+  it("gives the claims of a material the authors their voices hold now, at the end of processing", async () => {
+    await como(comoPostgres, async (c) => {
+      const autor = await crearAutor(c, "Ana Voz")
+      const otro = await crearAutor(c, "Luis Voz")
+      const material = await crearMaterial(c, autor)
+      const confirmada = await crearVoz(c, material, { etiqueta: "speaker_0", estado: "confirmada", autor: otro })
+      const publico = await crearVoz(c, material, { etiqueta: "speaker_1", rol: "publico", estado: "confirmada" })
+      const propuesta = await crearVoz(c, material, { etiqueta: "speaker_2" })
+      // Written with what processing read before Coni's change: stale authors.
+      await crearAfirmacion(c, material, null, confirmada)
+      await crearAfirmacion(c, material, autor, publico)
+      await crearAfirmacion(c, material, autor, propuesta)
+      const sinVoz = await crearAfirmacion(c, material, autor, null)
+      await asumir(c, comoServicio)
+      await c.query("select public.contar_afirmaciones_de_voces($1)", [material])
+      await asumir(c, comoPostgres)
+      const { rows } = await c.query(
+        "select voz_id, autor_id from public.afirmaciones where material_id = $1 order by voz_id nulls last",
+        [material],
+      )
+      expect(new Map(rows.map((r) => [r.voz_id, r.autor_id]))).toEqual(
+        new Map([
+          [confirmada, otro],
+          [publico, null],
+          [propuesta, null],
+          [null, autor],
+        ]),
+      )
+      expect(sinVoz).toBeTruthy()
+    })
+  })
+
+  it("matches a typed name to a visible author, exact name first, never one marked for deletion", async () => {
+    await como(comoPostgres, async (c) => {
+      const autor = await crearAutor(c, "Mesa")
+      const material = await crearMaterial(c, autor)
+      const marcada = await crearAutor(c, "Paula Díaz")
+      await c.query("update public.autores set borrar_desde = now() where id = $1", [marcada])
+      const porAlias = await crearAutor(c, "Paulina Díaz Soto")
+      await c.query("update public.autores set alias = array['Ana Ruiz'] where id = $1", [porAlias])
+      const exacta = await crearAutor(c, "Ana Ruiz")
+      await asumir(c, comoServicio)
+      const voz = (etiqueta: string, crear: string) => ({
+        etiqueta,
+        rol: "expositor",
+        nombre_propuesto: crear,
+        frase: null,
+        frase_segundo: null,
+        certeza: "alta",
+        estado: "confirmada",
+        autor_id: null,
+        crear,
+      })
+      const { rows } = await c.query(
+        "select etiqueta, autor_id, estado from public.guardar_voces($1, $2::jsonb) order by etiqueta",
+        [material, JSON.stringify([voz("speaker_0", "paula diaz"), voz("speaker_1", "ANA RUIZ")])],
+      )
+      expect(rows).toEqual([
+        { etiqueta: "speaker_0", autor_id: null, estado: "propuesta" },
+        { etiqueta: "speaker_1", autor_id: exacta, estado: "confirmada" },
+      ])
+    })
+  })
+
   it("moves voices to the destination when two authors merge", async () => {
     await como(comoConi, async (c) => {
       const { autor, otro, material, voz } = await sembrar(c)
@@ -318,10 +405,13 @@ describe("voces", () => {
 
   it("audits voices", async () => {
     await como(comoConi, async (c) => {
+      // The local log holds millions of rows: only the ones written after this point are read (primary key).
+      const antes = await c.query<{ id: string }>("select coalesce(max(id), 0) as id from public.eventos")
       const { voz } = await sembrar(c)
-      const { rows } = await c.query("select 1 from public.eventos where tabla = 'voces' and datos ->> 'id' = $1", [
-        voz,
-      ])
+      const { rows } = await c.query(
+        "select 1 from public.eventos where id > $1 and tabla = 'voces' and datos ->> 'id' = $2",
+        [antes.rows[0]?.id, voz],
+      )
       expect(rows.length).toBe(1)
     })
   })

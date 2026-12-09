@@ -178,17 +178,22 @@ begin
     end if;
     normalizado := public.unaccent_inmutable(lower(btrim(coalesce(v ->> 'crear', ''))));
     if autor is null and normalizado <> '' then
+      -- Only visible authors; the exact name wins over an alias, then the oldest, so the same name always lands the same.
       select a.id into autor from public.autores a
-      where a.nombre_normalizado = normalizado
-         or exists (select 1 from unnest(a.alias) al where public.unaccent_inmutable(lower(btrim(al))) = normalizado)
+      where a.borrar_desde is null
+        and (a.nombre_normalizado = normalizado
+             or exists (select 1 from unnest(a.alias) al where public.unaccent_inmutable(lower(btrim(al))) = normalizado))
+      order by a.nombre_normalizado = normalizado desc, a.creado_en, a.id
       limit 1;
       if autor is null then
         -- Atomic: a concurrent run with the same name conflicts here instead of raising.
         insert into public.autores (nombre, tipo) values (btrim(v ->> 'crear'), 'persona')
         on conflict (nombre_normalizado) do nothing
         returning id into autor;
+        -- Taken by a concurrent run (reuse it) or by an author marked for deletion (the voice stays proposed).
         if autor is null then
-          select a.id into autor from public.autores a where a.nombre_normalizado = normalizado;
+          select a.id into autor from public.autores a
+          where a.nombre_normalizado = normalizado and a.borrar_desde is null;
         end if;
       end if;
     end if;
@@ -211,12 +216,19 @@ begin
     from public.voces vo where vo.material_id = p_material;
 end $$;
 
--- service_role: how many claims each voice of the material has, after the claims are replaced.
+-- service_role, after the claims are replaced: each claim with a voice takes the author its voice holds now (Coni may
+-- have confirmed or changed a voice while the claims were being made; the voices are what counts), and each voice
+-- counts its claims.
 create function public.contar_afirmaciones_de_voces(p_material uuid) returns void
 language sql security definer set search_path = '' as $$
+  update public.afirmaciones f
+  set autor_id = case when v.estado = 'confirmada' and v.rol <> 'publico' then v.autor_id end
+  from public.voces v
+  where v.id = f.voz_id and f.material_id = p_material
+    and f.autor_id is distinct from (case when v.estado = 'confirmada' and v.rol <> 'publico' then v.autor_id end);
   update public.voces v
   set afirmaciones = (select count(*)::integer from public.afirmaciones f where f.voz_id = v.id)
-  where v.material_id = p_material
+  where v.material_id = p_material;
 $$;
 
 revoke execute on function public.guardar_voces(uuid, jsonb), public.contar_afirmaciones_de_voces(uuid)
@@ -257,3 +269,90 @@ left join lateral (
   ) x
 ) r on true
 where t.fusionado_en is null;
+
+-- The hooks library leaves out a claim without author. Same body as 20261128000200, plus `a.autor_id is not null`.
+create or replace view public.biblioteca_de_ganchos with (security_invoker = true) as
+select
+  a.id as afirmacion_id,
+  coalesce(g.frase_exacta, a.gancho) as frase_exacta,
+  g.frase_sin_gancho,
+  coalesce(g.tipo, 'sin_clasificar') as tipo,
+  g.certeza,
+  g.id is not null as clasificado,
+  coalesce(g.creada_en, a.creada_en) as creado_en,
+  a.material_id,
+  m.titulo as material_titulo,
+  a.ubicacion,
+  au.id as autor_id,
+  au.nombre as autor_nombre,
+  a.tema_id,
+  t.nombre as tema_nombre,
+  coalesce(
+    (select jsonb_agg(
+              jsonb_build_object('red', tp.red, 'pilar_id', tp.pilar_id, 'nombre', coalesce(c.nombre_corto, c.nombre),
+                                 'provisorio', false)
+              order by tp.red, (tp.fuerza = 'alta') desc, c.orden)
+       from public.tema_pilares tp
+       join public.categorias c on c.id = tp.pilar_id
+      where tp.tema_id = a.tema_id and not tp.es_capa and c.activa),
+    (select jsonb_agg(
+              jsonb_build_object('red', pp.red, 'pilar_id', pp.pilar_id, 'nombre', pp.nombre, 'provisorio', true)
+              order by pp.red, pp.principal desc, pp.orden)
+       from public.pilares_provisorios pp
+      where pp.afirmacion_id = a.id),
+    '[]'::jsonb
+  ) as pilares,
+  exists (select 1 from public.ganchos_favoritos f where f.afirmacion_id = a.id) as favorito
+from public.afirmaciones a
+join public.materiales_visibles m on m.id = a.material_id
+left join public.autores_visibles au on au.id = a.autor_id
+left join public.ganchos g on g.afirmacion_id = a.id
+left join public.temas t on t.id = a.tema_id
+where not a.excluida
+  and a.autor_id is not null
+  and (g.id is not null or nullif(btrim(a.gancho), '') is not null);
+
+revoke all on public.biblioteca_de_ganchos from anon, authenticated;
+grant select on public.biblioteca_de_ganchos to authenticated;
+
+-- «Qué comparten» counts only claims with an author. Same body as 20261208000200, plus `f.autor_id is not null`.
+create or replace function public.taller_comun(p_temas uuid[])
+returns jsonb
+language sql stable set search_path = '' as $$
+  with pedidos as (
+    select distinct on (coalesce(t.fusionado_en, t.id)) coalesce(t.fusionado_en, t.id) as id, p.orden
+      from unnest(p_temas) with ordinality as p (id, orden)
+      join public.temas t on t.id = p.id
+     order by coalesce(t.fusionado_en, t.id), p.orden
+  ),
+  elegidos as (
+    select t.id, t.nombre, pedidos.orden from pedidos join public.temas t on t.id = pedidos.id
+  ),
+  candidatas as (
+    select f.id, f.tema_id, f.autor_id, f.evidencia
+      from public.afirmaciones f
+     where f.tema_id in (select id from elegidos) and not f.excluida and f.autor_id is not null
+  )
+  select jsonb_build_object(
+    'temas', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'nombre', nombre) order by orden) from elegidos), '[]'),
+    'pilares', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'temaId', tp.tema_id, 'slug', c.slug, 'nombre', c.nombre, 'red', tp.red, 'fuerza', tp.fuerza
+             ) order by e.orden, c.orden)
+        from public.tema_pilares tp
+        join elegidos e on e.id = tp.tema_id
+        join public.categorias c on c.id = tp.pilar_id
+       where not tp.es_capa and c.activa
+    ), '[]'),
+    'autoresEnComun', coalesce((
+      select jsonb_agg(jsonb_build_object('nombre', a.nombre) order by a.nombre)
+        from public.autores a
+       where (select count(distinct x.tema_id) from candidatas x where x.autor_id = a.id) >= 2
+    ), '[]'),
+    'afirmaciones', jsonb_build_object(
+      'total', (select count(*) from candidatas),
+      'fuertes', (select count(*) from candidatas where evidencia in ('estudio', 'guia_consenso', 'clinica')),
+      'autores', (select count(distinct autor_id) from candidatas)
+    )
+  )
+$$;

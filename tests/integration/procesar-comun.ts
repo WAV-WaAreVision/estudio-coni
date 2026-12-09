@@ -204,6 +204,8 @@ export interface OpcionesClaude {
   /** Idioma que Claude dice reconocer en la detección. */
   idioma?: string
   fichaFalla?: boolean
+  /** Runs once, before the first claim extraction answers: something that happens while the material processes. */
+  antesDeExtraer?: () => Promise<void>
   /** Makes the claim extraction answer 500 from its n-th call on (1-based). */
   afirmacionesFallanDesde?: number
   /** The model "adapts" the parts but loses one, which the adapter step rejects. */
@@ -268,6 +270,7 @@ export function simularClaude(opciones: OpcionesClaude = {}): LlamadasClaude {
       }
       if (texto.includes("Extrae las afirmaciones de este fragmento")) {
         llamadas.afirmaciones.push(texto)
+        if (llamadas.afirmaciones.length === 1) await opciones.antesDeExtraer?.()
         if (opciones.afirmacionesFallanDesde && llamadas.afirmaciones.length >= opciones.afirmacionesFallanDesde)
           return HttpResponse.json({ error: { type: "api_error", message: "boom" } }, { status: 500 })
         const fuente =
