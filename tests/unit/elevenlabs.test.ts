@@ -451,6 +451,22 @@ describe("transcribir", () => {
     ])
   })
 
+  it("keeps a word without speaker in the open segment of the voice around it", async () => {
+    capturandoFormulario(() =>
+      respuestaScribe("spa", [palabra("Esto", 0, "speaker_1"), palabra("eh", 0.5), palabra("sigue.", 1, "speaker_1")]),
+    )
+    const { segmentos } = await transcribir({ clave: CLAVE, audio: AUDIO_ENTRADA, tipo: "audio/mpeg" })
+    expect(segmentos).toEqual([{ segundo: 0, hasta: 1.4, hablante: "speaker_1", texto: "Esto eh sigue." }])
+  })
+
+  it("gives a segment opened by a word without speaker the voice that follows it", async () => {
+    capturandoFormulario(() =>
+      respuestaScribe("spa", [palabra("Eh", 0), palabra("bueno", 0.5, "speaker_1"), palabra("sí.", 1, "speaker_1")]),
+    )
+    const { segmentos } = await transcribir({ clave: CLAVE, audio: AUDIO_ENTRADA, tipo: "audio/mpeg" })
+    expect(segmentos).toEqual([{ segundo: 0, hasta: 1.4, hablante: "speaker_1", texto: "Eh bueno sí." }])
+  })
+
   it("leaves the speaker empty when Scribe sends none", async () => {
     capturandoFormulario(() => respuestaScribe("spa", [palabra("Hola.", 0)]))
     const { segmentos } = await transcribir({ clave: CLAVE, audio: AUDIO_ENTRADA, tipo: "audio/mpeg" })

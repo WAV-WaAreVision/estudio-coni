@@ -261,6 +261,8 @@ interface PalabraDicha {
 function agruparEnSegmentos(palabras: PalabraDicha[]): SegmentoTranscrito[] {
   const segmentos: SegmentoTranscrito[] = []
   let actuales: PalabraDicha[] = []
+  // The voice of the open segment: the first speaker any of its words carries.
+  let voz: string | null = null
   const cerrar = () => {
     const primera = actuales[0]
     const ultima = actuales.at(-1)
@@ -268,17 +270,20 @@ function agruparEnSegmentos(palabras: PalabraDicha[]): SegmentoTranscrito[] {
       segmentos.push({
         segundo: primera.start,
         hasta: ultima.end,
-        hablante: primera.hablante,
+        hablante: voz,
         texto: actuales.map((p) => p.text).join(" "),
       })
     actuales = []
+    voz = null
   }
   for (const palabra of palabras) {
     const primera = actuales[0]
-    // A segment never mixes two voices (change 5a): a new speaker closes it like a sentence end.
-    if (primera && (palabra.start - primera.start >= SEGMENTO_MAXIMO_SEGUNDOS || palabra.hablante !== primera.hablante))
-      cerrar()
+    // A segment never mixes two voices (change 5a): a new speaker closes it like a sentence end. A word Scribe left
+    // without speaker belongs to the voice around it.
+    const otraVoz = palabra.hablante !== null && voz !== null && palabra.hablante !== voz
+    if (primera && (palabra.start - primera.start >= SEGMENTO_MAXIMO_SEGUNDOS || otraVoz)) cerrar()
     actuales.push(palabra)
+    voz ??= palabra.hablante
     if (finDeOracion(palabra.text)) cerrar()
   }
   cerrar()
