@@ -1100,6 +1100,39 @@ export type Database = {
           },
         ]
       }
+      fuentes: {
+        Row: {
+          anio: number | null
+          creado_en: string
+          creado_por: string | null
+          enlace: string | null
+          id: string
+          nombre: string
+          nombre_normalizado: string | null
+          organizador: string | null
+        }
+        Insert: {
+          anio?: number | null
+          creado_en?: string
+          creado_por?: string | null
+          enlace?: string | null
+          id?: string
+          nombre: string
+          nombre_normalizado?: string | null
+          organizador?: string | null
+        }
+        Update: {
+          anio?: number | null
+          creado_en?: string
+          creado_por?: string | null
+          enlace?: string | null
+          id?: string
+          nombre?: string
+          nombre_normalizado?: string | null
+          organizador?: string | null
+        }
+        Relationships: []
+      }
       fusiones: {
         Row: {
           alias_agregados: string[] | null
@@ -2037,6 +2070,7 @@ export type Database = {
           en_cola_desde: string
           estado: string
           etiquetas: string[]
+          fuente_id: string | null
           id: string
           idioma_original: string | null
           motivo_fallo: string | null
@@ -2064,6 +2098,7 @@ export type Database = {
           en_cola_desde?: string
           estado?: string
           etiquetas?: string[]
+          fuente_id?: string | null
           id?: string
           idioma_original?: string | null
           motivo_fallo?: string | null
@@ -2091,6 +2126,7 @@ export type Database = {
           en_cola_desde?: string
           estado?: string
           etiquetas?: string[]
+          fuente_id?: string | null
           id?: string
           idioma_original?: string | null
           motivo_fallo?: string | null
@@ -2137,6 +2173,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "piezas_con_angulo"
             referencedColumns: ["pilar_id"]
+          },
+          {
+            foreignKeyName: "materiales_fuente_id_fkey"
+            columns: ["fuente_id"]
+            isOneToOne: false
+            referencedRelation: "fuentes"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -3965,6 +4008,10 @@ export type Database = {
       }
       archivar_ideas_de_pilares_retirados: { Args: never; Returns: number }
       archivar_ideas_del_motor: { Args: { p_semanas: number }; Returns: number }
+      asignar_fuente: {
+        Args: { p_fuente?: string; p_material: string }
+        Returns: undefined
+      }
       asignar_otro: {
         Args: { p_marcas: string[]; p_valor: string }
         Returns: number
@@ -4072,6 +4119,15 @@ export type Database = {
         Returns: string
       }
       crear_categoria: { Args: { p_nombre: string }; Returns: string }
+      crear_fuente: {
+        Args: {
+          p_anio?: number
+          p_enlace?: string
+          p_nombre: string
+          p_organizador?: string
+        }
+        Returns: string
+      }
       decidir_fusion: {
         Args: { p_fusion: string; p_veredicto: string }
         Returns: undefined
@@ -4093,6 +4149,16 @@ export type Database = {
       deshacer_fusion: { Args: { p_fusion: string }; Returns: undefined }
       deshacer_lote_de_pilares: { Args: { p_lote: string }; Returns: Json }
       deshacer_reaccion: { Args: { p_opcion: string }; Returns: undefined }
+      editar_fuente: {
+        Args: {
+          p_anio?: number
+          p_enlace?: string
+          p_id: string
+          p_nombre: string
+          p_organizador?: string
+        }
+        Returns: undefined
+      }
       editar_guion_como_coni: {
         Args: {
           p_guion: string
@@ -4856,6 +4922,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      materiales_de_fuente: { Args: { p_id: string }; Returns: number }
       modelo_de_huellas_vigente: { Args: never; Returns: string }
       motor_afirmaciones_de_tema: {
         Args: { p_limite: number; p_tema: string }
