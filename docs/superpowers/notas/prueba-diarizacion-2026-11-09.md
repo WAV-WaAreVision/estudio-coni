@@ -35,3 +35,11 @@ Notas:
 2. Nombres de los hablantes: Claude, leyendo las presentaciones en la transcripción; Coni confirma con un toque.
 3. Gemini por enlace solo para videos públicos de YouTube, en tramos de unos 20 minutos con traslape y validando la
    cobertura contra la duración para detectar saltos.
+
+## Repetición con `scribe_v2` (09-12-2026)
+
+`scribe_v1` dejó de existir el 09-07-2026 y la app usa `scribe_v2`. Mismo audio de 90 min, `diarize=true`,
+`timestamps_granularity=word`, corrido por Federico: 3 de 3 hablantes sin indicar cuántos; Brendel 100 %, Wei 97 %,
+Brendel 100 %, Clark 99 % en su voz; panel 51 / 27 / 22 % con 30 turnos; cada palabra trae `start`, `end` y
+`speaker_id`; ningún silencio de más de 30 s; 63 s. Sin nombres (speaker_0..2): la presentación de la moderadora los
+nombra a todos, con «Marlene» por «Marlynn». Resultado igual al de `scribe_v1`: el cambio 5a sigue con ElevenLabs.
