@@ -90,3 +90,4 @@ export {
   type RespuestaDeTraduccion,
   traducirEtiquetas,
 } from "./anthropic/traduccion"
+export { MAXIMO_AUTORES_PARA_VOCES, proponerVoces } from "./anthropic/voces"

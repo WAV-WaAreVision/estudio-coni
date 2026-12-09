@@ -23,6 +23,8 @@ export const MODELO_POR_TAREA = {
   // One automatic shortening of the slides that do not fit (plan 2026-10-27, amendment 3): a small rewrite.
   acortarLaminas: { modelo: "claude-opus-5-5", effort: "low" },
   escribirFicha: { modelo: "claude-opus-5-5", effort: "low" },
+  // Who speaks in each voice (change 5b-2): the card's model, as the plan says.
+  proponerVoces: { modelo: "claude-opus-5-5", effort: "low" },
   clasificarIdea: { modelo: "claude-sonnet-5-5", effort: "low" },
   clasificarEnPilares: { modelo: "claude-sonnet-5-5", effort: "low" },
   // The one-off proposal of pillars per network (spec 2026-11-04, section 3): a person reviews every line of it.
