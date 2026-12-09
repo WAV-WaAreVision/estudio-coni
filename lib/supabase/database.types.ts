@@ -4840,6 +4840,7 @@ export type Database = {
         Args: { p_material: string; p_voces: Json }
         Returns: {
           autor_id: string
+          de_coni: boolean
           estado: string
           etiqueta: string
           rol: string

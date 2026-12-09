@@ -178,22 +178,18 @@ describe("voces", () => {
     })
   })
 
-  it("confirms the audience by deleting its claims and keeping no author", async () => {
+  it("confirms the audience keeping its claims without author, and gives them back to a person later", async () => {
     await como(comoConi, async (c) => {
-      const { autor, material, voz } = await sembrar(c)
+      const { autor, otro, material, voz } = await sembrar(c)
       await crearAfirmacion(c, material, autor, null)
       await crearAfirmacion(c, material, null, voz)
-      await asumir(c, comoPostgres)
-      await c.query("update public.voces set afirmaciones = 1 where id = $1", [voz])
       await asumir(c, comoConi)
+      await c.query("select public.confirmar_voz($1, $2, 'expositor')", [voz, otro])
       await c.query("select public.confirmar_voz($1, null, 'publico')", [voz])
-      expect(await vozDe(c, voz)).toMatchObject({
-        estado: "confirmada",
-        rol: "publico",
-        autor_id: null,
-        afirmaciones: 0,
-      })
-      expect(await autoresDe(c, material)).toEqual([autor])
+      expect(await vozDe(c, voz)).toMatchObject({ estado: "confirmada", rol: "publico", autor_id: null })
+      expect(await autoresDe(c, material)).toEqual([autor, null])
+      await c.query("select public.confirmar_voz($1, $2, 'moderador')", [voz, otro])
+      expect(await autoresDe(c, material)).toEqual([autor, otro])
     })
   })
 

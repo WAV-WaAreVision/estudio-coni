@@ -59,7 +59,8 @@ begin
 end;
 $$;
 
--- Coni confirms who speaks in a voice. The audience loses its claims instead of getting an author.
+-- Coni confirms who speaks in a voice. The audience gets no author: its claims stay, without author, out of everything
+-- that joins autores, and take the author again if she later names a person for the voice.
 create function public.confirmar_voz(p_voz uuid, p_autor uuid default null, p_rol text default null) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -79,10 +80,9 @@ begin
     raise exception using errcode = '22023', message = 'rol_invalido';
   end if;
   if p_rol = 'publico' then
-    delete from public.afirmaciones where voz_id = p_voz;
-    update public.voces
-    set rol = 'publico', autor_id = null, estado = 'confirmada', confirmada_en = now(), afirmaciones = 0
+    update public.voces set rol = 'publico', autor_id = null, estado = 'confirmada', confirmada_en = now()
     where id = p_voz;
+    update public.afirmaciones set autor_id = null where voz_id = p_voz;
     return;
   end if;
   if p_autor is null then
@@ -151,7 +151,7 @@ grant execute on function public.fusionar_autores(uuid, uuid) to authenticated;
 -- confirmed keeps its author and role; a new name becomes an author the way crear_autor finds or makes one; a proposed
 -- author that is gone or marked for deletion leaves the voice proposed; voices the transcription no longer has go.
 create function public.guardar_voces(p_material uuid, p_voces jsonb)
-returns table (etiqueta text, voz_id uuid, autor_id uuid, rol text, estado text)
+returns table (etiqueta text, voz_id uuid, autor_id uuid, rol text, estado text, de_coni boolean)
 language plpgsql security definer set search_path = '' as $$
 #variable_conflict use_column
 declare
@@ -205,7 +205,8 @@ begin
       estado = excluded.estado, confirmada_en = null;
   end loop;
   return query
-    select vo.etiqueta, vo.id, vo.autor_id, vo.rol, vo.estado from public.voces vo where vo.material_id = p_material;
+    select vo.etiqueta, vo.id, vo.autor_id, vo.rol, vo.estado, vo.confirmada_en is not null
+    from public.voces vo where vo.material_id = p_material;
 end $$;
 
 -- service_role: how many claims each voice of the material has, after the claims are replaced.

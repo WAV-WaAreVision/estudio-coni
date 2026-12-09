@@ -48,6 +48,7 @@ const VozGuardada = z.object({
   autor_id: z.string().nullable(),
   rol: z.enum(ROLES),
   estado: z.enum(["propuesta", "confirmada"]),
+  de_coni: z.boolean(),
 })
 
 export interface VozDelMaterial {
@@ -55,6 +56,8 @@ export interface VozDelMaterial {
   /** Null while the voice waits for Coni, and always for the audience. */
   autorId: string | null
   rol: RolDeVoz
+  /** Coni confirmed it (confirmar_voz): its claims are kept even as the audience, without author. */
+  deConi: boolean
 }
 
 /** The material's voices by the transcription's speaker id. */
@@ -158,7 +161,12 @@ async function guardarVoces(
   return new Map(
     filas.map((fila) => [
       fila.etiqueta,
-      { id: fila.voz_id, autorId: fila.estado === "confirmada" ? fila.autor_id : null, rol: fila.rol },
+      {
+        id: fila.voz_id,
+        autorId: fila.estado === "confirmada" ? fila.autor_id : null,
+        rol: fila.rol,
+        deConi: fila.de_coni,
+      },
     ]),
   )
 }
@@ -169,9 +177,14 @@ export function vozDeLaCita(ubicacion: Ubicacion, voces: VocesDelMaterial | null
   return voces.get(ubicacion.hablante) ?? null
 }
 
-/** The audience never says a claim. */
-export const esDelPublico = (ubicacion: Ubicacion, voces: VocesDelMaterial | null) =>
-  vozDeLaCita(ubicacion, voces)?.rol === "publico"
+/**
+ * A claim of a voice Claude marked as the audience is not kept (nor embedded). One Coni marked herself stays, without
+ * author, so it comes back if she names a person for the voice.
+ */
+export function esDelPublico(ubicacion: Ubicacion, voces: VocesDelMaterial | null): boolean {
+  const voz = vozDeLaCita(ubicacion, voces)
+  return voz !== null && voz.rol === "publico" && !voz.deConi
+}
 
 /** Author and voice of a claim: its voice's author (null until Coni confirms it), else the material's author. */
 export function autoriaDe(

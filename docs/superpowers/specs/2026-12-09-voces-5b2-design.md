@@ -40,7 +40,7 @@ symposium materials). Source: `docs/pedido-coni-2026-10-31/pedido-original.md`, 
   A claim with `voz_id` and null `autor_id` is «autor por confirmar».
 - `afirmaciones_siguen_autor` updates only claims with `voz_id is null`.
 - `confirmar_voz(p_voz uuid, p_autor uuid, p_rol text)` (Coni only, security definer): sets the voice confirmed with that
-  author and role and copies the author to its claims (`público`: deletes its claims instead). `p_autor` null with a
+  author and role and copies the author to its claims (`público`: keeps its claims with a null author, so they stay out of everything and take the author again if Coni later names a person for the voice). `p_autor` null with a
   non-public role is refused (`autor_requerido`).
 - `fusionar_autores` and `borrar_autor` keep working: `voces.autor_id` follows a merge (update added) and a deleted author
   turns its voices back to `propuesta`.
@@ -56,7 +56,8 @@ symposium materials). Source: `docs/pedido-coni-2026-10-31/pedido-original.md`, 
   `autor_existente` (id from the list or null). Structured output validated with Zod.
 - Assignment (`lib/dominio/biblioteca/voces.ts`, pure):
   - `coni`: Coni's author, confirmed.
-  - `publico`: confirmed, no author; its claims are not saved.
+  - `publico`: confirmed, no author; its claims are dropped before embeddings and not saved (only for voices Claude
+    marks as público; a voice Coni turns into público keeps its claims without author).
   - `alta` certainty and (`autor_existente` or a name said in the talk): confirmed; a new name creates the author
     (`crear_autor` semantics, tipo `persona`).
   - Anything else: `propuesta`, `autor_id` null. Without a name, `nombre_propuesto` is «Expositor N de <evento>» (or «de
@@ -89,7 +90,7 @@ only what is missing).
 
 - Integration: only Coni confirms; the author trigger no longer touches claims with a voice; a claim with null author is
   absent from the engine data, the backing and themes; confirming a voice brings its claims in; confirming as public
-  deletes its claims; merging authors moves voices; deleting an author returns its voices to `propuesta`; reprocessing
+  keeps its claims without author and naming a person later gives them the author; merging authors moves voices; deleting an author returns its voices to `propuesta`; reprocessing
   keeps a confirmed voice.
 - Unit: assignment table (each role and certainty, name or not, with and without event); Claude request snapshot and
   answer validation; single-speaker material keeps today's path; claims dropped for public.

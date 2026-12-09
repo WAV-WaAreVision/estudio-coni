@@ -218,6 +218,26 @@ describe("voces al procesar", () => {
     ])
     expect((await material(id)).estado).toBe("listo")
   })
+
+  it("keeps, without author, the claims of a voice Coni marked as the audience when processing again", async () => {
+    const almacen = almacenEnMemoria()
+    simularClaude({ voces: RESPUESTA_TRES_VOCES })
+    const id = await audioTranscrito(almacen, TRES_VOCES)
+    await procesarMaterial(await deps(almacen), id)
+    await pool.query(
+      `update public.voces set autor_id = null, rol = 'publico', estado = 'confirmada', confirmada_en = now()
+       where material_id = $1 and etiqueta = 'speaker_1'`,
+      [id],
+    )
+    await pool.query("update public.materiales set estado = 'procesando' where id = $1", [id])
+
+    expect(await procesarMaterial(await deps(almacen), id)).toEqual({ resultado: "listo" })
+
+    expect(await afirmaciones(id)).toEqual([
+      { autor: LUIS, etiqueta: "speaker_0" },
+      { autor: null, etiqueta: "speaker_1" },
+    ])
+  })
 })
 
 describe("el estimado con voces", () => {

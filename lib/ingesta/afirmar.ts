@@ -357,7 +357,7 @@ export async function afirmarMaterial(
   const vocabulario = await leerVocabulario(db)
   const extraccion = await extraerPorTramo(ctx, tramos, vocabulario)
   if (extraccion.limite) return LIMITE
-  // The audience's claims are never kept, nor embedded (change 5b-2).
+  // Claims of a voice Claude marked as the audience are not kept, nor embedded (change 5b-2).
   const extraidas = extraccion.extraidas.map((e) => ({
     ...e,
     afirmaciones: e.afirmaciones.filter((a) => !esDelPublico(a.ubicacion, voces.voces)),
