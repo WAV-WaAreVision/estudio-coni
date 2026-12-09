@@ -340,7 +340,12 @@ async function extraerLink(ctx: Contexto): Promise<Extraccion> {
   })()
   if (esAnfitrionDe(ANFITRIONES_DE_YOUTUBE, anfitrion)) {
     // Third-party video: it is never downloaded, only the transcript a person pastes is read.
-    if (material.texto_pegado) return { titulo: null, partes: partesDeTranscripcionDeYoutube(material.texto_pegado) }
+    if (material.texto_pegado) {
+      const partes = partesDeTranscripcionDeYoutube(material.texto_pegado)
+      // Only clocks, cards or sound labels: nothing was said, as before 5a.
+      if (partes.length === 0) throw new SinTexto()
+      return { titulo: null, partes }
+    }
     throw new MaterialNoProcesable(MOTIVO_YOUTUBE)
   }
   if (esAnfitrionDe(REDES_QUE_NO_SE_ABREN, anfitrion)) {

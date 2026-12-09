@@ -318,6 +318,22 @@ describe("link de YouTube", () => {
     expect((await material(id)).estado).toBe("listo")
   })
 
+  it("fails a pasted transcript that is only noise, like before 5a, without paying Claude", async () => {
+    const almacen = almacenEnMemoria()
+    const claude = simularClaude({ idioma: "es" })
+    const id = await crearMaterial(almacen, {
+      tipo: "link",
+      origen_url: "https://www.youtube.com/watch?v=abc123",
+      texto_pegado: "0:000 segundos[music]\n\n",
+    })
+
+    const resultado = await procesarMaterial(await deps(almacen), id)
+
+    expect(resultado).toEqual({ resultado: "fallido", motivo: "No encontré texto en el archivo." })
+    expect(claude.afirmaciones).toEqual([])
+    expect(claude.fichas).toEqual([])
+  })
+
   it("does not clean pasted text that is not a YouTube transcript", async () => {
     const almacen = almacenEnMemoria()
     simularClaude({ idioma: "es" })
