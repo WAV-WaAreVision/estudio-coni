@@ -9,6 +9,11 @@ create table public.voces (
   orden integer not null default 0,
   rol text not null check (rol in ('expositor', 'moderador', 'publico', 'coni')),
   nombre_propuesto text not null,
+  -- The name was heard in the recording (or it is Coni); false for «Expositor N de …», which names nobody.
+  nombre_de_claude boolean not null default false,
+  -- Claude marked it as the audience in the last run, so its claims were not saved (a later change of role by Coni
+  -- needs a reprocess to bring them).
+  ideas_descartadas boolean not null default false,
   frase text,
   frase_segundo integer,
   certeza text not null check (certeza in ('alta', 'media', 'baja')),
@@ -167,7 +172,8 @@ begin
   where vo.material_id = p_material
     and vo.etiqueta not in (select e ->> 'etiqueta' from jsonb_array_elements(p_voces) e);
   for v, posicion in select e, n from jsonb_array_elements(p_voces) with ordinality as x(e, n) loop
-    update public.voces vo set orden = posicion
+    -- Coni's voices keep their claims in this run, even as the audience.
+    update public.voces vo set orden = posicion, ideas_descartadas = false
     where vo.material_id = p_material and vo.etiqueta = v ->> 'etiqueta' and vo.confirmada_en is not null;
     if found then
       continue;
@@ -199,15 +205,20 @@ begin
     end if;
     confirmada := v ->> 'estado' = 'confirmada' and (autor is not null or v ->> 'rol' = 'publico');
     insert into public.voces as vo
-      (material_id, etiqueta, orden, rol, nombre_propuesto, frase, frase_segundo, certeza, autor_id, estado)
+      (material_id, etiqueta, orden, rol, nombre_propuesto, nombre_de_claude, ideas_descartadas, frase, frase_segundo,
+       certeza, autor_id, estado)
     values (
-      p_material, v ->> 'etiqueta', posicion, v ->> 'rol', v ->> 'nombre_propuesto', v ->> 'frase',
+      p_material, v ->> 'etiqueta', posicion, v ->> 'rol', v ->> 'nombre_propuesto',
+      coalesce((v ->> 'nombre_de_claude')::boolean, false), v ->> 'rol' = 'publico', v ->> 'frase',
       round((v ->> 'frase_segundo')::numeric)::integer, v ->> 'certeza',
-      case when confirmada and v ->> 'rol' <> 'publico' then autor end,
+      -- A proposed voice may carry a suggested author (Coni's own voice when unsure); its claims still wait.
+      case when v ->> 'rol' <> 'publico' then autor end,
       case when confirmada then 'confirmada' else 'propuesta' end
     )
     on conflict (material_id, etiqueta) do update set
-      orden = excluded.orden, rol = excluded.rol, nombre_propuesto = excluded.nombre_propuesto, frase = excluded.frase,
+      orden = excluded.orden, rol = excluded.rol, nombre_propuesto = excluded.nombre_propuesto,
+      nombre_de_claude = excluded.nombre_de_claude, ideas_descartadas = excluded.ideas_descartadas,
+      frase = excluded.frase,
       frase_segundo = excluded.frase_segundo, certeza = excluded.certeza, autor_id = excluded.autor_id,
       estado = excluded.estado, confirmada_en = null;
   end loop;

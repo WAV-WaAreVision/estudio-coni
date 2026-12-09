@@ -23,6 +23,8 @@ export interface VozAsignada {
   etiqueta: string
   rol: RolDeVoz
   nombrePropuesto: string
+  /** The name was heard (or it is Coni); false for «Expositor N de …» and «Moderador de …», which name nobody. */
+  nombreDeClaude: boolean
   frase: string | null
   fraseSegundo: number | null
   certeza: Certeza
@@ -65,24 +67,28 @@ export function asignarVoces(propuestas: readonly VozPropuesta[], contexto: Cont
       certeza: voz.certeza,
     }
     if (voz.rol === "coni") {
+      // Unsure, it waits for her like any voice; her author goes along as the suggestion «Confirmar» takes.
       return {
         ...base,
         nombrePropuesto: voz.nombre ?? NOMBRE_DE_CONI,
-        estado: "confirmada",
+        nombreDeClaude: true,
+        estado: voz.certeza === "alta" ? "confirmada" : "propuesta",
         autor: { id: contexto.coniId },
       }
     }
     // The audience never gets a name, even when Claude heard one.
-    if (voz.rol === "publico") return { ...base, nombrePropuesto: "Público", estado: "confirmada", autor: null }
+    if (voz.rol === "publico") {
+      return { ...base, nombrePropuesto: "Público", nombreDeClaude: false, estado: "confirmada", autor: null }
+    }
     const sinNombre = voz.rol === "moderador" ? `Moderador de ${deDonde}` : `Expositor ${expositores} de ${deDonde}`
-    const nombrePropuesto = voz.nombre ?? sinNombre
+    const nombre = { nombrePropuesto: voz.nombre ?? sinNombre, nombreDeClaude: voz.nombre !== null }
     if (voz.certeza === "alta" && voz.autorExistente !== null) {
-      return { ...base, nombrePropuesto, estado: "confirmada", autor: { id: voz.autorExistente } }
+      return { ...base, ...nombre, estado: "confirmada", autor: { id: voz.autorExistente } }
     }
     if (voz.certeza === "alta" && voz.nombre !== null) {
-      return { ...base, nombrePropuesto, estado: "confirmada", autor: { crear: voz.nombre } }
+      return { ...base, ...nombre, estado: "confirmada", autor: { crear: voz.nombre } }
     }
-    return { ...base, nombrePropuesto, estado: "propuesta", autor: null }
+    return { ...base, ...nombre, estado: "propuesta", autor: null }
   })
 }
 

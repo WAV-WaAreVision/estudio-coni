@@ -97,8 +97,13 @@ export async function vocesDelMaterial(
   ctx: Contexto,
   partes: readonly Parte[],
 ): Promise<Limite | { limite: false; voces: VocesDelMaterial | null }> {
-  if (!tieneVoces(partes)) return { limite: false, voces: null }
   const { deps, material } = ctx
+  if (!tieneVoces(partes)) {
+    // A reprocess that hears one speaker now: the old voices go, and every claim takes the material's author.
+    const { error } = await deps.db.from("voces").delete().eq("material_id", material.id)
+    if (error) throw falloDeBase("No pude borrar las voces anteriores del material", error)
+    return { limite: false, voces: null }
+  }
   const datos = await contextoDeVoces(ctx)
   const modelo = MODELO_POR_TAREA.proponerVoces.modelo
   // The author list stays out of the fingerprint: this very step adds authors, and a retry must not pay again for it.
@@ -148,6 +153,7 @@ async function guardarVoces(
       etiqueta: voz.etiqueta,
       rol: voz.rol,
       nombre_propuesto: voz.nombrePropuesto,
+      nombre_de_claude: voz.nombreDeClaude,
       frase: voz.frase,
       frase_segundo: voz.fraseSegundo,
       certeza: voz.certeza,

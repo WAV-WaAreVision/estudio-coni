@@ -20,7 +20,12 @@ afterAll(() => pool.end())
 const relleno = (frase: string) => `${frase} ${"Esto se dice para llenar el tramo con palabras. ".repeat(150)}`
 
 const TRES_VOCES = [
-  { segundo: 0, hasta: 9, hablante: "speaker_0", texto: relleno("Bienvenidos. Le damos la palabra a Ana.") },
+  {
+    segundo: 0,
+    hasta: 9,
+    hablante: "speaker_0",
+    texto: relleno(`Bienvenidos, mi nombre es ${LUIS}. Le damos la palabra a Ana.`),
+  },
   { segundo: 10, hasta: 59, hablante: "speaker_1", texto: relleno("El deseo cambia con los anos en la pareja.") },
   { segundo: 60, hasta: 70, hablante: "speaker_2", texto: relleno("Una pregunta desde el publico, por favor.") },
 ]
@@ -47,12 +52,7 @@ const RESPUESTA_TRES_VOCES = [
   respuesta("speaker_2", { rol: "publico", certeza: "alta" }),
 ]
 
-/** An audio whose transcription is already paid for: the run reads it back and never calls Scribe nor ffmpeg. */
-async function audioTranscrito(almacen: AlmacenEnMemoria, segmentos: typeof TRES_VOCES): Promise<string> {
-  const id = await crearMaterial(almacen, {
-    tipo: "audio",
-    archivo: { extension: "mp3", tipo: "audio/mpeg", datos: Uint8Array.from([1, 2, 3]) },
-  })
+async function transcribir(almacen: AlmacenEnMemoria, id: string, segmentos: typeof TRES_VOCES): Promise<void> {
   await almacen.subir(
     `materiales/${id}/transcripcion.json`,
     new TextEncoder().encode(
@@ -60,7 +60,24 @@ async function audioTranscrito(almacen: AlmacenEnMemoria, segmentos: typeof TRES
     ),
     "application/json",
   )
+}
+
+/** An audio whose transcription is already paid for: the run reads it back and never calls Scribe nor ffmpeg. */
+async function audioTranscrito(almacen: AlmacenEnMemoria, segmentos: typeof TRES_VOCES): Promise<string> {
+  const id = await crearMaterial(almacen, {
+    tipo: "audio",
+    archivo: { extension: "mp3", tipo: "audio/mpeg", datos: Uint8Array.from([1, 2, 3]) },
+  })
+  await transcribir(almacen, id, segmentos)
   return id
+}
+
+async function marcas(material: string) {
+  const { rows } = await pool.query(
+    "select etiqueta, nombre_de_claude, ideas_descartadas from public.voces where material_id = $1 order by etiqueta",
+    [material],
+  )
+  return rows
 }
 
 interface FilaVoz {
@@ -174,6 +191,40 @@ describe("voces al procesar", () => {
 
     expect(claude.voces).toEqual([])
     expect((await gastos(id)).filter((g) => g.paso === "voces")).toEqual([])
+    expect(await voces(id)).toEqual([])
+    const filas = await afirmaciones(id)
+    expect(filas.length).toBeGreaterThan(0)
+    expect(filas.every((f) => f.autor === "Constanza del Rosario" && f.etiqueta === null)).toBe(true)
+  })
+
+  it("marks which names Claude heard and which voice's claims were not kept", async () => {
+    const almacen = almacenEnMemoria()
+    simularClaude({ voces: RESPUESTA_TRES_VOCES })
+    const id = await audioTranscrito(almacen, TRES_VOCES)
+    await procesarMaterial(await deps(almacen), id)
+    expect(await marcas(id)).toEqual([
+      { etiqueta: "speaker_0", nombre_de_claude: true, ideas_descartadas: false },
+      { etiqueta: "speaker_1", nombre_de_claude: true, ideas_descartadas: false },
+      { etiqueta: "speaker_2", nombre_de_claude: false, ideas_descartadas: true },
+    ])
+  })
+
+  it("drops the old voices when the material is processed again with a single speaker", async () => {
+    const almacen = almacenEnMemoria()
+    simularClaude({ voces: RESPUESTA_TRES_VOCES })
+    const id = await audioTranscrito(almacen, TRES_VOCES)
+    await procesarMaterial(await deps(almacen), id)
+    await transcribir(
+      almacen,
+      id,
+      TRES_VOCES.map((s) => ({ ...s, hablante: "speaker_0" })),
+    )
+    // The extraction is read again from the new transcription, as a reprocess with another transcription would.
+    await almacen.borrar(`materiales/${id}/partes-original.json`)
+    await pool.query("update public.materiales set estado = 'procesando' where id = $1", [id])
+
+    expect(await procesarMaterial(await deps(almacen), id)).toEqual({ resultado: "listo" })
+
     expect(await voces(id)).toEqual([])
     const filas = await afirmaciones(id)
     expect(filas.length).toBeGreaterThan(0)

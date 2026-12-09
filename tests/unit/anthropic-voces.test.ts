@@ -170,13 +170,14 @@ describe("proponerVoces", () => {
     ])
     const { voces, avisos } = await pedir()
     expect(voces.map((v) => [v.etiqueta, v.autorExistente, v.certeza])).toEqual([
-      ["speaker_0", null, "alta"],
+      ["speaker_0", null, "media"],
       ["speaker_1", null, "baja"],
       ["speaker_2", null, "baja"],
     ])
     expect(voces[1]).toMatchObject({ rol: "expositor", nombre: null })
     expect(avisos).toEqual([
       "Claude propuso un autor que no estaba en la lista: otro-id",
+      "Claude dio por seguro un nombre que no se dijo para speaker_0: Luis",
       "Claude habló de una voz que no existe: speaker_9",
       "Claude no dijo nada de la voz speaker_1",
       "Claude no dijo nada de la voz speaker_2",
@@ -191,5 +192,39 @@ describe("proponerVoces", () => {
     const { voces } = await pedir()
     expect(voces[0]).toMatchObject({ nombre: "Ana, Pérez", frase: null, fraseSegundo: null })
     expect(voces[1]).toMatchObject({ frase: "Le damos la palabra a la doctora Ana Pérez", fraseSegundo: 20 })
+  })
+})
+
+describe("proponerVoces holds a sure name to the recording", () => {
+  it("keeps «alta» when the name was said in an introduction, whatever its accents and case", async () => {
+    respondiendo([
+      respuesta("speaker_0", { rol: "moderador" }),
+      respuesta("speaker_1", { nombre: "ANA PEREZ", certeza: "alta" }),
+      respuesta("speaker_2", { rol: "publico", certeza: "alta" }),
+    ])
+    const { voces, avisos } = await pedir()
+    expect(voces[1]).toMatchObject({ nombre: "ANA PEREZ", certeza: "alta" })
+    expect(avisos).toEqual([])
+  })
+
+  it("keeps «alta» for an existing author whose alias the voice said about itself", async () => {
+    const partes = [
+      voz(0, 10, "speaker_0", "Hola, buenas tardes."),
+      voz(10, 20, "speaker_1", "Soy la Dra. Pérez y hoy hablo del deseo."),
+    ]
+    respondiendo([respuesta("speaker_0"), respuesta("speaker_1", { autor_existente: ANA, certeza: "alta" })])
+    const { voces } = await pedir(partes)
+    expect(voces[1]).toMatchObject({ autorExistente: ANA, certeza: "alta" })
+  })
+
+  it("lowers an invented name to «media» and says so", async () => {
+    respondiendo([
+      respuesta("speaker_0", { rol: "moderador" }),
+      respuesta("speaker_1", { nombre: "Rodrigo Fuentes", certeza: "alta" }),
+      respuesta("speaker_2", { rol: "publico", certeza: "alta" }),
+    ])
+    const { voces, avisos } = await pedir()
+    expect(voces[1]).toMatchObject({ nombre: "Rodrigo Fuentes", certeza: "media" })
+    expect(avisos).toEqual(["Claude dio por seguro un nombre que no se dijo para speaker_1: Rodrigo Fuentes"])
   })
 })

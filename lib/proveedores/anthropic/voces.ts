@@ -173,13 +173,24 @@ export async function proponerVoces(entrada: {
     }
     const frase = respuesta.frase === null ? null : fraseEnLaVoz(respuesta.frase, voz)
     const nombre = respuesta.nombre === null ? null : sinRaya(respuesta.nombre) || null
+    let certeza = respuesta.certeza
+    if (certeza === "alta" && respuesta.rol !== "publico") {
+      const autor = entrada.autores.find((a) => a.id === autorExistente)
+      const nombres = [nombre, autor?.nombre, ...(autor?.alias ?? [])].filter((n): n is string => Boolean(n))
+      const inicio = hablantes.find((h) => h.etiqueta === respuesta.etiqueta)?.inicio ?? ""
+      const pruebas = [frase ?? "", inicio, ...hablantes.flatMap((h) => h.presentaciones.map((p) => p.texto))]
+      if (nombres.length > 0 && !nombres.some((n) => seDijo(n, pruebas))) {
+        avisos.push(`Claude dio por seguro un nombre que no se dijo para ${respuesta.etiqueta}: ${nombres.join(", ")}`)
+        certeza = "media"
+      }
+    }
     porEtiqueta.set(respuesta.etiqueta, {
       etiqueta: respuesta.etiqueta,
       rol: respuesta.rol,
       nombre,
       frase,
       fraseSegundo: frase === null ? null : respuesta.frase_segundo,
-      certeza: respuesta.certeza,
+      certeza,
       autorExistente,
     })
   }
@@ -207,4 +218,22 @@ function fraseEnLaVoz(frase: string, voz: readonly ParteDeVoz[]): string | null 
     if (fragmento !== null) return fragmento
   }
   return null
+}
+
+/** Lowercase words without accents or punctuation, padded so a whole-word search is a substring search. */
+const palabras = (texto: string) =>
+  ` ${texto
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()} `
+
+/**
+ * A sure name has to have been said: in the voice's introduction phrase, in what that voice said first, or in an
+ * introduction cue of the recording. Otherwise Claude guessed it, and the voice waits for Coni.
+ */
+function seDijo(nombre: string, textos: readonly string[]): boolean {
+  const buscado = palabras(nombre)
+  return buscado.trim() !== "" && textos.some((texto) => palabras(texto).includes(buscado))
 }

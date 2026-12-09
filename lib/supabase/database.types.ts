@@ -3660,7 +3660,9 @@ export type Database = {
           frase: string | null
           frase_segundo: number | null
           id: string
+          ideas_descartadas: boolean
           material_id: string
+          nombre_de_claude: boolean
           nombre_propuesto: string
           orden: number
           rol: string
@@ -3676,7 +3678,9 @@ export type Database = {
           frase?: string | null
           frase_segundo?: number | null
           id?: string
+          ideas_descartadas?: boolean
           material_id: string
+          nombre_de_claude?: boolean
           nombre_propuesto: string
           orden?: number
           rol: string
@@ -3692,7 +3696,9 @@ export type Database = {
           frase?: string | null
           frase_segundo?: number | null
           id?: string
+          ideas_descartadas?: boolean
           material_id?: string
+          nombre_de_claude?: boolean
           nombre_propuesto?: string
           orden?: number
           rol?: string

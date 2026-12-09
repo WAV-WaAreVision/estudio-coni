@@ -18,15 +18,32 @@ const propuesta = (etiqueta: string, extra: Partial<VozPropuesta> = {}): VozProp
 const contexto = (evento: string | null, orden: string[]) => ({ coniId: CONI, evento, ordenDeAparicion: orden })
 
 describe("asignarVoces", () => {
-  it("confirms Coni's voice with her author", () => {
-    const [voz] = asignarVoces([propuesta("s0", { rol: "coni", certeza: "media" })], contexto(null, ["s0"]))
+  it("confirms Coni's voice with her author only when Claude is sure", () => {
+    const [voz] = asignarVoces([propuesta("s0", { rol: "coni", certeza: "alta" })], contexto(null, ["s0"]))
     expect(voz).toMatchObject({
       etiqueta: "s0",
       rol: "coni",
       estado: "confirmada",
       autor: { id: CONI },
       nombrePropuesto: "Constanza del Rosario",
+      nombreDeClaude: true,
     })
+  })
+
+  it("proposes Coni's voice, with her author as the suggestion, when Claude is not sure", () => {
+    const [voz] = asignarVoces([propuesta("s0", { rol: "coni", certeza: "media" })], contexto(null, ["s0"]))
+    expect(voz).toMatchObject({ rol: "coni", estado: "propuesta", autor: { id: CONI }, nombreDeClaude: true })
+  })
+
+  it("says which proposed names Claude heard and which are only placeholders", () => {
+    const voces = asignarVoces(
+      [propuesta("s0", { rol: "moderador" }), propuesta("s1", { nombre: "Ana Pérez", certeza: "media" })],
+      contexto("Simposio", ["s0", "s1"]),
+    )
+    expect(voces.map((v) => [v.nombrePropuesto, v.nombreDeClaude])).toEqual([
+      ["Moderador de Simposio", false],
+      ["Ana Pérez", true],
+    ])
   })
 
   it("confirms the audience without author", () => {
