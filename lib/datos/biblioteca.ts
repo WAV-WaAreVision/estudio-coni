@@ -218,6 +218,8 @@ export interface PanelDelMaterial {
   fichaIlegible: boolean
   /** The unreadable card's fingerprint, the occurrence its email is keyed on; null when the card reads. */
   ocurrenciaDeFicha: string | null
+  /** The event it comes from (5b-1); null when it has none. */
+  fuente: FuenteDelMaterial | null
 }
 
 /** What the desktop side panel shows (D9): the ideas taken (count and first two) and the evidence for WAV. */
@@ -233,6 +235,7 @@ export async function leerPanelDelMaterial(db: Db, id: string): Promise<PanelDel
       evidencia: {},
       fichaIlegible,
       ocurrenciaDeFicha: leido.ocurrenciaDeFicha,
+      fuente: leido.fuente,
     }
   }
   const [mapa, primeras] = await Promise.all([
@@ -256,6 +259,7 @@ export async function leerPanelDelMaterial(db: Db, id: string): Promise<PanelDel
     evidencia: mapa.evidencia,
     fichaIlegible: false,
     ocurrenciaDeFicha: null,
+    fuente: leido.fuente,
   }
 }
 

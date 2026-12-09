@@ -12,6 +12,7 @@ import { lineasParaWav } from "@/lib/dominio/biblioteca/detalle"
 import { avisoDeProceso, sePuedeReintentar } from "@/lib/dominio/biblioteca/estado"
 import { subidoEnFrase, ZONA_DE_LA_BIBLIOTECA } from "@/lib/dominio/biblioteca/fechas"
 import { type FiltrosDeMateriales, hrefDeLista } from "@/lib/dominio/biblioteca/filtros"
+import { etiquetaDeFuente } from "@/lib/dominio/biblioteca/fuentes"
 import { etiquetaDeRol, etiquetaDeTipo } from "@/lib/dominio/biblioteca/modelo"
 import { PALABRAS } from "@/lib/dominio/biblioteca/palabras"
 import { BotonBorrar } from "./boton-borrar"
@@ -30,7 +31,7 @@ interface Propiedades {
 
 /** The computer's side panel (spec 3): what a material gave, who it is for her, and WAV's detail folded. */
 export function PanelDeMaterial({ panel, filtros, ahora, pausa = null, avisoAFederico = null }: Propiedades) {
-  const { material, ideas, evidencia } = panel
+  const { material, ideas, evidencia, fuente } = panel
   const aviso = avisoDeProceso(material)
   return (
     <section aria-labelledby="panel-titulo" className="grid gap-6 rounded-panel bg-piedra-alta p-5">
@@ -82,6 +83,7 @@ export function PanelDeMaterial({ panel, filtros, ahora, pausa = null, avisoAFed
           {material.credencial ? ` · ${material.credencial}` : null}
         </p>
         <p className="text-meta text-apagado">{etiquetaDeRol(material.rol)}</p>
+        {fuente ? <p className="text-meta text-apagado">{`Evento: ${etiquetaDeFuente(fuente)}`}</p> : null}
       </Seccion>
       {sePuedeReintentar(material) ? (
         <BotonReintentar materialId={material.id} pausa={pausa} costoUsd={material.costo_estimado_usd} />

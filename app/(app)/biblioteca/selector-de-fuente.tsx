@@ -6,18 +6,13 @@ import { LineaDeError } from "@/components/ui/linea-de-error"
 import { useAccion } from "@/components/use-accion"
 import { ERROR_GENERICO, type Resultado } from "@/lib/acciones/resultado"
 import {
-  ANIO_FUERA_DE_RANGO,
-  anioDeTexto,
   buscarFuentes,
   etiquetaDeFuente,
   type FuenteDeLista,
   type FuenteEscrita,
-  LARGO_DE_ENLACE,
-  LARGO_DE_NOMBRE_DE_FUENTE,
-  LARGO_DE_ORGANIZADOR,
-  validarFuente,
 } from "@/lib/dominio/biblioteca/fuentes"
 import { Campo, CLASES_DE_CAMPO } from "./campo"
+import { CamposDeFuente, leerValores, VALORES_VACIOS, type ValoresDeFuente } from "./campos-de-fuente"
 
 interface Propiedades {
   fuentes: FuenteDeLista[]
@@ -28,7 +23,6 @@ interface Propiedades {
 }
 
 const MAXIMO_DE_RESULTADOS = 6
-const LARGO_DE_ANIO = 4
 
 /** An Enter inside these fields must not send a form that contains them. */
 const sinEnviar = (evento: { key: string; preventDefault: () => void }) => {
@@ -37,8 +31,6 @@ const sinEnviar = (evento: { key: string; preventDefault: () => void }) => {
 
 const cuantos = (total: number) =>
   total === 0 ? "Ningún evento se llama así todavía." : total === 1 ? "1 evento" : `${total} eventos`
-
-const Opcional = () => <span className="font-normal text-apagado">(opcional)</span>
 
 /**
  * The optional event of a material (5b-1): search one by name, add one («Evento nuevo») or leave it without. Built
@@ -51,10 +43,7 @@ export function SelectorDeFuente({ fuentes: iniciales, valor, alCambiar, alCrear
   const [texto, setTexto] = useState("")
   const [buscando, setBuscando] = useState(false)
   const [creando, setCreando] = useState(false)
-  const [nombre, setNombre] = useState("")
-  const [anio, setAnio] = useState("")
-  const [organizador, setOrganizador] = useState("")
-  const [enlace, setEnlace] = useState("")
+  const [valores, setValores] = useState<ValoresDeFuente>(VALORES_VACIOS)
   /** What the form refused before asking the server, in the same words the server would use. */
   const [problema, setProblema] = useState<string | null>(null)
   /** "Ya existía como …": the new name was an event she already had. */
@@ -96,10 +85,7 @@ export function SelectorDeFuente({ fuentes: iniciales, valor, alCambiar, alCrear
   }
 
   function empezarNueva() {
-    setNombre(texto.trim())
-    setAnio("")
-    setOrganizador("")
-    setEnlace("")
+    setValores({ ...VALORES_VACIOS, nombre: texto.trim() })
     limpiarError()
     setProblema(null)
     setCreando(true)
@@ -107,11 +93,10 @@ export function SelectorDeFuente({ fuentes: iniciales, valor, alCambiar, alCrear
 
   function crear() {
     limpiarError()
-    const anioLeido = anioDeTexto(anio)
-    const escrita = { nombre: nombre.trim(), anio: anioLeido ?? null, organizador, enlace }
-    const encontrado = anioLeido === undefined ? ANIO_FUERA_DE_RANGO : validarFuente(escrita)
-    setProblema(encontrado)
-    if (encontrado !== null) return
+    const leida = leerValores(valores)
+    setProblema(leida.ok ? null : leida.error)
+    if (!leida.ok) return
+    const escrita = leida.fuente
     const conocidas = fuentes
     ejecutar(
       async () => {
@@ -160,85 +145,7 @@ export function SelectorDeFuente({ fuentes: iniciales, valor, alCambiar, alCrear
     const mensaje = problema ?? error
     return (
       <div className="grid gap-3 rounded-bloque bg-piedra-honda p-3.5">
-        <Campo id={`${id}-fuente-nombre`} etiqueta="Nombre del evento" ayuda="Ej: Simposio de Salud Digital">
-          <input
-            id={`${id}-fuente-nombre`}
-            type="text"
-            autoComplete="off"
-            maxLength={LARGO_DE_NOMBRE_DE_FUENTE}
-            value={nombre}
-            aria-describedby={`${id}-fuente-nombre-ayuda`}
-            onKeyDown={sinEnviar}
-            onChange={(evento) => setNombre(evento.target.value)}
-            className={CLASES_DE_CAMPO}
-          />
-        </Campo>
-        <Campo
-          id={`${id}-fuente-anio`}
-          etiqueta={
-            <>
-              Año <Opcional />
-            </>
-          }
-          ayuda="Ej: 2025"
-        >
-          <input
-            id={`${id}-fuente-anio`}
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            maxLength={LARGO_DE_ANIO}
-            value={anio}
-            aria-describedby={`${id}-fuente-anio-ayuda`}
-            onKeyDown={sinEnviar}
-            onChange={(evento) => setAnio(evento.target.value)}
-            className={CLASES_DE_CAMPO}
-          />
-        </Campo>
-        <Campo
-          id={`${id}-fuente-organizador`}
-          etiqueta={
-            <>
-              Organizador <Opcional />
-            </>
-          }
-          ayuda="Ej: Universidad Católica"
-        >
-          <input
-            id={`${id}-fuente-organizador`}
-            type="text"
-            autoComplete="off"
-            maxLength={LARGO_DE_ORGANIZADOR}
-            value={organizador}
-            aria-describedby={`${id}-fuente-organizador-ayuda`}
-            onKeyDown={sinEnviar}
-            onChange={(evento) => setOrganizador(evento.target.value)}
-            className={CLASES_DE_CAMPO}
-          />
-        </Campo>
-        <Campo
-          id={`${id}-fuente-enlace`}
-          etiqueta={
-            <>
-              Enlace <Opcional />
-            </>
-          }
-          ayuda="Ej: https://www.uc.cl/simposio"
-        >
-          {/* Text, not url: the browser's own check would block the whole upload form with its words, not hers. */}
-          <input
-            id={`${id}-fuente-enlace`}
-            type="text"
-            inputMode="url"
-            autoComplete="off"
-            maxLength={LARGO_DE_ENLACE}
-            value={enlace}
-            aria-describedby={`${id}-fuente-enlace-ayuda`}
-            onKeyDown={sinEnviar}
-            onChange={(evento) => setEnlace(evento.target.value)}
-            className={CLASES_DE_CAMPO}
-          />
-        </Campo>
+        <CamposDeFuente id={id} valores={valores} alCambiar={setValores} />
         {mensaje ? <LineaDeError>{mensaje}</LineaDeError> : null}
         <Boton variante="secundario" cargando={guardando} onClick={crear}>
           Crear evento

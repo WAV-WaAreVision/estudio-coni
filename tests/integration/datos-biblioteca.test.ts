@@ -208,6 +208,8 @@ describe("the event of a material", () => {
       materiales: 2,
     })
     expect((await leerMaterialConFicha(coni, estrategia))?.fuente).toBeNull()
+    expect((await leerPanelDelMaterial(coni, uno))?.fuente).toMatchObject({ id: fuente, materiales: 2 })
+    expect((await leerPanelDelMaterial(coni, estrategia))?.fuente).toBeNull()
   })
 })
 
