@@ -95,15 +95,22 @@ export function aTramos(partes: readonly Parte[]): Tramo[] {
 
 /**
  * The location of the piece where the quote starts; the chunk's first location when the quote is not in it. A voice
- * stretch also takes the end of the piece where the quote ends (change 5a), keeping the speaker it starts with.
+ * stretch also takes the end of the piece where the quote ends (change 5a), keeping the speaker it starts with; an end
+ * piece without an end still says the quote reaches its start.
  */
 export function ubicacionDeCita(tramo: Tramo, cita: string): Ubicacion {
   const posicion = posicionTalCual(tramo.texto, cita)
   if (!posicion) return tramo.ubicacion
-  const enPosicion = (n: number) => tramo.piezas.find((p) => n >= p.desde && n < p.hasta)
-  const inicio = enPosicion(posicion.desde)?.ubicacion ?? tramo.ubicacion
-  const fin = enPosicion(Math.max(posicion.desde, posicion.hasta - 1))?.ubicacion
+  const piezaInicial = tramo.piezas.find((p) => posicion.desde >= p.desde && posicion.desde < p.hasta)
+  const inicio = piezaInicial?.ubicacion ?? tramo.ubicacion
+  // The last piece that starts at or before the quote's last character, also when that character is a separator.
+  const ultimo = Math.max(posicion.desde, posicion.hasta - 1)
+  const piezaFinal = tramo.piezas.findLast((p) => p.desde <= ultimo)
+  const fin = piezaFinal?.ubicacion
   if (!("pista" in inicio) || inicio.pista !== "voz") return inicio
-  if (!fin || !("pista" in fin) || fin.pista !== "voz" || fin.hasta === undefined) return inicio
-  return { ...inicio, hasta: Math.max(fin.hasta, inicio.hasta ?? fin.hasta) }
+  if (!piezaFinal || piezaFinal === piezaInicial || !fin || !("pista" in fin) || fin.pista !== "voz") {
+    return inicio
+  }
+  const finDeLaCita = fin.hasta ?? fin.segundo
+  return { ...inicio, hasta: Math.max(finDeLaCita, inicio.hasta ?? finDeLaCita) }
 }
