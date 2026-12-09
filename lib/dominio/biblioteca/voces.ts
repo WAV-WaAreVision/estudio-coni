@@ -113,6 +113,10 @@ export interface VozDelMaterial {
   segundo: number | null
   estado: "propuesta" | "confirmada"
   afirmaciones: number
+  /** The proposed name was heard: «Confirmar» may take it. A placeholder name needs her to choose. */
+  nombreDeClaude: boolean
+  /** Claude took it for the audience, so its claims were not saved: a person now needs a reprocess to get them. */
+  ideasDescartadas: boolean
 }
 
 /** The audience is never confirmed by her: it never counts as waiting. */

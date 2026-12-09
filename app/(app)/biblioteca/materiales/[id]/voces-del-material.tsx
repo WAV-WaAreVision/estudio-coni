@@ -151,6 +151,9 @@ function FilaDeVoz({
           {voz.segundo !== null ? `«${voz.frase}» · ${minutoDe(voz.segundo)}` : `«${voz.frase}»`}
         </p>
       ) : null}
+      {voz.ideasDescartadas && voz.rol !== "publico" ? (
+        <p className="text-meta text-apagado">Sus ideas no se guardaron. Reprocesa el material para recuperarlas.</p>
+      ) : null}
       {confirmacion.error ? <LineaDeError>{confirmacion.error}</LineaDeError> : null}
       {editando ? (
         <fieldset
@@ -183,6 +186,19 @@ function FilaDeVoz({
             Cancelar
           </Boton>
         </fieldset>
+      ) : esPorConfirmar(voz) && !voz.nombreDeClaude ? (
+        // A placeholder name («Expositor 1 de …») names nobody: there is nothing to confirm, she chooses.
+        <div className="flex flex-wrap gap-2">
+          <Boton
+            ref={cambiar}
+            tamano="chico"
+            aria-label={`Elegir quién habla: ${voz.nombre}`}
+            deshabilitado={pendiente}
+            onClick={abrir}
+          >
+            Elegir quién habla
+          </Boton>
+        </div>
       ) : (
         <div className="flex flex-wrap gap-2">
           {esPorConfirmar(voz) ? (

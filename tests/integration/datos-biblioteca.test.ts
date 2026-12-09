@@ -303,7 +303,15 @@ describe("the voices of a material", () => {
   it("reads them by first appearance and counts the ones to confirm, leaving the audience out", async () => {
     const id = await sembrarMaterial({ titulo: `Panel ${SUFIJO}`, autorId: autor })
     materiales.push(id)
-    await sembrarVoz(id, { etiqueta: "speaker_1", orden: 3, rol: "publico", nombre: "Público", estado: "confirmada" })
+    await sembrarVoz(id, {
+      etiqueta: "speaker_1",
+      orden: 3,
+      rol: "publico",
+      nombre: "Público",
+      estado: "confirmada",
+      nombreDeClaude: false,
+      ideasDescartadas: true,
+    })
     await sembrarVoz(id, {
       etiqueta: "speaker_0",
       orden: 2,
@@ -343,8 +351,16 @@ describe("the voices of a material", () => {
         segundo: 75,
         estado: "propuesta",
         afirmaciones: 4,
+        nombreDeClaude: true,
+        ideasDescartadas: false,
       },
-      expect.objectContaining({ etiqueta: "speaker_1", rol: "publico", nombre: "Público", estado: "confirmada" }),
+      expect.objectContaining({
+        etiqueta: "speaker_1",
+        rol: "publico",
+        nombre: "Público",
+        estado: "confirmada",
+        ideasDescartadas: true,
+      }),
     ])
     expect(leido?.vocesPorConfirmar).toBe(1)
     expect((await leerMaterialConFicha(coni, estrategia))?.voces).toEqual([])

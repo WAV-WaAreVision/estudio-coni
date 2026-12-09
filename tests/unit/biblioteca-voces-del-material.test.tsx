@@ -26,6 +26,8 @@ const MODERADOR: VozDelMaterial = {
   segundo: null,
   estado: "confirmada",
   afirmaciones: 2,
+  nombreDeClaude: true,
+  ideasDescartadas: false,
 }
 const ANA: VozDelMaterial = {
   id: "v-2",
@@ -37,6 +39,8 @@ const ANA: VozDelMaterial = {
   segundo: 75,
   estado: "propuesta",
   afirmaciones: 4,
+  nombreDeClaude: true,
+  ideasDescartadas: false,
 }
 const PUBLICO: VozDelMaterial = {
   id: "v-3",
@@ -48,6 +52,8 @@ const PUBLICO: VozDelMaterial = {
   segundo: null,
   estado: "confirmada",
   afirmaciones: 0,
+  nombreDeClaude: false,
+  ideasDescartadas: true,
 }
 const VOCES = [MODERADOR, ANA, PUBLICO]
 
@@ -88,6 +94,24 @@ describe("VocesDelMaterial", () => {
     const otra = { ...ANA, id: "v-4", etiqueta: "speaker_3", nombre: "Expositor 2 de este material" }
     render(<VocesDelMaterial voces={[...VOCES, otra]} autores={AUTORES} />)
     expect(within(region()).getByText("2 voces por confirmar")).toBeInTheDocument()
+  })
+
+  it("asks her to choose who speaks when the proposed name is only a placeholder", () => {
+    const sinNombre = { ...ANA, nombre: "Expositor 1 de este material", nombreDeClaude: false }
+    render(<VocesDelMaterial voces={[MODERADOR, sinNombre]} autores={AUTORES} />)
+    const item = fila("Expositor 1 de este material")
+    expect(within(item).queryByRole("button", { name: /^Confirmar/ })).toBeNull()
+    fireEvent.click(within(item).getByRole("button", { name: "Elegir quién habla: Expositor 1 de este material" }))
+    expect(screen.getByRole("group", { name: "Quién habla en esta voz" })).toHaveFocus()
+  })
+
+  it("says the claims were not saved for a voice that is no longer the audience", () => {
+    const antesPublico = { ...ANA, estado: "confirmada" as const, autorId: "a-2", ideasDescartadas: true }
+    render(<VocesDelMaterial voces={[antesPublico, PUBLICO]} autores={AUTORES} />)
+    expect(
+      within(fila("Ana Pérez")).getByText("Sus ideas no se guardaron. Reprocesa el material para recuperarlas."),
+    ).toBeInTheDocument()
+    expect(within(fila("Público")).queryByText(/no se guardaron/)).toBeNull()
   })
 
   it("confirms the proposed name in one tap and shows it confirmed right away", async () => {

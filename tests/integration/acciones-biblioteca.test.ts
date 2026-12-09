@@ -393,6 +393,25 @@ describe("confirmarVoz", () => {
     expect(await laVoz(voz)).toMatchObject({ estado: "propuesta", autor: null })
   })
 
+  it("never makes an author of a placeholder name: that voice needs her to choose", async () => {
+    const id = await material()
+    const nombre = `Expositor 1 de este material Voz ${SUFIJO}`
+    const voz = await sembrarVoz(id, {
+      etiqueta: "speaker_1",
+      orden: 1,
+      rol: "expositor",
+      nombre,
+      nombreDeClaude: false,
+    })
+    expect(await confirmarVoz(deps(coni), { vozId: voz, autor: { nombre }, rol: "expositor" })).toEqual({
+      ok: false,
+      error: "Elige quién habla en esta voz.",
+    })
+    expect(await laVoz(voz)).toMatchObject({ estado: "propuesta", autor: null })
+    const { rows } = await pool.query("select 1 from public.autores where nombre = $1", [nombre])
+    expect(rows).toEqual([])
+  })
+
   it("says so when the voice is gone, and refuses WAV", async () => {
     const { voz } = await vozPropuesta()
     expect(await confirmarVoz(deps(coni), { vozId: randomUUID(), autor: { id: autor }, rol: "expositor" })).toEqual({

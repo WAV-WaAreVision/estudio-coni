@@ -354,14 +354,22 @@ const ELIGE_QUIEN_HABLA = "Elige quién habla en esta voz."
 const VOZ_INEXISTENTE = "Esa voz ya no está. Recarga la página."
 const AUTOR_DE_VOZ_INEXISTENTE = "Ese autor ya no existe. Elígelo de nuevo."
 
-/** The author of a voice: the one she chose, or the one her typed name creates or brings back (crearAutor). */
+/**
+ * The author of a voice: the one she chose, or the one a heard name creates or brings back (crearAutor). A placeholder
+ * name («Expositor 1 de …») names nobody: that voice needs her to choose.
+ */
 async function autorDeVoz(
   deps: Pick<DepsBiblioteca, "db">,
+  vozId: string,
   autor: z.output<typeof ConfirmacionDeVoz>["autor"],
 ): Promise<string | null> {
   if (autor === null) return null
   if ("id" in autor) return autor.id
   if (autor.nombre.trim() === "") throw new Falla(ELIGE_QUIEN_HABLA)
+  const { data: voz, error } = await deps.db.from("voces").select("nombre_de_claude").eq("id", vozId).maybeSingle()
+  if (error) throw new Error(`No pude leer la voz ${vozId}: ${error.message}`, { cause: error })
+  if (!voz) throw new Falla(VOZ_INEXISTENTE)
+  if (!voz.nombre_de_claude) throw new Falla(ELIGE_QUIEN_HABLA)
   const creado = await crearAutor(deps, { nombre: autor.nombre, credencial: "", tipo: "persona" })
   if (!creado.ok) throw new Falla(creado.error)
   return creado.autor.id
@@ -374,7 +382,8 @@ export function confirmarVoz(
 ): Promise<Resultado> {
   return aResultado("confirmarVoz", async () => {
     await exigirConi(deps.db)
-    const autorId = confirmacion.rol === "publico" ? null : await autorDeVoz(deps, confirmacion.autor)
+    const autorId =
+      confirmacion.rol === "publico" ? null : await autorDeVoz(deps, confirmacion.vozId, confirmacion.autor)
     const { error } = await deps.db.rpc("confirmar_voz", {
       p_voz: confirmacion.vozId,
       p_rol: confirmacion.rol,

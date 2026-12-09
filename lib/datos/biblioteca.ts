@@ -204,7 +204,7 @@ async function leerVoces(db: Db, materialId: string): Promise<VozDelMaterial[]> 
   const { data, error } = await db
     .from("voces")
     .select(
-      "id, etiqueta, rol, nombre_propuesto, frase, frase_segundo, autor_id, estado, afirmaciones, autores ( nombre )",
+      "id, etiqueta, rol, nombre_propuesto, nombre_de_claude, ideas_descartadas, frase, frase_segundo, autor_id, estado, afirmaciones, autores ( nombre )",
     )
     .eq("material_id", materialId)
     .order("orden")
@@ -222,6 +222,8 @@ async function leerVoces(db: Db, materialId: string): Promise<VozDelMaterial[]> 
       segundo: voz.frase_segundo,
       estado: voz.estado === "confirmada" ? "confirmada" : "propuesta",
       afirmaciones: voz.afirmaciones,
+      nombreDeClaude: voz.nombre_de_claude,
+      ideasDescartadas: voz.ideas_descartadas,
     }
   })
 }
