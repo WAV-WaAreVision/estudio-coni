@@ -1,3 +1,4 @@
+import type { EstadoAntesDelError } from "@/lib/dominio/estados"
 import {
   aCuatroDecimales,
   ESTIMADO_ACORTAR_CLAUDE_USD,
@@ -62,6 +63,19 @@ export function costoDeAccion(accion: Accion): number {
     case "material":
       return Math.max(0, accion.estimadoUsd)
   }
+}
+
+/**
+ * The price on «Reintentar» of a failed video, by the state the retry goes back to. Back to subtitling it reads the
+ * render already stored and paid for, and the server reserves nothing (issue 144), so there is no price. Back to the
+ * render it creates a new video at `estimadoUsd`, which is null when the setup cannot say: no price rather than a guess.
+ */
+export function precioDeReintentarVideo(entrada: {
+  vuelveA: EstadoAntesDelError | null
+  estimadoUsd: number | null
+}): string | undefined {
+  if (entrada.vuelveA === "subtitulando" || entrada.estimadoUsd === null) return undefined
+  return textoDePrecio(costoDeAccion({ tipo: "reintentar-video", estimadoUsd: entrada.estimadoUsd }))
 }
 
 // Mirrors normalizarTexto (lib/acciones/piezas.ts), which is server code: the edit is compared as the server stores it.

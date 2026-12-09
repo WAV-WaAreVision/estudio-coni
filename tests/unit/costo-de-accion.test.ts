@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest"
-import { type Accion, costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
+import { type Accion, costoDeAccion, precioDeReintentarVideo, textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import {
   aCuatroDecimales,
   ESTIMADO_ACORTAR_CLAUDE_USD,
@@ -63,6 +63,20 @@ describe("costoDeAccion", () => {
   it("prices «Combinar» and «Pedir más opciones» at the Taller's estimate", () => {
     expect(costoDeAccion({ tipo: "combinar" })).toBe(ESTIMADO_COMBINAR_USD)
     expect(textoDePrecio(costoDeAccion({ tipo: "combinar" }))).toBe("cerca de US$ 0,30")
+  })
+})
+
+describe("precioDeReintentarVideo", () => {
+  it("prices a retry that goes back to the render at the new video's estimate", () => {
+    expect(precioDeReintentarVideo({ vuelveA: "en_render", estimadoUsd: 3.48 })).toBe("cerca de US$ 3,48")
+  })
+
+  it("shows no price for a retry that goes back to subtitling, because the stored render is not paid again", () => {
+    expect(precioDeReintentarVideo({ vuelveA: "subtitulando", estimadoUsd: 3.48 })).toBeUndefined()
+  })
+
+  it("shows no price when the setup cannot say what the render costs", () => {
+    expect(precioDeReintentarVideo({ vuelveA: "en_render", estimadoUsd: null })).toBeUndefined()
   })
 })
 

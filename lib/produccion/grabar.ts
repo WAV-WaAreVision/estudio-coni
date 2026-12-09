@@ -6,8 +6,10 @@ import {
   confirmarGasto,
   type FilaDeGasto,
   type FilaDePieza,
+  leerGasto,
   leerPieza,
   leerProduccion,
+  leerReservasAbiertasDeVideo,
   leerSecreto,
   liberarGasto,
   reservarGastoFirmado,
@@ -397,6 +399,25 @@ async function ponerLaVoz(contexto: Contexto): Promise<void> {
   await escribir(contexto, { tipo: "voz_lista", audioId: voz.audioId })
 }
 
+async function confirmarReservasAnteriores(contexto: Contexto): Promise<void> {
+  const { db } = contexto.deps
+  for (const abierta of await leerReservasAbiertasDeVideo(db, contexto.fila.id)) {
+    await confirmarGasto(db, abierta.clave, abierta.estimado_usd)
+  }
+}
+
+/** The video is signed work (spec 2026-11-02, D1): the month's limit never stops it. */
+function reservarElVideo(contexto: Contexto): Promise<FilaDeGasto> {
+  return reservarGastoFirmado(contexto.deps.db, {
+    piezaId: contexto.fila.id,
+    proveedor: "heygen",
+    paso: "grabar",
+    estimadoUsd: estimarCostoVideo(contexto.guion, contexto.config.heygen.motor),
+    clave: contexto.clave,
+    ahora: contexto.deps.ahora(),
+  })
+}
+
 async function avanzar(contexto: Contexto): Promise<ResultadoGrabacion> {
   const { deps } = contexto
   const { db } = deps
@@ -421,22 +442,25 @@ async function avanzar(contexto: Contexto): Promise<ResultadoGrabacion> {
       avatarId: contexto.fila.avatar_id ?? undefined,
     })
   }
-  const estimado = estimarCostoVideo(contexto.guion, contexto.config.heygen.motor)
-  // The video is signed work (spec 2026-11-02, D1): the month's limit never stops it.
-  const gasto = await reservarGastoFirmado(db, {
-    piezaId: contexto.fila.id,
-    proveedor: "heygen",
-    paso: "grabar",
-    estimadoUsd: estimado,
-    clave: contexto.clave,
-    ahora: deps.ahora(),
-  })
-
+  let gasto: FilaDeGasto | null
   let video: EstadoVideo
   if (videoId === null) {
+    gasto = await reservarElVideo(contexto)
     videoId = await crearElVideo({ contexto, gasto })
     video = { estado: "pendiente" }
   } else {
+    // In render, a stored id is this attempt's own render (entering en_render clears it), so the reservation comes
+    // back as it is. A piece subtitling reads a render that was already paid for: reserving again under the new
+    // attempt's key would count the video twice in the month (issue 144). It looks up this attempt's own reservation,
+    // left open by a run that died between delivering the render and confirming it. Without one, the render belongs to
+    // an earlier attempt, and any reservation that attempt left open is confirmed now at its estimate: a Regrabar
+    // before the sweep would clear render_id, and the sweep would then release a render that HeyGen charged.
+    if (enRender) {
+      gasto = await reservarElVideo(contexto)
+    } else {
+      gasto = await leerGasto(db, contexto.clave)
+      if (gasto === null) await confirmarReservasAnteriores(contexto)
+    }
     // A stored render may have finished while the run was away: read it before waiting for a callback that went to
     // another run's token.
     video = await leerVideo({ clave: contexto.llave, videoId })
@@ -466,7 +490,7 @@ async function avanzar(contexto: Contexto): Promise<ResultadoGrabacion> {
     case "listo": {
       if (enRender) await escribir(contexto, { tipo: "render_entregado" })
       // Paid for from here on: confirmed whether or not the subtitles work out.
-      if (gasto.estado === "reservado") await confirmarGasto(db, contexto.clave, gasto.estimado_usd)
+      if (gasto?.estado === "reservado") await confirmarGasto(db, contexto.clave, gasto.estimado_usd)
       const videoFinal = await ponerSubtitulos(contexto, video)
       return { resultado: "grabada", videoId: videoFinal }
     }

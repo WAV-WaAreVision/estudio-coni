@@ -799,6 +799,51 @@ describe("grabarPieza reintentos", () => {
 
     expect((await gastos(id))[0]).toMatchObject({ estado: "confirmado", real: ESTIMADO })
   })
+
+  it("leaves the month's spend unchanged when Coni retries from subtitling a render that is already stored", async () => {
+    const id = await crearPiezaEnRender()
+    const sim = simular()
+    const d = doble({ sondear: async () => ({ ...INFO_BUENA, duracion: 3 }) })
+    await conVozEnAlmacen(d.almacen, id)
+    await grabarPieza(d.deps, id)
+    expect(await pieza(id)).toMatchObject({ estado: "error_produccion", estado_antes_del_error: "subtitulando" })
+    const antes = await gastos(id)
+    await enTransaccion(async (c) => {
+      await aplicar(c, id, comoConi, { tipo: "reintentar", ahora: new Date().toISOString() })
+    })
+    expect(await pieza(id)).toMatchObject({ estado: "subtitulando", intento: 1, render_id: `${VIDEO_ID}_0` })
+
+    const resultado = await grabarPieza(doble({ almacen: d.almacen }).deps, id, 1)
+
+    expect(resultado.resultado).toBe("grabada")
+    expect(sim.creaciones).toHaveLength(1)
+    expect(await gastos(id)).toEqual(antes)
+  })
+
+  it("confirms an earlier attempt's open reservation when Coni retries from subtitling the render it paid for", async () => {
+    const id = await crearPiezaEnRender()
+    simular()
+    const d = doble({
+      quemar: async () => {
+        throw new Error("ffmpeg falló: killed")
+      },
+    })
+    await conVozEnAlmacen(d.almacen, id)
+    await expect(grabarPieza(d.deps, id)).rejects.toThrow("ffmpeg falló")
+    // The run died between delivering the render and confirming it, and its failure handler ended the attempt.
+    await pool.query("update public.gastos set estado = 'reservado', real_usd = null where pieza_id = $1", [id])
+    await enTransaccion(async (c) => {
+      await aplicar(c, id, comoServicio, { tipo: "falla_produccion", explicacion: "La corrida murió." })
+      await aplicar(c, id, comoConi, { tipo: "reintentar", ahora: new Date().toISOString() })
+    })
+    expect(await pieza(id)).toMatchObject({ estado: "subtitulando", intento: 1 })
+
+    await grabarPieza(doble({ almacen: d.almacen }).deps, id, 1)
+
+    expect(await gastos(id)).toEqual([
+      expect.objectContaining({ clave: claveDeGasto(id, 0), estado: "confirmado", real: ESTIMADO }),
+    ])
+  })
 })
 
 describe("grabarPieza cuando HeyGen no entrega", () => {
