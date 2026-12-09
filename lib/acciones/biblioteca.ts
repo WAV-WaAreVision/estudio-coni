@@ -12,6 +12,17 @@ import {
   YA_NO_SE_RECUPERA,
 } from "@/lib/dominio/biblioteca/borrado"
 import { leerEdicion } from "@/lib/dominio/biblioteca/ficha"
+import {
+  FUENTE_INEXISTENTE,
+  FUENTE_REPETIDA,
+  FUENTE_VACIA,
+  type FuenteDeLista,
+  LARGO_DE_ENLACE,
+  LARGO_DE_NOMBRE_DE_FUENTE,
+  LARGO_DE_ORGANIZADOR,
+  MATERIAL_INEXISTENTE,
+  validarFuente,
+} from "@/lib/dominio/biblioteca/fuentes"
 import { ROLES, TIPOS_DE_AUTOR_NUEVO } from "@/lib/dominio/biblioteca/modelo"
 import {
   extensionDe,
@@ -51,6 +62,15 @@ export const AutorNuevo = z.object({
   tipo: z.enum(TIPOS_DE_AUTOR_NUEVO),
 })
 export const UnionDeAutores = z.object({ origen: z.uuid(), destino: z.uuid() })
+/** Only the shape: what she wrote is checked inside the actions, so the answer is in her words (validarFuente). */
+export const FuenteNueva = z.object({
+  nombre: z.string().max(LARGO_DE_NOMBRE_DE_FUENTE),
+  anio: z.number().int().nullable(),
+  organizador: z.string().max(LARGO_DE_ORGANIZADOR),
+  enlace: z.string().max(LARGO_DE_ENLACE),
+})
+export const EdicionDeFuente = FuenteNueva.extend({ fuenteId: z.uuid() })
+export const AsignacionDeFuente = z.object({ materialId: z.uuid(), fuenteId: z.uuid().nullable() })
 export const CambioDeIdea = z.object({ id: z.uuid(), oculta: z.boolean() })
 export const CambioDePilares = z.object({
   temaId: z.uuid(),
@@ -223,6 +243,106 @@ export function crearAutor(
   })
 }
 
+const COLUMNAS_DE_FUENTE = "id, nombre, anio, organizador, enlace"
+
+/** The event functions answer their refusals by name; anything else is a failure for the log. */
+function fallaDeFuente(error: { message: string }): Falla | null {
+  switch (error.message) {
+    case "fuente_vacia":
+      return new Falla(FUENTE_VACIA)
+    case "fuente_repetida":
+      return new Falla(FUENTE_REPETIDA)
+    case "fuente_no_existe":
+      return new Falla(FUENTE_INEXISTENTE)
+    case "material_no_existe":
+      return new Falla(MATERIAL_INEXISTENTE)
+    default:
+      return null
+  }
+}
+
+function exigirFuenteValida(fuente: z.output<typeof FuenteNueva>): void {
+  const problema = validarFuente(fuente)
+  if (problema !== null) throw new Falla(problema)
+}
+
+/** "Evento nuevo": `crear_fuente` answers the existing event when the name was already taken. */
+export function crearFuente(
+  deps: Pick<DepsBiblioteca, "db">,
+  nueva: z.output<typeof FuenteNueva>,
+): Promise<Resultado<{ fuente: FuenteDeLista }>> {
+  return aResultado("crearFuente", async () => {
+    await exigirConi(deps.db)
+    exigirFuenteValida(nueva)
+    const { data: id, error } = await deps.db.rpc("crear_fuente", {
+      p_nombre: nueva.nombre.trim(),
+      p_anio: nueva.anio ?? undefined,
+      p_organizador: nueva.organizador.trim(),
+      p_enlace: nueva.enlace.trim(),
+    })
+    if (error) {
+      const falla = fallaDeFuente(error)
+      if (falla) throw falla
+      throw new Error(`No pude crear el evento: ${error.message}`, { cause: error })
+    }
+    const { data: fuente, error: errorDeLectura } = await deps.db
+      .from("fuentes")
+      .select(COLUMNAS_DE_FUENTE)
+      .eq("id", id)
+      .single()
+    if (errorDeLectura)
+      throw new Error(`No pude leer el evento ${id}: ${errorDeLectura.message}`, { cause: errorDeLectura })
+    return { fuente }
+  })
+}
+
+/** Changes the event for every material in it; the materials keep their own year. */
+export function editarFuente(
+  deps: Pick<DepsBiblioteca, "db">,
+  edicion: z.output<typeof EdicionDeFuente>,
+): Promise<Resultado> {
+  return aResultado("editarFuente", async () => {
+    await exigirConi(deps.db)
+    exigirFuenteValida(edicion)
+    const { error } = await deps.db.rpc("editar_fuente", {
+      p_id: edicion.fuenteId,
+      p_nombre: edicion.nombre.trim(),
+      p_anio: edicion.anio ?? undefined,
+      p_organizador: edicion.organizador.trim(),
+      p_enlace: edicion.enlace.trim(),
+    })
+    if (error) {
+      const falla = fallaDeFuente(error)
+      if (falla) throw falla
+      throw new Error(`No pude editar el evento ${edicion.fuenteId}: ${error.message}`, { cause: error })
+    }
+    return {}
+  })
+}
+
+/** Puts a material in an event (a material without year takes the event's) or, with null, takes it out. */
+export function asignarFuente(
+  deps: Pick<DepsBiblioteca, "db">,
+  asignacion: z.output<typeof AsignacionDeFuente>,
+): Promise<Resultado> {
+  return aResultado("asignarFuente", async () => {
+    await exigirConi(deps.db)
+    const { error } = await deps.db.rpc("asignar_fuente", {
+      p_material: asignacion.materialId,
+      // Left out, the function's default (null) takes the material out of its event.
+      p_fuente: asignacion.fuenteId ?? undefined,
+    })
+    if (error) {
+      const falla = fallaDeFuente(error)
+      if (falla) throw falla
+      throw new Error(`No pude cambiar el evento del material ${asignacion.materialId}: ${error.message}`, {
+        cause: error,
+      })
+    }
+    return {}
+  })
+}
+
 /** A five-minute link to the original text (the extraction, never a translation). The file never passes through here. */
 export function pedirTextoOriginal(
   deps: Pick<DepsBiblioteca, "db" | "almacen">,
@@ -309,6 +429,21 @@ export function crearMaterial(
     if (error) {
       if (error.code === CLAVE_FORANEA) throw new Falla("Ese autor ya no existe. Elígelo de nuevo.")
       throw new Error(`No pude crear el material: ${error.message}`, { cause: error })
+    }
+
+    if (datos.fuenteId !== null) {
+      // Through the function, so a material without year takes the event's (the column is not in the grants).
+      const { error: errorDeFuente } = await deps.db.rpc("asignar_fuente", {
+        p_material: materialId,
+        p_fuente: datos.fuenteId,
+      })
+      if (errorDeFuente) {
+        await borrarMaterialSinSubir(deps.db, materialId)
+        if (errorDeFuente.message === "fuente_no_existe") throw new Falla(FUENTE_INEXISTENTE)
+        throw new Error(`No pude poner el material ${materialId} en su evento: ${errorDeFuente.message}`, {
+          cause: errorDeFuente,
+        })
+      }
     }
 
     if (datos.tipo === "imagen") {

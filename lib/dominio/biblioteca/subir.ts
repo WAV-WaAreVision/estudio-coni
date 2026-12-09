@@ -105,6 +105,7 @@ const esquemaBase = z.object({
   textoPegado: z.string().max(MAXIMO_DE_TEXTO_PEGADO, "Ese texto es demasiado largo.").optional(),
   referencia: z.string().optional(),
   archivos: z.array(archivoDeclarado),
+  fuenteId: z.uuid().nullable().default(null),
 })
 
 function exigirArchivos(
@@ -179,6 +180,8 @@ export interface DatosDeCreacion {
   /** A reference only for videos and images: it is stored and never fetched. */
   referencia: string | null
   archivos: { nombre: string; tamano: number }[]
+  /** The event she chose (change 5b-1), or null. */
+  fuenteId: string | null
 }
 
 export type EntradaLeida = { ok: true; datos: DatosDeCreacion } | { ok: false; error: string }
