@@ -108,3 +108,47 @@ export async function borrarSembrado(materiales: string[], temas: string[], auto
   await pool.query("delete from public.temas where id = any($1::uuid[])", [temas])
   await pool.query("delete from public.autores where id = any($1::uuid[])", [autores])
 }
+
+export interface VozDePrueba {
+  etiqueta: string
+  orden: number
+  rol: "expositor" | "moderador" | "publico" | "coni"
+  nombre: string
+  frase?: string | null
+  segundo?: number | null
+  autorId?: string | null
+  estado?: "propuesta" | "confirmada"
+  afirmaciones?: number
+  /** False for a placeholder name («Expositor N de …»); true by default. */
+  nombreDeClaude?: boolean
+  ideasDescartadas?: boolean
+}
+
+/** A voice of a material (5b-2), written as the service would: `confirmada_en` set only for a confirmed one. */
+export async function sembrarVoz(materialId: string, v: VozDePrueba): Promise<string> {
+  const estado = v.estado ?? "propuesta"
+  const { rows } = await pool.query<{ id: string }>(
+    `insert into public.voces
+       (material_id, etiqueta, orden, rol, nombre_propuesto, frase, frase_segundo, certeza, autor_id, estado,
+        afirmaciones, confirmada_en, nombre_de_claude, ideas_descartadas)
+     values ($1, $2, $3, $4, $5, $6, $7, 'media', $8, $9, $10, case when $9 = 'confirmada' then now() end, $11, $12)
+     returning id`,
+    [
+      materialId,
+      v.etiqueta,
+      v.orden,
+      v.rol,
+      v.nombre,
+      v.frase ?? null,
+      v.segundo ?? null,
+      v.autorId ?? null,
+      estado,
+      v.afirmaciones ?? 0,
+      v.nombreDeClaude ?? true,
+      v.ideasDescartadas ?? false,
+    ],
+  )
+  const id = rows[0]?.id
+  if (!id) throw new Error("No se creó la voz")
+  return id
+}

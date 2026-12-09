@@ -16,6 +16,7 @@ const fila = (id: string, titulo: string, creado_en: string): MaterialDeLista =>
   costo_estimado_usd: null,
   creado_en,
   tema: { id: "t1", nombre: "Carga mental", otros: 0 },
+  vocesPorConfirmar: 0,
 })
 const UNO = "11111111-2222-4333-8444-555555555555"
 const DOS = "99999999-2222-4333-8444-555555555555"
@@ -57,6 +58,20 @@ describe("TablaDeMateriales", () => {
     const celdas = screen.getAllByRole("row")[1]?.querySelectorAll("td") ?? []
     const [tipo, , , estado] = Array.from(celdas)
     for (const celda of [tipo, estado]) expect(celda).toHaveClass("whitespace-nowrap")
+  })
+
+  it("marks a row whose voices wait for her next to its state", () => {
+    const [primero, ...resto] = materiales
+    if (!primero) throw new Error("Falta un material")
+    render(
+      <TablaDeMateriales
+        materiales={[{ ...primero, vocesPorConfirmar: 1 }, ...resto]}
+        filtros={{}}
+        seleccion={null}
+        ahora={AHORA}
+      />,
+    )
+    expect(screen.getAllByText("1 voz por confirmar")).toHaveLength(1)
   })
 
   it("links each main topic to its page (D9)", () => {

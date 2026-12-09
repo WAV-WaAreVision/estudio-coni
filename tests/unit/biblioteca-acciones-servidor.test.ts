@@ -31,6 +31,7 @@ import {
   borrarMaterialAccion,
   cambiarPilaresAccion,
   confirmarMaterialAccion,
+  confirmarVozAccion,
   crearAutorAccion,
   crearFuenteAccion,
   crearMaterialAccion,
@@ -52,6 +53,7 @@ import {
   borrarMaterial,
   CambioDeIdea,
   CambioDePilares,
+  ConfirmacionDeVoz,
   descartarMaterial,
   EdicionDeFuente,
   EdicionDeMaterial,
@@ -73,6 +75,7 @@ const ficha = { materialId: ID, resumen: "Un resumen" }
 const evento = { nombre: "Simposio", anio: 2025, organizador: "", enlace: "" }
 const edicionDeEvento = { ...evento, fuenteId: AUTOR }
 const asignacion = { materialId: ID, fuenteId: null }
+const voz = { vozId: ID, autor: { nombre: "Ana Pérez" }, rol: "expositor" as const }
 const pilares = { temaId: ID, filas: [{ pilar: "mujeres-lideres", fuerza: "alta" as const }] }
 
 beforeEach(() => vi.clearAllMocks())
@@ -92,6 +95,7 @@ describe("the Biblioteca's server actions", () => {
     ["editarFuente", () => editarFuenteAccion(edicionDeEvento), EdicionDeFuente, edicionDeEvento],
     ["asignarFuente", () => asignarFuenteAccion(asignacion), AsignacionDeFuente, asignacion],
     ["cambiarPilaresDeTema", () => cambiarPilaresAccion(pilares), CambioDePilares, pilares],
+    ["confirmarVoz", () => confirmarVozAccion(voz), ConfirmacionDeVoz, voz],
   ] as const)(
     "%s checks Coni with its schema and refreshes the whole section",
     async (nombre, accion, esquema, entrada) => {

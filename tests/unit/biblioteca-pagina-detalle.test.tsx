@@ -46,6 +46,7 @@ vi.mock("@/app/(app)/biblioteca/acciones", () => ({
   borrarMaterialAccion: vi.fn(),
   asignarFuenteAccion: vi.fn(),
   editarFuenteAccion: vi.fn(),
+  confirmarVozAccion: vi.fn(),
   crearFuenteAccion: vi.fn(),
 }))
 
@@ -55,6 +56,7 @@ import { EditarAutorYRol } from "@/app/(app)/biblioteca/materiales/[id]/editar-a
 import { EventoDelMaterial } from "@/app/(app)/biblioteca/materiales/[id]/evento-del-material"
 import { MapaDelMaterial } from "@/app/(app)/biblioteca/materiales/[id]/mapa-del-material"
 import DetalleDeMaterial from "@/app/(app)/biblioteca/materiales/[id]/page"
+import { VocesDelMaterial } from "@/app/(app)/biblioteca/materiales/[id]/voces-del-material"
 import { AvisarAFederico } from "@/components/avisar-a-federico"
 import { RefrescoAutomatico } from "@/components/refresco-automatico"
 import { TEXTO_FICHA_ILEGIBLE } from "@/lib/dominio/avisar-a-federico"
@@ -220,6 +222,38 @@ describe("the material detail page", () => {
       const evento = dentro.findIndex((e) => e.type === EventoDelMaterial)
       expect(autor).toBeGreaterThanOrEqual(0)
       expect(evento).toBeGreaterThan(autor)
+    }
+  })
+
+  it("shows the voices after the event, on the phone and in the side column", async () => {
+    esConi.valor = true
+    const voces = [
+      {
+        id: "v-1",
+        etiqueta: "speaker_0",
+        rol: "expositor",
+        nombre: "Ana Pérez",
+        autorId: null,
+        frase: null,
+        segundo: null,
+        estado: "propuesta",
+        afirmaciones: 3,
+      },
+    ]
+    datos.leerMaterialConFicha.mockResolvedValueOnce({ material: MATERIAL, ficha: null, voces, vocesPorConfirmar: 1 })
+    const arbol = elementos(await DetalleDeMaterial(conId(ID)))
+    expect(arbol.filter((e) => e.type === VocesDelMaterial).map((e) => e.props)).toEqual([
+      { voces, autores: await datos.listarAutores() },
+      { voces, autores: await datos.listarAutores() },
+    ])
+    for (const columna of [
+      arbol.filter((e) => e.props.className === "contents md:hidden")[1],
+      arbol.find((e) => e.type === "aside"),
+    ]) {
+      const dentro = elementos(columna?.props.children)
+      expect(dentro.findIndex((e) => e.type === VocesDelMaterial)).toBeGreaterThan(
+        dentro.findIndex((e) => e.type === EventoDelMaterial),
+      )
     }
   })
 

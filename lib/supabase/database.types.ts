@@ -107,7 +107,7 @@ export type Database = {
       }
       afirmaciones: {
         Row: {
-          autor_id: string
+          autor_id: string | null
           cita: string
           creada_en: string
           dolor: string | null
@@ -130,9 +130,10 @@ export type Database = {
           tramo: number
           ubicacion: Json
           vector: string | null
+          voz_id: string | null
         }
         Insert: {
-          autor_id: string
+          autor_id?: string | null
           cita: string
           creada_en?: string
           dolor?: string | null
@@ -155,9 +156,10 @@ export type Database = {
           tramo: number
           ubicacion: Json
           vector?: string | null
+          voz_id?: string | null
         }
         Update: {
-          autor_id?: string
+          autor_id?: string | null
           cita?: string
           creada_en?: string
           dolor?: string | null
@@ -180,6 +182,7 @@ export type Database = {
           tramo?: number
           ubicacion?: Json
           vector?: string | null
+          voz_id?: string | null
         }
         Relationships: [
           {
@@ -229,6 +232,13 @@ export type Database = {
             columns: ["tema_id"]
             isOneToOne: false
             referencedRelation: "temas_resumen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "afirmaciones_voz_id_fkey"
+            columns: ["voz_id"]
+            isOneToOne: false
+            referencedRelation: "voces"
             referencedColumns: ["id"]
           },
         ]
@@ -3638,6 +3648,99 @@ export type Database = {
         }
         Relationships: []
       }
+      voces: {
+        Row: {
+          afirmaciones: number
+          autor_id: string | null
+          certeza: string
+          confirmada_en: string | null
+          creada_en: string
+          estado: string
+          etiqueta: string
+          frase: string | null
+          frase_segundo: number | null
+          id: string
+          ideas_descartadas: boolean
+          material_id: string
+          nombre_de_claude: boolean
+          nombre_propuesto: string
+          orden: number
+          rol: string
+        }
+        Insert: {
+          afirmaciones?: number
+          autor_id?: string | null
+          certeza: string
+          confirmada_en?: string | null
+          creada_en?: string
+          estado: string
+          etiqueta: string
+          frase?: string | null
+          frase_segundo?: number | null
+          id?: string
+          ideas_descartadas?: boolean
+          material_id: string
+          nombre_de_claude?: boolean
+          nombre_propuesto: string
+          orden?: number
+          rol: string
+        }
+        Update: {
+          afirmaciones?: number
+          autor_id?: string | null
+          certeza?: string
+          confirmada_en?: string | null
+          creada_en?: string
+          estado?: string
+          etiqueta?: string
+          frase?: string | null
+          frase_segundo?: number | null
+          id?: string
+          ideas_descartadas?: boolean
+          material_id?: string
+          nombre_de_claude?: boolean
+          nombre_propuesto?: string
+          orden?: number
+          rol?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "voces_autor_id_fkey"
+            columns: ["autor_id"]
+            isOneToOne: false
+            referencedRelation: "autores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "voces_autor_id_fkey"
+            columns: ["autor_id"]
+            isOneToOne: false
+            referencedRelation: "autores_visibles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "voces_autor_id_fkey"
+            columns: ["autor_id"]
+            isOneToOne: false
+            referencedRelation: "biblioteca_de_ganchos"
+            referencedColumns: ["autor_id"]
+          },
+          {
+            foreignKeyName: "voces_material_id_fkey"
+            columns: ["material_id"]
+            isOneToOne: false
+            referencedRelation: "materiales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "voces_material_id_fkey"
+            columns: ["material_id"]
+            isOneToOne: false
+            referencedRelation: "materiales_visibles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       autores_visibles: {
@@ -4102,6 +4205,14 @@ export type Database = {
         }
       }
       confirmar_otros: { Args: { p_marcas: string[] }; Returns: number }
+      confirmar_voz: {
+        Args: { p_autor?: string; p_rol?: string; p_voz: string }
+        Returns: undefined
+      }
+      contar_afirmaciones_de_voces: {
+        Args: { p_material: string }
+        Returns: undefined
+      }
       corregir_etiqueta: {
         Args: {
           p_afirmacion: string
@@ -4344,7 +4455,7 @@ export type Database = {
       etiqueta_afirmacion: {
         Args: { p_afirmacion: string }
         Returns: {
-          autor_id: string
+          autor_id: string | null
           cita: string
           creada_en: string
           dolor: string | null
@@ -4367,6 +4478,7 @@ export type Database = {
           tramo: number
           ubicacion: Json
           vector: string | null
+          voz_id: string | null
         }
         SetofOptions: {
           from: "*"
@@ -4732,6 +4844,17 @@ export type Database = {
       guardar_token_meta: {
         Args: { p_expira_en: string; p_token: string }
         Returns: undefined
+      }
+      guardar_voces: {
+        Args: { p_material: string; p_voces: Json }
+        Returns: {
+          autor_id: string
+          de_coni: boolean
+          estado: string
+          etiqueta: string
+          rol: string
+          voz_id: string
+        }[]
       }
       huella_de_asignaciones: { Args: never; Returns: string }
       importar_excel_linkedin: {

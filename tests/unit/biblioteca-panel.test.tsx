@@ -34,6 +34,7 @@ const panel: PanelDelMaterial = {
   fichaIlegible: false,
   ocurrenciaDeFicha: null,
   fuente: null,
+  vocesPorConfirmar: 0,
 }
 
 describe("PanelDeMaterial", () => {
@@ -107,6 +108,19 @@ describe("PanelDeMaterial", () => {
     unmount()
     render(<PanelDeMaterial panel={panel} filtros={{}} ahora={AHORA} />)
     expect(screen.queryByText(/^Evento:/)).toBeNull()
+  })
+
+  it("says how many voices wait for her, in singular for one, and nothing when none do", () => {
+    const { unmount } = render(
+      <PanelDeMaterial panel={{ ...panel, vocesPorConfirmar: 1 }} filtros={{}} ahora={AHORA} />,
+    )
+    expect(screen.getByText("1 voz por confirmar")).toBeInTheDocument()
+    unmount()
+    const otro = render(<PanelDeMaterial panel={{ ...panel, vocesPorConfirmar: 3 }} filtros={{}} ahora={AHORA} />)
+    expect(screen.getByText("3 voces por confirmar")).toBeInTheDocument()
+    otro.unmount()
+    render(<PanelDeMaterial panel={panel} filtros={{}} ahora={AHORA} />)
+    expect(screen.queryByText(/por confirmar/)).toBeNull()
   })
 
   it("links the author to its page; the reader already gives its id (deviation 6)", () => {

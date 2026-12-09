@@ -71,6 +71,13 @@ export const FuenteNueva = z.object({
 })
 export const EdicionDeFuente = FuenteNueva.extend({ fuenteId: z.uuid() })
 export const AsignacionDeFuente = z.object({ materialId: z.uuid(), fuenteId: z.uuid().nullable() })
+export const ROLES_DE_VOZ = ["expositor", "moderador", "publico", "coni"] as const
+/** An existing author by id, a name she typed (created or reused), or none for the audience. */
+export const ConfirmacionDeVoz = z.object({
+  vozId: z.uuid(),
+  autor: z.union([z.object({ id: z.uuid() }), z.object({ nombre: z.string().max(LARGO_DE_AUTOR_NUEVO) })]).nullable(),
+  rol: z.enum(ROLES_DE_VOZ),
+})
 export const CambioDeIdea = z.object({ id: z.uuid(), oculta: z.boolean() })
 export const CambioDePilares = z.object({
   temaId: z.uuid(),
@@ -338,6 +345,56 @@ export function asignarFuente(
       throw new Error(`No pude cambiar el evento del material ${asignacion.materialId}: ${error.message}`, {
         cause: error,
       })
+    }
+    return {}
+  })
+}
+
+const ELIGE_QUIEN_HABLA = "Elige quién habla en esta voz."
+const VOZ_INEXISTENTE = "Esa voz ya no está. Recarga la página."
+const AUTOR_DE_VOZ_INEXISTENTE = "Ese autor ya no existe. Elígelo de nuevo."
+
+/**
+ * The author of a voice: the one she chose, or the one a heard name creates or brings back (crearAutor). A placeholder
+ * name («Expositor 1 de …») names nobody: that voice needs her to choose.
+ */
+async function autorDeVoz(
+  deps: Pick<DepsBiblioteca, "db">,
+  vozId: string,
+  autor: z.output<typeof ConfirmacionDeVoz>["autor"],
+): Promise<string | null> {
+  if (autor === null) return null
+  if ("id" in autor) return autor.id
+  if (autor.nombre.trim() === "") throw new Falla(ELIGE_QUIEN_HABLA)
+  const { data: voz, error } = await deps.db.from("voces").select("nombre_de_claude").eq("id", vozId).maybeSingle()
+  if (error) throw new Error(`No pude leer la voz ${vozId}: ${error.message}`, { cause: error })
+  if (!voz) throw new Falla(VOZ_INEXISTENTE)
+  if (!voz.nombre_de_claude) throw new Falla(ELIGE_QUIEN_HABLA)
+  const creado = await crearAutor(deps, { nombre: autor.nombre, credencial: "", tipo: "persona" })
+  if (!creado.ok) throw new Falla(creado.error)
+  return creado.autor.id
+}
+
+/** «Confirmar» and «Cambiar» on a voice (5b-2): its claims take the author, or lose it when it is the audience. */
+export function confirmarVoz(
+  deps: Pick<DepsBiblioteca, "db">,
+  confirmacion: z.output<typeof ConfirmacionDeVoz>,
+): Promise<Resultado> {
+  return aResultado("confirmarVoz", async () => {
+    await exigirConi(deps.db)
+    const autorId =
+      confirmacion.rol === "publico" ? null : await autorDeVoz(deps, confirmacion.vozId, confirmacion.autor)
+    const { error } = await deps.db.rpc("confirmar_voz", {
+      p_voz: confirmacion.vozId,
+      p_rol: confirmacion.rol,
+      // Left out, the function's default (null) is what the audience needs, and what it refuses for a person.
+      p_autor: autorId ?? undefined,
+    })
+    if (error) {
+      if (error.message === "autor_requerido") throw new Falla(ELIGE_QUIEN_HABLA)
+      if (error.message === "voz_no_existe") throw new Falla(VOZ_INEXISTENTE)
+      if (error.message === "autor_no_existe") throw new Falla(AUTOR_DE_VOZ_INEXISTENTE)
+      throw new Error(`No pude confirmar la voz ${confirmacion.vozId}: ${error.message}`, { cause: error })
     }
     return {}
   })

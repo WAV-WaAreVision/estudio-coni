@@ -42,9 +42,12 @@ export function esDelicada(a: readonly PrincipalDeRed[], b: readonly PrincipalDe
   return motivos.length === 0 ? { delicada: false, motivo: null } : { delicada: true, motivo: motivos.join(" ") }
 }
 
-/** Up to `cuantas` claims, one per author first (in order of first appearance), then round by round. */
-export function elegirVariadas<T extends { autorId: string }>(filas: readonly T[], cuantas: number): T[] {
-  const porAutor = new Map<string, T[]>()
+/**
+ * Up to `cuantas` claims, one per author first (in order of first appearance), then round by round. Claims whose voice
+ * has no author yet (change 5b-2) count as one more author.
+ */
+export function elegirVariadas<T extends { autorId: string | null }>(filas: readonly T[], cuantas: number): T[] {
+  const porAutor = new Map<string | null, T[]>()
   for (const fila of filas) porAutor.set(fila.autorId, [...(porAutor.get(fila.autorId) ?? []), fila])
   const elegidas: T[] = []
   for (let vuelta = 0; elegidas.length < cuantas; vuelta++) {

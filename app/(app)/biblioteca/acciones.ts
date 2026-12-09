@@ -13,8 +13,10 @@ import {
   borrarMaterial,
   CambioDeIdea,
   CambioDePilares,
+  ConfirmacionDeVoz,
   cambiarPilaresDeTema,
   confirmarMaterial,
+  confirmarVoz,
   crearAutor,
   crearFuente,
   crearMaterial,
@@ -130,6 +132,12 @@ export async function editarFuenteAccion(edicion: z.input<typeof EdicionDeFuente
 export async function asignarFuenteAccion(asignacion: z.input<typeof AsignacionDeFuente>) {
   return refrescar(
     await conSesionDeConi("asignarFuente", AsignacionDeFuente, asignacion, (db, d) => asignarFuente({ db }, d)),
+  )
+}
+
+export async function confirmarVozAccion(confirmacion: z.input<typeof ConfirmacionDeVoz>) {
+  return refrescar(
+    await conSesionDeConi("confirmarVoz", ConfirmacionDeVoz, confirmacion, (db, d) => confirmarVoz({ db }, d)),
   )
 }
 

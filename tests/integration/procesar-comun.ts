@@ -204,6 +204,8 @@ export interface OpcionesClaude {
   /** Idioma que Claude dice reconocer en la detección. */
   idioma?: string
   fichaFalla?: boolean
+  /** Runs once, before the first claim extraction answers: something that happens while the material processes. */
+  antesDeExtraer?: () => Promise<void>
   /** Makes the claim extraction answer 500 from its n-th call on (1-based). */
   afirmacionesFallanDesde?: number
   /** The model "adapts" the parts but loses one, which the adapter step rejects. */
@@ -215,6 +217,8 @@ export interface OpcionesClaude {
    * gets the chunk's source text, to answer differently per chunk.
    */
   extraDeAfirmacion?: Record<string, unknown> | ((fuente: string) => Record<string, unknown>)
+  /** What Claude says about each voice (change 5b-2); every speaker as a doubtful expositor when absent. */
+  voces?: Record<string, unknown>[]
 }
 
 export interface LlamadasClaude {
@@ -223,6 +227,8 @@ export interface LlamadasClaude {
   afirmaciones: string[]
   visiones: string[][]
   adaptaciones: string[]
+  /** The request of each voice step (change 5b-2). */
+  voces: string[]
   idiomas: number
   total: number
 }
@@ -233,6 +239,7 @@ export function simularClaude(opciones: OpcionesClaude = {}): LlamadasClaude {
     afirmaciones: [],
     visiones: [],
     adaptaciones: [],
+    voces: [],
     idiomas: 0,
     total: 0,
   }
@@ -263,6 +270,7 @@ export function simularClaude(opciones: OpcionesClaude = {}): LlamadasClaude {
       }
       if (texto.includes("Extrae las afirmaciones de este fragmento")) {
         llamadas.afirmaciones.push(texto)
+        if (llamadas.afirmaciones.length === 1) await opciones.antesDeExtraer?.()
         if (opciones.afirmacionesFallanDesde && llamadas.afirmaciones.length >= opciones.afirmacionesFallanDesde)
           return HttpResponse.json({ error: { type: "api_error", message: "boom" } }, { status: 500 })
         const fuente =
@@ -289,6 +297,22 @@ export function simularClaude(opciones: OpcionesClaude = {}): LlamadasClaude {
             idioma: opciones.idioma ?? "es",
           }),
         )
+      }
+      if (texto.includes("Identifica las voces de este material")) {
+        llamadas.voces.push(texto)
+        const etiquetas = [...texto.matchAll(/"etiqueta":"([^"]+)"/g)].map((m) => m[1] ?? "")
+        const voces =
+          opciones.voces ??
+          etiquetas.map((etiqueta) => ({
+            etiqueta,
+            rol: "expositor",
+            nombre: null,
+            frase: null,
+            frase_segundo: null,
+            certeza: "baja",
+            autor_existente: null,
+          }))
+        return HttpResponse.json(mensajeClaude({ voces }))
       }
       if (texto.includes("¿En qué idioma está este texto?")) {
         llamadas.idiomas += 1

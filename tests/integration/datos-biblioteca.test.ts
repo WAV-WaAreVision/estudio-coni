@@ -22,6 +22,7 @@ import {
   sembrarIdeas,
   sembrarMaterial,
   sembrarTema,
+  sembrarVoz,
 } from "./siembra-biblioteca"
 
 const SUFIJO = randomUUID().slice(0, 8)
@@ -295,5 +296,79 @@ describe("listarAutores", () => {
     const lista = await listarAutores(coni)
     expect(lista.filter((a) => a.nombre.startsWith(`Muchos ${SUFIJO} `))).toHaveLength(1001)
     expect(new Set(lista.map((a) => a.id)).size).toBe(lista.length)
+  })
+})
+
+describe("the voices of a material", () => {
+  it("reads them by first appearance and counts the ones to confirm, leaving the audience out", async () => {
+    const id = await sembrarMaterial({ titulo: `Panel ${SUFIJO}`, autorId: autor })
+    materiales.push(id)
+    await sembrarVoz(id, {
+      etiqueta: "speaker_1",
+      orden: 3,
+      rol: "publico",
+      nombre: "Público",
+      estado: "confirmada",
+      nombreDeClaude: false,
+      ideasDescartadas: true,
+    })
+    await sembrarVoz(id, {
+      etiqueta: "speaker_0",
+      orden: 2,
+      rol: "expositor",
+      nombre: "Ana Pérez",
+      frase: "Le damos la palabra a Ana.",
+      segundo: 75,
+      afirmaciones: 4,
+    })
+    await sembrarVoz(id, {
+      etiqueta: "speaker_2",
+      orden: 1,
+      rol: "moderador",
+      nombre: "Moderador de este material",
+      autorId: autor,
+      estado: "confirmada",
+      afirmaciones: 2,
+    })
+
+    const leido = await leerMaterialConFicha(coni, id)
+    expect(leido?.voces).toEqual([
+      expect.objectContaining({
+        etiqueta: "speaker_2",
+        rol: "moderador",
+        nombre: AUTORA,
+        autorId: autor,
+        estado: "confirmada",
+        afirmaciones: 2,
+      }),
+      {
+        id: expect.any(String),
+        etiqueta: "speaker_0",
+        rol: "expositor",
+        nombre: "Ana Pérez",
+        autorId: null,
+        frase: "Le damos la palabra a Ana.",
+        segundo: 75,
+        estado: "propuesta",
+        afirmaciones: 4,
+        nombreDeClaude: true,
+        ideasDescartadas: false,
+      },
+      expect.objectContaining({
+        etiqueta: "speaker_1",
+        rol: "publico",
+        nombre: "Público",
+        estado: "confirmada",
+        ideasDescartadas: true,
+      }),
+    ])
+    expect(leido?.vocesPorConfirmar).toBe(1)
+    expect((await leerMaterialConFicha(coni, estrategia))?.voces).toEqual([])
+    expect((await leerPanelDelMaterial(coni, id))?.vocesPorConfirmar).toBe(1)
+    expect((await leerPanelDelMaterial(coni, estrategia))?.vocesPorConfirmar).toBe(0)
+
+    const lista = await listarMateriales(coni, { autor })
+    expect(lista.find((m) => m.id === id)?.vocesPorConfirmar).toBe(1)
+    expect(lista.find((m) => m.id === estrategia)?.vocesPorConfirmar).toBe(0)
   })
 })

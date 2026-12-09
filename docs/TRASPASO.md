@@ -663,6 +663,43 @@ materiales.
   `materiales_de_fuente`.
 - **Salida:** `supabase db push` (tabla, columna y funciones nuevas), merge y deploy de Vercel; sin cambio de Trigger.
 
+## Cambio 5b-2 (voces y autor por idea)
+
+Tercera parte del cambio 5: en una grabación con varias personas, cada idea queda con el autor de quien la dijo.
+
+- **Tabla `voces`** (migración `20261210000100_voces.sql`): una fila por hablante del material (`etiqueta` como
+  `speaker_1`, `orden` de primera aparición, `rol` expositor, moderador, publico o coni, `nombre_propuesto`, `frase` y
+  `frase_segundo` donde lo presentaron, `certeza`, `autor_id`, `estado` propuesta o confirmada, `afirmaciones`).
+  Coni y el mantenedor la leen; solo el servicio escribe; trigger `auditar`. Una voz confirmada que no es el público
+  siempre tiene autor; si se borra su autor vuelve a `propuesta` (trigger `voces_sin_autor`).
+- **Autor nulo en las ideas:** `afirmaciones.autor_id` acepta `null` (sigue `on delete restrict`) y suma `voz_id`.
+  Una idea sin autor queda fuera de todo lo que une con `autores`: motor, respaldo, ganchos, y ahora también
+  `temas_resumen` (conteo de ideas, autores y evidencia), `biblioteca_de_ganchos` y `taller_comun` (total y fuertes).
+- **Trigger cambiado:** `afirmaciones_siguen_autor` (cambiar el autor del material) mueve solo las ideas sin voz; las
+  ideas con voz siguen el autor de su voz.
+- **Funciones:** `confirmar_voz(p_voz, p_autor, p_rol)` (solo Coni; `autor_requerido`, `voz_no_existe`,
+  `autor_no_existe`): pone el autor y el rol y se los da a las ideas de la voz; como `publico` las deja sin autor (no las
+  borra) y vuelven si después elige una persona. Para el servicio: `guardar_voces` (crea o reutiliza autores por nombre
+  o alias, solo entre los no marcados para borrar, nombre exacto primero y luego el más antiguo; no toca las voces que
+  Coni confirmó) y `contar_afirmaciones_de_voces`, que al final del paso (y de cada reintento) da a cada idea el autor
+  que su voz tiene en ese momento: una confirmación hecha mientras el material procesa no se pierde. `fusionar_autores` también mueve las
+  voces.
+- **Paso pagado `voces`:** con dos o más hablantes, Claude (Opus, esfuerzo bajo) nombra las voces una vez; el resultado
+  queda en `materiales/<id>/voces.json` con su huella, así un reintento no paga de nuevo. Las ideas de voces que Claude
+  marca como público se descartan antes de los embeddings. Un nombre «seguro» que no aparece en la grabación (frase de
+  presentación, inicio de esa voz o presentaciones) baja a certeza media; la voz de Coni se confirma sola solo con
+  certeza alta. El estimado es `estimarVoces(hablantes, autores)` (peor caso con 300 autores antes de procesar). Con un
+  solo hablante todo sigue como antes, y un reproceso con un solo hablante borra las voces anteriores.
+- **Pantallas:** el detalle muestra «Voces» después de «Evento» (teléfono y columna de escritorio): nombre, rol, ideas,
+  estado y la frase con su minuto; «Confirmar» en un toque solo si Claude oyó el nombre (si no, «Elegir quién habla»,
+  nunca se crean autores «Expositor N de …») y «Cambiar» con el selector de autor y el rol. Una voz que Claude tomó por
+  público y Coni cambió a persona dice «Sus ideas no se guardaron. Reprocesa el material para recuperarlas.» La lista
+  (tarjeta y tabla) y el panel lateral dicen «N voces por confirmar» («1 voz por confirmar»); el público nunca cuenta.
+- **Fuera de 5b-2:** confirmaciones semanales en Inicio, la línea «Fuente:» con varios autores y «Escuchar» (5d);
+  Gemini (5c); voces de transcripciones pegadas; reprocesar materiales antiguos (5e).
+- **Salida:** `supabase db push` (tabla, columnas, vista y funciones), deploy de Trigger (paso nuevo) y merge con deploy
+  de Vercel.
+
 ## Siguiente
 
 - **Cambio 7 partido en 7a y 7b (28-11-2026).** 7a (PR #138, merge `4db5ddf6`; base `20261128000100`, Trigger
