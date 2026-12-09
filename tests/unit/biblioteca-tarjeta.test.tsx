@@ -22,6 +22,7 @@ const material: MaterialDeLista = {
   costo_estimado_usd: null,
   creado_en: "2026-10-31T12:00:00Z",
   tema: { id: "t1", nombre: "Carga mental", otros: 1 },
+  vocesPorConfirmar: 0,
 }
 
 function tarjeta(m: MaterialDeLista) {

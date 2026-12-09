@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import * as accionesDeBiblioteca from "@/lib/acciones/biblioteca"
 import {
   asignarFuente,
+  confirmarVoz,
   crearAutor,
   crearFuente,
   type DepsBiblioteca,
@@ -25,6 +26,7 @@ import {
   sembrarAutor,
   sembrarFicha,
   sembrarMaterial,
+  sembrarVoz,
 } from "./siembra-biblioteca"
 
 type Db = SupabaseClient<Database>
@@ -85,6 +87,7 @@ beforeEach(() => {
 afterAll(async () => {
   await pool.query("delete from public.autores where nombre = $1", [`Nueva ${SUFIJO}`])
   await borrarSembrado(materiales, [], autores)
+  await pool.query("delete from public.autores where nombre like $1", [`%Voz ${SUFIJO}`])
   await pool.query("delete from public.fuentes where nombre like $1", [`%${SUFIJO}%`])
   await pool.end()
 })
@@ -322,6 +325,85 @@ describe("crearFuente, editarFuente and asignarFuente", () => {
     expect(await eventoDe(id)).toMatchObject({ fuente_id: null })
     const { rows } = await pool.query("select nombre from public.fuentes where id = $1", [evento])
     expect(rows[0]?.nombre).toBe(`Intocable ${SUFIJO}`)
+  })
+})
+
+async function vozPropuesta(): Promise<{ id: string; voz: string }> {
+  const id = await material()
+  const voz = await sembrarVoz(id, { etiqueta: "speaker_1", orden: 1, rol: "expositor", nombre: `Ana Voz ${SUFIJO}` })
+  await pool.query(
+    `insert into public.afirmaciones (material_id, autor_id, voz_id, tramo, ubicacion, texto, cita, tipo, evidencia)
+     values ($1, null, $2, 0, '{"hablante":"speaker_1"}'::jsonb, 'Dicho por Ana', 'cita', 'dato', 'estudio')`,
+    [id, voz],
+  )
+  return { id, voz }
+}
+
+async function laVoz(voz: string) {
+  const { rows } = await pool.query(
+    `select v.rol, v.estado, a.nombre as autor,
+            (select array_agg(f.autor_id) from public.afirmaciones f where f.voz_id = v.id) as autores
+     from public.voces v left join public.autores a on a.id = v.autor_id where v.id = $1`,
+    [voz],
+  )
+  return rows[0]
+}
+
+describe("confirmarVoz", () => {
+  it("confirms the proposed name in one tap, creating the author and giving it the voice's claims", async () => {
+    const { voz } = await vozPropuesta()
+    expect(
+      await confirmarVoz(deps(coni), { vozId: voz, autor: { nombre: ` Ana Voz ${SUFIJO} ` }, rol: "expositor" }),
+    ).toEqual({ ok: true })
+    const leida = await laVoz(voz)
+    expect(leida).toMatchObject({ rol: "expositor", estado: "confirmada", autor: `Ana Voz ${SUFIJO}` })
+    const { rows } = await pool.query("select id from public.autores where nombre = $1", [`Ana Voz ${SUFIJO}`])
+    expect(leida.autores).toEqual([rows[0]?.id])
+  })
+
+  it("reuses an author whose name she typed again, and changes author and role by id", async () => {
+    const { voz } = await vozPropuesta()
+    expect(
+      await confirmarVoz(deps(coni), { vozId: voz, autor: { nombre: `autora ${SUFIJO}` }, rol: "moderador" }),
+    ).toEqual({ ok: true })
+    expect(await laVoz(voz)).toMatchObject({ rol: "moderador", autor: `Autora ${SUFIJO}`, autores: [autor] })
+    expect(await confirmarVoz(deps(coni), { vozId: voz, autor: { id: otroAutor }, rol: "expositor" })).toEqual({
+      ok: true,
+    })
+    expect(await laVoz(voz)).toMatchObject({ rol: "expositor", autor: `Otra autora ${SUFIJO}`, autores: [otroAutor] })
+  })
+
+  it("marks a voice as the audience, keeping its claims without author", async () => {
+    const { voz } = await vozPropuesta()
+    expect(await confirmarVoz(deps(coni), { vozId: voz, autor: null, rol: "publico" })).toEqual({ ok: true })
+    expect(await laVoz(voz)).toMatchObject({ rol: "publico", estado: "confirmada", autor: null, autores: [null] })
+  })
+
+  it.each([
+    ["no author for a person", { autor: null, rol: "expositor" as const }, "Elige quién habla en esta voz."],
+    ["an empty name", { autor: { nombre: "  " }, rol: "expositor" as const }, "Elige quién habla en esta voz."],
+    [
+      "an author that is gone",
+      { autor: { id: randomUUID() }, rol: "expositor" as const },
+      "Ese autor ya no existe. Elígelo de nuevo.",
+    ],
+  ])("refuses %s in her words and changes nothing", async (_, cambio, error) => {
+    const { voz } = await vozPropuesta()
+    expect(await confirmarVoz(deps(coni), { vozId: voz, ...cambio })).toEqual({ ok: false, error })
+    expect(await laVoz(voz)).toMatchObject({ estado: "propuesta", autor: null })
+  })
+
+  it("says so when the voice is gone, and refuses WAV", async () => {
+    const { voz } = await vozPropuesta()
+    expect(await confirmarVoz(deps(coni), { vozId: randomUUID(), autor: { id: autor }, rol: "expositor" })).toEqual({
+      ok: false,
+      error: "Esa voz ya no está. Recarga la página.",
+    })
+    expect(await confirmarVoz(deps(wav), { vozId: voz, autor: { id: autor }, rol: "expositor" })).toEqual({
+      ok: false,
+      error: SOLO_CONI,
+    })
+    expect(await laVoz(voz)).toMatchObject({ estado: "propuesta" })
   })
 })
 

@@ -94,3 +94,25 @@ export function hablantesDistintos(partes: readonly Parte[]): string[] {
   }
   return [...vistos]
 }
+
+/** A voice as the material detail shows it (5b-2): the author's name once it has one, else the proposed name. */
+export interface VozDelMaterial {
+  id: string
+  etiqueta: string
+  rol: RolDeVoz
+  nombre: string
+  autorId: string | null
+  /** Where she or he was introduced, with its second in the recording; null when nobody introduced the voice. */
+  frase: string | null
+  segundo: number | null
+  estado: "propuesta" | "confirmada"
+  afirmaciones: number
+}
+
+/** The audience is never confirmed by her: it never counts as waiting. */
+export const esPorConfirmar = (voz: Pick<VozDelMaterial, "estado" | "rol">) =>
+  voz.estado === "propuesta" && voz.rol !== "publico"
+
+export function textoDeVocesPorConfirmar(cuantas: number): string {
+  return cuantas === 1 ? "1 voz por confirmar" : `${cuantas} voces por confirmar`
+}

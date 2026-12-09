@@ -3662,6 +3662,7 @@ export type Database = {
           id: string
           material_id: string
           nombre_propuesto: string
+          orden: number
           rol: string
         }
         Insert: {
@@ -3677,6 +3678,7 @@ export type Database = {
           id?: string
           material_id: string
           nombre_propuesto: string
+          orden?: number
           rol: string
         }
         Update: {
@@ -3692,6 +3694,7 @@ export type Database = {
           id?: string
           material_id?: string
           nombre_propuesto?: string
+          orden?: number
           rol?: string
         }
         Relationships: [

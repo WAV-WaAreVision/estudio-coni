@@ -20,6 +20,7 @@ import {
   type TemaResumido,
   temasPrincipales,
 } from "@/lib/dominio/biblioteca/temas"
+import { esPorConfirmar, type RolDeVoz, type VozDelMaterial } from "@/lib/dominio/biblioteca/voces"
 import {
   esFuerza,
   esRed,
@@ -50,6 +51,8 @@ export interface MaterialDeLista {
   costo_estimado_usd: number | null
   creado_en: string
   tema: TemaPrincipal | null
+  /** Voices still waiting for her (5b-2): «N voces por confirmar» on the row. */
+  vocesPorConfirmar: number
 }
 
 const COLUMNAS = "id, titulo, autor_id, rol, tipo, estado, motivo_fallo, costo_estimado_usd, creado_en"
@@ -94,15 +97,31 @@ export async function listarMateriales(db: Db, filtros: FiltrosDeMateriales): Pr
   if (filtros.estado) consulta = consulta.eq("estado", filtros.estado)
   const { data, error } = await consulta
   if (error) throw new Error(`No pude leer los materiales: ${error.message}`, { cause: error })
-  const temas = await leerTemasPrincipales(
-    db,
-    data.map((material) => material.id),
-  )
+  const ids = data.map((material) => material.id)
+  const [temas, porConfirmar] = await Promise.all([leerTemasPrincipales(db, ids), contarVocesPorConfirmar(db, ids)])
   return data.map(({ autores, ...material }) => ({
     ...material,
     autor: autores?.nombre ?? "",
     tema: temas.get(material.id) ?? null,
+    vocesPorConfirmar: porConfirmar.get(material.id) ?? 0,
   }))
+}
+
+/** How many voices of each listed material wait for her; the audience never does. */
+async function contarVocesPorConfirmar(db: Db, ids: string[]): Promise<Map<string, number>> {
+  if (ids.length === 0) return new Map()
+  const filas = await leerTodas("las voces por confirmar", (despuesDe, limite) => {
+    const consulta = db
+      .from("voces")
+      .select("id, material_id")
+      .in("material_id", ids)
+      .eq("estado", "propuesta")
+      .neq("rol", "publico")
+    return (despuesDe === null ? consulta : consulta.gt("id", despuesDe)).order("id").limit(limite)
+  })
+  const cuantas = new Map<string, number>()
+  for (const fila of filas) cuantas.set(fila.material_id, (cuantas.get(fila.material_id) ?? 0) + 1)
+  return cuantas
 }
 
 /**
@@ -128,7 +147,7 @@ export async function contarPorEstado(db: Db): Promise<{ procesando: number; fal
   return { procesando, fallido, trabajando }
 }
 
-export interface MaterialLeido extends Omit<MaterialDeLista, "tema"> {
+export interface MaterialLeido extends Omit<MaterialDeLista, "tema" | "vocesPorConfirmar"> {
   credencial: string | null
   idioma_original: string | null
   origen_url: string | null
@@ -147,6 +166,9 @@ export async function leerMaterialConFicha(
   ocurrenciaDeFicha: string | null
   /** The event it comes from (5b-1), with how many visible materials share it; null when it has none. */
   fuente: FuenteDelMaterial | null
+  /** Who speaks in it (5b-2), by first appearance; empty for a material with a single voice. */
+  voces: VozDelMaterial[]
+  vocesPorConfirmar: number
 } | null> {
   const { data, error } = await db
     .from("materiales")
@@ -162,13 +184,46 @@ export async function leerMaterialConFicha(
   const fila = Array.isArray(fichas) ? fichas[0] : fichas
   const ficha = fila ? leerFicha(fila) : null
   if (fila && !ficha) console.error(`La ficha del material ${id} no tiene la forma que escribe la tarea`)
+  const voces = await leerVoces(db, id)
   return {
     material: { ...material, autor: autores?.nombre ?? "", credencial: autores?.credencial ?? null },
     ficha,
     fichaIlegible: Boolean(fila) && ficha === null,
     ocurrenciaDeFicha: fila && ficha === null ? await ocurrenciaDeFicha(fila) : null,
     fuente: fuentes ? await conMateriales(db, fuentes) : null,
+    voces,
+    vocesPorConfirmar: voces.filter(esPorConfirmar).length,
   }
+}
+
+const ROLES_DE_VOZ: readonly string[] = ["expositor", "moderador", "publico", "coni"] satisfies RolDeVoz[]
+const esRolDeVoz = (rol: string): rol is RolDeVoz => ROLES_DE_VOZ.includes(rol)
+
+/** A material has a handful of voices: one page, by first appearance. */
+async function leerVoces(db: Db, materialId: string): Promise<VozDelMaterial[]> {
+  const { data, error } = await db
+    .from("voces")
+    .select(
+      "id, etiqueta, rol, nombre_propuesto, frase, frase_segundo, autor_id, estado, afirmaciones, autores ( nombre )",
+    )
+    .eq("material_id", materialId)
+    .order("orden")
+    .order("etiqueta")
+  if (error) throw new Error(`No pude leer las voces del material ${materialId}: ${error.message}`, { cause: error })
+  return data.map((voz) => {
+    if (!esRolDeVoz(voz.rol)) throw new Error(`La voz ${voz.id} tiene un rol desconocido: ${voz.rol}`)
+    return {
+      id: voz.id,
+      etiqueta: voz.etiqueta,
+      rol: voz.rol,
+      nombre: voz.autores?.nombre ?? voz.nombre_propuesto,
+      autorId: voz.autor_id,
+      frase: voz.frase,
+      segundo: voz.frase_segundo,
+      estado: voz.estado === "confirmada" ? "confirmada" : "propuesta",
+      afirmaciones: voz.afirmaciones,
+    }
+  })
 }
 
 export interface FuenteDelMaterial extends FuenteDeLista {
@@ -220,6 +275,8 @@ export interface PanelDelMaterial {
   ocurrenciaDeFicha: string | null
   /** The event it comes from (5b-1); null when it has none. */
   fuente: FuenteDelMaterial | null
+  /** «N voces por confirmar» (5b-2). */
+  vocesPorConfirmar: number
 }
 
 /** What the desktop side panel shows (D9): the ideas taken (count and first two) and the evidence for WAV. */
@@ -236,6 +293,7 @@ export async function leerPanelDelMaterial(db: Db, id: string): Promise<PanelDel
       fichaIlegible,
       ocurrenciaDeFicha: leido.ocurrenciaDeFicha,
       fuente: leido.fuente,
+      vocesPorConfirmar: leido.vocesPorConfirmar,
     }
   }
   const [mapa, primeras] = await Promise.all([
@@ -260,6 +318,7 @@ export async function leerPanelDelMaterial(db: Db, id: string): Promise<PanelDel
     fichaIlegible: false,
     ocurrenciaDeFicha: null,
     fuente: leido.fuente,
+    vocesPorConfirmar: leido.vocesPorConfirmar,
   }
 }
 

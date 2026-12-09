@@ -34,6 +34,7 @@ const panel: PanelDelMaterial = {
   fichaIlegible: false,
   ocurrenciaDeFicha: null,
   fuente: null,
+  vocesPorConfirmar: 0,
 }
 
 describe("PanelDeMaterial", () => {

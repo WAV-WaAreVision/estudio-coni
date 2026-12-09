@@ -66,6 +66,7 @@ async function audioTranscrito(almacen: AlmacenEnMemoria, segmentos: typeof TRES
 interface FilaVoz {
   id: string
   etiqueta: string
+  orden: number
   rol: string
   estado: string
   autor: string | null
@@ -75,7 +76,7 @@ interface FilaVoz {
 
 async function voces(material: string): Promise<FilaVoz[]> {
   const { rows } = await pool.query<FilaVoz>(
-    `select v.id, v.etiqueta, v.rol, v.estado, a.nombre as autor, v.nombre_propuesto, v.afirmaciones
+    `select v.id, v.etiqueta, v.orden, v.rol, v.estado, a.nombre as autor, v.nombre_propuesto, v.afirmaciones
      from public.voces v left join public.autores a on a.id = v.autor_id
      where v.material_id = $1 order by v.etiqueta`,
     [material],
@@ -112,6 +113,7 @@ describe("voces al procesar", () => {
     expect(await voces(id)).toEqual([
       expect.objectContaining({
         etiqueta: "speaker_0",
+        orden: 1,
         rol: "moderador",
         estado: "confirmada",
         autor: LUIS,
@@ -119,6 +121,7 @@ describe("voces al procesar", () => {
       }),
       expect.objectContaining({
         etiqueta: "speaker_1",
+        orden: 2,
         rol: "expositor",
         estado: "propuesta",
         autor: null,
@@ -127,6 +130,7 @@ describe("voces al procesar", () => {
       }),
       expect.objectContaining({
         etiqueta: "speaker_2",
+        orden: 3,
         rol: "publico",
         estado: "confirmada",
         autor: null,

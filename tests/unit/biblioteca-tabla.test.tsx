@@ -16,6 +16,7 @@ const fila = (id: string, titulo: string, creado_en: string): MaterialDeLista =>
   costo_estimado_usd: null,
   creado_en,
   tema: { id: "t1", nombre: "Carga mental", otros: 0 },
+  vocesPorConfirmar: 0,
 })
 const UNO = "11111111-2222-4333-8444-555555555555"
 const DOS = "99999999-2222-4333-8444-555555555555"

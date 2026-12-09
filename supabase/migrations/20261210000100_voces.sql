@@ -5,6 +5,8 @@ create table public.voces (
   material_id uuid not null references public.materiales (id) on delete cascade,
   -- The transcription provider's speaker id, e.g. speaker_0.
   etiqueta text not null,
+  -- Order of first appearance in the recording, from 1.
+  orden integer not null default 0,
   rol text not null check (rol in ('expositor', 'moderador', 'publico', 'coni')),
   nombre_propuesto text not null,
   frase text,
@@ -156,6 +158,7 @@ language plpgsql security definer set search_path = '' as $$
 #variable_conflict use_column
 declare
   v jsonb;
+  posicion bigint;
   autor uuid;
   normalizado text;
   confirmada boolean;
@@ -163,11 +166,10 @@ begin
   delete from public.voces vo
   where vo.material_id = p_material
     and vo.etiqueta not in (select e ->> 'etiqueta' from jsonb_array_elements(p_voces) e);
-  for v in select e from jsonb_array_elements(p_voces) e loop
-    if exists (
-      select 1 from public.voces vo
-      where vo.material_id = p_material and vo.etiqueta = v ->> 'etiqueta' and vo.confirmada_en is not null
-    ) then
+  for v, posicion in select e, n from jsonb_array_elements(p_voces) with ordinality as x(e, n) loop
+    update public.voces vo set orden = posicion
+    where vo.material_id = p_material and vo.etiqueta = v ->> 'etiqueta' and vo.confirmada_en is not null;
+    if found then
       continue;
     end if;
     autor := nullif(v ->> 'autor_id', '')::uuid;
@@ -192,15 +194,15 @@ begin
     end if;
     confirmada := v ->> 'estado' = 'confirmada' and (autor is not null or v ->> 'rol' = 'publico');
     insert into public.voces as vo
-      (material_id, etiqueta, rol, nombre_propuesto, frase, frase_segundo, certeza, autor_id, estado)
+      (material_id, etiqueta, orden, rol, nombre_propuesto, frase, frase_segundo, certeza, autor_id, estado)
     values (
-      p_material, v ->> 'etiqueta', v ->> 'rol', v ->> 'nombre_propuesto', v ->> 'frase',
+      p_material, v ->> 'etiqueta', posicion, v ->> 'rol', v ->> 'nombre_propuesto', v ->> 'frase',
       round((v ->> 'frase_segundo')::numeric)::integer, v ->> 'certeza',
       case when confirmada and v ->> 'rol' <> 'publico' then autor end,
       case when confirmada then 'confirmada' else 'propuesta' end
     )
     on conflict (material_id, etiqueta) do update set
-      rol = excluded.rol, nombre_propuesto = excluded.nombre_propuesto, frase = excluded.frase,
+      orden = excluded.orden, rol = excluded.rol, nombre_propuesto = excluded.nombre_propuesto, frase = excluded.frase,
       frase_segundo = excluded.frase_segundo, certeza = excluded.certeza, autor_id = excluded.autor_id,
       estado = excluded.estado, confirmada_en = null;
   end loop;
