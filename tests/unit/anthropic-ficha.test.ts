@@ -191,3 +191,24 @@ describe("escribirFicha", () => {
     expect(enviado.match(/<\/fuente>/g)).toHaveLength(1)
   })
 })
+
+describe("escribirFicha with 5a voice stretches", () => {
+  it("sends and cites a voice stretch as before 5a, without its end or speaker", async () => {
+    const cuerpos = respondiendo(
+      ficha({ citas: [{ texto: "Hablar de límites", ubicacion: { segundo: 42, pista: "voz" } }] }),
+    )
+    const conHablante = [
+      {
+        texto: "Hablar de límites es parte del consentimiento.",
+        ubicacion: { segundo: 42, hasta: 47.5, hablante: "speaker_1", pista: "voz" as const },
+      },
+    ]
+
+    const resultado = await pedir(conHablante)
+
+    const usuario = cuerpos[0]?.messages[0]?.content ?? ""
+    expect(usuario).not.toContain("speaker_1")
+    expect(usuario).not.toContain("hasta")
+    expect(resultado.citas).toEqual([{ texto: "Hablar de límites", ubicacion: { segundo: 42, pista: "voz" } }])
+  })
+})

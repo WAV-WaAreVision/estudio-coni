@@ -7,7 +7,16 @@ export const ERROR_SOLICITUD = "No entendí esa solicitud. Vuelve a abrir la pan
 
 export const Ubicacion = z.union([
   z.object({ pagina: z.number().nullable() }).strict(),
-  z.object({ segundo: z.number(), pista: z.enum(["voz", "pantalla"]) }).strict(),
+  z
+    .object({
+      segundo: z.number(),
+      // Change 5a: a claim's voice stretch may carry its end and speaker (lib/ingesta/partes.ts).
+      hasta: z.number().optional(),
+      hablante: z.string().nullable().optional(),
+      pista: z.literal("voz"),
+    })
+    .strict(),
+  z.object({ segundo: z.number(), pista: z.literal("pantalla") }).strict(),
   z.object({ imagen: z.number() }).strict(),
 ])
 export type Ubicacion = z.infer<typeof Ubicacion>
