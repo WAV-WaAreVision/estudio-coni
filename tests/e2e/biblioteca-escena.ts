@@ -3,6 +3,7 @@ import { z } from "zod"
 import { domingoDeSemana } from "@/lib/motor/semana"
 import { CONI, pool } from "../integration/db"
 import { limpiarBorradores } from "../integration/limpiar-borradores"
+import { clienteDeServicio } from "../integration/servicio"
 import { vaciarMotor } from "../integration/siembra"
 import { BALDE_DE_PRUEBA, URL_DEL_ALMACEN } from "./entorno"
 
@@ -122,6 +123,8 @@ export const TITULO_LISTO = "Burnout y teletrabajo: revisión 2024"
 /** The events the specs create (5b-1), and the name one of them is renamed to. */
 export const EVENTO = "Simposio de prueba"
 export const EVENTO_RENOMBRADO = "Simposio de prueba renombrado"
+/** The proposed voice of the voices specs (5b-2): confirming it creates this author, which the teardown deletes. */
+export const ORADORA = "Ana Pérez de prueba"
 export const TITULO_ESTRATEGIA = "Plan de contenidos de noviembre"
 export const RESUMEN_ESTRATEGIA = "Qué publicar en noviembre y por qué."
 
@@ -209,7 +212,78 @@ export async function vaciarBiblioteca(): Promise<void> {
   await pool.query("delete from public.temas where nombre = any($1::text[])", [
     [...TEMAS, ...TEMAS_DE_AUTORES_Y_TEMAS, ...TEMAS_DE_FUSIONES],
   ])
-  await pool.query("delete from public.autores where nombre = any($1::text[])", [[AUTORA, OTRA_AUTORA, SIN_MATERIAL]])
+  await pool.query("delete from public.autores where nombre = any($1::text[])", [
+    [AUTORA, OTRA_AUTORA, SIN_MATERIAL, ORADORA],
+  ])
+}
+
+/**
+ * Three voices on a material (5b-2), written by the service role as processing writes them: the moderator confirmed
+ * with the material's author, a proposed speaker with two claims and the audience.
+ */
+export async function sembrarVoces(materialId: string): Promise<void> {
+  const db = clienteDeServicio()
+  const { data: material, error } = await db.from("materiales").select("autor_id").eq("id", materialId).single()
+  if (error) throw new Error(`No pude leer el material ${materialId}: ${error.message}`)
+  // One insert for the three: PostgREST sends every column any row names, so each row names them all.
+  const confirmada = new Date().toISOString()
+  const { data: voces, error: errorDeVoces } = await db
+    .from("voces")
+    .insert([
+      {
+        material_id: materialId,
+        etiqueta: "speaker_0",
+        orden: 1,
+        rol: "moderador",
+        nombre_propuesto: AUTORA,
+        certeza: "alta",
+        autor_id: material.autor_id,
+        estado: "confirmada",
+        confirmada_en: confirmada,
+        afirmaciones: 0,
+      },
+      {
+        material_id: materialId,
+        etiqueta: "speaker_1",
+        orden: 2,
+        rol: "expositor",
+        nombre_propuesto: ORADORA,
+        frase: "Le damos la palabra a Ana.",
+        frase_segundo: 75,
+        certeza: "media",
+        estado: "propuesta",
+        afirmaciones: 2,
+      },
+      {
+        material_id: materialId,
+        etiqueta: "speaker_2",
+        orden: 3,
+        rol: "publico",
+        nombre_propuesto: "Público",
+        certeza: "alta",
+        estado: "confirmada",
+        confirmada_en: confirmada,
+        afirmaciones: 0,
+      },
+    ])
+    .select("id, etiqueta")
+  if (errorDeVoces) throw new Error(`No pude sembrar las voces: ${errorDeVoces.message}`)
+  const oradora = voces.find((voz) => voz.etiqueta === "speaker_1")
+  if (!oradora) throw new Error("Falta la voz propuesta")
+  const { error: errorDeIdeas } = await db.from("afirmaciones").insert(
+    ["Las pausas cortas ordenan el día.", "El descanso también se planifica."].map((texto, tramo) => ({
+      material_id: materialId,
+      autor_id: null,
+      voz_id: oradora.id,
+      tramo,
+      ubicacion: { hablante: "speaker_1" },
+      texto,
+      cita: texto,
+      tipo: "dato",
+      evidencia: "opinion",
+    })),
+  )
+  if (errorDeIdeas) throw new Error(`No pude sembrar las ideas de la voz: ${errorDeIdeas.message}`)
 }
 
 /** Five materials (ready, two processing, one of them with its estimate, failed) plus a strategy card. Titles are the mockup's. */
