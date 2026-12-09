@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
+import { finDeOracion } from "@/lib/dominio/oraciones"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
 import { baseDe as baseDeEntorno } from "@/lib/proveedores/bases"
 import type { ConfigElevenlabs } from "@/lib/proveedores/config"
@@ -255,31 +256,6 @@ interface PalabraDicha {
   start: number
   end: number
   hablante: string | null
-}
-
-// A period after these does not end a sentence. Spanish + English, compared case-insensitively.
-const ABREVIATURAS = new Set([
-  "dr.",
-  "dra.",
-  "sr.",
-  "sra.",
-  "srta.",
-  "ud.",
-  "uds.",
-  "etc.",
-  "p.ej.",
-  "aprox.",
-  "mr.",
-  "mrs.",
-  "ms.",
-  "vs.",
-  "e.g.",
-  "i.e.",
-])
-
-function finDeOracion(texto: string): boolean {
-  if (ABREVIATURAS.has(texto.toLowerCase())) return false
-  return /[.!?…]["')\]]*$/.test(texto)
 }
 
 function agruparEnSegmentos(palabras: PalabraDicha[]): SegmentoTranscrito[] {

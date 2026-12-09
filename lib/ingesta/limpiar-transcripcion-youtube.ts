@@ -1,3 +1,4 @@
+import { finDeOracion } from "@/lib/dominio/oraciones"
 import type { Parte } from "@/lib/ingesta/partes"
 
 const CIERRE_DE_TARJETA = /^(?:\.\.\.|…)\s*(?:más|more)$/i
@@ -51,37 +52,73 @@ function aSegundos(reloj: string): number {
 const limpio = (lineas: string[]): string =>
   lineas.join(" ").replace(ETIQUETA_DE_SONIDO, " ").replace(/\s+/g, " ").trim()
 
+// Like Scribe's segments: a stanza never runs 30 seconds past its first clock without a sentence end.
+const ESTROFA_MAXIMA_SEGUNDOS = 30
+
+const ultimaPalabra = (texto: string): string => texto.split(" ").at(-1) ?? ""
+
+/** A subtitle line and the clock that opens it; text without a clock of its own goes with the one before. */
+interface Subtitulo {
+  segundo: number
+  lineas: string[]
+}
+
 /**
- * The parts of a transcript copied from YouTube's "Mostrar transcripción", one per clock, so every claim keeps its
- * minute (change 5a). A part ends at the next clock when that one is later. Text before the first clock is a part
- * without minute; without any clock it is the cleaned text as one part, exactly as before.
+ * The lines after each clock. A clock lower than the last one read is not a clock but something said ("a las
+ * 0:10"), so it stays as text.
  */
-export function partesDeTranscripcionDeYoutube(texto: string): Parte[] {
+function subtitulos(texto: string): { antesDelPrimerReloj: string[]; lista: Subtitulo[] } {
   const antesDelPrimerReloj: string[] = []
-  const tramos: { segundo: number; lineas: string[] }[] = []
+  const lista: Subtitulo[] = []
   for (const linea of sinTarjetas(texto.split(/\r?\n/))) {
     const recortada = linea.trim()
     const reloj = RELOJ_AL_INICIO.exec(recortada)
-    if (reloj?.[1]) {
-      tramos.push({ segundo: aSegundos(reloj[1]), lineas: [recortada.slice(reloj[0].length)] })
+    const anterior = lista.at(-1)
+    const segundo = reloj?.[1] === undefined ? null : aSegundos(reloj[1])
+    if (reloj && segundo !== null && (anterior === undefined || segundo >= anterior.segundo)) {
+      lista.push({ segundo, lineas: [recortada.slice(reloj[0].length)] })
       continue
     }
-    ;(tramos.at(-1)?.lineas ?? antesDelPrimerReloj).push(recortada)
+    ;(anterior?.lineas ?? antesDelPrimerReloj).push(recortada)
   }
-  if (tramos.length === 0) {
+  return { antesDelPrimerReloj, lista }
+}
+
+/**
+ * The parts of a transcript copied from YouTube's "Mostrar transcripción", so every claim keeps its minute (change
+ * 5a). Subtitle lines are grouped into stanzas like Scribe's segments: a stanza closes at a sentence end, or before a
+ * clock 30 seconds or more after its first; it ends at the next stanza's clock. Text before the first clock is a part
+ * without minute; without any clock it is the cleaned text as one part, exactly as before.
+ */
+export function partesDeTranscripcionDeYoutube(texto: string): Parte[] {
+  const { antesDelPrimerReloj, lista } = subtitulos(texto)
+  if (lista.length === 0) {
     const todo = limpiarTranscripcionDeYoutube(texto)
     return todo === "" ? [] : [{ texto: todo, ubicacion: { pagina: null } }]
   }
+  const estrofas: { segundo: number; texto: string }[] = []
+  let abierta: { segundo: number; dichos: string[] } | null = null
+  const cerrar = () => {
+    if (abierta) estrofas.push({ segundo: abierta.segundo, texto: abierta.dichos.join(" ") })
+    abierta = null
+  }
+  for (const subtitulo of lista) {
+    const dicho = limpio(subtitulo.lineas)
+    if (dicho === "") continue
+    if (abierta !== null && subtitulo.segundo - abierta.segundo >= ESTROFA_MAXIMA_SEGUNDOS) cerrar()
+    if (abierta === null) abierta = { segundo: subtitulo.segundo, dichos: [] }
+    abierta.dichos.push(dicho)
+    if (finDeOracion(ultimaPalabra(dicho))) cerrar()
+  }
+  cerrar()
   const inicio = limpio(antesDelPrimerReloj)
   const sinMinuto: Parte[] = inicio === "" ? [] : [{ texto: inicio, ubicacion: { pagina: null } }]
   return [
     ...sinMinuto,
-    ...tramos.flatMap((t, i): Parte[] => {
-      const dicho = limpio(t.lineas)
-      if (dicho === "") return []
-      const siguiente = tramos[i + 1]?.segundo
-      const hasta = siguiente !== undefined && siguiente > t.segundo ? { hasta: siguiente } : {}
-      return [{ texto: dicho, ubicacion: { segundo: t.segundo, ...hasta, pista: "voz" } }]
+    ...estrofas.map((estrofa, i): Parte => {
+      const siguiente = estrofas[i + 1]?.segundo
+      const hasta = siguiente !== undefined && siguiente > estrofa.segundo ? { hasta: siguiente } : {}
+      return { texto: estrofa.texto, ubicacion: { segundo: estrofa.segundo, ...hasta, pista: "voz" } }
     }),
   ]
 }

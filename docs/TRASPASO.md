@@ -628,8 +628,10 @@ Primera de cinco partes del cambio 5 (spec `docs/superpowers/specs/2026-12-09-tr
   como antes de 5a (`comoAntesDe5a` en `lib/proveedores/anthropic/ficha.ts`): ninguna huella de extracción se mueve.
 - **Transcripciones guardadas antes de 5a** se leen tal cual (sin `hasta` ni `hablante`) y no se vuelven a pagar.
 - **YouTube pegado conserva sus minutos.** `partesDeTranscripcionDeYoutube`
-  (`lib/ingesta/limpiar-transcripcion-youtube.ts`) arma partes de voz con su segundo a partir de los relojes del
-  texto copiado de «Mostrar transcripción»; sin relojes queda el texto limpio de siempre. Reprocesar un material de
+  (`lib/ingesta/limpiar-transcripcion-youtube.ts`) agrupa las líneas de «Mostrar transcripción» en estrofas como los
+  segmentos de Scribe (fin de oración o 30 s, `finDeOracion` en `lib/dominio/oraciones.ts`), cada una con su segundo;
+  un reloj menor que el anterior se lee como texto. Sin relojes queda el texto limpio de siempre; si no queda nada
+  dicho, falla con «No encontré texto en el archivo.» como antes. Reprocesar un material de
   YouTube pegado ya existente vuelve a pagar su extracción con Claude porque sus tramos cambian (5e lo hace a
   propósito).
 - **Precio de la transcripción como ajuste de Coni.** `ajustes.usd_por_hora_transcripcion` (US$ 0,22 por defecto,

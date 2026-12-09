@@ -2,6 +2,7 @@
 import Anthropic from "@anthropic-ai/sdk"
 import { HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
+import { partesDeTranscripcionDeYoutube } from "@/lib/ingesta/limpiar-transcripcion-youtube"
 import { escribirFicha, MAXIMO_CARACTERES_PARA_FICHA } from "@/lib/proveedores/anthropic"
 import { servidor } from "../msw"
 
@@ -210,5 +211,19 @@ describe("escribirFicha with 5a voice stretches", () => {
     expect(usuario).not.toContain("speaker_1")
     expect(usuario).not.toContain("hasta")
     expect(resultado.citas).toEqual([{ texto: "Hablar de límites", ubicacion: { segundo: 42, pista: "voz" } }])
+  })
+})
+
+describe("escribirFicha with a pasted YouTube transcript", () => {
+  it("keeps a quote that crosses subtitle lines of one sentence", async () => {
+    const cita = "no es un defecto, es una alarma"
+    respondiendo(ficha({ citas: [{ texto: cita, ubicacion: { segundo: 0, pista: "voz" } }] }))
+    const partes = partesDeTranscripcionDeYoutube(
+      "0:00\nLa ansiedad no es\n0:03\nun defecto, es una alarma\n0:06\nque se puede calibrar.",
+    )
+
+    const resultado = await escribirFicha({ cliente: cliente(), titulo: "Charla", autor: null, partes })
+
+    expect(resultado.citas).toEqual([{ texto: cita, ubicacion: { segundo: 0, pista: "voz" } }])
   })
 })

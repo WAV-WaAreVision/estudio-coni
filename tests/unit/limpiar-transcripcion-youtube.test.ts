@@ -93,7 +93,7 @@ describe("limpiarTranscripcionDeYoutube", () => {
 })
 
 describe("partesDeTranscripcionDeYoutube", () => {
-  it("opens a part at every clock and ends it at the next one", () => {
+  it("closes a stanza at each sentence end and ends it at the next stanza's clock", () => {
     const texto = "0:00\nBuenas tardes a todos.\n0:12\nHoy hablamos de ansiedad.\n1:02:05\nCerramos."
     expect(partesDeTranscripcionDeYoutube(texto)).toEqual([
       { texto: "Buenas tardes a todos.", ubicacion: { segundo: 0, hasta: 12, pista: "voz" } },
@@ -111,11 +111,36 @@ describe("partesDeTranscripcionDeYoutube", () => {
     ])
   })
 
-  it("keeps a time that belongs to the speech inside its part", () => {
-    const texto = "0:000 segundosNos vemos a las\n8:00 in the morning\n0:051 minutoChao."
+  it("keeps a time that belongs to the speech inside its stanza", () => {
+    const texto = "0:000 segundosNos vemos a las\n8:00 in the morning.\n0:051 minutoChao."
     expect(partesDeTranscripcionDeYoutube(texto).map((p) => p.texto)).toEqual([
-      "Nos vemos a las 8:00 in the morning",
+      "Nos vemos a las 8:00 in the morning.",
       "Chao.",
+    ])
+  })
+
+  it("joins a sentence spread over three subtitle lines into one stanza", () => {
+    const texto =
+      "0:00\nLa ansiedad no es\n0:03\nun defecto, es una alarma\n0:06\nque se puede calibrar.\n0:09\nGracias."
+    expect(partesDeTranscripcionDeYoutube(texto)).toEqual([
+      {
+        texto: "La ansiedad no es un defecto, es una alarma que se puede calibrar.",
+        ubicacion: { segundo: 0, hasta: 9, pista: "voz" },
+      },
+      { texto: "Gracias.", ubicacion: { segundo: 9, pista: "voz" } },
+    ])
+  })
+
+  it("does not close a stanza on an abbreviation", () => {
+    const texto = "0:00\nComo dijo el Dr.\n0:02\nPérez ayer.\n0:05\nOtra."
+    expect(partesDeTranscripcionDeYoutube(texto).map((p) => p.texto)).toEqual(["Como dijo el Dr. Pérez ayer.", "Otra."])
+  })
+
+  it("closes a stanza without a sentence end once the next clock is 30 seconds or more after its first", () => {
+    const texto = "0:00\nuno\n0:10\ndos\n0:29\ntres\n0:30\ncuatro\n0:45\ncinco"
+    expect(partesDeTranscripcionDeYoutube(texto)).toEqual([
+      { texto: "uno dos tres", ubicacion: { segundo: 0, hasta: 30, pista: "voz" } },
+      { texto: "cuatro cinco", ubicacion: { segundo: 30, pista: "voz" } },
     ])
   })
 
@@ -124,9 +149,10 @@ describe("partesDeTranscripcionDeYoutube", () => {
     expect(partesDeTranscripcionDeYoutube(texto).map((p) => p.texto)).toEqual(["Hola.", "Chao."])
   })
 
-  it("does not set an end when the next clock goes back", () => {
-    const partes = partesDeTranscripcionDeYoutube("0:30\nA.\n0:10\nB.")
-    expect(partes[0]?.ubicacion).toEqual({ segundo: 30, pista: "voz" })
+  it("reads a clock lower than the one before as speech, not as a clock", () => {
+    expect(partesDeTranscripcionDeYoutube("0:30\nA las\n0:10\nB.")).toEqual([
+      { texto: "A las 0:10 B.", ubicacion: { segundo: 30, pista: "voz" } },
+    ])
   })
 
   it("keeps text written before the first clock as a part without minute", () => {

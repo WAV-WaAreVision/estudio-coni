@@ -290,8 +290,8 @@ describe("link de YouTube", () => {
     await procesarMaterial(await deps(almacen), id)
 
     const original = texto(almacen, id, "texto-original.txt")
-    // Change 5a: each clock opens a part, so the text keeps the minute of every stretch.
-    expect(original).toBe("[0:00 habla] El deseo cambia\n[0:05 habla] con el tiempo\n[1:10 habla] y con la pareja")
+    // Change 5a: subtitle lines group into stanzas that keep their minute; 1:10 is 30 s or more after 0:00.
+    expect(original).toBe("[0:00 habla] El deseo cambia con el tiempo\n[1:10 habla] y con la pareja")
     expect(original).not.toMatch(/segundos|Stanford|más|\[música\]/)
   })
 

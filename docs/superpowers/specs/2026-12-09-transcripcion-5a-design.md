@@ -66,9 +66,15 @@ paid before 5a is read as it is and never paid again; its parts simply carry no 
 
 ### 4. Pasted YouTube transcript keeps its minutes (`lib/ingesta/limpiar-transcripcion-youtube.ts`)
 
-- New `partesDeTranscripcionDeYoutube(texto): Parte[]`: every clock line (M:SS or H:MM:SS, with or without the glued
-  spoken duration «0:000 segundos») opens a part at that second; the part's `hasta` is the next clock; the last part has
-  no `hasta`. Cards, sound labels and blank lines are removed as today. No speaker.
+- New `partesDeTranscripcionDeYoutube(texto): Parte[]`. A clock is a line that is only M:SS or H:MM:SS, or one glued
+  to its spoken duration («0:000 segundos»); a clock lower than the last one read is not a clock and stays as speech.
+  Subtitle lines are grouped into stanzas like Scribe's segments (`finDeOracion`, shared in `lib/dominio/oraciones.ts`):
+  a stanza closes at a sentence end, or before a clock 30 s or more after its first one. A stanza's `segundo` is its
+  first clock and its `hasta` the next stanza's first clock; the last stanza has no `hasta`. So a sentence split over
+  several subtitle lines stays in one part and a quote crossing those lines is found. Cards, sound labels and blank
+  lines are removed as today. Text before the first clock is a part without location. No speaker.
+- A pasted text that leaves no part (only clocks, cards or sound labels) fails with «No encontré texto en el archivo.»,
+  as before 5a.
 - When the text has no clock at all, it returns one part with today's cleaned text and no location, exactly as today.
 - `procesar.ts` uses it for pasted YouTube text instead of `limpiarTranscripcionDeYoutube` + `extraerTexto`.
 
@@ -86,8 +92,7 @@ paid before 5a is read as it is and never paid again; its parts simply carry no 
 ## Errors and edge cases
 
 - Scribe answers without `speaker_id` (diarization off on their side): segments get `hablante: null`, nothing fails.
-- A pasted transcript with clocks out of order: parts keep the given order; `hasta` is only set when the next clock is
-  greater, otherwise absent.
+- A pasted transcript with a clock lower than the one before: that clock is read as speech, so parts stay in order.
 - Price saved as 0 or over 5: rejected by the schema and the check, with «El precio tiene que estar entre US$ 0,01 y
   US$ 5 por hora.»
 
