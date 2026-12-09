@@ -276,7 +276,7 @@ describe("link de YouTube", () => {
     expect((await ficha(id))?.fuente.enlace).toBe(url)
   })
 
-  it("feeds the cleaned transcript, without timestamps or info cards, to the material", async () => {
+  it("feeds the cleaned transcript, with its minutes and without info cards, to the material", async () => {
     const almacen = almacenEnMemoria()
     simularClaude({ idioma: "es" })
     const id = await crearMaterial(almacen, {
@@ -290,8 +290,32 @@ describe("link de YouTube", () => {
     await procesarMaterial(await deps(almacen), id)
 
     const original = texto(almacen, id, "texto-original.txt")
-    expect(original).toContain("El deseo cambia con el tiempo y con la pareja")
-    expect(original).not.toMatch(/segundos|Stanford|más|\[/)
+    // Change 5a: each clock opens a part, so the text keeps the minute of every stretch.
+    expect(original).toBe("[0:00 habla] El deseo cambia\n[0:05 habla] con el tiempo\n[1:10 habla] y con la pareja")
+    expect(original).not.toMatch(/segundos|Stanford|más|\[música\]/)
+  })
+
+  it("keeps the minute of each stretch of a pasted transcript in its claims", async () => {
+    const almacen = almacenEnMemoria()
+    simularClaude({ idioma: "es" })
+    const id = await crearMaterial(almacen, {
+      tipo: "link",
+      origen_url: "https://www.youtube.com/watch?v=abc123",
+      texto_pegado: "0:00\nLa ansiedad es una alarma.\n0:15\nSe calibra.",
+    })
+
+    await procesarMaterial(await deps(almacen), id)
+
+    const { rows } = await pool.query<{ ubicacion: { segundo?: number; pista?: string } }>(
+      "select ubicacion from public.afirmaciones where material_id = $1",
+      [id],
+    )
+    expect(rows.length).toBeGreaterThan(0)
+    for (const { ubicacion } of rows) {
+      expect(ubicacion.pista).toBe("voz")
+      expect([0, 15]).toContain(ubicacion.segundo)
+    }
+    expect((await material(id)).estado).toBe("listo")
   })
 
   it("does not clean pasted text that is not a YouTube transcript", async () => {
