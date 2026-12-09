@@ -16,10 +16,10 @@ const RECHAZO = "El precio tiene que estar entre US$ 0,01 y US$ 5 por hora."
 
 const conComa = (valor: number) => valor.toFixed(2).replace(".", ",")
 
-/** «0,25», «0.25» or «0,3»: null when it is not a number. */
+/** «0,25», «0.25», «,25» or «0,3»: null when it is not a number. */
 function leerPrecio(texto: string): number | null {
   const limpio = texto.trim().replace(",", ".")
-  if (!/^\d+(\.\d+)?$/.test(limpio)) return null
+  if (!/^(\d+(\.\d+)?|\.\d+)$/.test(limpio)) return null
   return Number(limpio)
 }
 
@@ -35,8 +35,10 @@ export function PrecioDeTranscripcion({ inicial, guardar }: { inicial: number; g
   const confirmado = useRef(inicial)
   // What was last sent, so Enter followed by leaving the field saves once.
   const enviado = useRef(inicial)
-  // Each save is numbered: an answer to an older one never overrides what a newer one did.
+  // Each save is numbered: an answer to an older one never overrides what a newer one did on screen.
   const vez = useRef(0)
+  // The newest save the server accepted, so an older acceptance arriving late does not move `confirmado` back.
+  const vezConfirmada = useRef(0)
   const cerrarMensaje = useCallback(() => setMensaje(null), [])
 
   function enviar(valor: number, ofrecerDeshacer: boolean) {
@@ -46,6 +48,12 @@ export function PrecioDeTranscripcion({ inicial, guardar }: { inicial: number; g
     setTexto(conComa(valor))
     empezar(async () => {
       const resultado = await guardar({ campo: "transcripcion", valor })
+      // What the server stored counts even when a newer save is still on its way: if that one fails, the field goes
+      // back to this value, not to an older one.
+      if (resultado.ok && esta > vezConfirmada.current) {
+        vezConfirmada.current = esta
+        confirmado.current = valor
+      }
       if (esta !== vez.current) return
       if (!resultado.ok) {
         setError(resultado.error)
@@ -53,7 +61,6 @@ export function PrecioDeTranscripcion({ inicial, guardar }: { inicial: number; g
         setTexto(conComa(confirmado.current))
         return
       }
-      confirmado.current = valor
       const anterior = resultado.anterior
       if (!ofrecerDeshacer) return
       setMensaje({
@@ -91,6 +98,7 @@ export function PrecioDeTranscripcion({ inicial, guardar }: { inicial: number; g
           autoComplete="off"
           value={texto}
           aria-describedby={error ? ID_DEL_ERROR : undefined}
+          aria-invalid={error !== null}
           onChange={(evento) => setTexto(evento.target.value)}
           onBlur={guardarLoEscrito}
           onKeyDown={(evento) => {

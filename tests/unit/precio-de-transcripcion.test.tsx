@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { PrecioDeTranscripcion } from "@/app/(app)/ajustes/presupuesto/precio-de-transcripcion"
 import type { CambioDeAjuste } from "@/lib/acciones/ajustes"
+import type { Resultado } from "@/lib/acciones/resultado"
 
 const ETIQUETA = "Transcribir audio, US$ por hora"
 const RECHAZO = "El precio tiene que estar entre US$ 0,01 y US$ 5 por hora."
@@ -67,5 +68,37 @@ describe("PrecioDeTranscripcion", () => {
     expect(await screen.findByText(RECHAZO)).toBeVisible()
     expect(guardar).not.toHaveBeenCalled()
     expect(campo).toHaveValue("0,22")
+  })
+
+  it("marks the field invalid while the refusal shows", async () => {
+    const guardar = vi.fn(async (_cambio: CambioDeAjuste) => ({ ok: false as const, error: RECHAZO }))
+    render(<PrecioDeTranscripcion inicial={0.22} guardar={guardar} />)
+    const campo = screen.getByLabelText(ETIQUETA)
+    expect(campo).toHaveAttribute("aria-invalid", "false")
+    escribir("9")
+    await screen.findByText(RECHAZO)
+    expect(campo).toHaveAttribute("aria-invalid", "true")
+  })
+
+  it.each([",25", ".25"])("reads %s as 0,25", (escrito) => {
+    const guardar = vi.fn(async (_cambio: CambioDeAjuste) => ({ ok: true as const, anterior: ANTERIOR }))
+    render(<PrecioDeTranscripcion inicial={0.22} guardar={guardar} />)
+    escribir(escrito)
+    expect(guardar).toHaveBeenCalledWith({ campo: "transcripcion", valor: 0.25 })
+  })
+
+  it("goes back to what an older save stored when a newer one fails after it", async () => {
+    type Respuesta = Resultado<{ anterior: CambioDeAjuste }>
+    const pendientes: ((r: Respuesta) => void)[] = []
+    const guardar = vi.fn((_cambio: CambioDeAjuste) => new Promise<Respuesta>((resolver) => pendientes.push(resolver)))
+    render(<PrecioDeTranscripcion inicial={0.22} guardar={guardar} />)
+
+    escribir("0,25")
+    const campo = escribir("0,30")
+    await act(async () => pendientes[0]?.({ ok: true, anterior: ANTERIOR }))
+    await act(async () => pendientes[1]?.({ ok: false, error: RECHAZO }))
+
+    expect(await screen.findByText(RECHAZO)).toBeVisible()
+    expect(campo).toHaveValue("0,25")
   })
 })
