@@ -1,0 +1,96 @@
+import type { Parte } from "@/lib/ingesta/partes"
+
+export type RolDeVoz = "expositor" | "moderador" | "publico" | "coni"
+export type Certeza = "alta" | "media" | "baja"
+
+/** What Claude says about one speaker of a material (change 5b-2). */
+export interface VozPropuesta {
+  /** The transcription provider's speaker id. */
+  etiqueta: string
+  rol: RolDeVoz
+  nombre: string | null
+  /** Where the speaker was introduced, and its second. */
+  frase: string | null
+  fraseSegundo: number | null
+  certeza: Certeza
+  /** An author from the list Claude was given, when it is the same person. */
+  autorExistente: string | null
+}
+
+export type AutorDeVoz = { id: string } | { crear: string } | null
+
+export interface VozAsignada {
+  etiqueta: string
+  rol: RolDeVoz
+  nombrePropuesto: string
+  frase: string | null
+  fraseSegundo: number | null
+  certeza: Certeza
+  estado: "propuesta" | "confirmada"
+  autor: AutorDeVoz
+}
+
+export interface ContextoDeVoces {
+  coniId: string
+  /** The event's name (change 5b-1), or null. */
+  evento: string | null
+  /** Speakers in order of first appearance. */
+  ordenDeAparicion: readonly string[]
+}
+
+const NOMBRE_DE_CONI = "Constanza del Rosario"
+
+/**
+ * Which voices are settled without Coni: hers, the audience, and a sure voice with a name. Everything else waits for
+ * her as a proposal. Voices come back in order of first appearance; one missing from the order goes last.
+ */
+export function asignarVoces(propuestas: readonly VozPropuesta[], contexto: ContextoDeVoces): VozAsignada[] {
+  const posicion = (etiqueta: string) => {
+    const indice = contexto.ordenDeAparicion.indexOf(etiqueta)
+    return indice === -1 ? contexto.ordenDeAparicion.length : indice
+  }
+  const ordenadas = propuestas
+    .map((voz, indice) => ({ voz, indice }))
+    .sort((a, b) => posicion(a.voz.etiqueta) - posicion(b.voz.etiqueta) || a.indice - b.indice)
+    .map(({ voz }) => voz)
+  const deDonde = contexto.evento ?? "este material"
+  let expositores = 0
+  return ordenadas.map((voz) => {
+    if (voz.rol === "expositor") expositores += 1
+    const base = {
+      etiqueta: voz.etiqueta,
+      rol: voz.rol,
+      frase: voz.frase,
+      fraseSegundo: voz.fraseSegundo,
+      certeza: voz.certeza,
+    }
+    if (voz.rol === "coni") {
+      return {
+        ...base,
+        nombrePropuesto: voz.nombre ?? NOMBRE_DE_CONI,
+        estado: "confirmada",
+        autor: { id: contexto.coniId },
+      }
+    }
+    // The audience never gets a name, even when Claude heard one.
+    if (voz.rol === "publico") return { ...base, nombrePropuesto: "Público", estado: "confirmada", autor: null }
+    const sinNombre = voz.rol === "moderador" ? `Moderador de ${deDonde}` : `Expositor ${expositores} de ${deDonde}`
+    const nombrePropuesto = voz.nombre ?? sinNombre
+    if (voz.certeza === "alta" && voz.autorExistente !== null) {
+      return { ...base, nombrePropuesto, estado: "confirmada", autor: { id: voz.autorExistente } }
+    }
+    if (voz.certeza === "alta" && voz.nombre !== null) {
+      return { ...base, nombrePropuesto, estado: "confirmada", autor: { crear: voz.nombre } }
+    }
+    return { ...base, nombrePropuesto, estado: "propuesta", autor: null }
+  })
+}
+
+/** Speakers of the voice track, each once, in order of first appearance. */
+export function hablantesDistintos(partes: readonly Parte[]): string[] {
+  const vistos = new Set<string>()
+  for (const { ubicacion } of partes) {
+    if ("hablante" in ubicacion && typeof ubicacion.hablante === "string") vistos.add(ubicacion.hablante)
+  }
+  return [...vistos]
+}
