@@ -42,10 +42,11 @@ const DIAS = [
   { numero: 7, etiqueta: "Dom" },
 ] as const
 
-// The cap, the limit and the switches live in Ajustes › Presupuesto, and «Mis tipos» in the Biblioteca; this editor never sends them.
+// The cap, the limit, the switches and the transcription price live in Ajustes › Presupuesto, and «Mis tipos» in the
+// Biblioteca; this editor never sends them.
 type CambioDelEditor = Exclude<
   CambioDeAjuste,
-  { campo: "tope" | "limite" | "motor_semanal" | "fusiones_nocturnas" | "tipos_de_gancho" }
+  { campo: "tope" | "limite" | "motor_semanal" | "fusiones_nocturnas" | "tipos_de_gancho" | "transcripcion" }
 >
 
 function aplicar(valores: AjustesEditables, cambio: CambioDeAjuste): AjustesEditables {
@@ -67,6 +68,7 @@ function aplicar(valores: AjustesEditables, cambio: CambioDeAjuste): AjustesEdit
     case "motor_semanal":
     case "fusiones_nocturnas":
     case "tipos_de_gancho":
+    case "transcripcion":
       return valores
   }
 }

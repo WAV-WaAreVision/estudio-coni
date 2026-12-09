@@ -261,6 +261,7 @@ export type Database = {
           tipos_de_gancho_preferidos: string[]
           tope_mensual_usd: number
           ultima_red: string | null
+          usd_por_hora_transcripcion: number
           zona: string
         }
         Insert: {
@@ -290,6 +291,7 @@ export type Database = {
           tipos_de_gancho_preferidos?: string[]
           tope_mensual_usd?: number
           ultima_red?: string | null
+          usd_por_hora_transcripcion?: number
           zona?: string
         }
         Update: {
@@ -319,6 +321,7 @@ export type Database = {
           tipos_de_gancho_preferidos?: string[]
           tope_mensual_usd?: number
           ultima_red?: string | null
+          usd_por_hora_transcripcion?: number
           zona?: string
         }
         Relationships: []
