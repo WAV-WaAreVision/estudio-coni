@@ -29,3 +29,25 @@ export function esPodcast(direccion: string): boolean {
   const host = anfitrion(direccion)
   return host !== null && ANFITRIONES_DE_PODCAST.has(host)
 }
+
+const ID_DE_VIDEO = /^[A-Za-z0-9_-]{11}$/
+const RUTAS_CON_ID = new Set(["shorts", "embed", "live"])
+
+/**
+ * The 11-character id of a YouTube video link (`watch?v=`, `youtu.be/`, `shorts/`, `embed/`, `live/`), or null for
+ * anything else: a channel, a playlist, a link without a video.
+ */
+export function idDeVideo(direccion: string): string | null {
+  if (!esYoutube(direccion)) return null
+  const url = new URL(direccion.trim())
+  const partes = url.pathname.split("/").filter((parte) => parte !== "")
+  const candidato =
+    url.hostname.toLowerCase() === "youtu.be"
+      ? partes[0]
+      : partes[0] === "watch"
+        ? url.searchParams.get("v")
+        : partes[0] !== undefined && RUTAS_CON_ID.has(partes[0])
+          ? partes[1]
+          : null
+  return candidato && ID_DE_VIDEO.test(candidato) ? candidato : null
+}
