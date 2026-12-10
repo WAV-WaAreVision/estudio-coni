@@ -70,13 +70,18 @@ export function faltante(gaps: readonly Hueco[], segundos: number): number {
   return gaps.reduce((suma, h) => suma + (h.hasta - h.desde), 0) / segundos
 }
 
-/** The window that asks again for a gap: 30 s of context on each side, within the video. */
-export function ventanaDeHueco(h: Hueco, segundos: number, numero: number): Ventana {
-  return {
-    numero,
-    desde: Math.max(0, h.desde - RELLENO_DEL_HUECO_SEGUNDOS),
-    hasta: Math.min(segundos, h.hasta + RELLENO_DEL_HUECO_SEGUNDOS),
-  }
+/**
+ * The windows that ask again for a gap: 30 s of context on each side, within the video, split like `ventanasDe` when
+ * longer than 20 minutes. Numbered from `primerNumero`.
+ */
+export function ventanasDeHueco(h: Hueco, segundos: number, primerNumero: number): Ventana[] {
+  const desde = Math.max(0, h.desde - RELLENO_DEL_HUECO_SEGUNDOS)
+  const hasta = Math.min(segundos, h.hasta + RELLENO_DEL_HUECO_SEGUNDOS)
+  return ventanasDe(hasta - desde).map((v) => ({
+    numero: primerNumero + v.numero - 1,
+    desde: desde + v.desde,
+    hasta: desde + v.hasta,
+  }))
 }
 
 /** Adds what a gap's window heard inside the gap; its padding was context, already covered by the neighbours. */

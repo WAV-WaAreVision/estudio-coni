@@ -12,8 +12,8 @@ import {
   unirHueco,
   unirVentanas,
   type Ventana,
-  ventanaDeHueco,
   ventanasDe,
+  ventanasDeHueco,
 } from "@/lib/ingesta/gemini-tramos"
 import { Parte } from "@/lib/ingesta/partes"
 
@@ -141,14 +141,22 @@ describe("faltante", () => {
   })
 })
 
-describe("ventanaDeHueco", () => {
+describe("ventanasDeHueco", () => {
   it("pads the gap 30 s on each side", () => {
-    expect(ventanaDeHueco({ desde: 2490, hasta: 2690 }, 5378, 6)).toEqual({ numero: 6, desde: 2460, hasta: 2720 })
+    expect(ventanasDeHueco({ desde: 2490, hasta: 2690 }, 5378, 6)).toEqual([{ numero: 6, desde: 2460, hasta: 2720 }])
   })
 
   it("clips the padding to the start and the end of the video", () => {
-    expect(ventanaDeHueco({ desde: 10, hasta: 200 }, 5378, 6)).toEqual({ numero: 6, desde: 0, hasta: 230 })
-    expect(ventanaDeHueco({ desde: 5200, hasta: 5378 }, 5378, 7)).toEqual({ numero: 7, desde: 5170, hasta: 5378 })
+    expect(ventanasDeHueco({ desde: 10, hasta: 200 }, 5378, 6)).toEqual([{ numero: 6, desde: 0, hasta: 230 }])
+    expect(ventanasDeHueco({ desde: 5200, hasta: 5378 }, 5378, 7)).toEqual([{ numero: 7, desde: 5170, hasta: 5378 }])
+  })
+
+  it("splits a gap longer than 20 minutes into overlapping windows of at most 20 minutes", () => {
+    expect(ventanasDeHueco({ desde: 1000, hasta: 3500 }, 10_800, 11)).toEqual([
+      { numero: 11, desde: 970, hasta: 2170 },
+      { numero: 12, desde: 2110, hasta: 3310 },
+      { numero: 13, desde: 3250, hasta: 3530 },
+    ])
   })
 })
 
