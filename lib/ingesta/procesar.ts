@@ -53,7 +53,7 @@ import {
 } from "@/lib/proveedores/anthropic"
 import type { Notificador } from "@/lib/proveedores/avisos"
 import { estimarCostoTranscripcion, transcribir } from "@/lib/proveedores/elevenlabs"
-import { estimarGemini } from "@/lib/proveedores/gemini"
+import { estimarGemini, RechazoDeVideoDeGemini } from "@/lib/proveedores/gemini"
 import { leerVideo, MOTIVO_ENLACE_NO_RECONOCIDO } from "@/lib/proveedores/youtube"
 import type { Database } from "@/lib/supabase/database.types"
 
@@ -725,6 +725,10 @@ export async function procesarMaterial(deps: DepsProcesar, materialId: string): 
     const motivo = motivoDefinitivo(error)
     if (motivo === null) throw error
     await marcarFallido(deps.db, materialId, motivo)
+    // Coni reads that Gemini could not read the video; WAV gets what the API said, to tell a video from a bug of ours.
+    if (error instanceof RechazoDeVideoDeGemini) {
+      await deps.avisos.aWav("Gemini rechazó un video", [`Material: ${materialId}`, error.detalle].join("\n"))
+    }
     return { resultado: "fallido", motivo }
   }
 }

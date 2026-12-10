@@ -5,11 +5,15 @@ import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
 import { MaterialNoProcesable } from "@/lib/ingesta/falla-material"
 import {
+  cobroDeFallaDeGemini,
   costoGemini,
   estimarGemini,
   MODELO_GEMINI,
   pedidoDeVentana,
   precioGemini,
+  RechazoDeVideoDeGemini,
+  RespuestaInservibleDeGemini,
+  SinRespuestaDeGemini,
   transcribirVentana,
 } from "@/lib/proveedores/gemini"
 import { servidor } from "../msw"
@@ -185,23 +189,40 @@ describe("transcribirVentana", () => {
     ],
     ["a negative time", JSON.stringify({ segmentos: [{ ...SEGMENTOS[0], inicio: -3 }] })],
     ["a missing speaker", JSON.stringify({ segmentos: [{ inicio: 1, fin: 2, texto: "x" }] })],
-  ])("leaves %s to the retries", async (_caso, texto) => {
+  ])("reports %s as an answer Gemini billed, with its usage", async (_caso, texto) => {
     responder(respuesta(texto))
     const error = await transcribir().catch((e: unknown) => e)
-    expect(error).toBeInstanceOf(Error)
-    expect(error).not.toBeInstanceOf(FallaDeConfiguracion)
+    expect(error).toBeInstanceOf(RespuestaInservibleDeGemini)
+    expect((error as RespuestaInservibleDeGemini).uso).toEqual({ entrada: 120_000, salida: 10_000 })
     expect(error).not.toBeInstanceOf(MaterialNoProcesable)
     expect(error).not.toBeInstanceOf(PausaDeProveedor)
   })
 
-  it("leaves a cut answer (out of tokens) to the retries", async () => {
+  it("reports a cut answer (out of tokens) as billed, even when its text happens to parse", async () => {
     responder({
-      ...respuesta('{"segmentos": [{"inicio": 1'),
-      candidates: [{ content: { parts: [{ text: '{"seg' }] }, finishReason: "MAX_TOKENS" }],
+      ...respuesta(""),
+      candidates: [{ content: { parts: [{ text: '{"segmentos": []}' }] }, finishReason: "MAX_TOKENS" }],
     })
     const error = await transcribir().catch((e: unknown) => e)
-    expect(error).toBeInstanceOf(Error)
-    expect(error).not.toBeInstanceOf(MaterialNoProcesable)
+    expect(error).toBeInstanceOf(RespuestaInservibleDeGemini)
+    expect((error as Error).message).toMatch(/MAX_TOKENS/)
+  })
+
+  it("reports an answer of an unexpected shape as billed, with no usage when it cannot be read", async () => {
+    responder({ candidates: "no" })
+    const error = await transcribir().catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(RespuestaInservibleDeGemini)
+    expect((error as RespuestaInservibleDeGemini).uso).toBeNull()
+  })
+
+  it("marks a timeout as possibly billed and a refused connection as not", async () => {
+    servidor.use(http.post(URL_GEMINI, () => HttpResponse.error()))
+    const caida = await transcribir().catch((e: unknown) => e)
+    expect(caida).toBeInstanceOf(SinRespuestaDeGemini)
+    expect((caida as SinRespuestaDeGemini).quizaCobrada).toBe(false)
+    const timeout = SinRespuestaDeGemini.desde(new DOMException("timed out", "TimeoutError"))
+    expect(timeout.quizaCobrada).toBe(true)
+    expect(timeout.message).toBe("No pude conectar con Gemini.")
   })
 
   it.each([
@@ -240,7 +261,14 @@ describe("transcribirVentana", () => {
       undefined,
       "cuota",
     ],
-    ["billing not enabled", 400, "FAILED_PRECONDITION", "Please enable billing on your project.", undefined, "pago"],
+    [
+      "billing not enabled",
+      400,
+      "FAILED_PRECONDITION",
+      "Gemini API free tier is not available in your country. Please enable billing on your project.",
+      undefined,
+      "pago",
+    ],
     [
       "an invalid key",
       400,
@@ -250,7 +278,15 @@ describe("transcribirVentana", () => {
       "llave",
     ],
     ["an expired key", 401, "UNAUTHENTICATED", "API key expired.", undefined, "llave"],
-    ["a key without permission", 403, "PERMISSION_DENIED", "Permission denied.", undefined, "llave"],
+    [
+      "a key blocked for the service",
+      403,
+      "PERMISSION_DENIED",
+      "Requests to this API are blocked.",
+      "API_KEY_SERVICE_BLOCKED",
+      "llave",
+    ],
+    ["a key without permission", 403, "PERMISSION_DENIED", "The API key does not have permission.", undefined, "llave"],
   ] as const)("pauses Google on %s", async (_caso, estado, status, mensaje, razon, motivo) => {
     responder(errorDeGoogle(estado, status, mensaje, razon), estado)
     const error = await transcribir().catch((e: unknown) => e)
@@ -261,14 +297,31 @@ describe("transcribirVentana", () => {
 
   it.each([
     [400, "INVALID_ARGUMENT", "Request contains an invalid argument."],
-    [404, "NOT_FOUND", "models/gemini-3.8-flash is not found."],
-  ])("hands any other refusal (HTTP %i %s) to WAV", async (estado, status, mensaje) => {
-    responder(errorDeGoogle(estado, status, mensaje), estado)
-    const error = await transcribir().catch((e: unknown) => e)
-    expect(error).toBeInstanceOf(FallaDeConfiguracion)
-    expect(error).not.toBeInstanceOf(PausaDeProveedor)
-    expect((error as Error).message).not.toContain(LLAVE)
-  })
+    [403, "PERMISSION_DENIED", "This video is age restricted."],
+    [400, "FAILED_PRECONDITION", "User location is not supported for the API use."],
+  ])(
+    "fails only the material on a refusal about the video (HTTP %i %s), keeping the detail for WAV",
+    async (estado, status, mensaje) => {
+      responder(errorDeGoogle(estado, status, mensaje), estado)
+      const error = await transcribir().catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(RechazoDeVideoDeGemini)
+      expect(error).toBeInstanceOf(MaterialNoProcesable)
+      expect((error as Error).message).toBe("Gemini no pudo leer este video. Pega la transcripción.")
+      expect((error as RechazoDeVideoDeGemini).detalle).toContain(`HTTP ${estado} ${status}: ${mensaje}`)
+      expect((error as RechazoDeVideoDeGemini).detalle).not.toContain(LLAVE)
+    },
+  )
+
+  it.each([[404, "NOT_FOUND", "models/gemini-3.8-flash is not found."]])(
+    "hands any other refusal (HTTP %i %s) to WAV",
+    async (estado, status, mensaje) => {
+      responder(errorDeGoogle(estado, status, mensaje), estado)
+      const error = await transcribir().catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(FallaDeConfiguracion)
+      expect(error).not.toBeInstanceOf(PausaDeProveedor)
+      expect((error as Error).message).not.toContain(LLAVE)
+    },
+  )
 })
 
 describe("a request Gemini does not accept", () => {
@@ -293,8 +346,8 @@ describe("a request Gemini does not accept", () => {
       400,
     )
     const error = await transcribir().catch((e: unknown) => e)
-    expect(error).toBeInstanceOf(FallaDeConfiguracion)
-    const mensaje = (error as Error).message
+    expect(error).toBeInstanceOf(RechazoDeVideoDeGemini)
+    const mensaje = (error as RechazoDeVideoDeGemini).detalle
     expect(mensaje).toContain("HTTP 400 INVALID_ARGUMENT")
     expect(mensaje).toContain("Unknown name \"thinkingLevel\" at 'generation_config.thinking_config'")
     expect(mensaje).toContain('generation_config.thinking_config: Unknown name "thinkingLevel"')
@@ -347,5 +400,23 @@ describe("estimarGemini", () => {
     const despues = estimarGemini(5378, enero)
     expect(despues).toBeGreaterThanOrEqual(2 * antes - 0.01)
     expect(despues).toBeLessThanOrEqual(2 * antes + 0.01)
+  })
+})
+
+describe("cobroDeFallaDeGemini", () => {
+  const fecha = new Date("2026-12-20T12:00:00Z")
+
+  it("charges what an unusable answer used, or the reservation when it does not say", () => {
+    const uso = { entrada: 100_000, salida: 8500 }
+    expect(cobroDeFallaDeGemini(new RespuestaInservibleDeGemini("x", uso), 0.5, fecha)).toBe(costoGemini(uso, fecha))
+    expect(cobroDeFallaDeGemini(new RespuestaInservibleDeGemini("x", null), 0.5, fecha)).toBe(0.5)
+  })
+
+  it("keeps the reservation for a timeout and charges nothing for a refused connection or a refusal", () => {
+    expect(cobroDeFallaDeGemini(SinRespuestaDeGemini.desde(new DOMException("x", "TimeoutError")), 0.5, fecha)).toBe(
+      0.5,
+    )
+    expect(cobroDeFallaDeGemini(SinRespuestaDeGemini.desde(new TypeError("fetch failed")), 0.5, fecha)).toBe(0)
+    expect(cobroDeFallaDeGemini(new Error("HTTP 503"), 0.5, fecha)).toBe(0)
   })
 })

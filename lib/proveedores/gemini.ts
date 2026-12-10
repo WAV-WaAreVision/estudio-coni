@@ -21,6 +21,57 @@ const ESPERA_MS = 600_000
 const ESPERA_CHEQUEO_MS = 15_000
 
 export const MOTIVO_SIN_TRANSCRIPCION = "Gemini no pudo transcribir este video. Pega la transcripción."
+export const MOTIVO_VIDEO_RECHAZADO = "Gemini no pudo leer este video. Pega la transcripción."
+
+/**
+ * Gemini answered HTTP 200, so the request was billed, but the answer cannot be used: not JSON, cut at MAX_TOKENS,
+ * segments out of schema or an unexpected shape. `uso` is null when the answer does not even say what it used.
+ * Asking again would most likely pay for the same answer, so the run is not retried on its own.
+ */
+export class RespuestaInservibleDeGemini extends Error {
+  constructor(
+    mensaje: string,
+    readonly uso: UsoDeGemini | null,
+    opciones?: { cause?: unknown },
+  ) {
+    super(mensaje, opciones)
+    this.name = "RespuestaInservibleDeGemini"
+  }
+}
+
+/**
+ * No answer came back. A timeout or an abort may still have been answered, and billed, after we stopped waiting; a
+ * refused connection was not. Either way the run is retried.
+ */
+export class SinRespuestaDeGemini extends Error {
+  constructor(
+    readonly quizaCobrada: boolean,
+    causa: string | undefined,
+  ) {
+    super("No pude conectar con Gemini.", { cause: causa })
+    this.name = "SinRespuestaDeGemini"
+  }
+
+  /** The cause keeps only its name: the error may carry the request headers, with the key. */
+  static desde(error: unknown): SinRespuestaDeGemini {
+    const nombre = error instanceof Error ? error.name : undefined
+    return new SinRespuestaDeGemini(nombre === "TimeoutError" || nombre === "AbortError", nombre)
+  }
+}
+
+/**
+ * Gemini refused this video (age or region restricted, an argument it does not take for it, a location it does not
+ * serve): the material fails with Coni's text and WAV gets `detalle`, the API's full answer.
+ */
+export class RechazoDeVideoDeGemini extends MaterialNoProcesable {
+  constructor(
+    readonly detalle: string,
+    readonly http: number,
+  ) {
+    super(MOTIVO_VIDEO_RECHAZADO)
+    this.name = "RechazoDeVideoDeGemini"
+  }
+}
 
 // Estimate (worst case). Low media resolution is about 100 tokens per second of video (70 per frame at 1 fps plus 25
 // of audio, per the docs); the instructions and known voices about 1500 per request. Output: speech is about 4 tokens
@@ -48,6 +99,17 @@ export function precioGemini(fecha: Date): { entradaPorMillon: number; salidaPor
 export function costoGemini(uso: UsoDeGemini, fecha: Date): number {
   const precio = precioGemini(fecha)
   return (uso.entrada * precio.entradaPorMillon + uso.salida * precio.salidaPorMillon) / 1_000_000
+}
+
+/**
+ * What a failed window was billed. An answer Gemini sent and nobody can use costs what it says it used (the reservation
+ * when it does not say); a timeout keeps the reservation, since it may have been answered and billed after we stopped
+ * waiting; anything else (a refusal, a 5xx, a refused connection) was not billed.
+ */
+export function cobroDeFallaDeGemini(error: unknown, reservadoUsd: number, fecha: Date): number {
+  if (error instanceof RespuestaInservibleDeGemini) return error.uso ? costoGemini(error.uso, fecha) : reservadoUsd
+  if (error instanceof SinRespuestaDeGemini && error.quizaCobrada) return reservadoUsd
+  return 0
 }
 
 const PASO_DE_VENTANA = SEGUNDOS_POR_VENTANA - SOLAPE_SEGUNDOS
@@ -222,22 +284,29 @@ function leerError(cuerpo: string): { status: string | null; razon: string | nul
   }
 }
 
+/** Reasons and messages that blame the key itself: only these pause Google for its key. */
+const esDeLaLlave = (razon: string | null, mensaje: string | null) =>
+  (razon !== null && (razon.startsWith("API_KEY_") || razon === "SERVICE_DISABLED")) || /api key/i.test(mensaje ?? "")
+
 /**
  * https://ai.google.dev/gemini-api/docs/generate-content/api-errors: 402 is depleted prepay credit (quota); a 400
- * FAILED_PRECONDITION is billing not enabled (payment); a refused key (400 API_KEY_INVALID, 401, 403) pauses Google
- * like the other providers' keys. 429, 408 and 5xx pass with time; any other 4xx is for WAV.
+ * FAILED_PRECONDITION about billing is payment; 401, or a 400/403 that blames the key, pauses Google like the other
+ * providers' keys. Any other 400 or 403 is about this video (age or region, an argument it does not take, a location
+ * it does not serve): only the material fails. 429, 408 and 5xx pass with time; any other 4xx is for WAV. The
+ * staging paid test confirms this split (TRASPASO, change 5c).
  */
 function errorDeRespuesta(estado: number, cuerpoCrudo: string, llave: string): Error {
   const cuerpo = sinLlave(cuerpoCrudo, llave)
   const { status, razon, mensaje } = leerError(cuerpo)
   const detalle = `Gemini respondió HTTP ${estado}${status ? ` ${status}` : ""}: ${(mensaje ?? cuerpo).slice(0, 380) || "sin detalle"}`
   if (estado === 402) return new PausaDeProveedor("google", "cuota", detalle, estado)
-  if (estado === 400 && status === "FAILED_PRECONDITION") return new PausaDeProveedor("google", "pago", detalle, estado)
-  const llaveRechazada =
-    estado === 401 ||
-    estado === 403 ||
-    (estado === 400 && (razon === "API_KEY_INVALID" || /api key not valid/i.test(mensaje ?? "")))
-  if (llaveRechazada) return new PausaDeProveedor("google", "llave", detalle, estado)
+  if (estado === 400 && status === "FAILED_PRECONDITION" && /billing/i.test(mensaje ?? cuerpo)) {
+    return new PausaDeProveedor("google", "pago", detalle, estado)
+  }
+  if (estado === 401 || ((estado === 400 || estado === 403) && esDeLaLlave(razon, mensaje))) {
+    return new PausaDeProveedor("google", "llave", detalle, estado)
+  }
+  if (estado === 400 || estado === 403) return new RechazoDeVideoDeGemini(detalle, estado)
   if (estado === 408 || estado === 429 || estado >= 500) return new Error(detalle)
   return new FallaDeConfiguracion(detalle)
 }
@@ -252,15 +321,15 @@ async function pedir(llave: string, cuerpo: unknown, esperaMs: number): Promise<
       signal: AbortSignal.timeout(esperaMs),
     })
   } catch (error) {
-    // Network drops and timeouts are plain errors on purpose: they are retried. The cause keeps only its name, since
-    // the error may carry the request headers.
-    throw new Error("No pude conectar con Gemini.", { cause: error instanceof Error ? error.name : undefined })
+    throw SinRespuestaDeGemini.desde(error)
   }
   if (!respuesta.ok) throw errorDeRespuesta(respuesta.status, await respuesta.text(), llave)
   try {
     return await respuesta.json()
   } catch (error) {
-    if (error instanceof SyntaxError) throw new Error("Gemini devolvió una respuesta ilegible.", { cause: error })
+    if (error instanceof SyntaxError) {
+      throw new RespuestaInservibleDeGemini("Gemini devolvió una respuesta ilegible.", null, { cause: error })
+    }
     throw error
   }
 }
@@ -275,13 +344,18 @@ export async function transcribirVentana(
   deps: { llave: string },
   entrada: EntradaDeVentana,
 ): Promise<{ segmentos: Segmento[]; uso: UsoDeGemini }> {
-  const leida = Respuesta.safeParse(await pedir(deps.llave, pedidoDeVentana(entrada), ESPERA_MS))
-  if (!leida.success)
-    throw new Error("Gemini devolvió una respuesta con un formato inesperado.", { cause: leida.error })
-  const { promptFeedback, candidates, usageMetadata } = leida.data
+  const crudo = await pedir(deps.llave, pedidoDeVentana(entrada), ESPERA_MS)
+  const uso = usoDe(crudo)
+  const inservible = (mensaje: string, causa?: unknown) =>
+    new RespuestaInservibleDeGemini(mensaje, uso, causa === undefined ? undefined : { cause: causa })
+  const leida = Respuesta.safeParse(crudo)
+  if (!leida.success) throw inservible("Gemini devolvió una respuesta con un formato inesperado.", leida.error)
+  const { promptFeedback, candidates } = leida.data
   const candidato = candidates?.[0]
   const bloqueo = promptFeedback?.blockReason ?? candidato?.finishReason
   if (bloqueo && RAZONES_DE_BLOQUEO.has(bloqueo)) throw new MaterialNoProcesable(MOTIVO_SIN_TRANSCRIPCION)
+  // A cut answer may still parse (an empty list closed early): it is never what was asked.
+  if (candidato?.finishReason === "MAX_TOKENS") throw inservible("Gemini cortó la transcripción (MAX_TOKENS).")
   const texto = (candidato?.content?.parts ?? [])
     .filter((parte) => parte.thought !== true)
     .map((parte) => parte.text ?? "")
@@ -291,32 +365,53 @@ export async function transcribirVentana(
     datos = JSON.parse(texto)
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error
-    throw new Error(`Gemini devolvió una transcripción que no es JSON (${candidato?.finishReason ?? "sin motivo"}).`, {
-      cause: error,
-    })
+    throw inservible(
+      `Gemini devolvió una transcripción que no es JSON (${candidato?.finishReason ?? "sin motivo"}).`,
+      error,
+    )
   }
   const transcripcion = Transcripcion.safeParse(datos)
-  if (!transcripcion.success) {
-    throw new Error("Gemini devolvió segmentos que no sirven.", { cause: transcripcion.error })
-  }
+  if (!transcripcion.success) throw inservible("Gemini devolvió segmentos que no sirven.", transcripcion.error)
   return {
     segmentos: transcripcion.data.segmentos.filter((s) => s.texto.trim() !== ""),
-    // Thinking is billed at the output price.
-    uso: {
-      entrada: usageMetadata.promptTokenCount,
-      salida: (usageMetadata.candidatesTokenCount ?? 0) + (usageMetadata.thoughtsTokenCount ?? 0),
-    },
+    uso: uso ?? { entrada: 0, salida: 0 },
   }
 }
 
-/** The pause check: one word of text with minimal thinking. Throws like `transcribirVentana` on a refusal. */
+const Uso = z.object({
+  usageMetadata: z.object({
+    promptTokenCount: z.number(),
+    candidatesTokenCount: z.number().optional(),
+    thoughtsTokenCount: z.number().optional(),
+  }),
+})
+
+/** What the answer says it used; thinking is billed at the output price. Null when it does not say. */
+function usoDe(crudo: unknown): UsoDeGemini | null {
+  const leido = Uso.safeParse(crudo)
+  if (!leido.success) return null
+  const { promptTokenCount, candidatesTokenCount, thoughtsTokenCount } = leido.data.usageMetadata
+  return { entrada: promptTokenCount, salida: (candidatesTokenCount ?? 0) + (thoughtsTokenCount ?? 0) }
+}
+
+/**
+ * The pause check: one word of text with minimal thinking. Throws like `transcribirVentana` on a refusal, except that
+ * with no video a 400 or 403 can only be about the key.
+ */
 export async function probarGemini(llave: string): Promise<void> {
-  await pedir(
-    llave,
-    {
-      contents: [{ role: "user", parts: [{ text: "ok" }] }],
-      generationConfig: { maxOutputTokens: 1, thinkingConfig: { thinkingLevel: "MINIMAL" } },
-    },
-    ESPERA_CHEQUEO_MS,
-  )
+  try {
+    await pedir(
+      llave,
+      {
+        contents: [{ role: "user", parts: [{ text: "ok" }] }],
+        generationConfig: { maxOutputTokens: 1, thinkingConfig: { thinkingLevel: "MINIMAL" } },
+      },
+      ESPERA_CHEQUEO_MS,
+    )
+  } catch (error) {
+    if (error instanceof RechazoDeVideoDeGemini) {
+      throw new PausaDeProveedor("google", "llave", error.detalle, error.http)
+    }
+    throw error
+  }
 }

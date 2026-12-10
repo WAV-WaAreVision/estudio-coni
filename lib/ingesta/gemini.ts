@@ -19,6 +19,7 @@ import {
 } from "@/lib/ingesta/gemini-tramos"
 import type { Parte, PistaDeHablante } from "@/lib/ingesta/partes"
 import {
+  cobroDeFallaDeGemini,
   costoGemini,
   estimarGemini,
   MODELO_GEMINI,
@@ -43,7 +44,6 @@ const TramoGuardado = z.object({ huella: z.string(), segmentos: z.array(Segmento
 interface Pedido {
   llave: string
   idVideo: string
-  fecha: Date
 }
 
 const archivoDeTramo = (material: string, numero: number, intento: 1 | 2) =>
@@ -74,18 +74,22 @@ async function intentoDeVentana(
   )
   const previo = await pagadoAntes(ctx, archivo, TramoGuardado)
   if (previo?.huella === huella) return { limite: false, segmentos: previo.segmentos }
+  // The price of the moment this window is paid: a long video may cross 2027-01-01 between two windows.
+  const fecha = new Date(ctx.deps.ahora())
+  const estimadoUsd = estimarGemini(ventana.hasta - ventana.desde, fecha)
   const pagado = await pagar(ctx, {
     archivo,
     proveedor: "google",
     paso: "transcripcion",
-    estimadoUsd: estimarGemini(ventana.hasta - ventana.desde, pedido.fecha),
+    estimadoUsd,
     llamar: async () => {
       const r = await transcribirVentana(
         { llave: pedido.llave },
         { idVideo: pedido.idVideo, ventana, vocesConocidas: voces },
       )
-      return { datos: { huella, segmentos: r.segmentos }, realUsd: costoGemini(r.uso, pedido.fecha) }
+      return { datos: { huella, segmentos: r.segmentos }, realUsd: costoGemini(r.uso, fecha) }
     },
+    cobroDeFalla: (error) => cobroDeFallaDeGemini(error, estimadoUsd, fecha),
   })
   return pagado.limite ? LIMITE : { limite: false, segmentos: pagado.datos.segmentos }
 }
@@ -131,7 +135,7 @@ export async function transcribirConGemini(
   ctx: Contexto,
   entrada: { llave: string; idVideo: string; segundos: number },
 ): Promise<Limite | { limite: false; partes: Parte[]; pistas: PistaDeHablante[] }> {
-  const pedido: Pedido = { llave: entrada.llave, idVideo: entrada.idVideo, fecha: new Date(ctx.deps.ahora()) }
+  const pedido: Pedido = { llave: entrada.llave, idVideo: entrada.idVideo }
   const ventanas = ventanasDe(entrada.segundos)
   const regulares = await ventanasEnOrden(ctx, pedido, ventanas, [])
   if (regulares.limite) return LIMITE

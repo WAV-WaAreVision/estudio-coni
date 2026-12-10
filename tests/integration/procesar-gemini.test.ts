@@ -4,7 +4,8 @@ import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import type { Segmento } from "@/lib/ingesta/gemini-tramos"
 import { estimarAntesDeGemini, procesarMaterial } from "@/lib/ingesta/procesar"
 import type { AlmacenEnMemoria } from "@/lib/proveedores/almacen"
-import { estimarGemini } from "@/lib/proveedores/gemini"
+import { notificadorEnMemoria } from "@/lib/proveedores/avisos"
+import { costoGemini, estimarGemini, RespuestaInservibleDeGemini } from "@/lib/proveedores/gemini"
 import { servidor } from "../msw"
 import { pool } from "./db"
 import { almacenEnMemoria, crearMaterial, deps, gastos, limpiar, material, simularClaude } from "./procesar-comun"
@@ -71,8 +72,17 @@ interface LlamadasGemini {
   textos: string[]
 }
 
-/** Gemini answers `responder(window, call number)`; a number answers that HTTP status instead. */
-function simularGemini(responder: (v: Ventana, n: number) => Segmento[] | number = (v) => turnos(v)): LlamadasGemini {
+const USO = { promptTokenCount: 100_000, candidatesTokenCount: 8000, thoughtsTokenCount: 500 }
+const USO_LEIDO = { entrada: 100_000, salida: 8500 }
+
+/**
+ * Gemini answers `responder(window, call number)`: segments, an HTTP status (number), or a raw 200 body (string).
+ * `alResponder` runs on every call, to move a fake clock.
+ */
+function simularGemini(
+  responder: (v: Ventana, n: number) => Segmento[] | number | { cuerpo: unknown; estado?: number } = (v) => turnos(v),
+  alResponder?: () => void,
+): LlamadasGemini {
   const llamadas: LlamadasGemini = { ventanas: [], textos: [] }
   servidor.use(
     http.post(URL_GEMINI, async ({ request }) => {
@@ -88,12 +98,14 @@ function simularGemini(responder: (v: Ventana, n: number) => Segmento[] | number
       llamadas.ventanas.push(v)
       llamadas.textos.push(partes[1]?.text ?? "")
       const r = responder(v, llamadas.ventanas.length)
+      alResponder?.()
       if (typeof r === "number") {
         return HttpResponse.json({ error: { code: r, status: "UNAVAILABLE", message: "ocupado" } }, { status: r })
       }
+      if (!Array.isArray(r)) return HttpResponse.json(r.cuerpo as Record<string, unknown>, { status: r.estado ?? 200 })
       return HttpResponse.json({
         candidates: [{ content: { parts: [{ text: JSON.stringify({ segmentos: r }) }] }, finishReason: "STOP" }],
-        usageMetadata: { promptTokenCount: 100_000, candidatesTokenCount: 8000, thoughtsTokenCount: 500 },
+        usageMetadata: USO,
       })
     }),
   )
@@ -279,7 +291,7 @@ describe("YouTube link without a pasted transcript (5c)", () => {
   it("shows the estimate from the real duration and the date's price before paying", async () => {
     const almacen = almacenEnMemoria()
     simularYoutube({ segundos: 5378 })
-    simularGemini(() => 400)
+    simularGemini(() => 404)
     const id = await link(almacen)
     const ahora = "2026-12-31T12:00:00.000Z"
 
@@ -289,6 +301,73 @@ describe("YouTube link without a pasted transcript (5c)", () => {
     expect(estimado).toBe(estimarAntesDeGemini(5378, "referente", new Date(ahora)))
     expect(estimado).toBeGreaterThan(estimarGemini(5378, new Date(ahora)))
     expect(estimarAntesDeGemini(5378, "referente", new Date("2027-01-01T12:00:00Z"))).toBeGreaterThan(estimado)
+  })
+})
+
+describe("what Gemini charges and refuses (5c)", () => {
+  it("records what Gemini billed for an answer nobody can use, and leaves the retry to Coni", async () => {
+    const almacen = almacenEnMemoria()
+    simularYoutube({ segundos: 600 })
+    simularGemini(() => ({
+      cuerpo: {
+        candidates: [{ content: { parts: [{ text: "{ segmentos: [" }] }, finishReason: "STOP" }],
+        usageMetadata: USO,
+      },
+    }))
+    const id = await link(almacen)
+    const ahora = "2026-12-20T12:00:00.000Z"
+
+    const error = await procesarMaterial(await deps(almacen, { ...LLAVES, ahora: () => ahora }), id).catch(
+      (e: unknown) => e,
+    )
+
+    expect(error).toBeInstanceOf(RespuestaInservibleDeGemini)
+    expect(await deGoogle(id)).toEqual([
+      expect.objectContaining({
+        estado: "confirmado",
+        real: Number(costoGemini(USO_LEIDO, new Date(ahora)).toFixed(4)),
+      }),
+    ])
+  })
+
+  it("fails only this material when Gemini refuses the video, and sends WAV the API's whole answer", async () => {
+    const almacen = almacenEnMemoria()
+    simularYoutube({ segundos: 600 })
+    simularGemini(() => ({
+      cuerpo: { error: { code: 403, status: "PERMISSION_DENIED", message: "This video is age restricted." } },
+      estado: 403,
+    }))
+    const avisos = notificadorEnMemoria()
+    const id = await link(almacen)
+
+    expect(await procesarMaterial(await deps(almacen, { ...LLAVES, avisos }), id)).toEqual({
+      resultado: "fallido",
+      motivo: "Gemini no pudo leer este video. Pega la transcripción.",
+    })
+    expect(avisos.aWavEnviados).toEqual([
+      expect.objectContaining({
+        detalle: expect.stringContaining("HTTP 403 PERMISSION_DENIED: This video is age restricted."),
+      }),
+    ])
+  })
+
+  it("prices each window at the moment it is paid, across the change of price on 2027-01-01", async () => {
+    const almacen = almacenEnMemoria()
+    simularYoutube({ segundos: 2340 })
+    simularClaude()
+    let reloj = Date.parse("2026-12-31T23:50:00.000Z")
+    simularGemini(undefined, () => {
+      reloj += 10 * 60 * 1000
+    })
+    const id = await link(almacen)
+
+    await procesarMaterial(await deps(almacen, { ...LLAVES, ahora: () => new Date(reloj).toISOString() }), id)
+
+    const redondeo = (usd: number) => Number(usd.toFixed(4))
+    expect((await deGoogle(id)).map((g) => g.real)).toEqual([
+      redondeo(costoGemini(USO_LEIDO, new Date("2026-12-31T23:50:00Z"))),
+      redondeo(costoGemini(USO_LEIDO, new Date("2027-01-01T00:00:00Z"))),
+    ])
   })
 })
 
