@@ -350,7 +350,10 @@ describe("long videos (5c)", () => {
     expect(await procesarMaterial(await corrida("run_a"), id)).toEqual({ resultado: "sigue" })
     expect(gemini.ventanas).toHaveLength(1)
     expect(seguidos).toEqual([`run_a:${id}`])
-    expect(await filaGemini(id)).toMatchObject({ estado: "procesando", corrida_id: null, corrida_desde: null })
+    // Released, with the time of the hand-off: if the new run never starts, the dead-run rescue finds it.
+    const soltado = await filaGemini(id)
+    expect(soltado).toMatchObject({ estado: "procesando", corrida_id: null })
+    expect(new Date(soltado?.corrida_desde ?? 0).getTime()).toBe(reloj)
 
     // The second run reuses window 1, pays window 2 and, past 15 minutes again, leaves the claims to a third one.
     expect(await procesarMaterial(await corrida("run_b"), id)).toEqual({ resultado: "sigue" })

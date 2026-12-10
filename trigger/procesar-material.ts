@@ -25,12 +25,13 @@ export const procesarMaterialTask = schemaTask({
 })
 
 /**
- * A long YouTube video goes on in a new run (change 5c). Global key per run: a retry of this run that asks again starts
- * no second one.
+ * A long material goes on in a new run (change 5c). Global key per run: a retry of this run that asks again starts no
+ * second one. A run still queued after an hour expires; the dead-run rescue (two hours after the hand-off) then offers
+ * Coni «Reintentar».
  */
 async function seguirEnOtraCorrida(materialId: string, corrida: string): Promise<void> {
   const idempotencyKey = await idempotencyKeys.create(claveProcesarMaterial(materialId, `sigue-${corrida}`), {
     scope: "global",
   })
-  await procesarMaterialTask.trigger({ materialId }, { idempotencyKey, idempotencyKeyTTL: "1d" })
+  await procesarMaterialTask.trigger({ materialId }, { idempotencyKey, idempotencyKeyTTL: "1d", ttl: "1h" })
 }

@@ -750,11 +750,12 @@ export async function procesarMaterial(deps: DepsProcesar, materialId: string): 
 /**
  * Releases this run's claim, then starts the next run: in that order, so the new run can take the material. If
  * starting it fails, the error goes up and Trigger.dev retries this run, which takes the free material again.
+ * `corrida_desde` keeps the time of the hand-off: if the new run never starts, the dead-run rescue finds it.
  */
 async function seguirEnOtraCorrida(deps: DepsProcesar, id: string): Promise<{ resultado: "sigue" }> {
   const { error } = await deps.db
     .from("materiales")
-    .update(LIBRE)
+    .update({ corrida_id: null, corrida_desde: deps.ahora() })
     .eq("id", id)
     .eq("estado", "procesando")
     .eq("corrida_id", deps.corrida)
