@@ -38,33 +38,42 @@ Paid steps go through `pagar` / `pagadoAntes` with a fingerprint per stored file
   «Ese video no es público. Pega la transcripción.». `unlisted` counts as not public (Gemini reads only public URLs). Whether the video can be embedded is not checked (2026-12-09).
 - Duration (ISO 8601) parsed to seconds; a live stream without duration fails with «Ese video todavía está en vivo.
   Pruébalo cuando termine.».
-- The estimate shown before processing uses the real duration: chunks × (input tokens per chunk + output) at the price of
-  the date (`precioGemini(fecha)`), plus the existing claim and voice steps.
+- The estimate shown before processing uses the real duration: the worst case of the rules (every window paid twice,
+  gaps up to 25 % of the duration with their padding paid twice) at the price of the date (`precioGemini(fecha)`), plus
+  the existing claim and voice steps. Each window is then priced at the moment it is paid.
+- Review amendments: a YouTube link with no video id and no pasted transcript is refused at upload («No reconozco ese
+  enlace de YouTube.»); a video longer than 4 hours fails before paying («Este video dura más de 4 horas. Pega la
+  transcripción o súbelo en partes.»).
 
 ### Transcription by chunks (Gemini `gemini-3.8-flash`)
 
 - Windows of 20 minutes with 1 minute of overlap (`[0,20]`, `[19,39]`, …), last one clipped to the duration. Each window
   is one paid request through `pagar` (`proveedor: "google"`, `paso: "transcripcion"`), stored as
   `materiales/<id>/gemini/tramo-NNN.json` with a fingerprint of (video id, window, model, prompt version, known voices
-  given). A retry after the 1800 s limit or a 503 continues from the first missing window and never pays twice.
+  given). A retry after a 503 continues from the first missing window and never pays twice. A run stops starting windows
+  20 minutes after it took the material (and once more before the claims): it releases the claim, starts a new
+  `procesar-material` run (global idempotency key per run) and ends as `sigue`; the new run reuses the windows paid.
 - Request: the YouTube URL as `file_data` with `video_metadata` start and end offsets, low media resolution, structured
   JSON output (`response_schema`): segments `{ inicio, fin, hablante, nombre, pista, texto }` (seconds, absolute to the
   video). Instructions in Spanish: transcribe every word, one segment per speaker turn of at most 30 s, use the person's
   name when shown on screen or introduced, otherwise «Hablante N», reuse the labels of the known voices given.
 - Known voices: each request after the first lists the voices found so far (label, name if any, one-line description),
   so labels stay the same across windows. This is the main risk: a voice split in two across windows ends as two voices
-  for Coni to confirm (5b-2 handles it), never a wrong merge.
+  for Coni to confirm (5b-2 handles it). Gemini may also reuse a label for a different person in another window: that
+  wrong merge 5b-2 cannot see; Coni can still change the voice's author.
 - Validation (Zod): times within the window (± 5 s), `inicio < fin`, non-empty text. A window whose times fall outside
   is requested again once (fresh fingerprint suffix), then fails the step.
-- Merge: segments sorted by `inicio`; in each overlap the later window's segments starting before the previous window's
-  last `fin` are dropped.
+- Merge: each overlap is cut at its middle (30 s before the earlier window ends): the earlier window keeps the segments
+  starting up to the cut, the later one those starting after it, so a turn cut short by a window's end comes whole from
+  the other window. A window that came back empty cuts nothing. A gap asked in several windows is joined the same way.
 
 ### Coverage check
 
 - Gaps: between consecutive segments, from 0 to the first, and from the last to the duration. A gap over 90 s is
-  requested once more as its own window (padded 30 s each side).
+  requested once more as its own window (padded 30 s each side). When the gaps already exceed 25 % of the duration the
+  material fails at once, without requesting them.
 - What is still missing after that does not fail the material: it is saved as `materiales.minutos_faltantes jsonb`
-  (`[{ desde, hasta }]`) and the material detail shows «Faltan 3:20 min (41:30 a 44:50) que Gemini no transcribió.».
+  (`[{ desde, hasta }]`) and the material detail shows «Faltan 3:20 min sin transcripción (41:30 a 44:50); puede ser silencio o música.».
 - More than 25 % of the duration missing fails the material: «Gemini no pudo transcribir este video. Pega la
   transcripción.».
 
@@ -80,7 +89,12 @@ step also receives Gemini's `nombre` and `pista` per speaker as hints; a name Ge
   Terminal. The connection checks (`lib/proveedores/chequeos.ts` / `verificaciones.ts`) list both.
 - Missing key: `FallaDeConfiguracion` (WAV gets the email, Coni sees the generic notice), like the other providers.
 - Gemini 429 or 5xx: retried by the task; a quota or billing refusal opens a provider pause like the others
-  (`pausas_de_proveedor` gains `google`).
+  (`pausas_de_proveedor` gains `google`). Only key reasons (401, `API_KEY_*`, a message about the API key) open the key
+  pause; any other 400 or 403 (age or region restricted, an argument the video does not take, unsupported location)
+  fails only the material with «Gemini no pudo leer este video. Pega la transcripción.» and emails WAV the API's full
+  answer. Confirmed in the staging paid test.
+- A 200 answer that cannot be used (not JSON, MAX_TOKENS, invalid segments, unexpected shape) confirms the window's
+  reservation at its `usageMetadata` cost and is not retried automatically; a timeout keeps the reservation as spent.
 
 ### Not in 5c
 
