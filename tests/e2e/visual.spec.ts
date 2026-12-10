@@ -781,5 +781,10 @@ test("biblioteca: Temas with an angle that falls short", async ({ page }) => {
   await sembrarAutoresYTemas()
   await sembrarPublicadasConAngulo("psicologia-en-la-mesa", "lo-que-planteo", 6)
   await page.goto("/biblioteca/temas?red=linkedin")
+  // On the phone the pillars slide in their own track (spec 15b) and this pillar starts past the screen's edge: Coni
+  // slides to it, and so does the capture, or it would only show the start of the track.
+  const falta = page.getByRole("link", { name: /Psicología en la mesa\s*Falta Lo que construyo/ })
+  await falta.scrollIntoViewIfNeeded()
+  await expect(falta).toBeInViewport()
   await capturaDe(page, "biblioteca-temas-falta-angulo")
 })
