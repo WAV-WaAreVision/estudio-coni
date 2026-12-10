@@ -171,7 +171,14 @@ const ErrorDeGoogle = z.object({
   error: z.object({
     status: z.string().optional(),
     message: z.string().optional(),
-    details: z.array(z.object({ reason: z.string().optional() }).passthrough()).optional(),
+    details: z
+      .array(
+        z.object({
+          reason: z.string().optional(),
+          fieldViolations: z.array(z.object({ field: z.string(), description: z.string() })).optional(),
+        }),
+      )
+      .optional(),
   }),
 })
 
@@ -186,10 +193,12 @@ function leerError(cuerpo: string): { status: string | null; razon: string | nul
   const leido = ErrorDeGoogle.safeParse(datos)
   if (!leido.success) return { status: null, razon: null, mensaje: null }
   const { status, message, details } = leido.data.error
+  // A 400 INVALID_ARGUMENT names the request fields Gemini refused: WAV needs them to fix the request.
+  const campos = (details ?? []).flatMap((d) => d.fieldViolations ?? []).map((v) => `${v.field}: ${v.description}`)
   return {
     status: status ?? null,
     razon: details?.find((d) => d.reason)?.reason ?? null,
-    mensaje: message ?? null,
+    mensaje: message === undefined ? null : [message, ...campos].join(" | "),
   }
 }
 
@@ -201,7 +210,7 @@ function leerError(cuerpo: string): { status: string | null; razon: string | nul
 function errorDeRespuesta(estado: number, cuerpoCrudo: string, llave: string): Error {
   const cuerpo = sinLlave(cuerpoCrudo, llave)
   const { status, razon, mensaje } = leerError(cuerpo)
-  const detalle = `Gemini respondió HTTP ${estado}${status ? ` ${status}` : ""}: ${(mensaje ?? cuerpo).slice(0, 300) || "sin detalle"}`
+  const detalle = `Gemini respondió HTTP ${estado}${status ? ` ${status}` : ""}: ${(mensaje ?? cuerpo).slice(0, 380) || "sin detalle"}`
   if (estado === 402) return new PausaDeProveedor("google", "cuota", detalle, estado)
   if (estado === 400 && status === "FAILED_PRECONDITION") return new PausaDeProveedor("google", "pago", detalle, estado)
   const llaveRechazada =

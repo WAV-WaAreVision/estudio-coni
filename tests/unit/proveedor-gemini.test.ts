@@ -271,6 +271,36 @@ describe("transcribirVentana", () => {
   })
 })
 
+describe("a request Gemini does not accept", () => {
+  it("hands WAV the API's message and the fields it names, so the staging test shows what to fix", async () => {
+    responder(
+      {
+        error: {
+          code: 400,
+          status: "INVALID_ARGUMENT",
+          message:
+            "Invalid JSON payload received. Unknown name \"thinkingLevel\" at 'generation_config.thinking_config': Cannot find field.",
+          details: [
+            {
+              "@type": "type.googleapis.com/google.rpc.BadRequest",
+              fieldViolations: [
+                { field: "generation_config.thinking_config", description: 'Unknown name "thinkingLevel"' },
+              ],
+            },
+          ],
+        },
+      },
+      400,
+    )
+    const error = await transcribir().catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(FallaDeConfiguracion)
+    const mensaje = (error as Error).message
+    expect(mensaje).toContain("HTTP 400 INVALID_ARGUMENT")
+    expect(mensaje).toContain("Unknown name \"thinkingLevel\" at 'generation_config.thinking_config'")
+    expect(mensaje).toContain('generation_config.thinking_config: Unknown name "thinkingLevel"')
+  })
+})
+
 describe("precioGemini", () => {
   it("is US$ 0.75 and 3.75 per million tokens through 2026-12-31 (UTC) and double from 2027-01-01", () => {
     expect(precioGemini(new Date("2026-12-31T23:59:59Z"))).toEqual({ entradaPorMillon: 0.75, salidaPorMillon: 3.75 })
