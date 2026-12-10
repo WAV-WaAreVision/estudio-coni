@@ -34,7 +34,7 @@ import {
   pagar,
   redondear,
 } from "@/lib/ingesta/gasto-material"
-import { transcribirConGemini } from "@/lib/ingesta/gemini"
+import { SigueEnOtraCorrida, transcribirConGemini } from "@/lib/ingesta/gemini"
 import { idiomaPorHeuristica } from "@/lib/ingesta/idioma"
 import { partesDeTranscripcionDeYoutube } from "@/lib/ingesta/limpiar-transcripcion-youtube"
 import { extraerAudio, imagenAJpeg, sondearMedio } from "@/lib/ingesta/medios"
@@ -82,6 +82,11 @@ export interface DepsProcesar {
   ahora: () => string
   /** The Trigger.dev run id: the claim on a material belongs to one run. */
   corrida: string
+  /**
+   * Starts a new run for the material, once per run (change 5c): a long video goes on there, reusing what this run
+   * paid. Called after this run released its claim.
+   */
+  seguir: (materialId: string) => Promise<void>
 }
 
 export type ResultadoProcesar =
@@ -91,9 +96,12 @@ export type ResultadoProcesar =
   | { resultado: "limite" }
   | { resultado: "en_curso" }
   | { resultado: "borrado" }
+  | { resultado: "sigue" }
 
 /** The task's `maxDuration` (1800 s) plus a margin: a claim older than this belongs to a run that is gone. */
 export const VIGENCIA_DE_CORRIDA_SEGUNDOS = 1800 + 300
+const SEGUNDOS_MAXIMOS_DE_VIDEO = 4 * 3600
+export const MOTIVO_VIDEO_LARGO = "Este video dura más de 4 horas. Pega la transcripción o súbelo en partes."
 const MOTIVO_SIN_ACCESO = "El link pide iniciar sesión o no tiene texto: sube el texto o el archivo"
 const REDES_QUE_NO_SE_ABREN = ["instagram.com", "tiktok.com"]
 const ANFITRIONES_DE_YOUTUBE = ["youtube.com", "youtu.be", "youtube-nocookie.com"]
@@ -371,6 +379,7 @@ async function extraerConGemini(ctx: Contexto, enlace: string): Promise<Limite |
   const llaveGemini = exigirLlave(deps.llaveGemini, "GEMINI_API_KEY")
   const llaveYoutube = exigirLlave(deps.llaveYoutube, "YOUTUBE_API_KEY")
   const video = await leerVideo({ llave: llaveYoutube }, id)
+  if (video.segundos > SEGUNDOS_MAXIMOS_DE_VIDEO) throw new MaterialNoProcesable(MOTIVO_VIDEO_LARGO)
   await actualizarMaterial(deps.db, material.id, {
     costo_estimado_usd: estimarAntesDeGemini(video.segundos, material.rol, new Date(deps.ahora())),
   })
@@ -722,6 +731,7 @@ export async function procesarMaterial(deps: DepsProcesar, materialId: string): 
     if (error instanceof MaterialBorrado || !(await existeMaterial(deps.db, materialId))) {
       return soltarPorBorrado(deps, materialId)
     }
+    if (error instanceof SigueEnOtraCorrida) return seguirEnOtraCorrida(deps, materialId)
     const motivo = motivoDefinitivo(error)
     if (motivo === null) throw error
     await marcarFallido(deps.db, materialId, motivo)
@@ -731,6 +741,22 @@ export async function procesarMaterial(deps: DepsProcesar, materialId: string): 
     }
     return { resultado: "fallido", motivo }
   }
+}
+
+/**
+ * Releases this run's claim, then starts the next run: in that order, so the new run can take the material. If
+ * starting it fails, the error goes up and Trigger.dev retries this run, which takes the free material again.
+ */
+async function seguirEnOtraCorrida(deps: DepsProcesar, id: string): Promise<{ resultado: "sigue" }> {
+  const { error } = await deps.db
+    .from("materiales")
+    .update(LIBRE)
+    .eq("id", id)
+    .eq("estado", "procesando")
+    .eq("corrida_id", deps.corrida)
+  if (error) throw falloDeBase("No pude soltar el material para la corrida siguiente", error)
+  await deps.seguir(id)
+  return { resultado: "sigue" }
 }
 
 /**

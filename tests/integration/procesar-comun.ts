@@ -171,6 +171,9 @@ export async function deps(almacen: AlmacenEnMemoria, extra: Partial<DepsProcesa
     ffmpeg: await ffmpegDePrueba(),
     ahora: () => new Date().toISOString(),
     corrida: `run_${crypto.randomUUID()}`,
+    seguir: async () => {
+      throw new Error("Esta prueba no esperaba que el material siguiera en otra corrida.")
+    },
     ...extra,
   }
 }

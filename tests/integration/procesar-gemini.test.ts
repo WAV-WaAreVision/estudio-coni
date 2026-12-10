@@ -117,8 +117,15 @@ async function link(almacen: AlmacenEnMemoria, extra: { texto_pegado?: string } 
 }
 
 async function filaGemini(id: string) {
-  const { rows } = await pool.query<{ minutos_faltantes: unknown; costo_estimado_usd: string | null; titulo: string }>(
-    "select minutos_faltantes, costo_estimado_usd, titulo from public.materiales where id = $1",
+  const { rows } = await pool.query<{
+    minutos_faltantes: unknown
+    costo_estimado_usd: string | null
+    titulo: string
+    estado: string
+    corrida_id: string | null
+    corrida_desde: string | null
+  }>(
+    "select minutos_faltantes, costo_estimado_usd, titulo, estado, corrida_id, corrida_desde from public.materiales where id = $1",
     [id],
   )
   return rows[0]
@@ -304,6 +311,57 @@ describe("YouTube link without a pasted transcript (5c)", () => {
   })
 })
 
+describe("long videos (5c)", () => {
+  it("refuses a video longer than 4 hours before paying anything", async () => {
+    const almacen = almacenEnMemoria()
+    simularYoutube({ segundos: 4 * 3600 + 1 })
+    const gemini = simularGemini()
+    const id = await link(almacen)
+
+    expect(await procesarMaterial(await deps(almacen, LLAVES), id)).toEqual({
+      resultado: "fallido",
+      motivo: "Este video dura más de 4 horas. Pega la transcripción o súbelo en partes.",
+    })
+    expect(gemini.ventanas).toEqual([])
+    expect(await deGoogle(id)).toEqual([])
+  })
+
+  it("hands the video to a new run after 20 minutes, which goes on from the windows already paid", async () => {
+    const almacen = almacenEnMemoria()
+    simularYoutube({ segundos: 2340 })
+    simularClaude()
+    let reloj = Date.parse("2026-12-20T12:00:00.000Z")
+    // Every window takes Gemini 25 minutes: a run pays one, then stops before the next.
+    const gemini = simularGemini(undefined, () => {
+      reloj += 25 * 60 * 1000
+    })
+    const id = await link(almacen)
+    const seguidos: string[] = []
+    const corrida = async (nombre: string) =>
+      deps(almacen, {
+        ...LLAVES,
+        ahora: () => new Date(reloj).toISOString(),
+        corrida: nombre,
+        seguir: async (materialId) => {
+          seguidos.push(`${nombre}:${materialId}`)
+        },
+      })
+
+    expect(await procesarMaterial(await corrida("run_a"), id)).toEqual({ resultado: "sigue" })
+    expect(gemini.ventanas).toHaveLength(1)
+    expect(seguidos).toEqual([`run_a:${id}`])
+    expect(await filaGemini(id)).toMatchObject({ estado: "procesando", corrida_id: null, corrida_desde: null })
+
+    // The second run reuses window 1, pays window 2 and, past 20 minutes again, leaves the claims to a third one.
+    expect(await procesarMaterial(await corrida("run_b"), id)).toEqual({ resultado: "sigue" })
+    expect(gemini.ventanas).toHaveLength(2)
+
+    expect(await procesarMaterial(await corrida("run_c"), id)).toEqual({ resultado: "listo" })
+    expect(gemini.ventanas).toHaveLength(2)
+    expect(seguidos).toEqual([`run_a:${id}`, `run_b:${id}`])
+  })
+})
+
 describe("what Gemini charges and refuses (5c)", () => {
   it("records what Gemini billed for an answer nobody can use, and leaves the retry to Coni", async () => {
     const almacen = almacenEnMemoria()
@@ -355,9 +413,9 @@ describe("what Gemini charges and refuses (5c)", () => {
     const almacen = almacenEnMemoria()
     simularYoutube({ segundos: 2340 })
     simularClaude()
-    let reloj = Date.parse("2026-12-31T23:50:00.000Z")
+    let reloj = Date.parse("2026-12-31T23:55:00.000Z")
     simularGemini(undefined, () => {
-      reloj += 10 * 60 * 1000
+      reloj += 5 * 60 * 1000
     })
     const id = await link(almacen)
 
@@ -365,7 +423,7 @@ describe("what Gemini charges and refuses (5c)", () => {
 
     const redondeo = (usd: number) => Number(usd.toFixed(4))
     expect((await deGoogle(id)).map((g) => g.real)).toEqual([
-      redondeo(costoGemini(USO_LEIDO, new Date("2026-12-31T23:50:00Z"))),
+      redondeo(costoGemini(USO_LEIDO, new Date("2026-12-31T23:55:00Z"))),
       redondeo(costoGemini(USO_LEIDO, new Date("2027-01-01T00:00:00Z"))),
     ])
   })
