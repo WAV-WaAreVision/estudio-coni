@@ -1,0 +1,115 @@
+# Change 5c: YouTube links through Gemini (design)
+
+Issue #20 (change 5). Parts: 5a (live: speakers and minutes), 5b-1 (live: events), 5b-2 (live: voices and author per
+claim), **5c (this: YouTube links through Gemini)**, 5d (authors, «Escuchar», «Fuente:» line, weekly confirmations), 5e
+(reprocess the 6 symposium materials). Source: `docs/pedido-coni-2026-10-31/pedido-original.md`, change 5, point 8 (A);
+test note `docs/superpowers/notas/prueba-diarizacion-2026-11-09.md`; decisions A5 and B4 in `decisiones.md`.
+
+## Decisions (Federico)
+
+- B4 (2026-11-09, confirmed 2026-12-09): `gemini-3.8-flash`, only public YouTube links, ~20-minute overlapping chunks,
+  coverage check against the duration; pasting the transcript by hand stays as fallback.
+- 2026-12-09: the duration (and whether the video is public) comes from the YouTube Data API.
+- Gemini price: US$ 0.75 per M input tokens and US$ 3.75 per M output tokens until 2026-12-31; double from 2027-01-01.
+
+## Today
+
+`extraerLink` (`lib/ingesta/procesar.ts`): a YouTube link with `texto_pegado` goes through
+`partesDeTranscripcionDeYoutube` (5a); without it the material fails with `MOTIVO_YOUTUBE` («YouTube no deja leer…»).
+The upload form explains how to copy the transcript (`PASOS_DE_YOUTUBE`). The process task has `maxDuration: 1800`.
+Paid steps go through `pagar` / `pagadoAntes` with a fingerprint per stored file, so a retry pays only what is missing.
+`gastos.proveedor` and `pausas_de_proveedor.proveedor` have check lists without Google.
+
+## Design
+
+### When Gemini runs
+
+- YouTube link without pasted transcript: Gemini path (below).
+- YouTube link with pasted transcript: unchanged (5a), no Gemini, no speakers. Coni's choice and the fallback.
+- Upload: pasting becomes optional for YouTube; the help reads «Si el video es privado o no se puede leer, pega la
+  transcripción.» and keeps the steps to copy it.
+
+### Before paying (YouTube Data API, free)
+
+- `videos.list?part=contentDetails,status&id=<id>` with `YOUTUBE_API_KEY` (Trigger only). Video id parsed from
+  `watch?v=`, `youtu.be/`, `shorts/`, `embed/`, `live/`; anything else fails as `MaterialNoProcesable` («No reconozco ese
+  enlace de YouTube.»).
+- Not found, `privacyStatus` other than `public`, or `embeddable`/`uploadStatus` making it unreadable: fail without paying,
+  «Ese video no es público. Pega la transcripción.». `unlisted` counts as not public (Gemini reads only public URLs).
+- Duration (ISO 8601) parsed to seconds; a live stream without duration fails with «Ese video todavía está en vivo.
+  Pruébalo cuando termine.».
+- The estimate shown before processing uses the real duration: chunks × (input tokens per chunk + output) at the price of
+  the date (`precioGemini(fecha)`), plus the existing claim and voice steps.
+
+### Transcription by chunks (Gemini `gemini-3.8-flash`)
+
+- Windows of 20 minutes with 1 minute of overlap (`[0,20]`, `[19,39]`, …), last one clipped to the duration. Each window
+  is one paid request through `pagar` (`proveedor: "google"`, `paso: "transcripcion"`), stored as
+  `materiales/<id>/gemini/tramo-NNN.json` with a fingerprint of (video id, window, model, prompt version, known voices
+  given). A retry after the 1800 s limit or a 503 continues from the first missing window and never pays twice.
+- Request: the YouTube URL as `file_data` with `video_metadata` start and end offsets, low media resolution, structured
+  JSON output (`response_schema`): segments `{ inicio, fin, hablante, nombre, pista, texto }` (seconds, absolute to the
+  video). Instructions in Spanish: transcribe every word, one segment per speaker turn of at most 30 s, use the person's
+  name when shown on screen or introduced, otherwise «Hablante N», reuse the labels of the known voices given.
+- Known voices: each request after the first lists the voices found so far (label, name if any, one-line description),
+  so labels stay the same across windows. This is the main risk: a voice split in two across windows ends as two voices
+  for Coni to confirm (5b-2 handles it), never a wrong merge.
+- Validation (Zod): times within the window (± 5 s), `inicio < fin`, non-empty text. A window whose times fall outside
+  is requested again once (fresh fingerprint suffix), then fails the step.
+- Merge: segments sorted by `inicio`; in each overlap the later window's segments starting before the previous window's
+  last `fin` are dropped.
+
+### Coverage check
+
+- Gaps: between consecutive segments, from 0 to the first, and from the last to the duration. A gap over 90 s is
+  requested once more as its own window (padded 30 s each side).
+- What is still missing after that does not fail the material: it is saved as `materiales.minutos_faltantes jsonb`
+  (`[{ desde, hasta }]`) and the material detail shows «Faltan 3:20 min (41:30 a 44:50) que Gemini no transcribió.».
+- More than 25 % of the duration missing fails the material: «Gemini no pudo transcribir este video. Pega la
+  transcripción.».
+
+### After
+
+Segments become voice parts `{ segundo: inicio, hasta: fin, hablante }` (5a shape) and follow the 5b-2 flow. The voices
+step also receives Gemini's `nombre` and `pista` per speaker as hints; a name Gemini read on screen counts as said for the
+5b-2 name check.
+
+### Keys and failures
+
+- `GEMINI_API_KEY` and `YOUTUBE_API_KEY` live only in Trigger (prod and staging), loaded by Federico from macOS
+  Terminal. The connection checks (`lib/proveedores/chequeos.ts` / `verificaciones.ts`) list both.
+- Missing key: `FallaDeConfiguracion` (WAV gets the email, Coni sees the generic notice), like the other providers.
+- Gemini 429 or 5xx: retried by the task; a quota or billing refusal opens a provider pause like the others
+  (`pausas_de_proveedor` gains `google`).
+
+### Not in 5c
+
+Marking voices by hand on a pasted transcript; reprocessing the 6 symposium materials (5e); a separate daily cap on
+Gemini hours (the existing budget limit already bounds the spend).
+
+## Data (one migration)
+
+`gastos.proveedor` and `pausas_de_proveedor.proveedor` checks gain `google` (replace each constraint with the full current
+list plus `google`); `materiales.minutos_faltantes jsonb` null, written only by the service role.
+
+## Tests (first)
+
+Provider mocked (msw), no paid calls:
+
+- video id parsing; Data API answers (public, private, unlisted, not found, live, duration parsing);
+- windows and overlap for 5, 20, 39, 61 and 180 minutes;
+- request snapshot; answer validation; out-of-window times requested again once;
+- retry pays only missing windows;
+- known voices passed forward;
+- merge drops overlap duplicates;
+- gap requested again; remaining gap saved as `minutos_faltantes`; over 25 % fails;
+- pasted transcript path unchanged;
+- estimate by duration and by date (2026-12-31 vs 2027-01-01);
+- parts feed the voices step with Gemini hints.
+
+Manual, paid, with Federico's OK before merging: one real public symposium video through staging, checking speakers,
+names, minutes against the video, coverage and real cost.
+
+## Rollout
+
+`supabase db push` (one migration) → merge → Trigger prod + staging deploy, after Federico loads the two keys in Trigger.
