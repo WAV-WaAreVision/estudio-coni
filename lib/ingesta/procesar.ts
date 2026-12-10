@@ -34,11 +34,12 @@ import {
   pagar,
   redondear,
 } from "@/lib/ingesta/gasto-material"
-import { SigueEnOtraCorrida, transcribirConGemini } from "@/lib/ingesta/gemini"
+import { transcribirConGemini } from "@/lib/ingesta/gemini"
 import { idiomaPorHeuristica } from "@/lib/ingesta/idioma"
 import { partesDeTranscripcionDeYoutube } from "@/lib/ingesta/limpiar-transcripcion-youtube"
 import { extraerAudio, imagenAJpeg, sondearMedio } from "@/lib/ingesta/medios"
 import { Parte, PistaDeHablante } from "@/lib/ingesta/partes"
+import { exigirTiempo, LLAMADA_A_CLAUDE_MS, SigueEnOtraCorrida } from "@/lib/ingesta/presupuesto-de-corrida"
 import { descargarEnlace, type FetchDeEnlace, type Resolver } from "@/lib/ingesta/red-segura"
 import { renderizarPartes } from "@/lib/ingesta/texto-material"
 import { estimarVoces, tieneVoces } from "@/lib/ingesta/voces"
@@ -686,6 +687,9 @@ async function procesar(ctx: Contexto): Promise<ResultadoProcesar> {
   const { deps, material } = ctx
   const original = await extraccionDe(ctx)
   if ("limite" in original) return detenidoPorLimite(ctx)
+  // A long extraction (Gemini windows, an hour of audio) may leave too little for what follows: the voices step and the
+  // first chunk of claims (or the card) are two Claude calls; each further chunk checks again before paying.
+  exigirTiempo(ctx, 2 * LLAMADA_A_CLAUDE_MS)
   await anotarEstimado(ctx, original)
   await guardarTexto(deps.almacen, claves(material.id).textoOriginal, renderizarPartes(original.partes))
   const idioma = idiomaDeLaFuente(original)

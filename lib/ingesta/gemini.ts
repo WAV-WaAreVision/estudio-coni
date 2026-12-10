@@ -18,9 +18,11 @@ import {
   ventanasDeHueco,
 } from "@/lib/ingesta/gemini-tramos"
 import type { Parte, PistaDeHablante } from "@/lib/ingesta/partes"
+import { exigirTiempo } from "@/lib/ingesta/presupuesto-de-corrida"
 import {
   cobroDeFallaDeGemini,
   costoGemini,
+  ESPERA_GEMINI_MS,
   estimarPedidoGemini,
   MODELO_GEMINI,
   MOTIVO_SIN_TRANSCRIPCION,
@@ -53,26 +55,6 @@ const vocesDe = (segmentos: readonly Segmento[]): VozConocida[] =>
   pistasDeHablantes(segmentos).map((p) => ({ hablante: p.etiqueta, nombre: p.nombre, pista: p.pista }))
 
 /**
- * A run stops starting windows after 20 minutes, well inside the task's 1800 s: a 4-hour video takes about two hours of
- * Gemini, so it is split across runs that each reuse the windows already paid.
- */
-export const PRESUPUESTO_DE_CORRIDA_MS = 20 * 60 * 1000
-
-/** The run handed the material to a new one; what it paid stays in the store for that run to reuse. */
-export class SigueEnOtraCorrida extends Error {
-  constructor() {
-    super("El video sigue en otra corrida.")
-    this.name = "SigueEnOtraCorrida"
-  }
-}
-
-/** Throws `SigueEnOtraCorrida` once this run has used its budget, counted from when it took the material. */
-function exigirTiempo(ctx: Contexto): void {
-  const desde = Date.parse(ctx.material.corrida_desde ?? ctx.deps.ahora())
-  if (Date.parse(ctx.deps.ahora()) - desde >= PRESUPUESTO_DE_CORRIDA_MS) throw new SigueEnOtraCorrida()
-}
-
-/**
  * One window, paid once: a stored answer with the same fingerprint (video, window, model, request version, known
  * voices, attempt) is read back instead of paying again.
  */
@@ -94,7 +76,8 @@ async function intentoDeVentana(
   )
   const previo = await pagadoAntes(ctx, archivo, TramoGuardado)
   if (previo?.huella === huella) return { limite: false, segmentos: previo.segmentos }
-  exigirTiempo(ctx)
+  // Only before paying: a window read back from the store takes no time.
+  exigirTiempo(ctx, ESPERA_GEMINI_MS)
   // The price of the moment this window is paid: a long video may cross 2027-01-01 between two windows.
   const fecha = new Date(ctx.deps.ahora())
   const estimadoUsd = estimarPedidoGemini(ventana.hasta - ventana.desde, fecha)
@@ -174,8 +157,6 @@ export async function transcribirConGemini(
   }
   const faltan = huecos(segmentos, entrada.segundos)
   await anotarFaltantes(ctx, faltan)
-  // The claims of a long video are long too: they get a run of their own when this one is past its budget.
-  exigirTiempo(ctx)
   return { limite: false, partes: aPartes(segmentos), pistas: pistasDeHablantes(segmentos) }
 }
 

@@ -17,6 +17,7 @@ import {
   redondear,
 } from "@/lib/ingesta/gasto-material"
 import { type Parte, type PistaDeHablante, Ubicacion } from "@/lib/ingesta/partes"
+import { exigirTiempo, LLAMADA_A_CLAUDE_MS } from "@/lib/ingesta/presupuesto-de-corrida"
 import { asignarATemas, recalcularTema } from "@/lib/ingesta/temas"
 import { aTramos, type Tramo } from "@/lib/ingesta/tramos"
 import {
@@ -137,6 +138,7 @@ async function extraerPorTramo(
       extraidas.push(previo)
       continue
     }
+    exigirTiempo(ctx, LLAMADA_A_CLAUDE_MS)
     const pagado = await pagar(ctx, {
       archivo,
       proveedor: "anthropic",

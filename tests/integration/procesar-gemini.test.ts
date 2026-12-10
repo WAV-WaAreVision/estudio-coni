@@ -326,14 +326,14 @@ describe("long videos (5c)", () => {
     expect(await deGoogle(id)).toEqual([])
   })
 
-  it("hands the video to a new run after 20 minutes, which goes on from the windows already paid", async () => {
+  it("hands the video to a new run after 15 minutes, which goes on from the windows already paid", async () => {
     const almacen = almacenEnMemoria()
     simularYoutube({ segundos: 2340 })
     simularClaude()
     let reloj = Date.parse("2026-12-20T12:00:00.000Z")
-    // Every window takes Gemini 25 minutes: a run pays one, then stops before the next.
+    // Every window takes Gemini 16 minutes: a run pays one, then stops before the next.
     const gemini = simularGemini(undefined, () => {
-      reloj += 25 * 60 * 1000
+      reloj += 16 * 60 * 1000
     })
     const id = await link(almacen)
     const seguidos: string[] = []
@@ -352,7 +352,7 @@ describe("long videos (5c)", () => {
     expect(seguidos).toEqual([`run_a:${id}`])
     expect(await filaGemini(id)).toMatchObject({ estado: "procesando", corrida_id: null, corrida_desde: null })
 
-    // The second run reuses window 1, pays window 2 and, past 20 minutes again, leaves the claims to a third one.
+    // The second run reuses window 1, pays window 2 and, past 15 minutes again, leaves the claims to a third one.
     expect(await procesarMaterial(await corrida("run_b"), id)).toEqual({ resultado: "sigue" })
     expect(gemini.ventanas).toHaveLength(2)
 

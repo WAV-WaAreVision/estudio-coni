@@ -17,7 +17,7 @@ import {
 export const MODELO_GEMINI = "gemini-3.8-flash"
 const URL_GEMINI = `https://generativelanguage.googleapis.com/v1beta/models/${MODELO_GEMINI}:generateContent`
 // The 2026-11-09 test took about 6 minutes per 45-minute request; a 20-minute window answers well within this.
-const ESPERA_MS = 600_000
+export const ESPERA_GEMINI_MS = 600_000
 const ESPERA_CHEQUEO_MS = 15_000
 
 export const MOTIVO_SIN_TRANSCRIPCION = "Gemini no pudo transcribir este video. Pega la transcripción."
@@ -357,7 +357,7 @@ export async function transcribirVentana(
   deps: { llave: string },
   entrada: EntradaDeVentana,
 ): Promise<{ segmentos: Segmento[]; uso: UsoDeGemini }> {
-  const crudo = await pedir(deps.llave, pedidoDeVentana(entrada), ESPERA_MS)
+  const crudo = await pedir(deps.llave, pedidoDeVentana(entrada), ESPERA_GEMINI_MS)
   const uso = usoDe(crudo)
   const inservible = (mensaje: string, causa?: unknown) =>
     new RespuestaInservibleDeGemini(mensaje, uso, causa === undefined ? undefined : { cause: causa })
