@@ -136,16 +136,18 @@ export async function transcribirConGemini(
   const regulares = await ventanasEnOrden(ctx, pedido, ventanas, [])
   if (regulares.limite) return LIMITE
   let segmentos = unirVentanas(regulares.porVentana)
+  const porPedir = huecos(segmentos, entrada.segundos)
+  // Asking again only fills gaps: past a quarter missing the material fails now, without paying for them.
+  if (faltante(porPedir, entrada.segundos) > FALTANTE_MAXIMO) throw new MaterialNoProcesable(MOTIVO_SIN_TRANSCRIPCION)
   let siguiente = ventanas.length + 1
-  for (const hueco of huecos(segmentos, entrada.segundos)) {
+  for (const hueco of porPedir) {
     const deHueco = ventanasDeHueco(hueco, entrada.segundos, siguiente)
     siguiente += deHueco.length
     const r = await ventanasEnOrden(ctx, pedido, deHueco, segmentos)
     if (r.limite) return LIMITE
-    segmentos = unirHueco(segmentos, hueco, unirVentanas(r.porVentana))
+    segmentos = unirHueco(segmentos, hueco, r.porVentana)
   }
   const faltan = huecos(segmentos, entrada.segundos)
-  if (faltante(faltan, entrada.segundos) > FALTANTE_MAXIMO) throw new MaterialNoProcesable(MOTIVO_SIN_TRANSCRIPCION)
   await anotarFaltantes(ctx, faltan)
   return { limite: false, partes: aPartes(segmentos), pistas: pistasDeHablantes(segmentos) }
 }

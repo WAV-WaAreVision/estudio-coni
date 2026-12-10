@@ -332,6 +332,16 @@ describe("estimarGemini", () => {
     expect(Math.round(largo * 100)).toBe(largo * 100)
   })
 
+  it("is the worst case of the rules: every window and every gap up to 25 % (with its padding) paid twice", () => {
+    // 5 windows (5618 s) and up to 14 gaps of 1344.5 s plus 30 s on each side, in 16 windows (2304.5 s); all twice:
+    // 15845 s and 42 requests, 1647500 tokens in and 274140 out at US$ 0.75 and 3.75 per million.
+    expect(estimarGemini(5378, diciembre)).toBe(2.27)
+    // Under 6 minutes no gap of more than 90 s fits in a quarter: one window, paid at most twice.
+    expect(estimarGemini(300, diciembre)).toBe(
+      Math.ceil(((600 * 100 + 3000) * 0.75 + (600 * 12 + 4000) * 3.75) / 1e4) / 100,
+    )
+  })
+
   it("doubles from 2027-01-01", () => {
     const antes = estimarGemini(5378, diciembre)
     const despues = estimarGemini(5378, enero)

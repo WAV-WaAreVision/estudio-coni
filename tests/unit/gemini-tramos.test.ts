@@ -80,15 +80,20 @@ describe("unirVentanas", () => {
   const w1: Ventana = { numero: 1, desde: 0, hasta: 1200 }
   const w2: Ventana = { numero: 2, desde: 1140, hasta: 2340 }
 
-  it("drops the later window's segments that start before the previous window's last end", () => {
+  it("cuts at the middle of the overlap: the earlier window up to 1170, the later one after it", () => {
     const unidos = unirVentanas([
-      {
-        ventana: w2,
-        segmentos: [seg(1150, 1170, "repetido"), seg(1185, 1210, "repetido tarde"), seg(1199, 1230, "x")],
-      },
-      { ventana: w1, segmentos: [seg(0, 20), seg(1150, 1170, "repetido"), seg(1170, 1199, "último")] },
+      { ventana: w2, segmentos: [seg(1150, 1170, "repetido"), seg(1185, 1210, "b entero"), seg(1210, 1230, "c")] },
+      { ventana: w1, segmentos: [seg(0, 20), seg(1150, 1170, "repetido"), seg(1185, 1200, "b cortado")] },
     ])
-    expect(unidos.map((s) => s.texto)).toEqual(["t0", "repetido", "último", "x"])
+    expect(unidos.map((s) => s.texto)).toEqual(["t0", "repetido", "b entero", "c"])
+  })
+
+  it("keeps a, the whole b of the later window and c (the review's case)", () => {
+    const unidos = unirVentanas([
+      { ventana: w1, segmentos: [seg(1170, 1185, "a"), seg(1185, 1200, "b cortado")] },
+      { ventana: w2, segmentos: [seg(1185, 1215, "b entero"), seg(1215, 1240, "c")] },
+    ])
+    expect(unidos.map((s) => s.texto)).toEqual(["a", "b entero", "c"])
   })
 
   it("keeps the order by start inside a window that came unsorted", () => {
@@ -164,9 +169,26 @@ describe("ventanasDeHueco", () => {
 describe("unirHueco", () => {
   it("adds only the segments that start inside the gap, in order", () => {
     const antes = [seg(0, 400), seg(2690, 2800)]
-    const nuevos = [seg(2465, 2495, "contexto"), seg(2490, 2600, "a"), seg(2600, 2689, "b"), seg(2690, 2720, "c")]
-    const unidos = unirHueco(antes, { desde: 400, hasta: 2690 }, nuevos)
-    expect(unidos.map((s) => s.texto)).toEqual(["t0", "contexto", "a", "b", "t2690"])
+    const nuevos = [seg(370, 400, "relleno"), seg(400, 500, "a"), seg(2600, 2689, "b"), seg(2690, 2720, "c")]
+    const unidos = unirHueco(antes, { desde: 400, hasta: 2690 }, [
+      { ventana: { numero: 3, desde: 370, hasta: 2720 }, segmentos: nuevos },
+    ])
+    expect(unidos.map((s) => s.texto)).toEqual(["t0", "a", "b", "t2690"])
+  })
+
+  it("joins a gap asked in several windows by the middle of their overlap, losing nothing at the seam", () => {
+    const antes = [seg(0, 400), seg(3530, 3600)]
+    const unidos = unirHueco(antes, { desde: 400, hasta: 3530 }, [
+      {
+        ventana: { numero: 4, desde: 370, hasta: 1570 },
+        segmentos: [seg(400, 430, "a"), seg(1540, 1555, "x"), seg(1555, 1570, "y cortado")],
+      },
+      {
+        ventana: { numero: 5, desde: 1510, hasta: 2710 },
+        segmentos: [seg(1555, 1580, "y entero"), seg(1580, 1600, "z")],
+      },
+    ])
+    expect(unidos.map((s) => s.texto)).toEqual(["t0", "a", "x", "y entero", "z", "t3530"])
   })
 })
 

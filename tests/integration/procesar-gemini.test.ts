@@ -216,18 +216,19 @@ describe("YouTube link without a pasted transcript (5c)", () => {
     expect((await filaGemini(id))?.minutos_faltantes).toEqual([{ desde: 750, hasta: 900 }])
   })
 
-  it("fails when more than a quarter of the video is still missing", async () => {
+  it("fails at once, without asking for the gaps, when more than a quarter of the video is missing", async () => {
     const almacen = almacenEnMemoria()
     simularYoutube({ segundos: 2340 })
     const claude = simularClaude()
-    // Window 1 hears only its first minute; asked again, the gap stays empty: 1140 s of 2340 are missing.
-    simularGemini((v, n) => (n === 1 ? turnos({ desde: 0, hasta: 60 }) : n === 2 ? turnos(v) : []))
+    // Window 1 hears only its first minute: 1080 s of 2340 are missing, too much to be worth asking again.
+    const gemini = simularGemini((v, n) => (n === 1 ? turnos({ desde: 0, hasta: 60 }) : turnos(v)))
     const id = await link(almacen)
 
     expect(await procesarMaterial(await deps(almacen, LLAVES), id)).toEqual({
       resultado: "fallido",
       motivo: SIN_TRANSCRIPCION,
     })
+    expect(gemini.ventanas).toHaveLength(2)
     expect(claude.afirmaciones).toEqual([])
   })
 

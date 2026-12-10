@@ -8,7 +8,7 @@ export const SOLAPE_SEGUNDOS = 60
 export const HUECO_MAXIMO_SEGUNDOS = 90
 /** Past this share of the duration missing, the material fails instead of being saved with gaps. */
 export const FALTANTE_MAXIMO = 0.25
-const RELLENO_DEL_HUECO_SEGUNDOS = 30
+export const RELLENO_DEL_HUECO_SEGUNDOS = 30
 const TOLERANCIA_SEGUNDOS = 5
 
 export type Ventana = { numero: number; desde: number; hasta: number }
@@ -38,19 +38,29 @@ export function ventanasDe(segundos: number): Ventana[] {
 
 const porInicio = (a: Segmento, b: Segmento) => a.inicio - b.inicio
 
+export type DeVentana = { ventana: Ventana; segmentos: readonly Segmento[] }
+
 /**
- * Joins the windows in order of start. In each overlap the later window's segments that start before the previous
- * window's last end are dropped: both windows heard them, and the earlier one heard them from their beginning.
+ * Joins the windows in order of start, cutting each overlap at its middle (30 s before the earlier window ends): the
+ * earlier window keeps what starts up to the cut, the later one what starts after it. A segment lasts 30 s at most, so
+ * one that starts by the cut ends inside the earlier window, and one cut short by the window's end starts after the
+ * cut, where the later window heard it whole.
  */
-export function unirVentanas(porVentana: readonly { ventana: Ventana; segmentos: readonly Segmento[] }[]): Segmento[] {
-  const unidos: Segmento[] = []
-  let ultimoFin = Number.NEGATIVE_INFINITY
-  for (const { segmentos } of [...porVentana].sort((a, b) => a.ventana.desde - b.ventana.desde)) {
-    const nuevos = [...segmentos].sort(porInicio).filter((s) => s.inicio >= ultimoFin)
-    unidos.push(...nuevos)
-    for (const s of nuevos) ultimoFin = Math.max(ultimoFin, s.fin)
+export function unirVentanas(porVentana: readonly DeVentana[]): Segmento[] {
+  // A window that came back empty cuts nothing: its neighbour keeps what it heard, and the gap check sees the rest.
+  const ordenadas = porVentana.filter((v) => v.segmentos.length > 0).sort((a, b) => a.ventana.desde - b.ventana.desde)
+  const corte = (i: number) => {
+    const actual = ordenadas[i]
+    const siguiente = ordenadas[i + 1]
+    return actual && siguiente ? (siguiente.ventana.desde + actual.ventana.hasta) / 2 : Number.POSITIVE_INFINITY
   }
-  return unidos.sort(porInicio)
+  return ordenadas
+    .flatMap(({ segmentos }, i) => {
+      const desde = i === 0 ? Number.NEGATIVE_INFINITY : corte(i - 1)
+      const hasta = corte(i)
+      return segmentos.filter((s) => s.inicio > desde && s.inicio <= hasta)
+    })
+    .sort(porInicio)
 }
 
 /** Stretches longer than 90 s that no segment covers: before the first, between two, after the last. */
@@ -84,9 +94,13 @@ export function ventanasDeHueco(h: Hueco, segundos: number, primerNumero: number
   }))
 }
 
-/** Adds what a gap's window heard inside the gap; its padding was context, already covered by the neighbours. */
-export function unirHueco(segmentos: readonly Segmento[], h: Hueco, nuevos: readonly Segmento[]): Segmento[] {
-  return [...segmentos, ...nuevos.filter((s) => s.inicio >= h.desde && s.inicio < h.hasta)].sort(porInicio)
+/**
+ * Adds what a gap's windows heard inside the gap: the windows are joined like the regular ones (cut at the middle of
+ * each overlap), and their padding was context, already covered by the neighbours.
+ */
+export function unirHueco(segmentos: readonly Segmento[], h: Hueco, porVentana: readonly DeVentana[]): Segmento[] {
+  const nuevos = unirVentanas(porVentana).filter((s) => s.inicio >= h.desde && s.inicio < h.hasta)
+  return [...segmentos, ...nuevos].sort(porInicio)
 }
 
 /** True when a segment falls more than 5 s outside its window: Gemini answered times of another reference. */

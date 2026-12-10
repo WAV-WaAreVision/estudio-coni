@@ -2,7 +2,15 @@ import { z } from "zod"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
 import { MaterialNoProcesable } from "@/lib/ingesta/falla-material"
-import { SEGUNDOS_POR_VENTANA, type Segmento, SOLAPE_SEGUNDOS, type Ventana } from "@/lib/ingesta/gemini-tramos"
+import {
+  FALTANTE_MAXIMO,
+  HUECO_MAXIMO_SEGUNDOS,
+  RELLENO_DEL_HUECO_SEGUNDOS,
+  SEGUNDOS_POR_VENTANA,
+  type Segmento,
+  SOLAPE_SEGUNDOS,
+  type Ventana,
+} from "@/lib/ingesta/gemini-tramos"
 
 // Gemini API, generateContent over REST (https://ai.google.dev/gemini-api/docs/generate-content/video-understanding,
 // read 2026-12-09): a public YouTube link as `fileData`, clipped with `videoMetadata`. Plain fetch, no SDK.
@@ -17,12 +25,11 @@ export const MOTIVO_SIN_TRANSCRIPCION = "Gemini no pudo transcribir este video. 
 // Estimate (worst case). Low media resolution is about 100 tokens per second of video (70 per frame at 1 fps plus 25
 // of audio, per the docs); the instructions and known voices about 1500 per request. Output: speech is about 4 tokens
 // per second and the JSON of each segment as much again, so 12 per second leaves room; thinking (billed as output)
-// about 2000 per request. Gaps asked again add up to a quarter of the duration (more than that fails the material).
+// about 2000 per request.
 const TOKENS_DE_ENTRADA_POR_SEGUNDO = 100
 const TOKENS_DE_SALIDA_POR_SEGUNDO = 12
 const TOKENS_FIJOS_DE_ENTRADA = 1500
 const TOKENS_DE_PENSAMIENTO = 2000
-const MARGEN_DE_HUECOS = 0.25
 
 export type VozConocida = { hablante: string; nombre: string | null; pista: string | null }
 export type UsoDeGemini = { entrada: number; salida: number }
@@ -43,11 +50,24 @@ export function costoGemini(uso: UsoDeGemini, fecha: Date): number {
   return (uso.entrada * precio.entradaPorMillon + uso.salida * precio.salidaPorMillon) / 1_000_000
 }
 
-/** What a video of `segundos` may cost at the date's price, rounded up to the cent. */
+const PASO_DE_VENTANA = SEGUNDOS_POR_VENTANA - SOLAPE_SEGUNDOS
+
+/**
+ * The most a video of `segundos` can cost under the rules, at the date's price, rounded up to the cent. Every window
+ * may be paid twice (an answer out of the window is asked again once). Gaps are asked again only while they add up to
+ * a quarter of the duration or less (more fails the material first); each gap is longer than 90 s, so there are fewer
+ * than a quarter over 90 of them, each padded 30 s on both sides and split in 20-minute windows; each of those may be
+ * paid twice too.
+ */
 export function estimarGemini(segundos: number, fecha: Date): number {
-  const ventanas = Math.max(1, Math.ceil((segundos - SOLAPE_SEGUNDOS) / (SEGUNDOS_POR_VENTANA - SOLAPE_SEGUNDOS)))
-  const segundosPedidos = segundos * (1 + MARGEN_DE_HUECOS) + (ventanas - 1) * SOLAPE_SEGUNDOS
-  const pedidos = ventanas + 1
+  const ventanas = Math.max(1, Math.ceil((segundos - SOLAPE_SEGUNDOS) / PASO_DE_VENTANA))
+  const segundosDeVentanas = segundos + (ventanas - 1) * SOLAPE_SEGUNDOS
+  const faltanteMaximo = segundos * FALTANTE_MAXIMO
+  const huecos = Math.max(0, Math.ceil(faltanteMaximo / HUECO_MAXIMO_SEGUNDOS) - 1)
+  const segundosDeHuecos = huecos === 0 ? 0 : faltanteMaximo + huecos * 2 * RELLENO_DEL_HUECO_SEGUNDOS
+  const ventanasDeHuecos = huecos === 0 ? 0 : huecos + Math.ceil(segundosDeHuecos / PASO_DE_VENTANA)
+  const segundosPedidos = 2 * (segundosDeVentanas + segundosDeHuecos + (ventanasDeHuecos - huecos) * SOLAPE_SEGUNDOS)
+  const pedidos = 2 * (ventanas + ventanasDeHuecos)
   const uso = {
     entrada: segundosPedidos * TOKENS_DE_ENTRADA_POR_SEGUNDO + pedidos * TOKENS_FIJOS_DE_ENTRADA,
     salida: segundosPedidos * TOKENS_DE_SALIDA_POR_SEGUNDO + pedidos * TOKENS_DE_PENSAMIENTO,
