@@ -2083,6 +2083,7 @@ export type Database = {
           fuente_id: string | null
           id: string
           idioma_original: string | null
+          minutos_faltantes: Json | null
           motivo_fallo: string | null
           origen_url: string | null
           rol: string
@@ -2111,6 +2112,7 @@ export type Database = {
           fuente_id?: string | null
           id?: string
           idioma_original?: string | null
+          minutos_faltantes?: Json | null
           motivo_fallo?: string | null
           origen_url?: string | null
           rol?: string
@@ -2139,6 +2141,7 @@ export type Database = {
           fuente_id?: string | null
           id?: string
           idioma_original?: string | null
+          minutos_faltantes?: Json | null
           motivo_fallo?: string | null
           origen_url?: string | null
           rol?: string

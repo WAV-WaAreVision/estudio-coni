@@ -102,7 +102,7 @@ export async function pagadoAntes<T>(ctx: Contexto, archivo: string, esquema: z.
 interface PasoPagado<T> {
   /** Where the result is checkpointed so a retry pays only what is missing. Omit it for throwaway results (maintenance). */
   archivo?: string
-  proveedor: "anthropic" | "elevenlabs" | "voyage"
+  proveedor: "anthropic" | "elevenlabs" | "voyage" | "google"
   paso: string
   estimadoUsd: number
   llamar: () => Promise<{ datos: T; realUsd: number }>

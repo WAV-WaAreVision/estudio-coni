@@ -228,7 +228,7 @@ export async function reservarGastoFirmado(db: Db, reserva: Omit<PedidoDeReserva
 export async function reservarGastoGeneral(
   db: Db,
   reserva: {
-    proveedor: "heygen" | "elevenlabs" | "anthropic" | "voyage"
+    proveedor: "heygen" | "elevenlabs" | "anthropic" | "voyage" | "google"
     paso: string
     estimadoUsd: number
     clave: string
