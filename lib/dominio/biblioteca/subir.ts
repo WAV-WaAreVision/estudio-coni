@@ -146,8 +146,6 @@ const esquemaDeCreacion = esquemaBase.superRefine((entrada, contexto) => {
       if (!entrada.url?.trim()) contexto.addIssue({ code: "custom", path: ["url"], message: "Falta el link." })
       else if (!direccionWeb.safeParse(entrada.url.trim()).success) {
         contexto.addIssue({ code: "custom", path: ["url"], message: "Ese link no parece una dirección web válida." })
-      } else if (esYoutube(entrada.url) && !entrada.textoPegado?.trim()) {
-        contexto.addIssue({ code: "custom", path: ["textoPegado"], message: "Pega la transcripción del video." })
       }
       if (entrada.archivos.length > 0) {
         contexto.addIssue({ code: "custom", path: ["archivos"], message: "Un link no lleva archivos." })
@@ -189,7 +187,8 @@ export type EntradaLeida = { ok: true; datos: DatosDeCreacion } | { ok: false; e
 /** Pasted text is kept for a post and for the transcript of a YouTube link; any other link is opened by the task. */
 function textoQueSeGuarda(datos: { tipo: TipoDeMaterial; url?: string; textoPegado?: string }): string | null {
   const guardaTexto = datos.tipo === "post" || (datos.tipo === "link" && esYoutube(datos.url ?? ""))
-  return guardaTexto ? (datos.textoPegado?.trim() ?? null) : null
+  // An empty transcript is none: a YouTube link without one goes to Gemini (5c).
+  return guardaTexto ? datos.textoPegado?.trim() || null : null
 }
 
 /** Validates what the browser sent; the error is the first problem, written for Coni. */

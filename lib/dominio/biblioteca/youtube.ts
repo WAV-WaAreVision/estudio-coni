@@ -3,8 +3,9 @@
 const ANFITRIONES_DE_YOUTUBE = ["youtube.com", "youtu.be", "youtube-nocookie.com"]
 const ANFITRIONES_DE_PODCAST = new Set(["open.spotify.com", "podcasts.apple.com"])
 
+// Change 5c: Gemini watches a public video, so pasting is only the fallback.
 export const PASOS_DE_YOUTUBE =
-  "YouTube no deja leer lo que se dice en el video. Ábrelo, toca «…más» y luego «Mostrar transcripción», cópiala y pégala aquí."
+  "Si el video es privado o no se puede leer, pega la transcripción. Ábrelo, toca «…más» y luego «Mostrar transcripción», cópiala y pégala aquí."
 
 export const AVISO_DE_PODCAST = "Por ahora leo solo la página del episodio; el audio llega más adelante."
 

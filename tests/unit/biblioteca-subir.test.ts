@@ -90,12 +90,16 @@ describe("leerEntrada: link and post", () => {
     )
   })
 
-  it("needs the pasted transcript for a YouTube link and keeps it with the address", () => {
+  it("takes a YouTube link without a transcript (5c) and keeps a pasted one with the address", () => {
     const youtube = "https://www.youtube.com/watch?v=abc123"
-    expect(error({ ...base, tipo: "link", url: youtube, archivos: [] })).toBe("Pega la transcripción del video.")
-    expect(error({ ...base, tipo: "link", url: youtube, textoPegado: "   ", archivos: [] })).toBe(
-      "Pega la transcripción del video.",
-    )
+    expect(leerEntrada({ ...base, tipo: "link", url: youtube, archivos: [] })).toMatchObject({
+      ok: true,
+      datos: { url: youtube, textoPegado: null },
+    })
+    expect(leerEntrada({ ...base, tipo: "link", url: youtube, textoPegado: "   ", archivos: [] })).toMatchObject({
+      ok: true,
+      datos: { textoPegado: null },
+    })
     expect(leerEntrada({ ...base, tipo: "link", url: youtube, textoPegado: " Hola ", archivos: [] })).toMatchObject({
       ok: true,
       datos: { url: youtube, textoPegado: "Hola" },

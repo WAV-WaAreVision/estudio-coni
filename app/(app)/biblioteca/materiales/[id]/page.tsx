@@ -19,6 +19,7 @@ import {
   sePuedeReintentar,
 } from "@/lib/dominio/biblioteca/estado"
 import { adaptacionDe } from "@/lib/dominio/biblioteca/ficha"
+import { textosDeMinutosFaltantes } from "@/lib/dominio/biblioteca/minutos-faltantes"
 import { esRol, etiquetaDeRol, etiquetaDeTipo } from "@/lib/dominio/biblioteca/modelo"
 import { textoDePausaDeBiblioteca } from "@/lib/dominio/pausas"
 import { exigirConi } from "@/lib/sesion/coni"
@@ -110,6 +111,11 @@ export default async function DetalleDeMaterial({ params }: { params: Promise<{ 
           <div>
             <EstadoDeMaterial material={material} />
           </div>
+          {textosDeMinutosFaltantes(material.minutos_faltantes).map((texto) => (
+            <p key={texto} className="text-meta text-apagado">
+              {texto}
+            </p>
+          ))}
           {aviso ? <LineaDeEstado tipo="neutro" titulo={aviso} /> : null}
           <div className="contents md:hidden">{arrancar}</div>
         </header>
