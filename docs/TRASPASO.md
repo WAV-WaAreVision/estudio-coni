@@ -700,6 +700,49 @@ Tercera parte del cambio 5: en una grabación con varias personas, cada idea que
 - **Salida:** `supabase db push` (tabla, columnas, vista y funciones), deploy de Trigger (paso nuevo) y merge con deploy
   de Vercel.
 
+## Cambio 5c (YouTube con Gemini)
+
+Cuarta parte del cambio 5 (spec `docs/superpowers/specs/2026-12-09-gemini-5c-design.md`, plan
+`docs/superpowers/plans/2026-12-09-gemini-5c.md`): un link de YouTube sin transcripción pegada lo transcribe Gemini, con
+hablantes.
+
+- **Llaves (solo Trigger.dev, nunca en el repo ni en Vercel).** `GEMINI_API_KEY` (Google AI Studio, proyecto con
+  facturación) y `YOUTUBE_API_KEY` (Google Cloud, YouTube Data API v3 habilitada; gratis, 10.000 unidades al día y cada
+  video gasta 1). Federico las carga en **Production y Staging**:
+  - Panel: Trigger.dev → proyecto → Environment Variables → «Add new», elige el ambiente, pega el valor. Desde la
+    Terminal de macOS, nunca en la terminal de la app de Claude.
+  - O CLI desde la Terminal de macOS, en `~/Projects/estudio-coni`:
+    `npx trigger.dev@latest env set GEMINI_API_KEY --secret` con el ambiente elegido (revisa `env set --help`; el valor
+    queda en el historial de la shell si lo escribes en la línea, así que bórralo o usa el panel).
+  - Sin una de las dos, un link de YouTube sin transcripción falla para WAV (`FallaDeConfiguracion`: «Falta
+    GEMINI_API_KEY en este ambiente de Trigger.dev.») antes de pagar nada. La pausa de proveedor `google` usa
+    `GEMINI_API_KEY`.
+- **Antes de pagar:** `lib/proveedores/youtube.ts` lee duración y visibilidad. Falla sin gasto si el enlace no tiene id
+  («No reconozco ese enlace de YouTube.»), si el video no es público o no está procesado («Ese video no es público. Pega la
+  transcripción.»; no listado cuenta como no público) o si está en vivo. No se revisa si se puede insertar. El estimado
+  del material usa la duración real y el precio de la fecha (`estimarAntesDeGemini`).
+- **Ventanas:** 20 min con 1 min de solape, una llamada pagada por ventana (`proveedor google`, `paso transcripcion`),
+  guardada en `materiales/<id>/gemini/tramo-NNN.json` con huella (video, ventana, modelo, versión del pedido, voces
+  conocidas): un reintento (503, límite de 1800 s) nunca paga dos veces la misma ventana. Cada ventana recibe las voces
+  ya oídas para mantener las etiquetas «Hablante N». Una respuesta con tiempos fuera de la ventana se pide otra vez
+  (`tramo-NNN-2.json`); si vuelve a fallar, el material falla.
+- **Cobertura:** un hueco de más de 90 s se pide de nuevo (30 s de margen a cada lado; si pasa de 20 min, en varias
+  ventanas de 20 min). Lo que sigue faltando queda en `materiales.minutos_faltantes` y el detalle dice «Faltan 3:20 min
+  (41:30 a 44:50) que Gemini no transcribió.»; más de 25 % faltante falla con «Gemini no pudo transcribir este video.
+  Pega la transcripción.».
+- **Precio por fecha:** `gemini-3.8-flash` a US$ 0,75 / 3,75 por millón de tokens hasta el 31-12-2026 (UTC), el doble
+  desde el 01-01-2027 (`precioGemini`). El pensamiento se cobra como salida.
+- **Voces:** los segmentos pasan a partes de voz (forma 5a) y siguen el paso 5b-2; Claude recibe el nombre y la pista de
+  Gemini por hablante (`enVideo`), y un nombre que Gemini leyó para esa voz cuenta como dicho.
+- **Respaldo:** pegar la transcripción sigue igual (5a, sin Data API ni Gemini). Subir ya no la exige para YouTube; la
+  ayuda dice «Si el video es privado o no se puede leer, pega la transcripción.».
+- **Campos de Gemini sin confirmar** (`thinkingLevel`, `responseSchema` frente a `responseJsonSchema`, dónde va
+  `mediaResolution`): un 400 INVALID_ARGUMENT llega al correo de WAV con el mensaje y los `fieldViolations` de la API, así
+  la prueba pagada en staging dice qué campo corregir.
+- **Salida:** `supabase db push` (`20261211000100_gemini.sql`: `google` en gastos y pausas, `minutos_faltantes`), llaves
+  en Trigger (Federico), deploy de Trigger, merge con deploy de Vercel. La prueba pagada con un video real va en staging
+  después de que Federico cargue las llaves y dé el OK.
+
 ## Siguiente
 
 - **Cambio 7 partido en 7a y 7b (28-11-2026).** 7a (PR #138, merge `4db5ddf6`; base `20261128000100`, Trigger
