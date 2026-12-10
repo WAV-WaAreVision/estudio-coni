@@ -7,6 +7,7 @@ import { Falla, FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
 import { decisionDeReintento, decisionSinRepetirCobro } from "@/lib/produccion/reintentos"
 import { acortarLaminas, RechazoDeClaude, RespuestaCortada } from "@/lib/proveedores/anthropic"
+import { RespuestaInservibleDeGemini, SinRespuestaDeGemini } from "@/lib/proveedores/gemini"
 import { LAMINAS_DE_PRUEBA } from "../fixtures/carrusel"
 import { servidor } from "../msw"
 
@@ -87,5 +88,20 @@ describe("decisionSinRepetirCobro", () => {
 
   it("keeps the retry policy for an error Claude did not bill, which may be transient", () => {
     expect(decisionSinRepetirCobro(new Error("Anthropic respondió HTTP 529"))).toBeUndefined()
+  })
+})
+
+describe("decisionSinRepetirCobro with Gemini (5c)", () => {
+  it("does not pay again for an answer Gemini billed and nobody could use", () => {
+    const inservible = new RespuestaInservibleDeGemini("Gemini devolvió una transcripción que no es JSON.", {
+      entrada: 1000,
+      salida: 100,
+    })
+    expect(decisionSinRepetirCobro(inservible)).toEqual({ skipRetrying: true })
+  })
+
+  it("keeps retrying a connection that dropped or timed out", () => {
+    expect(decisionSinRepetirCobro(SinRespuestaDeGemini.desde(new TypeError("fetch failed")))).toBeUndefined()
+    expect(decisionSinRepetirCobro(SinRespuestaDeGemini.desde(new DOMException("x", "TimeoutError")))).toBeUndefined()
   })
 })

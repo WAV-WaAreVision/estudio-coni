@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { AVISO_DE_PODCAST, esPodcast, esYoutube, PASOS_DE_YOUTUBE } from "@/lib/dominio/biblioteca/youtube"
+import { AVISO_DE_PODCAST, esPodcast, esYoutube, idDeVideo, PASOS_DE_YOUTUBE } from "@/lib/dominio/biblioteca/youtube"
 
 describe("esYoutube", () => {
   it.each([
@@ -29,7 +29,8 @@ describe("esYoutube", () => {
     expect(esYoutube(url)).toBe(false)
   })
 
-  it("explains how to copy the transcript", () => {
+  it("says when to paste the transcript and still explains how to copy it (5c)", () => {
+    expect(PASOS_DE_YOUTUBE).toContain("Si el video es privado o no se puede leer, pega la transcripción.")
     expect(PASOS_DE_YOUTUBE).toContain("Mostrar transcripción")
   })
 })
@@ -60,4 +61,35 @@ describe("esPodcast", () => {
 
 it("writes Coni's copy without an em dash", () => {
   expect(readFileSync(join(__dirname, "../../lib/dominio/biblioteca/youtube.ts"), "utf-8")).not.toContain("\u2014")
+})
+
+describe("idDeVideo", () => {
+  it.each([
+    ["https://www.youtube.com/watch?v=z2TSHNK8fY8", "z2TSHNK8fY8"],
+    ["https://youtube.com/watch?v=z2TSHNK8fY8&t=120s&list=PL1", "z2TSHNK8fY8"],
+    ["https://www.youtube.com/watch?feature=share&v=z2TSHNK8fY8", "z2TSHNK8fY8"],
+    ["https://m.youtube.com/watch?v=z2TSHNK8fY8", "z2TSHNK8fY8"],
+    ["https://youtu.be/z2TSHNK8fY8", "z2TSHNK8fY8"],
+    ["https://youtu.be/z2TSHNK8fY8?si=abc&t=30", "z2TSHNK8fY8"],
+    ["https://www.youtube.com/shorts/z2TSHNK8fY8", "z2TSHNK8fY8"],
+    ["https://www.youtube.com/embed/z2TSHNK8fY8?start=10", "z2TSHNK8fY8"],
+    ["https://www.youtube-nocookie.com/embed/z2TSHNK8fY8", "z2TSHNK8fY8"],
+    ["https://www.youtube.com/live/z2TSHNK8fY8?feature=shared", "z2TSHNK8fY8"],
+    ["  HTTPS://WWW.YOUTUBE.COM/watch?v=z2TSHNK8fY8  ", "z2TSHNK8fY8"],
+  ])("reads the id of %s", (url, id) => {
+    expect(idDeVideo(url)).toBe(id)
+  })
+
+  it.each([
+    "https://www.youtube.com/@CenterForBioethics",
+    "https://www.youtube.com/channel/UC_x5XG1OV2P6uZZ5FSM9Ttw",
+    "https://www.youtube.com/playlist?list=PL590L5WQmH8fJ54F369BLDSqIwcs-TCfs",
+    "https://www.youtube.com/watch?v=corto",
+    "https://www.youtube.com/watch",
+    "https://vimeo.com/watch?v=z2TSHNK8fY8",
+    "https://youtu.be/",
+    "no es un enlace",
+  ])("finds no video id in %s", (url) => {
+    expect(idDeVideo(url)).toBeNull()
+  })
 })

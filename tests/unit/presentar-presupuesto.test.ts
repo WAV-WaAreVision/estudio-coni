@@ -14,7 +14,7 @@ const BASE: PresupuestoDelMes = {
   limite: 80,
   reactivado: false,
   usado: 12.8,
-  porProveedor: { anthropic: 2.5, elevenlabs: 0.3, heygen: 10, voyage: 0 },
+  porProveedor: { anthropic: 2.5, elevenlabs: 0.3, heygen: 10, voyage: 0, google: 0.46 },
   motor: { activo: true, usd: 1.2 },
   fusiones: { activas: false, usd: 0 },
   taller: { usd: 0 },
@@ -101,6 +101,7 @@ describe("presentarPresupuesto", () => {
       { nombre: "ElevenLabs", monto: "US$ 0,30" },
       { nombre: "HeyGen", monto: "US$ 10,00" },
       { nombre: "Voyage", monto: "US$ 0,00" },
+      { nombre: "Gemini", monto: "US$ 0,46" },
     ])
   })
 })

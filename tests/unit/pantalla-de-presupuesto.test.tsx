@@ -15,7 +15,7 @@ const INICIAL: PresupuestoDelMes = {
   limite: 80,
   reactivado: false,
   usado: 12.8,
-  porProveedor: { anthropic: 2.5, elevenlabs: 0.3, heygen: 10, voyage: 0 },
+  porProveedor: { anthropic: 2.5, elevenlabs: 0.3, heygen: 10, voyage: 0, google: 0 },
   motor: { activo: true, usd: 1.2 },
   fusiones: { activas: true, usd: 0.4 },
   taller: { usd: 0.6 },
@@ -174,7 +174,7 @@ describe("PantallaDePresupuesto", () => {
       within(lista)
         .getAllByRole("listitem")
         .map((fila) => fila.textContent),
-    ).toEqual(["ClaudeUS$ 2,50", "ElevenLabsUS$ 0,30", "HeyGenUS$ 10,00", "VoyageUS$ 0,00"])
+    ).toEqual(["ClaudeUS$ 2,50", "ElevenLabsUS$ 0,30", "HeyGenUS$ 10,00", "VoyageUS$ 0,00", "GeminiUS$ 0,00"])
   })
 
   it("switches off what spends by itself, with this month's spend beside each", async () => {

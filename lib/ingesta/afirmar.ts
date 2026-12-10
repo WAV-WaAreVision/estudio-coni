@@ -16,7 +16,8 @@ import {
   pagar,
   redondear,
 } from "@/lib/ingesta/gasto-material"
-import { type Parte, Ubicacion } from "@/lib/ingesta/partes"
+import { type Parte, type PistaDeHablante, Ubicacion } from "@/lib/ingesta/partes"
+import { exigirTiempo, LLAMADA_A_CLAUDE_MS } from "@/lib/ingesta/presupuesto-de-corrida"
 import { asignarATemas, recalcularTema } from "@/lib/ingesta/temas"
 import { aTramos, type Tramo } from "@/lib/ingesta/tramos"
 import {
@@ -137,6 +138,7 @@ async function extraerPorTramo(
       extraidas.push(previo)
       continue
     }
+    exigirTiempo(ctx, LLAMADA_A_CLAUDE_MS)
     const pagado = await pagar(ctx, {
       archivo,
       proveedor: "anthropic",
@@ -349,9 +351,10 @@ function idiomaDominante(extraidas: readonly Extraidas[]): string | null {
 export async function afirmarMaterial(
   ctx: Contexto,
   partes: readonly Parte[],
+  pistas: readonly PistaDeHablante[] = [],
 ): Promise<Limite | { limite: false; idioma: string | null }> {
   const { db } = ctx.deps
-  const voces = await vocesDelMaterial(ctx, partes)
+  const voces = await vocesDelMaterial(ctx, partes, pistas)
   if (voces.limite) return LIMITE
   const tramos = aTramos(partes)
   const vocabulario = await leerVocabulario(db)

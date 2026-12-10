@@ -1,7 +1,7 @@
 import { Falla } from "@/lib/dominio/falla"
 
 /** The paid providers whose payment, quota or key failures pause their work (spec 2026-11-07, decision 1). */
-export const PROVEEDORES_CON_PAUSA = ["elevenlabs", "heygen", "claude", "voyage"] as const
+export const PROVEEDORES_CON_PAUSA = ["elevenlabs", "heygen", "claude", "voyage", "google"] as const
 export type ProveedorConPausa = (typeof PROVEEDORES_CON_PAUSA)[number]
 
 export const MOTIVOS_DE_PAUSA = ["pago", "cuota", "llave"] as const
@@ -21,6 +21,7 @@ export const TEXTO_PAUSA: Record<ProveedorConPausa, string> = {
   heygen: "Tu video está en pausa. Ya le avisamos a WAV.",
   claude: "Las ideas y los guiones están en pausa. Ya le avisamos a WAV.",
   voyage: "La Biblioteca está en pausa. Ya le avisamos a WAV.",
+  google: "Los videos de YouTube sin transcripción están en pausa. Ya le avisamos a WAV.",
 }
 
 /** Coni's one notice when the pause closes (decision 5). */
@@ -29,6 +30,7 @@ export const TEXTO_PAUSA_CERRADA: Record<ProveedorConPausa, string> = {
   heygen: "Ya puedes grabar tus videos de nuevo.",
   claude: "Las ideas y los guiones funcionan de nuevo.",
   voyage: "La Biblioteca funciona de nuevo.",
+  google: "Ya puedes subir videos de YouTube sin pegar la transcripción.",
 }
 
 /** A material meets several providers (amendment A6): a pause met while processing it says the Biblioteca text. */
@@ -59,12 +61,14 @@ const SUJETO_EN_INICIO: Record<Exclude<ProveedorConPausa, "voyage">, string> = {
   elevenlabs: "La voz está en pausa",
   heygen: "Los videos están en pausa",
   claude: "Las ideas y los guiones están en pausa",
+  google: "Los videos de YouTube sin transcripción están en pausa",
 }
 
 const NOMBRE_EN_INICIO: Record<Exclude<ProveedorConPausa, "voyage">, string> = {
   elevenlabs: "ElevenLabs",
   heygen: "HeyGen",
   claude: "Claude",
+  google: "Gemini",
 }
 
 function causaEnInicio(proveedor: Exclude<ProveedorConPausa, "voyage">, motivo: MotivoDePausa): string {

@@ -700,6 +700,74 @@ Tercera parte del cambio 5: en una grabación con varias personas, cada idea que
 - **Salida:** `supabase db push` (tabla, columnas, vista y funciones), deploy de Trigger (paso nuevo) y merge con deploy
   de Vercel.
 
+## Cambio 5c (YouTube con Gemini)
+
+Cuarta parte del cambio 5 (spec `docs/superpowers/specs/2026-12-09-gemini-5c-design.md`, plan
+`docs/superpowers/plans/2026-12-09-gemini-5c.md`): un link de YouTube sin transcripción pegada lo transcribe Gemini, con
+hablantes.
+
+- **Llaves (solo Trigger.dev, nunca en el repo ni en Vercel).** `GEMINI_API_KEY` (Google AI Studio, proyecto con
+  facturación) y `YOUTUBE_API_KEY` (Google Cloud, YouTube Data API v3 habilitada; gratis, 10.000 unidades al día y cada
+  video gasta 1). Federico las carga en **Production y Staging**:
+  - Panel: Trigger.dev → proyecto → Environment Variables → «Add new», elige el ambiente, pega el valor. Desde la
+    Terminal de macOS, nunca en la terminal de la app de Claude.
+  - O CLI desde la Terminal de macOS, en `~/Projects/estudio-coni`:
+    `npx trigger.dev@latest env set GEMINI_API_KEY --secret` con el ambiente elegido (revisa `env set --help`; el valor
+    queda en el historial de la shell si lo escribes en la línea, así que bórralo o usa el panel).
+  - Sin una de las dos, un link de YouTube sin transcripción falla para WAV (`FallaDeConfiguracion`: «Falta
+    GEMINI_API_KEY en este ambiente de Trigger.dev.») antes de pagar nada. La pausa de proveedor `google` usa
+    `GEMINI_API_KEY`.
+- **Antes de pagar:** Subir ya rechaza un link de YouTube sin id y sin transcripción pegada («No reconozco ese enlace de
+  YouTube.», en el campo del link). `lib/proveedores/youtube.ts` lee duración y visibilidad. Falla sin gasto si el video
+  no es público o no está procesado («Ese video no es público. Pega la transcripción.»; no listado cuenta como no
+  público), si está en vivo o si dura más de 4 horas («Este video dura más de 4 horas. Pega la transcripción o súbelo en
+  partes.»). No se revisa si se puede insertar. El estimado del material usa la duración real y el precio de la fecha
+  (`estimarAntesDeGemini`); `estimarGemini` es el peor caso de las reglas: cada ventana pagada dos veces (respuesta fuera
+  de la ventana) y huecos de hasta 25 % del video, con su margen, también dos veces.
+- **Ventanas:** 20 min con 1 min de solape, una llamada pagada por ventana (`proveedor google`, `paso transcripcion`),
+  guardada en `materiales/<id>/gemini/tramo-NNN.json` con huella (video, ventana, modelo, versión del pedido, voces
+  conocidas): un reintento nunca paga dos veces la misma ventana. Las ventanas se unen cortando cada solape por la mitad
+  (la anterior se queda con lo que empieza hasta 30 s antes de su fin, la siguiente con lo demás), así un turno cortado
+  por el borde de una ventana llega entero desde la otra. Cada ventana recibe las voces ya oídas para mantener las
+  etiquetas «Hablante N». Una respuesta con tiempos fuera de la ventana se pide otra vez (`tramo-NNN-2.json`); si vuelve
+  a fallar, el material falla. Cada ventana se cobra al precio del momento en que se paga.
+- **Videos largos (y cualquier material largo):** una corrida empieza un paso pagado solo si su peor caso termina 5 min
+  antes del límite de 1800 s, contado desde que tomó el material: una ventana de Gemini (espera 600 s) hasta los 15 min;
+  la voz y el primer tramo de afirmaciones (dos llamadas a Claude de 5 min) hasta los 15 min; cada tramo siguiente hasta
+  los 20 min. Si no alcanza, suelta el material (guarda la hora en `corrida_desde`), lanza otra corrida de
+  `procesar-material` (llave idempotente global por corrida, `ttl` 1 h) y termina como `sigue`. La nueva reusa lo pagado.
+  Si la corrida encadenada nunca arranca, `rescatarCorridasMuertas` la toma a las 2 h y ofrece Reintentar.
+- **Cobros de Gemini que fallan:** si Gemini respondió 200 y la respuesta no sirve (no es JSON, cortada por
+  MAX_TOKENS, segmentos inválidos, forma inesperada), la reserva se confirma con el costo real de `usageMetadata` y la
+  corrida no se reintenta sola (como el esquema de Claude): Coni reintenta a mano. Un timeout deja la reserva como
+  gastada (peor caso: pudo responder y cobrar después); una conexión rechazada la libera y se reintenta. Cada ventana
+  reserva el peor caso de un pedido (`estimarPedidoGemini`); `estimarGemini` (peor caso del video entero) es solo el
+  estimado que ve Coni.
+- **Cobertura:** un hueco de más de 90 s se pide de nuevo (30 s de margen a cada lado; si pasa de 20 min, en varias
+  ventanas de 20 min). Si los huecos ya pasan del 25 % del video, falla de inmediato sin volver a pedirlos. Lo que sigue
+  faltando queda en `materiales.minutos_faltantes` y el detalle dice «Faltan 3:20 min sin transcripción (41:30 a
+  44:50); puede ser silencio o música.»; más de 25 % faltante falla con «Gemini no pudo transcribir este video. Pega la
+  transcripción.».
+- **Precio por fecha:** `gemini-3.8-flash` a US$ 0,75 / 3,75 por millón de tokens hasta el 31-12-2026 (UTC), el doble
+  desde el 01-01-2027 (`precioGemini`). El pensamiento se cobra como salida.
+- **Voces:** los segmentos pasan a partes de voz (forma 5a) y siguen el paso 5b-2; Claude recibe el nombre y la pista de
+  Gemini por hablante (`enVideo`), y un nombre que Gemini leyó para esa voz cuenta como dicho. Límite conocido: Gemini
+  puede reusar una etiqueta para otra persona en otra ventana; esa mezcla 5b-2 no la ve. Coni igual puede cambiar el
+  autor de la voz.
+- **Respaldo:** pegar la transcripción sigue igual (5a, sin Data API ni Gemini). Subir ya no la exige para YouTube; la
+  ayuda dice «Si el video es privado o no se puede leer, pega la transcripción.».
+- **Rechazos de Gemini:** solo una razón de llave (401, `API_KEY_*`, un mensaje sobre la «API key») abre la pausa de
+  llave, y uno de facturación la de pago. Un 400 o 403 que no culpa a la llave (video con restricción de edad o región,
+  un argumento que no acepta, ubicación no soportada) falla solo ese material con «Gemini no pudo leer este video. Pega
+  la transcripción.» y manda a WAV la respuesta completa de la API. **Esta clasificación se confirma en la prueba pagada
+  de staging.**
+- **Campos de Gemini sin confirmar** (`thinkingLevel`, `responseSchema` frente a `responseJsonSchema`, dónde va
+  `mediaResolution`): un 400 INVALID_ARGUMENT llega al correo de WAV con el mensaje y los `fieldViolations` de la API
+  (y el material falla como rechazo del video), así la prueba pagada en staging dice qué campo corregir.
+- **Salida:** `supabase db push` (`20261211000100_gemini.sql`: `google` en gastos y pausas, `minutos_faltantes`), llaves
+  en Trigger (Federico), deploy de Trigger, merge con deploy de Vercel. La prueba pagada con un video real va en staging
+  después de que Federico cargue las llaves y dé el OK.
+
 ## Siguiente
 
 - **Cambio 7 partido en 7a y 7b (28-11-2026).** 7a (PR #138, merge `4db5ddf6`; base `20261128000100`, Trigger

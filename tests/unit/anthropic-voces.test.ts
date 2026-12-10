@@ -228,3 +228,41 @@ describe("proponerVoces holds a sure name to the recording", () => {
     expect(avisos).toEqual(["Claude dio por seguro un nombre que no se dijo para speaker_1: Rodrigo Fuentes"])
   })
 })
+
+describe("proponerVoces with what Gemini read in the video (5c)", () => {
+  const PARTES_GEMINI: Parte[] = [
+    voz(0, 20, "Hablante 1", "Buenas tardes, empezamos."),
+    voz(20, 60, "Hablante 2", "El deseo cambia con los años."),
+  ]
+  const PISTAS = [
+    { etiqueta: "Hablante 1", nombre: null, pista: "Moderadora" },
+    { etiqueta: "Hablante 2", nombre: "Marlynn Wei", pista: "Psiquiatra, nombre en pantalla" },
+  ]
+
+  it("sends each voice's name and hint from the video, and tells Claude they count as said", async () => {
+    const cuerpos = respondiendo([respuesta("Hablante 1"), respuesta("Hablante 2")])
+    await proponerVoces({ ...base(), partes: PARTES_GEMINI, pistas: PISTAS })
+    const contenido = cuerpos[0]?.messages[0]?.content ?? ""
+    expect(contenido).toContain('"etiqueta":"Hablante 2"')
+    expect(contenido).toContain('"enVideo":{"nombre":"Marlynn Wei","pista":"Psiquiatra, nombre en pantalla"}')
+    expect(contenido).toContain('"enVideo":{"nombre":null,"pista":"Moderadora"}')
+    const guia = cuerpos[0]?.system.map((bloque) => bloque.text).join("\n") ?? ""
+    expect(guia).toContain("enVideo")
+  })
+
+  it("keeps «alta» for a name Gemini read for that voice, even if nobody said it", async () => {
+    respondiendo([respuesta("Hablante 1"), respuesta("Hablante 2", { nombre: "Marlynn Wei", certeza: "alta" })])
+    const r = await proponerVoces({ ...base(), partes: PARTES_GEMINI, pistas: PISTAS })
+    expect(r.voces[1]).toMatchObject({ nombre: "Marlynn Wei", certeza: "alta" })
+  })
+
+  it("still lowers a name Gemini read for another voice", async () => {
+    respondiendo([respuesta("Hablante 1", { nombre: "Marlynn Wei", certeza: "alta" }), respuesta("Hablante 2")])
+    const r = await proponerVoces({ ...base(), partes: PARTES_GEMINI, pistas: PISTAS })
+    expect(r.voces[0]).toMatchObject({ certeza: "media" })
+  })
+})
+
+function base() {
+  return { cliente: cliente(), evento: null, autorDelMaterial: "Constanza del Rosario", autores: [] }
+}
