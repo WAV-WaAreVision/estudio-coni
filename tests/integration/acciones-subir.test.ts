@@ -132,7 +132,7 @@ describe("crearMaterial", () => {
   })
 
   it("stores a YouTube link with its pasted transcript, and without one for Gemini (5c)", async () => {
-    const youtube = "https://www.youtube.com/watch?v=abc123"
+    const youtube = "https://www.youtube.com/watch?v=z2TSHNK8fY8"
     const creado = await crearOk(coni, { tipo: "link", url: youtube, textoPegado: "Hola a todos", archivos: [] })
     expect(await fila(creado.materialId)).toMatchObject({ origen_url: youtube, texto_pegado: "Hola a todos" })
     const sinTranscripcion = await crearOk(coni, { tipo: "link", url: youtube, archivos: [] })

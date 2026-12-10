@@ -1,7 +1,7 @@
 // Ported from Ingesta's lib/ingesta/modelo.ts (leerEntrada, change 29b). The server runs these rules again.
 import { z } from "zod"
 import { ETIQUETA_DE_TIPO, ROLES, type Rol, TIPOS_DE_MATERIAL, type TipoDeMaterial } from "./modelo"
-import { esPodcast, esYoutube } from "./youtube"
+import { esPodcast, esYoutube, idDeVideo } from "./youtube"
 
 export const TAMANO_MAXIMO_BYTES = 2 * 1024 ** 3
 export const MAXIMO_DE_IMAGENES = 20
@@ -146,6 +146,9 @@ const esquemaDeCreacion = esquemaBase.superRefine((entrada, contexto) => {
       if (!entrada.url?.trim()) contexto.addIssue({ code: "custom", path: ["url"], message: "Falta el link." })
       else if (!direccionWeb.safeParse(entrada.url.trim()).success) {
         contexto.addIssue({ code: "custom", path: ["url"], message: "Ese link no parece una dirección web válida." })
+      } else if (esYoutube(entrada.url.trim()) && !entrada.textoPegado?.trim() && !idDeVideo(entrada.url.trim())) {
+        // Without a pasted transcript Gemini needs the video's id (5c): fail here, not after the upload.
+        contexto.addIssue({ code: "custom", path: ["url"], message: "No reconozco ese enlace de YouTube." })
       }
       if (entrada.archivos.length > 0) {
         contexto.addIssue({ code: "custom", path: ["archivos"], message: "Un link no lleva archivos." })

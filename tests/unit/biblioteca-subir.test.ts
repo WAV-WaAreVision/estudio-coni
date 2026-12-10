@@ -91,7 +91,7 @@ describe("leerEntrada: link and post", () => {
   })
 
   it("takes a YouTube link without a transcript (5c) and keeps a pasted one with the address", () => {
-    const youtube = "https://www.youtube.com/watch?v=abc123"
+    const youtube = "https://www.youtube.com/watch?v=z2TSHNK8fY8"
     expect(leerEntrada({ ...base, tipo: "link", url: youtube, archivos: [] })).toMatchObject({
       ok: true,
       datos: { url: youtube, textoPegado: null },
@@ -103,6 +103,18 @@ describe("leerEntrada: link and post", () => {
     expect(leerEntrada({ ...base, tipo: "link", url: youtube, textoPegado: " Hola ", archivos: [] })).toMatchObject({
       ok: true,
       datos: { url: youtube, textoPegado: "Hola" },
+    })
+  })
+
+  it("refuses a YouTube link without a video id unless its transcript is pasted (5c)", () => {
+    const sinId = "https://www.youtube.com/watch?v=abc123"
+    expect(error({ ...base, tipo: "link", url: sinId, archivos: [] })).toBe("No reconozco ese enlace de YouTube.")
+    expect(
+      error({ ...base, tipo: "link", url: "https://www.youtube.com/@canal", textoPegado: " ", archivos: [] }),
+    ).toBe("No reconozco ese enlace de YouTube.")
+    expect(leerEntrada({ ...base, tipo: "link", url: sinId, textoPegado: "Hola", archivos: [] })).toMatchObject({
+      ok: true,
+      datos: { url: sinId, textoPegado: "Hola" },
     })
   })
 
