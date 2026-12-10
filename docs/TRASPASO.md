@@ -731,14 +731,18 @@ hablantes.
   por el borde de una ventana llega entero desde la otra. Cada ventana recibe las voces ya oídas para mantener las
   etiquetas «Hablante N». Una respuesta con tiempos fuera de la ventana se pide otra vez (`tramo-NNN-2.json`); si vuelve
   a fallar, el material falla. Cada ventana se cobra al precio del momento en que se paga.
-- **Videos largos:** una corrida deja de empezar ventanas a los 20 minutos de haber tomado el material (y también antes
-  de las afirmaciones si las ventanas ya los gastaron): suelta el material, lanza otra corrida de `procesar-material`
-  (llave idempotente global por corrida) y termina como `sigue`. La nueva reusa las ventanas ya pagadas. Un video de
-  4 horas termina en unas pocas corridas encadenadas, sin reintentos a mano ni esperar a `rescatarCorridasMuertas`.
+- **Videos largos (y cualquier material largo):** una corrida empieza un paso pagado solo si su peor caso termina 5 min
+  antes del límite de 1800 s, contado desde que tomó el material: una ventana de Gemini (espera 600 s) hasta los 15 min;
+  la voz y el primer tramo de afirmaciones (dos llamadas a Claude de 5 min) hasta los 15 min; cada tramo siguiente hasta
+  los 20 min. Si no alcanza, suelta el material (guarda la hora en `corrida_desde`), lanza otra corrida de
+  `procesar-material` (llave idempotente global por corrida, `ttl` 1 h) y termina como `sigue`. La nueva reusa lo pagado.
+  Si la corrida encadenada nunca arranca, `rescatarCorridasMuertas` la toma a las 2 h y ofrece Reintentar.
 - **Cobros de Gemini que fallan:** si Gemini respondió 200 y la respuesta no sirve (no es JSON, cortada por
   MAX_TOKENS, segmentos inválidos, forma inesperada), la reserva se confirma con el costo real de `usageMetadata` y la
   corrida no se reintenta sola (como el esquema de Claude): Coni reintenta a mano. Un timeout deja la reserva como
-  gastada (peor caso: pudo responder y cobrar después); una conexión rechazada la libera y se reintenta.
+  gastada (peor caso: pudo responder y cobrar después); una conexión rechazada la libera y se reintenta. Cada ventana
+  reserva el peor caso de un pedido (`estimarPedidoGemini`); `estimarGemini` (peor caso del video entero) es solo el
+  estimado que ve Coni.
 - **Cobertura:** un hueco de más de 90 s se pide de nuevo (30 s de margen a cada lado; si pasa de 20 min, en varias
   ventanas de 20 min). Si los huecos ya pasan del 25 % del video, falla de inmediato sin volver a pedirlos. Lo que sigue
   faltando queda en `materiales.minutos_faltantes` y el detalle dice «Faltan 3:20 min sin transcripción (41:30 a

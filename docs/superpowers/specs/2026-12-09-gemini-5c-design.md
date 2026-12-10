@@ -50,9 +50,12 @@ Paid steps go through `pagar` / `pagadoAntes` with a fingerprint per stored file
 - Windows of 20 minutes with 1 minute of overlap (`[0,20]`, `[19,39]`, …), last one clipped to the duration. Each window
   is one paid request through `pagar` (`proveedor: "google"`, `paso: "transcripcion"`), stored as
   `materiales/<id>/gemini/tramo-NNN.json` with a fingerprint of (video id, window, model, prompt version, known voices
-  given). A retry after a 503 continues from the first missing window and never pays twice. A run stops starting windows
-  20 minutes after it took the material (and once more before the claims): it releases the claim, starts a new
-  `procesar-material` run (global idempotency key per run) and ends as `sigue`; the new run reuses the windows paid.
+  given). A retry after a 503 continues from the first missing window and never pays twice. Each window reserves one
+  request's worst case (`estimarPedidoGemini`). A run starts a paid step (a Gemini window, the voices step with the first
+  claim chunk, each further chunk) only if its worst-case length still ends 5 minutes before the 1800 s limit; otherwise
+  it releases the claim keeping the hand-off time in `corrida_desde`, starts a new `procesar-material` run (global
+  idempotency key per run, `ttl` 1 h) and ends as `sigue`; the new run reuses what was paid. The dead-run rescue also
+  picks up a hand-off whose run never started, after two hours.
 - Request: the YouTube URL as `file_data` with `video_metadata` start and end offsets, low media resolution, structured
   JSON output (`response_schema`): segments `{ inicio, fin, hablante, nombre, pista, texto }` (seconds, absolute to the
   video). Instructions in Spanish: transcribe every word, one segment per speaker turn of at most 30 s, use the person's
