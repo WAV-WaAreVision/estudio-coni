@@ -34,8 +34,8 @@ Paid steps go through `pagar` / `pagadoAntes` with a fingerprint per stored file
 - `videos.list?part=contentDetails,status&id=<id>` with `YOUTUBE_API_KEY` (Trigger only). Video id parsed from
   `watch?v=`, `youtu.be/`, `shorts/`, `embed/`, `live/`; anything else fails as `MaterialNoProcesable` («No reconozco ese
   enlace de YouTube.»).
-- Not found, `privacyStatus` other than `public`, or `embeddable`/`uploadStatus` making it unreadable: fail without paying,
-  «Ese video no es público. Pega la transcripción.». `unlisted` counts as not public (Gemini reads only public URLs).
+- Not found, `privacyStatus` other than `public`, or `uploadStatus` other than `processed`: fail without paying,
+  «Ese video no es público. Pega la transcripción.». `unlisted` counts as not public (Gemini reads only public URLs). Whether the video can be embedded is not checked (2026-12-09).
 - Duration (ISO 8601) parsed to seconds; a live stream without duration fails with «Ese video todavía está en vivo.
   Pruébalo cuando termine.».
 - The estimate shown before processing uses the real duration: chunks × (input tokens per chunk + output) at the price of

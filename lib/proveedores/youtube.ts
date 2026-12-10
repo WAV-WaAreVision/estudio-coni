@@ -22,7 +22,6 @@ const Respuesta = z.object({
       status: z.object({
         uploadStatus: z.string(),
         privacyStatus: z.string(),
-        embeddable: z.boolean().optional(),
       }),
     }),
   ),
@@ -63,7 +62,7 @@ const RAZONES_PASAJERAS = new Set(["quotaExceeded", "rateLimitExceeded", "dailyL
 
 /**
  * Reads a video's duration and visibility before anything is paid. Throws `MaterialNoProcesable` with Coni's text
- * for a video Gemini cannot read (not found, not public, not embeddable, not processed, live or without duration),
+ * for a video Gemini cannot read (not found, not public, not processed, live or without duration),
  * `FallaDeConfiguracion` for a refused key, and a plain Error (retried) for quota, 429, 5xx or a dropped connection.
  */
 export async function leerVideo(deps: { llave: string }, id: string): Promise<VideoDeYoutube> {
@@ -108,7 +107,7 @@ export async function leerVideo(deps: { llave: string }, id: string): Promise<Vi
   if (!video) throw new MaterialNoProcesable(MOTIVO_NO_PUBLICO)
   const { status, snippet, contentDetails } = video
   // Gemini reads only public videos: unlisted counts as not public.
-  if (status.privacyStatus !== "public" || status.embeddable === false || status.uploadStatus !== "processed") {
+  if (status.privacyStatus !== "public" || status.uploadStatus !== "processed") {
     throw new MaterialNoProcesable(MOTIVO_NO_PUBLICO)
   }
   const segundos = segundosDeDuracion(contentDetails.duration)

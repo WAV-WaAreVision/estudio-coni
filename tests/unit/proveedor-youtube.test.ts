@@ -89,7 +89,6 @@ describe("leerVideo", () => {
   it.each<[string, Video]>([
     ["private", { privacyStatus: "private" }],
     ["unlisted", { privacyStatus: "unlisted" }],
-    ["not embeddable", { embeddable: false }],
     ["still uploading", { uploadStatus: "uploaded" }],
     ["rejected", { uploadStatus: "rejected" }],
   ])("refuses a %s video before paying anything", async (_caso, v) => {
@@ -97,6 +96,11 @@ describe("leerVideo", () => {
     const error = await leerVideo({ llave: LLAVE }, ID).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(MaterialNoProcesable)
     expect((error as Error).message).toBe(MOTIVO_NO_PUBLICO)
+  })
+
+  it("reads a public video that cannot be embedded: only privacy, processing and live status refuse it", async () => {
+    responder([video({ embeddable: false })])
+    expect(await leerVideo({ llave: LLAVE }, ID)).toMatchObject({ id: ID, segundos: 5378 })
   })
 
   it("says a video it cannot find is not public (YouTube answers no items for private and deleted videos)", async () => {
