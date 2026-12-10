@@ -126,13 +126,13 @@ describe("the material detail page", () => {
       ficha: null,
     })
     const conHueco = textos(elementos(await DetalleDeMaterial(conId(ID))))
-    expect(conHueco).toContain("Faltan 3:20 min (41:30 a 44:50) que Gemini no transcribió.")
+    expect(conHueco).toContain("Faltan 3:20 min sin transcripción (41:30 a 44:50); puede ser silencio o música.")
     datos.leerMaterialConFicha.mockResolvedValueOnce({
       material: { ...MATERIAL, minutos_faltantes: null },
       ficha: null,
     })
     const sinHueco = textos(elementos(await DetalleDeMaterial(conId(ID))))
-    expect(sinHueco.some((texto) => texto.includes("Gemini no transcribió"))).toBe(false)
+    expect(sinHueco.some((texto) => texto.includes("sin transcripción"))).toBe(false)
   })
 
   const CAMBIASTE = "Cambiaste quién es para ti: reprocesa el material para verlo así."

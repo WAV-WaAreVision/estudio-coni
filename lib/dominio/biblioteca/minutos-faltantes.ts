@@ -19,6 +19,6 @@ function reloj(segundos: number): string {
 export function textosDeMinutosFaltantes(faltan: MinutosFaltantes | null): string[] {
   return (faltan ?? []).map(
     ({ desde, hasta }) =>
-      `Faltan ${reloj(hasta - desde)} min (${reloj(desde)} a ${reloj(hasta)}) que Gemini no transcribió.`,
+      `Faltan ${reloj(hasta - desde)} min sin transcripción (${reloj(desde)} a ${reloj(hasta)}); puede ser silencio o música.`,
   )
 }
