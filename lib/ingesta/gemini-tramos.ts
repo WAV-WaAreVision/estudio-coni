@@ -1,0 +1,101 @@
+import type { Parte } from "@/lib/ingesta/partes"
+
+// Change 5c: Gemini reads a YouTube video in overlapping windows and the result is checked against the real duration
+// (the 2026-11-09 test saw a 45-minute request skip 41:30 to 44:50 without saying so).
+export const SEGUNDOS_POR_VENTANA = 1200
+export const SOLAPE_SEGUNDOS = 60
+/** A silence up to this long is a pause; longer, Gemini probably skipped it. */
+export const HUECO_MAXIMO_SEGUNDOS = 90
+/** Past this share of the duration missing, the material fails instead of being saved with gaps. */
+export const FALTANTE_MAXIMO = 0.25
+const RELLENO_DEL_HUECO_SEGUNDOS = 30
+const TOLERANCIA_SEGUNDOS = 5
+
+export type Ventana = { numero: number; desde: number; hasta: number }
+export type Hueco = { desde: number; hasta: number }
+/** One speaker turn as Gemini answers it; times in seconds of the whole video. `pista` is a one-line description. */
+export type Segmento = {
+  inicio: number
+  fin: number
+  hablante: string
+  nombre: string | null
+  pista: string | null
+  texto: string
+}
+
+/** Windows of 20 minutes, each starting one minute before the previous one ends, the last clipped to the duration. */
+export function ventanasDe(segundos: number): Ventana[] {
+  if (!(segundos > 0)) throw new Error(`No hay ventanas para un video de ${segundos} segundos.`)
+  const ventanas: Ventana[] = []
+  let desde = 0
+  for (;;) {
+    const hasta = Math.min(desde + SEGUNDOS_POR_VENTANA, segundos)
+    ventanas.push({ numero: ventanas.length + 1, desde, hasta })
+    if (hasta >= segundos) return ventanas
+    desde = hasta - SOLAPE_SEGUNDOS
+  }
+}
+
+const porInicio = (a: Segmento, b: Segmento) => a.inicio - b.inicio
+
+/**
+ * Joins the windows in order of start. In each overlap the later window's segments that start before the previous
+ * window's last end are dropped: both windows heard them, and the earlier one heard them from their beginning.
+ */
+export function unirVentanas(porVentana: readonly { ventana: Ventana; segmentos: readonly Segmento[] }[]): Segmento[] {
+  const unidos: Segmento[] = []
+  let ultimoFin = Number.NEGATIVE_INFINITY
+  for (const { segmentos } of [...porVentana].sort((a, b) => a.ventana.desde - b.ventana.desde)) {
+    const nuevos = [...segmentos].sort(porInicio).filter((s) => s.inicio >= ultimoFin)
+    unidos.push(...nuevos)
+    for (const s of nuevos) ultimoFin = Math.max(ultimoFin, s.fin)
+  }
+  return unidos.sort(porInicio)
+}
+
+/** Stretches longer than 90 s that no segment covers: before the first, between two, after the last. */
+export function huecos(segmentos: readonly Segmento[], segundos: number): Hueco[] {
+  const encontrados: Hueco[] = []
+  let cubierto = 0
+  for (const s of [...segmentos].sort(porInicio)) {
+    if (s.inicio - cubierto > HUECO_MAXIMO_SEGUNDOS) encontrados.push({ desde: cubierto, hasta: s.inicio })
+    cubierto = Math.max(cubierto, s.fin)
+  }
+  if (segundos - cubierto > HUECO_MAXIMO_SEGUNDOS) encontrados.push({ desde: cubierto, hasta: segundos })
+  return encontrados
+}
+
+/** The share of the duration (0 to 1) the gaps take. */
+export function faltante(gaps: readonly Hueco[], segundos: number): number {
+  return gaps.reduce((suma, h) => suma + (h.hasta - h.desde), 0) / segundos
+}
+
+/** The window that asks again for a gap: 30 s of context on each side, within the video. */
+export function ventanaDeHueco(h: Hueco, segundos: number, numero: number): Ventana {
+  return {
+    numero,
+    desde: Math.max(0, h.desde - RELLENO_DEL_HUECO_SEGUNDOS),
+    hasta: Math.min(segundos, h.hasta + RELLENO_DEL_HUECO_SEGUNDOS),
+  }
+}
+
+/** Adds what a gap's window heard inside the gap; its padding was context, already covered by the neighbours. */
+export function unirHueco(segmentos: readonly Segmento[], h: Hueco, nuevos: readonly Segmento[]): Segmento[] {
+  return [...segmentos, ...nuevos.filter((s) => s.inicio >= h.desde && s.inicio < h.hasta)].sort(porInicio)
+}
+
+/** True when a segment falls more than 5 s outside its window: Gemini answered times of another reference. */
+export function fueraDeVentana(segmentos: readonly Segmento[], v: Ventana): boolean {
+  return segmentos.some((s) => s.inicio < v.desde - TOLERANCIA_SEGUNDOS || s.fin > v.hasta + TOLERANCIA_SEGUNDOS)
+}
+
+/** Voice parts in the shape of change 5a, so the 5b-2 voices step reads them like ElevenLabs' segments. */
+export function aPartes(segmentos: readonly Segmento[]): Parte[] {
+  return segmentos
+    .map((s) => ({ ...s, texto: s.texto.trim() }))
+    .filter((s) => s.texto !== "")
+    .map((s) => ({
+      texto: s.texto,
+      ubicacion: { segundo: s.inicio, hasta: s.fin, hablante: s.hablante, pista: "voz" as const },
+    }))
+}
