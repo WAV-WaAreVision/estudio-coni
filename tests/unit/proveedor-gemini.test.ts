@@ -1,0 +1,311 @@
+// @vitest-environment node
+import { HttpResponse, http } from "msw"
+import { describe, expect, it } from "vitest"
+import { FallaDeConfiguracion } from "@/lib/dominio/falla"
+import { PausaDeProveedor } from "@/lib/dominio/pausas"
+import { MaterialNoProcesable } from "@/lib/ingesta/falla-material"
+import {
+  costoGemini,
+  estimarGemini,
+  MODELO_GEMINI,
+  pedidoDeVentana,
+  precioGemini,
+  transcribirVentana,
+} from "@/lib/proveedores/gemini"
+import { servidor } from "../msw"
+
+const URL_GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+const LLAVE = "llave-de-gemini-de-prueba"
+const ID = "z2TSHNK8fY8"
+const VENTANA = { numero: 2, desde: 1140, hasta: 2340 }
+const VOCES = [
+  { hablante: "Hablante 1", nombre: "Rebecca Brendel", pista: "Moderadora, presenta a los panelistas" },
+  { hablante: "Hablante 2", nombre: null, pista: "Psiquiatra, habla de terapia virtual" },
+]
+
+const INSTRUCCIONES = `Transcribe el tramo de este video que va del segundo 1140 al segundo 2340.
+
+Reglas:
+1. Transcribe cada palabra que se dice, en el idioma en que se dice. No resumas, no traduzcas y no inventes: si algo no se entiende, déjalo fuera.
+2. Un segmento por cada turno de quien habla. Si un turno dura más de 30 segundos, divídelo en segmentos de 30 segundos o menos.
+3. «inicio» y «fin» van en segundos contados desde el comienzo del video completo, no desde el comienzo del tramo: todos quedan entre 1140 y 2340.
+4. «hablante» es una etiqueta estable: «Hablante 1», «Hablante 2», y así. La misma persona lleva siempre la misma etiqueta.
+5. «nombre» es el nombre de la persona si aparece escrito en pantalla o alguien la presenta; si no, null.
+6. «pista» es una línea que describe a la persona (su rol, de qué habla, cómo se presenta); si no hay nada que decir, null.
+
+Estas voces ya aparecieron antes en el video. Si vuelven a hablar, usa exactamente su misma etiqueta; a una voz nueva dale el número que sigue:
+- Hablante 1 (Rebecca Brendel): Moderadora, presenta a los panelistas
+- Hablante 2: Psiquiatra, habla de terapia virtual`
+
+const SEGMENTOS = [
+  {
+    inicio: 1150,
+    fin: 1175.5,
+    hablante: "Hablante 2",
+    nombre: "Marlynn Wei",
+    pista: "Psiquiatra",
+    texto: "Hola a todos.",
+  },
+  { inicio: 1176, fin: 1200, hablante: "Hablante 1", nombre: null, pista: null, texto: "Gracias, Marlynn." },
+]
+
+function respuesta(texto: string, extra: Record<string, unknown> = {}) {
+  return {
+    candidates: [{ content: { role: "model", parts: [{ text: texto }] }, finishReason: "STOP" }],
+    usageMetadata: {
+      promptTokenCount: 120_000,
+      candidatesTokenCount: 9000,
+      thoughtsTokenCount: 1000,
+      totalTokenCount: 130_000,
+    },
+    ...extra,
+  }
+}
+
+function responder(cuerpo: Record<string, unknown>, estado = 200) {
+  const pedidos: { cabeceras: Headers; cuerpo: unknown }[] = []
+  servidor.use(
+    http.post(URL_GEMINI, async ({ request }) => {
+      pedidos.push({ cabeceras: request.headers, cuerpo: await request.json() })
+      return HttpResponse.json(cuerpo, { status: estado })
+    }),
+  )
+  return pedidos
+}
+
+const errorDeGoogle = (code: number, status: string, message: string, reason?: string) => ({
+  error: {
+    code,
+    status,
+    message: `${message} ${LLAVE}`,
+    ...(reason ? { details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason }] } : {}),
+  },
+})
+
+const transcribir = () => transcribirVentana({ llave: LLAVE }, { idVideo: ID, ventana: VENTANA, vocesConocidas: VOCES })
+
+describe("pedidoDeVentana", () => {
+  it("asks for the window of the public video, low media resolution and the segments as JSON", () => {
+    expect(pedidoDeVentana({ idVideo: ID, ventana: VENTANA, vocesConocidas: VOCES })).toEqual({
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              fileData: { fileUri: "https://www.youtube.com/watch?v=z2TSHNK8fY8", mimeType: "video/*" },
+              videoMetadata: { startOffset: "1140s", endOffset: "2340s" },
+            },
+            { text: INSTRUCCIONES },
+          ],
+        },
+      ],
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: "OBJECT",
+          properties: {
+            segmentos: {
+              type: "ARRAY",
+              items: {
+                type: "OBJECT",
+                properties: {
+                  inicio: { type: "NUMBER" },
+                  fin: { type: "NUMBER" },
+                  hablante: { type: "STRING" },
+                  nombre: { type: "STRING", nullable: true },
+                  pista: { type: "STRING", nullable: true },
+                  texto: { type: "STRING" },
+                },
+                required: ["inicio", "fin", "hablante", "nombre", "pista", "texto"],
+                propertyOrdering: ["inicio", "fin", "hablante", "nombre", "pista", "texto"],
+              },
+            },
+          },
+          required: ["segmentos"],
+        },
+        mediaResolution: "MEDIA_RESOLUTION_LOW",
+        thinkingConfig: { thinkingLevel: "LOW" },
+      },
+    })
+  })
+
+  it("leaves the known voices out of the first window", () => {
+    const pedido = pedidoDeVentana({ idVideo: ID, ventana: { numero: 1, desde: 0, hasta: 1200 }, vocesConocidas: [] })
+    const texto = JSON.stringify(pedido)
+    expect(texto).not.toContain("ya aparecieron")
+    expect(texto).toContain('"startOffset":"0s"')
+  })
+})
+
+describe("transcribirVentana", () => {
+  it("posts to the model with the key in a header and answers the segments and the usage", async () => {
+    const pedidos = responder(respuesta(JSON.stringify({ segmentos: SEGMENTOS })))
+
+    const r = await transcribir()
+
+    expect(MODELO_GEMINI).toBe("gemini-3.8-flash")
+    expect(pedidos).toHaveLength(1)
+    expect(pedidos[0]?.cabeceras.get("x-goog-api-key")).toBe(LLAVE)
+    expect(pedidos[0]?.cuerpo).toEqual(pedidoDeVentana({ idVideo: ID, ventana: VENTANA, vocesConocidas: VOCES }))
+    expect(r.segmentos).toEqual(SEGMENTOS)
+    // Thinking is billed as output.
+    expect(r.uso).toEqual({ entrada: 120_000, salida: 10_000 })
+  })
+
+  it("reads the answer when the model splits it in several parts and skips its thoughts", async () => {
+    const json = JSON.stringify({ segmentos: SEGMENTOS })
+    responder({
+      ...respuesta(""),
+      candidates: [
+        {
+          content: {
+            parts: [{ text: "pienso", thought: true }, { text: json.slice(0, 40) }, { text: json.slice(40) }],
+          },
+          finishReason: "STOP",
+        },
+      ],
+    })
+    expect((await transcribir()).segmentos).toEqual(SEGMENTOS)
+  })
+
+  it("leaves out segments without words", async () => {
+    responder(
+      respuesta(
+        JSON.stringify({ segmentos: [...SEGMENTOS, { ...SEGMENTOS[0], inicio: 1201, fin: 1205, texto: "  " }] }),
+      ),
+    )
+    expect((await transcribir()).segmentos).toEqual(SEGMENTOS)
+  })
+
+  it.each([
+    ["not JSON", "{ segmentos: ["],
+    [
+      "a segment that ends before it starts",
+      JSON.stringify({ segmentos: [{ ...SEGMENTOS[0], inicio: 1180, fin: 1170 }] }),
+    ],
+    ["a negative time", JSON.stringify({ segmentos: [{ ...SEGMENTOS[0], inicio: -3 }] })],
+    ["a missing speaker", JSON.stringify({ segmentos: [{ inicio: 1, fin: 2, texto: "x" }] })],
+  ])("leaves %s to the retries", async (_caso, texto) => {
+    responder(respuesta(texto))
+    const error = await transcribir().catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(Error)
+    expect(error).not.toBeInstanceOf(FallaDeConfiguracion)
+    expect(error).not.toBeInstanceOf(MaterialNoProcesable)
+    expect(error).not.toBeInstanceOf(PausaDeProveedor)
+  })
+
+  it("leaves a cut answer (out of tokens) to the retries", async () => {
+    responder({
+      ...respuesta('{"segmentos": [{"inicio": 1'),
+      candidates: [{ content: { parts: [{ text: '{"seg' }] }, finishReason: "MAX_TOKENS" }],
+    })
+    const error = await transcribir().catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(Error)
+    expect(error).not.toBeInstanceOf(MaterialNoProcesable)
+  })
+
+  it.each([
+    ["a blocked prompt", { promptFeedback: { blockReason: "PROHIBITED_CONTENT" }, candidates: [] }],
+    ["a candidate stopped for safety", { candidates: [{ content: { parts: [] }, finishReason: "SAFETY" }] }],
+    ["a candidate stopped for recitation", { candidates: [{ content: { parts: [] }, finishReason: "RECITATION" }] }],
+  ])("tells Coni to paste the transcript on %s", async (_caso, cambios) => {
+    responder({ ...respuesta(""), ...cambios })
+    const error = await transcribir().catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(MaterialNoProcesable)
+    expect((error as Error).message).toBe("Gemini no pudo transcribir este video. Pega la transcripción.")
+  })
+
+  it.each([429, 500, 503, 504])("leaves HTTP %i to the retries, without the key in the message", async (estado) => {
+    responder(errorDeGoogle(estado, "UNAVAILABLE", "The model is overloaded."), estado)
+    const error = await transcribir().catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(Error)
+    expect(error).not.toBeInstanceOf(FallaDeConfiguracion)
+    expect(error).not.toBeInstanceOf(PausaDeProveedor)
+    expect((error as Error).message).toContain(`HTTP ${estado}`)
+    expect((error as Error).message).not.toContain(LLAVE)
+  })
+
+  it("leaves a dropped connection to the retries", async () => {
+    servidor.use(http.post(URL_GEMINI, () => HttpResponse.error()))
+    const error = await transcribir().catch((e: unknown) => e)
+    expect((error as Error).message).toBe("No pude conectar con Gemini.")
+  })
+
+  it.each([
+    [
+      "depleted prepay credit",
+      402,
+      "RESOURCE_EXHAUSTED",
+      "Your prepay credit balance is depleted.",
+      undefined,
+      "cuota",
+    ],
+    ["billing not enabled", 400, "FAILED_PRECONDITION", "Please enable billing on your project.", undefined, "pago"],
+    [
+      "an invalid key",
+      400,
+      "INVALID_ARGUMENT",
+      "API key not valid. Please pass a valid API key.",
+      "API_KEY_INVALID",
+      "llave",
+    ],
+    ["an expired key", 401, "UNAUTHENTICATED", "API key expired.", undefined, "llave"],
+    ["a key without permission", 403, "PERMISSION_DENIED", "Permission denied.", undefined, "llave"],
+  ] as const)("pauses Google on %s", async (_caso, estado, status, mensaje, razon, motivo) => {
+    responder(errorDeGoogle(estado, status, mensaje, razon), estado)
+    const error = await transcribir().catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(PausaDeProveedor)
+    expect(error).toMatchObject({ proveedor: "google", motivo, http: estado })
+    expect((error as PausaDeProveedor).detalle).not.toContain(LLAVE)
+  })
+
+  it.each([
+    [400, "INVALID_ARGUMENT", "Request contains an invalid argument."],
+    [404, "NOT_FOUND", "models/gemini-3.8-flash is not found."],
+  ])("hands any other refusal (HTTP %i %s) to WAV", async (estado, status, mensaje) => {
+    responder(errorDeGoogle(estado, status, mensaje), estado)
+    const error = await transcribir().catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(FallaDeConfiguracion)
+    expect(error).not.toBeInstanceOf(PausaDeProveedor)
+    expect((error as Error).message).not.toContain(LLAVE)
+  })
+})
+
+describe("precioGemini", () => {
+  it("is US$ 0.75 and 3.75 per million tokens through 2026-12-31 (UTC) and double from 2027-01-01", () => {
+    expect(precioGemini(new Date("2026-12-31T23:59:59Z"))).toEqual({ entradaPorMillon: 0.75, salidaPorMillon: 3.75 })
+    expect(precioGemini(new Date("2027-01-01T00:00:00Z"))).toEqual({ entradaPorMillon: 1.5, salidaPorMillon: 7.5 })
+  })
+})
+
+describe("costoGemini", () => {
+  it("prices the usage at the date's price", () => {
+    const uso = { entrada: 1_000_000, salida: 100_000 }
+    expect(costoGemini(uso, new Date("2026-12-09T12:00:00Z"))).toBeCloseTo(1.125, 10)
+    expect(costoGemini(uso, new Date("2027-02-01T12:00:00Z"))).toBeCloseTo(2.25, 10)
+  })
+})
+
+describe("estimarGemini", () => {
+  const diciembre = new Date("2026-12-31T12:00:00Z")
+  const enero = new Date("2027-01-01T12:00:00Z")
+
+  it("is not below what the 90-minute test video really cost (about US$ 0.46)", () => {
+    expect(estimarGemini(5378, diciembre)).toBeGreaterThanOrEqual(0.46)
+  })
+
+  it("grows with the duration and is in whole cents", () => {
+    const corto = estimarGemini(300, diciembre)
+    const largo = estimarGemini(10_800, diciembre)
+    expect(corto).toBeGreaterThan(0)
+    expect(largo).toBeGreaterThan(corto)
+    expect(Math.round(largo * 100)).toBe(largo * 100)
+  })
+
+  it("doubles from 2027-01-01", () => {
+    const antes = estimarGemini(5378, diciembre)
+    const despues = estimarGemini(5378, enero)
+    expect(despues).toBeGreaterThanOrEqual(2 * antes - 0.01)
+    expect(despues).toBeLessThanOrEqual(2 * antes + 0.01)
+  })
+})

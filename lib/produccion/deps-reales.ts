@@ -209,12 +209,17 @@ export function depsFrecuente(
 
 const NOMBRE_EN_EL_VAULT = { elevenlabs: "elevenlabs", heygen: "heygen", claude: "anthropic" } as const
 
-/** The key each provider's tasks use: the Vault, except Voyage's, which is a Trigger.dev variable (plan amendment A7). */
+/**
+ * The key each provider's tasks use: the Vault, except Voyage's (plan amendment A7) and Gemini's (change 5c), which
+ * are Trigger.dev variables.
+ */
 async function chequearConLaLlave(db: SupabaseClient<Database>, pausa: PausaParaCerrar): Promise<ResultadoDeChequeo> {
   const llave =
     pausa.proveedor === "voyage"
       ? process.env.VOYAGE_API_KEY || null
-      : await leerSecreto(db, NOMBRE_EN_EL_VAULT[pausa.proveedor])
+      : pausa.proveedor === "google"
+        ? process.env.GEMINI_API_KEY || null
+        : await leerSecreto(db, NOMBRE_EN_EL_VAULT[pausa.proveedor])
   if (!llave) return { ok: false, motivo: "sin llave" }
   return chequearProveedor({
     proveedor: pausa.proveedor,
