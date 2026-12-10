@@ -8,6 +8,7 @@ import {
   cobroDeFallaDeGemini,
   costoGemini,
   estimarGemini,
+  estimarPedidoGemini,
   MODELO_GEMINI,
   pedidoDeVentana,
   precioGemini,
@@ -418,5 +419,22 @@ describe("cobroDeFallaDeGemini", () => {
     )
     expect(cobroDeFallaDeGemini(SinRespuestaDeGemini.desde(new TypeError("fetch failed")), 0.5, fecha)).toBe(0)
     expect(cobroDeFallaDeGemini(new Error("HTTP 503"), 0.5, fecha)).toBe(0)
+  })
+})
+
+describe("estimarPedidoGemini", () => {
+  const diciembre = new Date("2026-12-31T12:00:00Z")
+
+  it("is the worst case of one request for a window of that length, in whole cents", () => {
+    // 1200 s: 121500 tokens in and 16400 out (thinking included) at US$ 0.75 and 3.75 per million: US$ 0.1526.
+    expect(estimarPedidoGemini(1200, diciembre)).toBe(0.16)
+  })
+
+  it("is far below the whole video's worst case, which pays every window twice plus the gaps", () => {
+    expect(estimarPedidoGemini(1200, diciembre)).toBeLessThan(estimarGemini(1200, diciembre) / 2)
+  })
+
+  it("doubles from 2027-01-01", () => {
+    expect(estimarPedidoGemini(1200, new Date("2027-01-01T00:00:00Z"))).toBe(0.31)
   })
 })

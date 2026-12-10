@@ -5,7 +5,7 @@ import type { Segmento } from "@/lib/ingesta/gemini-tramos"
 import { estimarAntesDeGemini, procesarMaterial } from "@/lib/ingesta/procesar"
 import type { AlmacenEnMemoria } from "@/lib/proveedores/almacen"
 import { notificadorEnMemoria } from "@/lib/proveedores/avisos"
-import { costoGemini, estimarGemini, RespuestaInservibleDeGemini } from "@/lib/proveedores/gemini"
+import { costoGemini, estimarGemini, estimarPedidoGemini, RespuestaInservibleDeGemini } from "@/lib/proveedores/gemini"
 import { servidor } from "../msw"
 import { pool } from "./db"
 import { almacenEnMemoria, crearMaterial, deps, gastos, limpiar, material, simularClaude } from "./procesar-comun"
@@ -385,6 +385,20 @@ describe("what Gemini charges and refuses (5c)", () => {
         estado: "confirmado",
         real: Number(costoGemini(USO_LEIDO, new Date(ahora)).toFixed(4)),
       }),
+    ])
+  })
+
+  it("charges one request's reservation, not the whole video's, when an unusable answer does not say its usage", async () => {
+    const almacen = almacenEnMemoria()
+    simularYoutube({ segundos: 600 })
+    simularGemini(() => ({ cuerpo: { candidates: "no" } }))
+    const id = await link(almacen)
+    const ahora = "2026-12-20T12:00:00.000Z"
+
+    await procesarMaterial(await deps(almacen, { ...LLAVES, ahora: () => ahora }), id).catch((e: unknown) => e)
+
+    expect(await deGoogle(id)).toEqual([
+      expect.objectContaining({ estado: "confirmado", real: estimarPedidoGemini(600, new Date(ahora)) }),
     ])
   })
 

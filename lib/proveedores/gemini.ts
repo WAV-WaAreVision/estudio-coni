@@ -137,6 +137,19 @@ export function estimarGemini(segundos: number, fecha: Date): number {
   return Math.ceil(costoGemini(uso, fecha) * 100) / 100
 }
 
+/**
+ * The most one request for a window of `segundos` can cost, rounded up to the cent: what each window reserves, and what
+ * a failure that may have been billed without saying its usage is charged. `estimarGemini` is only for the estimate
+ * Coni sees.
+ */
+export function estimarPedidoGemini(segundos: number, fecha: Date): number {
+  const uso = {
+    entrada: segundos * TOKENS_DE_ENTRADA_POR_SEGUNDO + TOKENS_FIJOS_DE_ENTRADA,
+    salida: segundos * TOKENS_DE_SALIDA_POR_SEGUNDO + TOKENS_DE_PENSAMIENTO,
+  }
+  return Math.ceil(costoGemini(uso, fecha) * 100) / 100
+}
+
 const CAMPOS = ["inicio", "fin", "hablante", "nombre", "pista", "texto"] as const
 
 const ESQUEMA_DE_RESPUESTA = {

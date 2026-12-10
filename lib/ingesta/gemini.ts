@@ -21,7 +21,7 @@ import type { Parte, PistaDeHablante } from "@/lib/ingesta/partes"
 import {
   cobroDeFallaDeGemini,
   costoGemini,
-  estimarGemini,
+  estimarPedidoGemini,
   MODELO_GEMINI,
   MOTIVO_SIN_TRANSCRIPCION,
   transcribirVentana,
@@ -97,7 +97,7 @@ async function intentoDeVentana(
   exigirTiempo(ctx)
   // The price of the moment this window is paid: a long video may cross 2027-01-01 between two windows.
   const fecha = new Date(ctx.deps.ahora())
-  const estimadoUsd = estimarGemini(ventana.hasta - ventana.desde, fecha)
+  const estimadoUsd = estimarPedidoGemini(ventana.hasta - ventana.desde, fecha)
   const pagado = await pagar(ctx, {
     archivo,
     proveedor: "google",
