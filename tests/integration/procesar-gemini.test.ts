@@ -1,0 +1,307 @@
+import { HttpResponse, http } from "msw"
+import { afterAll, afterEach, describe, expect, it } from "vitest"
+import { FallaDeConfiguracion } from "@/lib/dominio/falla"
+import type { Segmento } from "@/lib/ingesta/gemini-tramos"
+import { estimarAntesDeGemini, procesarMaterial } from "@/lib/ingesta/procesar"
+import type { AlmacenEnMemoria } from "@/lib/proveedores/almacen"
+import { estimarGemini } from "@/lib/proveedores/gemini"
+import { servidor } from "../msw"
+import { pool } from "./db"
+import { almacenEnMemoria, crearMaterial, deps, gastos, limpiar, material, simularClaude } from "./procesar-comun"
+
+afterEach(limpiar)
+afterAll(() => pool.end())
+
+const URL_VIDEOS = "https://www.googleapis.com/youtube/v3/videos"
+const URL_GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+const ID = "z2TSHNK8fY8"
+const ENLACE = `https://youtu.be/${ID}`
+const LLAVES = { llaveGemini: () => "llave-gemini-de-prueba", llaveYoutube: () => "llave-youtube-de-prueba" }
+const SIN_TRANSCRIPCION = "Gemini no pudo transcribir este video. Pega la transcripción."
+
+interface Video {
+  segundos: number
+  privacidad?: string
+}
+
+function simularYoutube(video: Video): { n: number } {
+  const llamadas = { n: 0 }
+  const minutos = Math.floor(video.segundos / 60)
+  servidor.use(
+    http.get(URL_VIDEOS, () => {
+      llamadas.n += 1
+      return HttpResponse.json({
+        items: [
+          {
+            id: ID,
+            snippet: { title: "Terapia virtual", liveBroadcastContent: "none" },
+            contentDetails: { duration: `PT${minutos}M${video.segundos - minutos * 60}S` },
+            status: { uploadStatus: "processed", privacyStatus: video.privacidad ?? "public", embeddable: true },
+          },
+        ],
+      })
+    }),
+  )
+  return llamadas
+}
+
+type Ventana = { desde: number; hasta: number }
+
+/** Turns of 30 s that cover the window, alternating two speakers; Hablante 2's name shows on screen. */
+function turnos(v: Ventana, opciones: { desplazar?: number; saltar?: Ventana } = {}): Segmento[] {
+  const segmentos: Segmento[] = []
+  for (let inicio = v.desde, n = 0; inicio < v.hasta; inicio += 30, n++) {
+    const fin = Math.min(inicio + 30, v.hasta)
+    if (opciones.saltar && inicio >= opciones.saltar.desde && fin <= opciones.saltar.hasta) continue
+    const hablante = n % 2 === 0 ? "Hablante 1" : "Hablante 2"
+    segmentos.push({
+      inicio: inicio - (opciones.desplazar ?? 0),
+      fin: fin - (opciones.desplazar ?? 0),
+      hablante,
+      nombre: hablante === "Hablante 2" ? "Marlynn Wei" : null,
+      pista: hablante === "Hablante 2" ? "Psiquiatra" : "Moderadora",
+      texto: `Se dice algo entre el segundo ${inicio} y el ${fin} sobre el deseo en la pareja.`,
+    })
+  }
+  return segmentos
+}
+
+interface LlamadasGemini {
+  ventanas: Ventana[]
+  textos: string[]
+}
+
+/** Gemini answers `responder(window, call number)`; a number answers that HTTP status instead. */
+function simularGemini(responder: (v: Ventana, n: number) => Segmento[] | number = (v) => turnos(v)): LlamadasGemini {
+  const llamadas: LlamadasGemini = { ventanas: [], textos: [] }
+  servidor.use(
+    http.post(URL_GEMINI, async ({ request }) => {
+      const cuerpo = (await request.json()) as {
+        contents: { parts: ({ videoMetadata?: { startOffset: string; endOffset: string } } & { text?: string })[] }[]
+      }
+      const partes = cuerpo.contents[0]?.parts ?? []
+      const meta = partes[0]?.videoMetadata
+      const v = {
+        desde: Number.parseInt(meta?.startOffset ?? "0", 10),
+        hasta: Number.parseInt(meta?.endOffset ?? "0", 10),
+      }
+      llamadas.ventanas.push(v)
+      llamadas.textos.push(partes[1]?.text ?? "")
+      const r = responder(v, llamadas.ventanas.length)
+      if (typeof r === "number") {
+        return HttpResponse.json({ error: { code: r, status: "UNAVAILABLE", message: "ocupado" } }, { status: r })
+      }
+      return HttpResponse.json({
+        candidates: [{ content: { parts: [{ text: JSON.stringify({ segmentos: r }) }] }, finishReason: "STOP" }],
+        usageMetadata: { promptTokenCount: 100_000, candidatesTokenCount: 8000, thoughtsTokenCount: 500 },
+      })
+    }),
+  )
+  return llamadas
+}
+
+async function link(almacen: AlmacenEnMemoria, extra: { texto_pegado?: string } = {}): Promise<string> {
+  return crearMaterial(almacen, { tipo: "link", origen_url: ENLACE, ...extra })
+}
+
+async function filaGemini(id: string) {
+  const { rows } = await pool.query<{ minutos_faltantes: unknown; costo_estimado_usd: string | null; titulo: string }>(
+    "select minutos_faltantes, costo_estimado_usd, titulo from public.materiales where id = $1",
+    [id],
+  )
+  return rows[0]
+}
+
+const deGoogle = async (id: string) => (await gastos(id)).filter((g) => g.proveedor === "google")
+
+describe("YouTube link without a pasted transcript (5c)", () => {
+  it("reads the video, pays one Gemini window at a time and feeds speakers and names to the voices step", async () => {
+    const almacen = almacenEnMemoria()
+    const youtube = simularYoutube({ segundos: 2340 })
+    const gemini = simularGemini()
+    const claude = simularClaude()
+    const id = await link(almacen)
+
+    expect(await procesarMaterial(await deps(almacen, LLAVES), id)).toEqual({ resultado: "listo" })
+
+    expect(youtube.n).toBe(1)
+    expect(gemini.ventanas).toEqual([
+      { desde: 0, hasta: 1200 },
+      { desde: 1140, hasta: 2340 },
+    ])
+    // The second window knows the voices of the first.
+    expect(gemini.textos[0]).not.toContain("ya aparecieron")
+    expect(gemini.textos[1]).toContain("- Hablante 2 (Marlynn Wei): Psiquiatra")
+    expect(await deGoogle(id)).toEqual([
+      expect.objectContaining({ paso: "transcripcion", estado: "confirmado" }),
+      expect.objectContaining({ paso: "transcripcion", estado: "confirmado" }),
+    ])
+    expect(almacen.obtener(`materiales/${id}/gemini/tramo-001.json`)).toBeDefined()
+    expect(almacen.obtener(`materiales/${id}/gemini/tramo-002.json`)).toBeDefined()
+    expect(claude.voces).toHaveLength(1)
+    expect(claude.voces[0]).toContain('"enVideo":{"nombre":"Marlynn Wei","pista":"Psiquiatra"}')
+    expect(await filaGemini(id)).toMatchObject({ minutos_faltantes: null, titulo: "Terapia virtual" })
+    const { rows } = await pool.query<{ ubicacion: { hablante?: string; hasta?: number } }>(
+      "select ubicacion from public.afirmaciones where material_id = $1",
+      [id],
+    )
+    expect(rows.length).toBeGreaterThan(0)
+    for (const { ubicacion } of rows) expect(ubicacion.hablante).toMatch(/^Hablante [12]$/)
+  })
+
+  it("after a failure on window 3, a retry pays only windows 3 and 4", async () => {
+    const almacen = almacenEnMemoria()
+    simularYoutube({ segundos: 3660 })
+    simularClaude()
+    const primera = simularGemini((v, n) => (n === 3 ? 503 : turnos(v)))
+    const id = await link(almacen)
+    // The same run retried by Trigger.dev keeps its claim on the material.
+    const mismaCorrida = await deps(almacen, LLAVES)
+
+    await expect(procesarMaterial(mismaCorrida, id)).rejects.toThrow(/HTTP 503/)
+    expect(primera.ventanas).toHaveLength(3)
+
+    const segunda = simularGemini()
+    expect(await procesarMaterial(mismaCorrida, id)).toEqual({ resultado: "listo" })
+    expect(segunda.ventanas).toEqual([
+      { desde: 2280, hasta: 3480 },
+      { desde: 3420, hasta: 3660 },
+    ])
+    const google = await deGoogle(id)
+    expect(google.filter((g) => g.estado === "confirmado")).toHaveLength(4)
+    expect(google.filter((g) => g.estado === "liberado")).toHaveLength(1)
+  })
+
+  it("asks again once for a window answered with times of another reference, then uses the good answer", async () => {
+    const almacen = almacenEnMemoria()
+    simularYoutube({ segundos: 2340 })
+    simularClaude()
+    const gemini = simularGemini((v, n) => (n === 2 ? turnos(v, { desplazar: 1140 }) : turnos(v)))
+    const id = await link(almacen)
+
+    expect(await procesarMaterial(await deps(almacen, LLAVES), id)).toEqual({ resultado: "listo" })
+    expect(gemini.ventanas).toHaveLength(3)
+    expect(await deGoogle(id)).toHaveLength(3)
+    expect(almacen.obtener(`materiales/${id}/gemini/tramo-002-2.json`)).toBeDefined()
+  })
+
+  it("fails the material when the window comes back out of place twice", async () => {
+    const almacen = almacenEnMemoria()
+    simularYoutube({ segundos: 2340 })
+    simularClaude()
+    simularGemini((v, n) => (n >= 2 ? turnos(v, { desplazar: 1140 }) : turnos(v)))
+    const id = await link(almacen)
+
+    expect(await procesarMaterial(await deps(almacen, LLAVES), id)).toEqual({
+      resultado: "fallido",
+      motivo: SIN_TRANSCRIPCION,
+    })
+    expect(await deGoogle(id)).toHaveLength(3)
+  })
+
+  it("asks again for a gap as its own window and keeps what is still missing", async () => {
+    const almacen = almacenEnMemoria()
+    simularYoutube({ segundos: 2340 })
+    simularClaude()
+    const hueco = { desde: 600, hasta: 900 }
+    // The first window skips 600 to 900; asked again, Gemini fills 600 to 750 only.
+    const gemini = simularGemini((v, n) =>
+      n === 1 ? turnos(v, { saltar: hueco }) : n === 3 ? turnos({ desde: 570, hasta: 750 }) : turnos(v),
+    )
+    const id = await link(almacen)
+
+    expect(await procesarMaterial(await deps(almacen, LLAVES), id)).toEqual({ resultado: "listo" })
+    expect(gemini.ventanas[2]).toEqual({ desde: 570, hasta: 930 })
+    expect(almacen.obtener(`materiales/${id}/gemini/tramo-003.json`)).toBeDefined()
+    expect((await filaGemini(id))?.minutos_faltantes).toEqual([{ desde: 750, hasta: 900 }])
+  })
+
+  it("fails when more than a quarter of the video is still missing", async () => {
+    const almacen = almacenEnMemoria()
+    simularYoutube({ segundos: 2340 })
+    const claude = simularClaude()
+    // Window 1 hears only its first minute; asked again, the gap stays empty: 1140 s of 2340 are missing.
+    simularGemini((v, n) => (n === 1 ? turnos({ desde: 0, hasta: 60 }) : n === 2 ? turnos(v) : []))
+    const id = await link(almacen)
+
+    expect(await procesarMaterial(await deps(almacen, LLAVES), id)).toEqual({
+      resultado: "fallido",
+      motivo: SIN_TRANSCRIPCION,
+    })
+    expect(claude.afirmaciones).toEqual([])
+  })
+
+  it("fails a private video before any spend", async () => {
+    const almacen = almacenEnMemoria()
+    simularYoutube({ segundos: 2340, privacidad: "private" })
+    const gemini = simularGemini()
+    const id = await link(almacen)
+
+    expect(await procesarMaterial(await deps(almacen, LLAVES), id)).toEqual({
+      resultado: "fallido",
+      motivo: "Ese video no es público. Pega la transcripción.",
+    })
+    expect(gemini.ventanas).toEqual([])
+    expect(await gastos(id)).toEqual([])
+  })
+
+  it("fails a link without a video id without calling anyone", async () => {
+    const almacen = almacenEnMemoria()
+    const youtube = simularYoutube({ segundos: 2340 })
+    const id = await crearMaterial(almacen, { tipo: "link", origen_url: "https://www.youtube.com/@CenterForBioethics" })
+
+    expect(await procesarMaterial(await deps(almacen, LLAVES), id)).toEqual({
+      resultado: "fallido",
+      motivo: "No reconozco ese enlace de YouTube.",
+    })
+    expect(youtube.n).toBe(0)
+    expect(await gastos(id)).toEqual([])
+  })
+
+  it.each([
+    ["GEMINI_API_KEY", { llaveGemini: () => undefined }],
+    ["YOUTUBE_API_KEY", { llaveYoutube: () => undefined }],
+  ])("hands a missing %s to WAV without paying", async (nombre, sinLlave) => {
+    const almacen = almacenEnMemoria()
+    const youtube = simularYoutube({ segundos: 2340 })
+    const gemini = simularGemini()
+    const id = await link(almacen)
+
+    const error = await procesarMaterial(await deps(almacen, { ...LLAVES, ...sinLlave }), id).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(FallaDeConfiguracion)
+    expect((error as Error).message).toContain(nombre)
+    expect(youtube.n).toBe(0)
+    expect(gemini.ventanas).toEqual([])
+    expect(await gastos(id)).toEqual([])
+  })
+
+  it("shows the estimate from the real duration and the date's price before paying", async () => {
+    const almacen = almacenEnMemoria()
+    simularYoutube({ segundos: 5378 })
+    simularGemini(() => 400)
+    const id = await link(almacen)
+    const ahora = "2026-12-31T12:00:00.000Z"
+
+    await expect(procesarMaterial(await deps(almacen, { ...LLAVES, ahora: () => ahora }), id)).rejects.toThrow()
+
+    const estimado = Number((await filaGemini(id))?.costo_estimado_usd)
+    expect(estimado).toBe(estimarAntesDeGemini(5378, "referente", new Date(ahora)))
+    expect(estimado).toBeGreaterThan(estimarGemini(5378, new Date(ahora)))
+    expect(estimarAntesDeGemini(5378, "referente", new Date("2027-01-01T12:00:00Z"))).toBeGreaterThan(estimado)
+  })
+})
+
+describe("YouTube link with a pasted transcript (5c)", () => {
+  it("keeps the 5a path: no Data API, no Gemini", async () => {
+    const almacen = almacenEnMemoria()
+    const youtube = simularYoutube({ segundos: 2340 })
+    const gemini = simularGemini()
+    simularClaude()
+    const id = await link(almacen, { texto_pegado: "0:00\nLa ansiedad es una alarma.\n0:15\nSe calibra." })
+
+    expect(await procesarMaterial(await deps(almacen, LLAVES), id)).toEqual({ resultado: "listo" })
+    expect(youtube.n).toBe(0)
+    expect(gemini.ventanas).toEqual([])
+    expect((await material(id)).estado).toBe("listo")
+  })
+})

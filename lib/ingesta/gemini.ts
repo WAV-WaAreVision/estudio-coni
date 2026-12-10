@@ -1,0 +1,159 @@
+import { z } from "zod"
+import { huellaDe } from "@/lib/ingesta/afirmar"
+import { MaterialNoProcesable } from "@/lib/ingesta/falla-material"
+import { type Contexto, falloDeBase, LIMITE, type Limite, pagadoAntes, pagar } from "@/lib/ingesta/gasto-material"
+import {
+  aPartes,
+  FALTANTE_MAXIMO,
+  faltante,
+  fueraDeVentana,
+  type Hueco,
+  huecos,
+  pistasDeHablantes,
+  type Segmento,
+  unirHueco,
+  unirVentanas,
+  type Ventana,
+  ventanasDe,
+  ventanasDeHueco,
+} from "@/lib/ingesta/gemini-tramos"
+import type { Parte, PistaDeHablante } from "@/lib/ingesta/partes"
+import {
+  costoGemini,
+  estimarGemini,
+  MODELO_GEMINI,
+  MOTIVO_SIN_TRANSCRIPCION,
+  transcribirVentana,
+  type VozConocida,
+} from "@/lib/proveedores/gemini"
+
+/** Bump when the request changes in a way that should not reuse stored windows. */
+const VERSION_DEL_PEDIDO = "5c-1"
+
+const SegmentoGuardado = z.object({
+  inicio: z.number(),
+  fin: z.number(),
+  hablante: z.string(),
+  nombre: z.string().nullable(),
+  pista: z.string().nullable(),
+  texto: z.string(),
+})
+const TramoGuardado = z.object({ huella: z.string(), segmentos: z.array(SegmentoGuardado) })
+
+interface Pedido {
+  llave: string
+  idVideo: string
+  fecha: Date
+}
+
+const archivoDeTramo = (material: string, numero: number, intento: 1 | 2) =>
+  `materiales/${material}/gemini/tramo-${String(numero).padStart(3, "0")}${intento === 2 ? "-2" : ""}.json`
+
+const vocesDe = (segmentos: readonly Segmento[]): VozConocida[] =>
+  pistasDeHablantes(segmentos).map((p) => ({ hablante: p.etiqueta, nombre: p.nombre, pista: p.pista }))
+
+/**
+ * One window, paid once: a stored answer with the same fingerprint (video, window, model, request version, known
+ * voices, attempt) is read back instead of paying again.
+ */
+async function intentoDeVentana(
+  ctx: Contexto,
+  pedido: Pedido,
+  ventana: Ventana,
+  voces: readonly VozConocida[],
+  intento: 1 | 2,
+): Promise<Limite | { limite: false; segmentos: Segmento[] }> {
+  const archivo = archivoDeTramo(ctx.material.id, ventana.numero, intento)
+  const huella = huellaDe(
+    pedido.idVideo,
+    `${ventana.desde}-${ventana.hasta}`,
+    MODELO_GEMINI,
+    VERSION_DEL_PEDIDO,
+    JSON.stringify(voces),
+    String(intento),
+  )
+  const previo = await pagadoAntes(ctx, archivo, TramoGuardado)
+  if (previo?.huella === huella) return { limite: false, segmentos: previo.segmentos }
+  const pagado = await pagar(ctx, {
+    archivo,
+    proveedor: "google",
+    paso: "transcripcion",
+    estimadoUsd: estimarGemini(ventana.hasta - ventana.desde, pedido.fecha),
+    llamar: async () => {
+      const r = await transcribirVentana(
+        { llave: pedido.llave },
+        { idVideo: pedido.idVideo, ventana, vocesConocidas: voces },
+      )
+      return { datos: { huella, segmentos: r.segmentos }, realUsd: costoGemini(r.uso, pedido.fecha) }
+    },
+  })
+  return pagado.limite ? LIMITE : { limite: false, segmentos: pagado.datos.segmentos }
+}
+
+/** A window whose times fall outside it is asked again once; a second miss fails the material. */
+async function ventanaVerificada(
+  ctx: Contexto,
+  pedido: Pedido,
+  ventana: Ventana,
+  voces: readonly VozConocida[],
+): Promise<Limite | { limite: false; segmentos: Segmento[] }> {
+  const primero = await intentoDeVentana(ctx, pedido, ventana, voces, 1)
+  if (primero.limite || !fueraDeVentana(primero.segmentos, ventana)) return primero
+  const segundo = await intentoDeVentana(ctx, pedido, ventana, voces, 2)
+  if (segundo.limite) return segundo
+  if (fueraDeVentana(segundo.segmentos, ventana)) throw new MaterialNoProcesable(MOTIVO_SIN_TRANSCRIPCION)
+  return segundo
+}
+
+/** Windows in order; each one after the first gets the voices heard so far, so the labels stay the same. */
+async function ventanasEnOrden(
+  ctx: Contexto,
+  pedido: Pedido,
+  ventanas: readonly Ventana[],
+  oidos: readonly Segmento[],
+): Promise<Limite | { limite: false; porVentana: { ventana: Ventana; segmentos: Segmento[] }[] }> {
+  const porVentana: { ventana: Ventana; segmentos: Segmento[] }[] = []
+  const conocidos = [...oidos]
+  for (const ventana of ventanas) {
+    const r = await ventanaVerificada(ctx, pedido, ventana, vocesDe(conocidos))
+    if (r.limite) return LIMITE
+    porVentana.push({ ventana, segmentos: r.segmentos })
+    conocidos.push(...r.segmentos)
+  }
+  return { limite: false, porVentana }
+}
+
+/**
+ * Change 5c: transcribes a public YouTube video with Gemini, window by window, asks once more for what it skipped and
+ * saves what is still missing on the material. More than a quarter missing fails the material.
+ */
+export async function transcribirConGemini(
+  ctx: Contexto,
+  entrada: { llave: string; idVideo: string; segundos: number },
+): Promise<Limite | { limite: false; partes: Parte[]; pistas: PistaDeHablante[] }> {
+  const pedido: Pedido = { llave: entrada.llave, idVideo: entrada.idVideo, fecha: new Date(ctx.deps.ahora()) }
+  const ventanas = ventanasDe(entrada.segundos)
+  const regulares = await ventanasEnOrden(ctx, pedido, ventanas, [])
+  if (regulares.limite) return LIMITE
+  let segmentos = unirVentanas(regulares.porVentana)
+  let siguiente = ventanas.length + 1
+  for (const hueco of huecos(segmentos, entrada.segundos)) {
+    const deHueco = ventanasDeHueco(hueco, entrada.segundos, siguiente)
+    siguiente += deHueco.length
+    const r = await ventanasEnOrden(ctx, pedido, deHueco, segmentos)
+    if (r.limite) return LIMITE
+    segmentos = unirHueco(segmentos, hueco, unirVentanas(r.porVentana))
+  }
+  const faltan = huecos(segmentos, entrada.segundos)
+  if (faltante(faltan, entrada.segundos) > FALTANTE_MAXIMO) throw new MaterialNoProcesable(MOTIVO_SIN_TRANSCRIPCION)
+  await anotarFaltantes(ctx, faltan)
+  return { limite: false, partes: aPartes(segmentos), pistas: pistasDeHablantes(segmentos) }
+}
+
+async function anotarFaltantes(ctx: Contexto, faltan: readonly Hueco[]): Promise<void> {
+  const { error } = await ctx.deps.db
+    .from("materiales")
+    .update({ minutos_faltantes: faltan.length > 0 ? faltan.map(({ desde, hasta }) => ({ desde, hasta })) : null })
+    .eq("id", ctx.material.id)
+  if (error) throw falloDeBase("No pude guardar los minutos que faltan", error)
+}

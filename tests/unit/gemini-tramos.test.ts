@@ -6,6 +6,7 @@ import {
   fueraDeVentana,
   HUECO_MAXIMO_SEGUNDOS,
   huecos,
+  pistasDeHablantes,
   SEGUNDOS_POR_VENTANA,
   type Segmento,
   SOLAPE_SEGUNDOS,
@@ -196,5 +197,23 @@ describe("aPartes", () => {
       { texto: "Hola", ubicacion: { segundo: 233, hasta: 250.5, hablante: "Hablante 2", pista: "voz" } },
     ])
     for (const parte of partes) expect(Parte.parse(parte)).toEqual(parte)
+  })
+})
+
+describe("pistasDeHablantes", () => {
+  it("gives each speaker, in order of appearance, its most repeated name and its first hint", () => {
+    const con = (s: Segmento, nombre: string | null, pista: string | null): Segmento => ({ ...s, nombre, pista })
+    expect(
+      pistasDeHablantes([
+        con(seg(0, 10, "a", "Hablante 2"), null, null),
+        con(seg(10, 20, "b", "Hablante 1"), "Rebeca Brendel", "Moderadora"),
+        con(seg(20, 30, "c", "Hablante 1"), "Rebecca Brendel", "Presenta"),
+        con(seg(30, 40, "d", "Hablante 1"), "Rebecca Brendel", null),
+        con(seg(40, 50, "e", "Hablante 2"), " ", "Psiquiatra"),
+      ]),
+    ).toEqual([
+      { etiqueta: "Hablante 2", nombre: null, pista: "Psiquiatra" },
+      { etiqueta: "Hablante 1", nombre: "Rebecca Brendel", pista: "Moderadora" },
+    ])
   })
 })

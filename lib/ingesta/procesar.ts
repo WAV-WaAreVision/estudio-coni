@@ -3,6 +3,7 @@ import type Anthropic from "@anthropic-ai/sdk"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
 import { hablantesDistintos } from "@/lib/dominio/biblioteca/voces"
+import { idDeVideo } from "@/lib/dominio/biblioteca/youtube"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { afirmarMaterial, autorDelMaterial, estimarAfirmaciones } from "@/lib/ingesta/afirmar"
 import {
@@ -33,10 +34,11 @@ import {
   pagar,
   redondear,
 } from "@/lib/ingesta/gasto-material"
+import { transcribirConGemini } from "@/lib/ingesta/gemini"
 import { idiomaPorHeuristica } from "@/lib/ingesta/idioma"
 import { partesDeTranscripcionDeYoutube } from "@/lib/ingesta/limpiar-transcripcion-youtube"
 import { extraerAudio, imagenAJpeg, sondearMedio } from "@/lib/ingesta/medios"
-import { Parte } from "@/lib/ingesta/partes"
+import { Parte, PistaDeHablante } from "@/lib/ingesta/partes"
 import { descargarEnlace, type FetchDeEnlace, type Resolver } from "@/lib/ingesta/red-segura"
 import { renderizarPartes } from "@/lib/ingesta/texto-material"
 import { estimarVoces, tieneVoces } from "@/lib/ingesta/voces"
@@ -51,6 +53,8 @@ import {
 } from "@/lib/proveedores/anthropic"
 import type { Notificador } from "@/lib/proveedores/avisos"
 import { estimarCostoTranscripcion, transcribir } from "@/lib/proveedores/elevenlabs"
+import { estimarGemini } from "@/lib/proveedores/gemini"
+import { leerVideo, MOTIVO_ENLACE_NO_RECONOCIDO } from "@/lib/proveedores/youtube"
 import type { Database } from "@/lib/supabase/database.types"
 
 type Db = SupabaseClient<Database>
@@ -70,6 +74,9 @@ export interface DepsProcesar {
   llaveElevenlabs: () => Promise<string>
   /** The Voyage key (env `VOYAGE_API_KEY`); without it the claims are left without a vector and maintenance embeds them. */
   llaveVoyage?: () => string | undefined
+  /** Change 5c: env `GEMINI_API_KEY` and `YOUTUBE_API_KEY`, read only for a YouTube link without a pasted transcript. */
+  llaveGemini?: () => string | undefined
+  llaveYoutube?: () => string | undefined
   /** Any ffmpeg that runs (no libass needed); the first one found when absent. */
   ffmpeg?: string
   ahora: () => string
@@ -90,8 +97,6 @@ export const VIGENCIA_DE_CORRIDA_SEGUNDOS = 1800 + 300
 const MOTIVO_SIN_ACCESO = "El link pide iniciar sesión o no tiene texto: sube el texto o el archivo"
 const REDES_QUE_NO_SE_ABREN = ["instagram.com", "tiktok.com"]
 const ANFITRIONES_DE_YOUTUBE = ["youtube.com", "youtu.be", "youtube-nocookie.com"]
-const MOTIVO_YOUTUBE =
-  "YouTube no deja leer lo que se dice en el video. Abre el video, toca «…más» y luego «Mostrar transcripción», cópiala y pégala como texto."
 const IMAGENES_POR_LOTE = 20
 const SEGUNDOS_ENTRE_FOTOGRAMAS = 1
 
@@ -113,7 +118,13 @@ const claves = (id: string) => ({
   lectura: (paso: "pantalla" | "imagen", n: number) => `materiales/${id}/${paso}-${n}.json`,
 })
 
-const Extraccion = z.object({ idioma: z.string().optional(), titulo: z.string().nullable(), partes: z.array(Parte) })
+const Extraccion = z.object({
+  idioma: z.string().optional(),
+  titulo: z.string().nullable(),
+  partes: z.array(Parte),
+  /** Change 5c: what Gemini said about each speaker, for the voices step. */
+  pistas: z.array(PistaDeHablante).optional(),
+})
 type Extraccion = z.infer<typeof Extraccion>
 
 const Voz = z.object({
@@ -326,7 +337,49 @@ async function extraerDocumento(ctx: Contexto): Promise<Extraccion> {
 const esAnfitrionDe = (dominios: string[], anfitrion: string) =>
   dominios.some((d) => anfitrion === d || anfitrion.endsWith(`.${d}`))
 
-async function extraerLink(ctx: Contexto): Promise<Extraccion> {
+/** Speech runs about 15 characters a second; the estimate before Gemini assumes two voices talking all along. */
+const CARACTERES_POR_SEGUNDO = 15
+const SEGUNDOS_POR_PARTE_SUPUESTA = 30
+
+/**
+ * Change 5c: what a YouTube video read by Gemini will cost before anything is paid: Gemini at the date's price plus the
+ * card, or the claims and the voices, of a transcription as long as the video. Over-estimates, like the reservations.
+ */
+export function estimarAntesDeGemini(segundos: number, rol: string, fecha: Date): number {
+  const supuestas: Parte[] = []
+  for (let segundo = 0, n = 0; segundo < segundos; segundo += SEGUNDOS_POR_PARTE_SUPUESTA, n++) {
+    const hasta = Math.min(segundo + SEGUNDOS_POR_PARTE_SUPUESTA, segundos)
+    supuestas.push({
+      texto: "x".repeat((hasta - segundo) * CARACTERES_POR_SEGUNDO),
+      ubicacion: { segundo, hasta, hablante: `Hablante ${(n % 2) + 1}`, pista: "voz" },
+    })
+  }
+  return redondear(estimarGemini(segundos, fecha) + estimarCostoRestante(supuestas, rol))
+}
+
+function exigirLlave(leer: (() => string | undefined) | undefined, nombre: string): string {
+  const llave = leer?.()
+  if (!llave) throw new FallaDeConfiguracion(`Falta ${nombre} en este ambiente de Trigger.dev.`)
+  return llave
+}
+
+/** Change 5c: a YouTube link without a pasted transcript. The Data API is read (free) before Gemini is paid. */
+async function extraerConGemini(ctx: Contexto, enlace: string): Promise<Limite | Extraccion> {
+  const { deps, material } = ctx
+  const id = idDeVideo(enlace)
+  if (!id) throw new MaterialNoProcesable(MOTIVO_ENLACE_NO_RECONOCIDO)
+  const llaveGemini = exigirLlave(deps.llaveGemini, "GEMINI_API_KEY")
+  const llaveYoutube = exigirLlave(deps.llaveYoutube, "YOUTUBE_API_KEY")
+  const video = await leerVideo({ llave: llaveYoutube }, id)
+  await actualizarMaterial(deps.db, material.id, {
+    costo_estimado_usd: estimarAntesDeGemini(video.segundos, material.rol, new Date(deps.ahora())),
+  })
+  const r = await transcribirConGemini(ctx, { llave: llaveGemini, idVideo: id, segundos: video.segundos })
+  if (r.limite) return LIMITE
+  return { titulo: video.titulo.trim() || null, partes: r.partes, pistas: r.pistas }
+}
+
+async function extraerLink(ctx: Contexto): Promise<Limite | Extraccion> {
   const { material, deps } = ctx
   if (!material.origen_url) {
     if (material.texto_pegado)
@@ -342,14 +395,14 @@ async function extraerLink(ctx: Contexto): Promise<Extraccion> {
     }
   })()
   if (esAnfitrionDe(ANFITRIONES_DE_YOUTUBE, anfitrion)) {
-    // Third-party video: it is never downloaded, only the transcript a person pastes is read.
+    // Third-party video: it is never downloaded. A pasted transcript wins (5a); otherwise Gemini watches it (5c).
     if (material.texto_pegado) {
       const partes = partesDeTranscripcionDeYoutube(material.texto_pegado)
       // Only clocks, cards or sound labels: nothing was said, as before 5a.
       if (partes.length === 0) throw new SinTexto()
       return { titulo: null, partes }
     }
-    throw new MaterialNoProcesable(MOTIVO_YOUTUBE)
+    return extraerConGemini(ctx, material.origen_url)
   }
   if (esAnfitrionDe(REDES_QUE_NO_SE_ABREN, anfitrion)) {
     throw new MaterialNoProcesable("Instagram y TikTok no dejan leer sus páginas: pega el texto o sube el archivo.")
@@ -579,7 +632,7 @@ async function afirmacionesDe(
   original: Extraccion,
   idiomaConocido: string | null,
 ): Promise<Limite | { limite: false }> {
-  const hechas = await afirmarMaterial(ctx, original.partes)
+  const hechas = await afirmarMaterial(ctx, original.partes, original.pistas)
   if ("limite" in hechas && hechas.limite) return LIMITE
   const idioma = idiomaConocido ?? ("idioma" in hechas ? hechas.idioma : null)
   await actualizarMaterial(ctx.deps.db, ctx.material.id, {

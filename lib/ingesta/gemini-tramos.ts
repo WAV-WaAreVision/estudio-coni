@@ -1,4 +1,4 @@
-import type { Parte } from "@/lib/ingesta/partes"
+import type { Parte, PistaDeHablante } from "@/lib/ingesta/partes"
 
 // Change 5c: Gemini reads a YouTube video in overlapping windows and the result is checked against the real duration
 // (the 2026-11-09 test saw a 45-minute request skip 41:30 to 44:50 without saying so).
@@ -103,4 +103,23 @@ export function aPartes(segmentos: readonly Segmento[]): Parte[] {
       texto: s.texto,
       ubicacion: { segundo: s.inicio, hasta: s.fin, hablante: s.hablante, pista: "voz" as const },
     }))
+}
+
+const conTexto = (texto: string | null) => (texto?.trim() ? texto.trim() : null)
+
+/** Per speaker, in order of appearance: the name Gemini gave it most often and its first hint, for the voices step. */
+export function pistasDeHablantes(segmentos: readonly Segmento[]): PistaDeHablante[] {
+  const porHablante = new Map<string, { nombres: Map<string, number>; pista: string | null }>()
+  for (const s of segmentos) {
+    const datos = porHablante.get(s.hablante) ?? { nombres: new Map<string, number>(), pista: null }
+    porHablante.set(s.hablante, datos)
+    const nombre = conTexto(s.nombre)
+    if (nombre) datos.nombres.set(nombre, (datos.nombres.get(nombre) ?? 0) + 1)
+    datos.pista ??= conTexto(s.pista)
+  }
+  return [...porHablante].map(([etiqueta, { nombres, pista }]) => ({
+    etiqueta,
+    nombre: [...nombres].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+    pista,
+  }))
 }

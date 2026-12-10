@@ -10,7 +10,7 @@ import {
   pagar,
   redondear,
 } from "@/lib/ingesta/gasto-material"
-import type { Parte, Ubicacion } from "@/lib/ingesta/partes"
+import type { Parte, PistaDeHablante, Ubicacion } from "@/lib/ingesta/partes"
 import { costoClaude, MAXIMO_AUTORES_PARA_VOCES, MODELO_POR_TAREA, proponerVoces } from "@/lib/proveedores/anthropic"
 
 const ROLES = ["expositor", "moderador", "publico", "coni"] as const satisfies readonly RolDeVoz[]
@@ -115,6 +115,8 @@ async function contextoDeVoces(ctx: Contexto) {
 export async function vocesDelMaterial(
   ctx: Contexto,
   partes: readonly Parte[],
+  /** Change 5c: names and hints Gemini gave each speaker. */
+  pistas: readonly PistaDeHablante[] = [],
 ): Promise<Limite | { limite: false; voces: VocesDelMaterial | null }> {
   const { deps, material } = ctx
   if (!tieneVoces(partes)) {
@@ -126,8 +128,17 @@ export async function vocesDelMaterial(
   const datos = await contextoDeVoces(ctx)
   const modelo = MODELO_POR_TAREA.proponerVoces.modelo
   // The author list stays out of the fingerprint: this very step adds authors, and a retry must not pay again for it.
+  // Gemini's hints join the fingerprint only when there are some, so fingerprints stored before 5c still match.
   const huella = createHash("sha256")
-    .update([modelo, datos.evento ?? "", datos.autor, JSON.stringify(partes)].join("\0"))
+    .update(
+      [
+        modelo,
+        datos.evento ?? "",
+        datos.autor,
+        JSON.stringify(partes),
+        ...(pistas.length ? [JSON.stringify(pistas)] : []),
+      ].join("\0"),
+    )
     .digest("hex")
   const archivo = `materiales/${material.id}/voces.json`
   const previo = await pagadoAntes(ctx, archivo, Propuestas)
@@ -145,6 +156,7 @@ export async function vocesDelMaterial(
           evento: datos.evento,
           autorDelMaterial: datos.autor,
           autores: datos.autores,
+          pistas,
         })
         if (r.avisos.length > 0) console.warn(`Voces del material ${material.id}: ${JSON.stringify(r.avisos)}`)
         return { datos: { huella, voces: r.voces }, realUsd: costoClaude(r.uso, modelo) }

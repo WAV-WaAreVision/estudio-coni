@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk"
 import { z } from "zod"
 import type { Certeza, RolDeVoz, VozPropuesta } from "@/lib/dominio/biblioteca/voces"
-import type { Parte } from "@/lib/ingesta/partes"
+import type { Parte, PistaDeHablante } from "@/lib/ingesta/partes"
 import { fragmentoTalCual, sinCierre } from "@/lib/ingesta/texto-seguro"
 import { enumTolerante, pedirJson, sinRaya, textoONulo, type UsoClaude } from "./nucleo"
 
@@ -33,6 +33,7 @@ REGLAS
 - frase: la frase de la transcripción donde se presentó a esa voz, copiada tal cual; frase_segundo es el segundo de esa frase. null si no hubo.
 - certeza: "alta" solo cuando el nombre se dijo o se mostró para esa misma voz (por ejemplo, la presentan y habla justo después, o dice «mi nombre es»). "media" cuando es probable pero no se dijo para esa voz. "baja" cuando no hay pistas.
 - autor_existente: el id de la lista de autores cuando es la misma persona (por nombre o alias); si no está, null. Nunca escribas un id que no esté en la lista.
+- Si una voz trae "enVideo", es el nombre y la descripción que se leyeron en pantalla o se oyeron en el video para esa misma voz: ese nombre cuenta como dicho para esa voz.
 - Responde con una entrada por cada etiqueta que recibiste, ni más ni menos.`
 
 const SalidaVoces = z.object({
@@ -62,6 +63,8 @@ interface DatosDeHablante {
   porcentajeDelTiempo: number
   inicio: string
   presentaciones: Presentacion[]
+  /** What the video showed or said about this voice (change 5c, Gemini). */
+  enVideo?: { nombre: string | null; pista: string | null }
 }
 
 type ParteDeVoz = { texto: string; segundo: number; hasta: number | null; hablante: string }
@@ -148,9 +151,15 @@ export async function proponerVoces(entrada: {
   evento: string | null
   autorDelMaterial: string | null
   autores: readonly { id: string; nombre: string; alias: readonly string[] }[]
+  /** Change 5c: names and hints Gemini gave each speaker; a name read for a voice counts as said for it. */
+  pistas?: readonly PistaDeHablante[]
 }): Promise<{ voces: VozPropuesta[]; avisos: string[]; uso: UsoClaude }> {
   const voz = partesDeVoz(entrada.partes)
-  const hablantes = datosDeHablantes(voz)
+  const pistas = new Map((entrada.pistas ?? []).map((p) => [p.etiqueta, p]))
+  const hablantes = datosDeHablantes(voz).map((h) => {
+    const pista = pistas.get(h.etiqueta)
+    return pista ? { ...h, enVideo: { nombre: pista.nombre, pista: pista.pista } } : h
+  })
   const { salida, uso } = await pedirJson(entrada.cliente, "proponerVoces", {
     guia: GUIA_DE_VOCES,
     usuario: pedidoDeVoces({ ...entrada, hablantes }),
@@ -178,7 +187,8 @@ export async function proponerVoces(entrada: {
       const autor = entrada.autores.find((a) => a.id === autorExistente)
       const nombres = [nombre, autor?.nombre, ...(autor?.alias ?? [])].filter((n): n is string => Boolean(n))
       const inicio = hablantes.find((h) => h.etiqueta === respuesta.etiqueta)?.inicio ?? ""
-      const pruebas = [frase ?? "", inicio, ...hablantes.flatMap((h) => h.presentaciones.map((p) => p.texto))]
+      const enVideo = pistas.get(respuesta.etiqueta)?.nombre ?? ""
+      const pruebas = [frase ?? "", inicio, enVideo, ...hablantes.flatMap((h) => h.presentaciones.map((p) => p.texto))]
       if (nombres.length > 0 && !nombres.some((n) => seDijo(n, pruebas))) {
         avisos.push(`Claude dio por seguro un nombre que no se dijo para ${respuesta.etiqueta}: ${nombres.join(", ")}`)
         certeza = "media"
