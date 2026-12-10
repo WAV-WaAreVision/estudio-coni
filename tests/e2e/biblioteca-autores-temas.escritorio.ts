@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
+import { vaciarPiezasEIdeas } from "../integration/siembra"
 import { bloquearRedExterna, revisarConAxe, tocarHastaLlegar } from "./ayudas"
 import {
   AUTORA,
@@ -11,6 +12,7 @@ import {
   TEMA_PRINCIPAL,
   TITULO_LISTO,
 } from "./biblioteca-escena"
+import { sembrarPublicadasConAngulo } from "./escena"
 
 // Runs only in the `escritorio` project (1280 x 900).
 let escena: EscenaDeAutoresYTemas
@@ -135,6 +137,12 @@ async function capturaDeEscritorio(page: Page, nombre: string): Promise<void> {
 }
 
 test("visual: Autores and Temas with their side panels, and an author's and a topic's page", async ({ page }) => {
+  // A pillar chip's second line reads the published pieces with an angle, which this scene does not own: the baseline
+  // once caught another spec's leftovers there. Emptied and seeded here, «Psicología en la mesa» always falls short of
+  // «Lo que construyo» (six pieces of «Lo que planteo»), and the computer's Temas keeps showing that line.
+  await vaciarPiezasEIdeas()
+  escena = await sembrarAutoresYTemas()
+  await sembrarPublicadasConAngulo("psicologia-en-la-mesa", "lo-que-planteo", 6)
   await page.goto(`/biblioteca/autores?a=${escena.autora}`)
   await expect(page.getByRole("region", { name: AUTORA })).toBeVisible()
   await capturaDeEscritorio(page, "biblioteca-autores-escritorio.png")
