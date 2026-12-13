@@ -95,6 +95,11 @@ step also receives Gemini's `nombre` and `pista` per speaker as hints (`enVideo`
 as said for the 5b-2 name check. A name on screen tied to a label with no name of its own names that label (its role
 fills an empty hint). Every other name on screen goes once, without a label, as `enPantallaSinVoz: [{ nombre, rol }]`:
 Claude may use it for a voice whose role or words match, but it never counts as said, so it stays at «media».
+Federico chose that a name read on screen for a voice keeps confirming it, but Coni sees its origin: migration
+`20261211000200_voces_origen_del_nombre.sql` adds `voces.origen_del_nombre` ('dicho' with a phrase, 'pantalla' read on
+screen for that voice or for no voice, else null) and `voces.primer_segundo`, written by `guardar_voces`. The voices list
+shows «Nombre leído en pantalla · escúchala en el video (m:ss)», linking to the YouTube video at the voice's first
+second (new tab); without a YouTube link or a second, only «Nombre leído en pantalla».
 
 ### Keys and failures
 
