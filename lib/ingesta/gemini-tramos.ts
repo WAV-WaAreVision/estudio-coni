@@ -122,7 +122,7 @@ export function aPartes(segmentos: readonly Segmento[]): Parte[] {
 const conTexto = (texto: string | null) => (texto?.trim() ? texto.trim() : null)
 
 /** Per speaker, in order of appearance: the name Gemini gave it most often and its first hint, for the voices step. */
-export function pistasDeHablantes(segmentos: readonly Segmento[]): PistaDeHablante[] {
+export function pistasDeHablantes(segmentos: readonly Segmento[]): (PistaDeHablante & { etiqueta: string })[] {
   const porHablante = new Map<string, { nombres: Map<string, number>; pista: string | null }>()
   for (const s of segmentos) {
     const datos = porHablante.get(s.hablante) ?? { nombres: new Map<string, number>(), pista: null }
@@ -176,4 +176,33 @@ export function vocesConocidasDe(segmentos: readonly Segmento[]): VozConocida[] 
       muestra: muestraDe(suyos.map((s) => s.texto)),
     }
   })
+}
+
+/** A person's name written on screen in one window (change 5c); «hablante» only when Gemini could tell whose it is. */
+export type NombreEnPantalla = { nombre: string; rol: string | null; hablante: string | null }
+
+const mismoNombre = (a: string, b: string) => a.trim().toLocaleLowerCase("es") === b.trim().toLocaleLowerCase("es")
+
+/**
+ * The hints for the voices step: each label's own hint, named from the screen when Gemini tied a name to it and heard
+ * none, then every other name on screen with no label, once.
+ */
+export function pistasDelVideo(
+  segmentos: readonly Segmento[],
+  enPantalla: readonly NombreEnPantalla[],
+): PistaDeHablante[] {
+  const porEtiqueta = pistasDeHablantes(segmentos)
+  const sueltos: PistaDeHablante[] = []
+  const yaNombrado = (nombre: string) =>
+    porEtiqueta.some((p) => p.nombre !== null && mismoNombre(p.nombre, nombre)) ||
+    sueltos.some((p) => p.nombre !== null && mismoNombre(p.nombre, nombre))
+  for (const { nombre, rol, hablante } of enPantalla) {
+    if (nombre.trim() === "" || yaNombrado(nombre)) continue
+    const suya = porEtiqueta.find((p) => p.etiqueta === hablante && p.nombre === null)
+    if (suya) {
+      suya.nombre = nombre
+      suya.pista ??= rol
+    } else sueltos.push({ etiqueta: null, nombre, pista: rol })
+  }
+  return [...porEtiqueta, ...sueltos]
 }

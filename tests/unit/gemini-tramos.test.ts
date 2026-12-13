@@ -7,6 +7,7 @@ import {
   HUECO_MAXIMO_SEGUNDOS,
   huecos,
   pistasDeHablantes,
+  pistasDelVideo,
   SEGUNDOS_POR_VENTANA,
   type Segmento,
   SOLAPE_SEGUNDOS,
@@ -279,5 +280,42 @@ describe("vocesConocidasDe", () => {
     expect(voz?.muestra.length).toBeLessThanOrEqual(201)
     expect(voz?.muestra.endsWith("…")).toBe(true)
     expect(voz?.muestra).toMatch(/ (palabra\d+|otra|cosa|más)…$/)
+  })
+})
+
+describe("pistasDelVideo", () => {
+  const con = (s: Segmento, nombre: string | null, pista: string | null): Segmento => ({ ...s, nombre, pista })
+  const segmentos = [
+    con(seg(0, 60, "Welcome. Come on up.", "Hablante 1"), null, "Anfitrión del evento"),
+    con(seg(60, 90, "Thank you.", "Hablante 2"), null, null),
+    con(seg(90, 120, "Access matters.", "Hablante 3"), "Ehsan", "Panelista"),
+  ]
+
+  it("names a label from the screen when Gemini tied the name to it, and keeps the other names as loose hints", () => {
+    expect(
+      pistasDelVideo(segmentos, [
+        { nombre: "Carolyn Rodriguez", rol: "Moderadora, APA", hablante: "Hablante 2" },
+        { nombre: "Vaile Wright", rol: "Senior Director, APA", hablante: null },
+        { nombre: "Brandon Smith", rol: null, hablante: "Hablante 9" },
+        { nombre: " ", rol: null, hablante: null },
+        { nombre: "vaile wright", rol: null, hablante: null },
+        { nombre: "Ehsan", rol: "Panelista", hablante: null },
+      ]),
+    ).toEqual([
+      { etiqueta: "Hablante 1", nombre: null, pista: "Anfitrión del evento" },
+      { etiqueta: "Hablante 2", nombre: "Carolyn Rodriguez", pista: "Moderadora, APA" },
+      { etiqueta: "Hablante 3", nombre: "Ehsan", pista: "Panelista" },
+      { etiqueta: null, nombre: "Vaile Wright", pista: "Senior Director, APA" },
+      { etiqueta: null, nombre: "Brandon Smith", pista: null },
+    ])
+  })
+
+  it("keeps a name Gemini heard for a label over one shown on screen", () => {
+    expect(
+      pistasDelVideo(segmentos, [{ nombre: "E. Khan", rol: "Psicólogo", hablante: "Hablante 3" }]).slice(2),
+    ).toEqual([
+      { etiqueta: "Hablante 3", nombre: "Ehsan", pista: "Panelista" },
+      { etiqueta: null, nombre: "E. Khan", pista: "Psicólogo" },
+    ])
   })
 })

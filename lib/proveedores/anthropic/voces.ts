@@ -34,6 +34,7 @@ REGLAS
 - certeza: "alta" solo cuando el nombre se dijo o se mostró para esa misma voz (por ejemplo, la presentan y habla justo después, o dice «mi nombre es»). "media" cuando es probable pero no se dijo para esa voz. "baja" cuando no hay pistas.
 - autor_existente: el id de la lista de autores cuando es la misma persona (por nombre o alias); si no está, null. Nunca escribas un id que no esté en la lista.
 - Si una voz trae "enVideo", es el nombre y la descripción que se leyeron en pantalla o se oyeron en el video para esa misma voz: ese nombre cuenta como dicho para esa voz.
+- "enPantallaSinVoz" son nombres y roles que se leyeron en pantalla (rótulos, tarjetas de título) sin saber de qué voz son. Úsalos para nombrar una voz cuyo rol o lo que dice calce con uno de ellos, pero con certeza "media": no cuentan como dichos para ninguna voz.
 - Responde con una entrada por cada etiqueta que recibiste, ni más ni menos.`
 
 const SalidaVoces = z.object({
@@ -126,12 +127,14 @@ function pedidoDeVoces(entrada: {
   autorDelMaterial: string | null
   autores: readonly { id: string; nombre: string; alias: readonly string[] }[]
   hablantes: readonly DatosDeHablante[]
+  sinVoz: readonly { nombre: string; rol: string | null }[]
 }): string {
   const datos = {
     evento: entrada.evento,
     autorElegidoAlSubir: entrada.autorDelMaterial,
     autores: entrada.autores.slice(0, MAXIMO_AUTORES_PARA_VOCES),
     voces: entrada.hablantes,
+    ...(entrada.sinVoz.length ? { enPantallaSinVoz: entrada.sinVoz } : {}),
   }
   return `Identifica las voces de este material.
 
@@ -155,14 +158,19 @@ export async function proponerVoces(entrada: {
   pistas?: readonly PistaDeHablante[]
 }): Promise<{ voces: VozPropuesta[]; avisos: string[]; uso: UsoClaude }> {
   const voz = partesDeVoz(entrada.partes)
-  const pistas = new Map((entrada.pistas ?? []).map((p) => [p.etiqueta, p]))
+  const pistas = new Map<string, PistaDeHablante>()
+  const sinVoz: { nombre: string; rol: string | null }[] = []
+  for (const p of entrada.pistas ?? []) {
+    if (p.etiqueta !== null) pistas.set(p.etiqueta, p)
+    else if (p.nombre) sinVoz.push({ nombre: p.nombre, rol: p.pista })
+  }
   const hablantes = datosDeHablantes(voz).map((h) => {
     const pista = pistas.get(h.etiqueta)
     return pista ? { ...h, enVideo: { nombre: pista.nombre, pista: pista.pista } } : h
   })
   const { salida, uso } = await pedirJson(entrada.cliente, "proponerVoces", {
     guia: GUIA_DE_VOCES,
-    usuario: pedidoDeVoces({ ...entrada, hablantes }),
+    usuario: pedidoDeVoces({ ...entrada, hablantes, sinVoz }),
     esquema: SalidaVoces,
     cachearGuia: false,
   })

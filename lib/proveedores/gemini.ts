@@ -6,6 +6,7 @@ import { MaterialNoProcesable } from "@/lib/ingesta/falla-material"
 import {
   FALTANTE_MAXIMO,
   HUECO_MAXIMO_SEGUNDOS,
+  type NombreEnPantalla,
   RELLENO_DEL_HUECO_SEGUNDOS,
   SEGUNDOS_POR_VENTANA,
   type Segmento,
@@ -153,6 +154,7 @@ export function estimarPedidoGemini(segundos: number, fecha: Date): number {
 }
 
 const CAMPOS = ["inicio", "fin", "hablante", "nombre", "pista", "texto"] as const
+const CAMPOS_EN_PANTALLA = ["nombre", "rol", "hablante"] as const
 
 const ESQUEMA_DE_RESPUESTA = {
   type: "OBJECT",
@@ -173,8 +175,21 @@ const ESQUEMA_DE_RESPUESTA = {
         propertyOrdering: [...CAMPOS],
       },
     },
+    enPantalla: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          nombre: { type: "STRING" },
+          rol: { type: "STRING", nullable: true },
+          hablante: { type: "STRING", nullable: true },
+        },
+        required: [...CAMPOS_EN_PANTALLA],
+        propertyOrdering: [...CAMPOS_EN_PANTALLA],
+      },
+    },
   },
-  required: ["segmentos"],
+  required: ["segmentos", "enPantalla"],
 }
 
 function proximoNumero(voces: readonly VozConocida[]): number {
@@ -192,7 +207,8 @@ Reglas:
 3. «inicio» y «fin» van en segundos contados desde el comienzo del video completo, no desde el comienzo del tramo: todos quedan entre ${desde} y ${hasta}.
 4. «hablante» es una etiqueta: «Hablante 1», «Hablante 2», y así. En este tramo, la misma persona lleva siempre la misma etiqueta.
 5. «nombre» es el nombre de la persona si aparece escrito en pantalla o alguien la presenta; si no, null.
-6. «pista» es una línea que describe a la persona (su rol, de qué habla, cómo se presenta); si no hay nada que decir, null.`
+6. «pista» es una línea que describe a la persona (su rol, de qué habla, cómo se presenta); si no hay nada que decir, null.
+7. «enPantalla» lista cada nombre de persona escrito en pantalla en este tramo (rótulos, tarjetas de título, diapositivas), una vez: «rol» es su cargo o rol si aparece escrito (si no, null) y «hablante» es la etiqueta de quien lleva ese nombre solo si lo sabes con seguridad (si no, null). Si no hay nombres en pantalla, una lista vacía.`
   if (voces.length === 0) return reglas
   const lista = voces
     .map(
@@ -265,7 +281,14 @@ const SegmentoLeido = z
   })
   .refine((s) => s.inicio < s.fin, { message: "inicio debe ser menor que fin" })
 
-const Transcripcion = z.object({ segmentos: z.array(SegmentoLeido) })
+const NombreLeido = z.object({
+  nombre: z.string().trim(),
+  rol: z.string().trim().nullable(),
+  hablante: z.string().trim().nullable(),
+})
+
+// The names on screen are a hint for the voices step: a missing or odd list never costs the window's transcription.
+const Transcripcion = z.object({ segmentos: z.array(SegmentoLeido), enPantalla: z.array(NombreLeido).catch([]) })
 
 // Gemini stopped on its own rules: asking again gives the same answer, so Coni pastes the transcript.
 const RAZONES_DE_BLOQUEO = new Set(["SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "LANGUAGE"])
@@ -368,7 +391,7 @@ async function pedir(llave: string, cuerpo: unknown, esperaMs: number): Promise<
 export async function transcribirVentana(
   deps: { llave: string },
   entrada: EntradaDeVentana,
-): Promise<{ segmentos: Segmento[]; uso: UsoDeGemini }> {
+): Promise<{ segmentos: Segmento[]; enPantalla: NombreEnPantalla[]; uso: UsoDeGemini }> {
   const crudo = await pedir(deps.llave, pedidoDeVentana(entrada), ESPERA_GEMINI_MS)
   const uso = usoDe(crudo)
   const inservible = (mensaje: string, causa?: unknown) =>
@@ -399,6 +422,9 @@ export async function transcribirVentana(
   if (!transcripcion.success) throw inservible("Gemini devolvió segmentos que no sirven.", transcripcion.error)
   return {
     segmentos: transcripcion.data.segmentos.filter((s) => s.texto.trim() !== ""),
+    enPantalla: transcripcion.data.enPantalla
+      .filter((n) => n.nombre !== "")
+      .map((n) => ({ nombre: n.nombre, rol: n.rol || null, hablante: n.hablante || null })),
     uso: uso ?? { entrada: 0, salida: 0 },
   }
 }

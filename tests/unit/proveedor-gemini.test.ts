@@ -52,6 +52,7 @@ Reglas:
 4. «hablante» es una etiqueta: «Hablante 1», «Hablante 2», y así. En este tramo, la misma persona lleva siempre la misma etiqueta.
 5. «nombre» es el nombre de la persona si aparece escrito en pantalla o alguien la presenta; si no, null.
 6. «pista» es una línea que describe a la persona (su rol, de qué habla, cómo se presenta); si no hay nada que decir, null.
+7. «enPantalla» lista cada nombre de persona escrito en pantalla en este tramo (rótulos, tarjetas de título, diapositivas), una vez: «rol» es su cargo o rol si aparece escrito (si no, null) y «hablante» es la etiqueta de quien lleva ese nombre solo si lo sabes con seguridad (si no, null). Si no hay nombres en pantalla, una lista vacía.
 
 Estas etiquetas ya se usaron antes en el video. Usa una solo si la voz es claramente esa misma persona: la misma voz, y coherente con su rol y con lo que dijo antes. Si dudas, o si es otra persona, usa una etiqueta nueva; la próxima es «Hablante 3». Separar a una persona en dos etiquetas se corrige después; juntar a dos personas en una sola etiqueta no.
 - Hablante 1 (Rebecca Brendel): Moderadora, presenta a los panelistas. Habló de 0:00 a 19:00. Dijo, por ejemplo: «Bienvenidos al panel.»
@@ -140,8 +141,21 @@ describe("pedidoDeVentana", () => {
                 propertyOrdering: ["inicio", "fin", "hablante", "nombre", "pista", "texto"],
               },
             },
+            enPantalla: {
+              type: "ARRAY",
+              items: {
+                type: "OBJECT",
+                properties: {
+                  nombre: { type: "STRING" },
+                  rol: { type: "STRING", nullable: true },
+                  hablante: { type: "STRING", nullable: true },
+                },
+                required: ["nombre", "rol", "hablante"],
+                propertyOrdering: ["nombre", "rol", "hablante"],
+              },
+            },
           },
-          required: ["segmentos"],
+          required: ["segmentos", "enPantalla"],
         },
         mediaResolution: "MEDIA_RESOLUTION_LOW",
         thinkingConfig: { thinkingLevel: "LOW" },
@@ -215,6 +229,25 @@ describe("transcribirVentana", () => {
     expect(r.segmentos).toEqual(SEGMENTOS)
     // Thinking is billed as output.
     expect(r.uso).toEqual({ entrada: 120_000, salida: 10_000 })
+  })
+
+  it("reads the names shown on screen, and none when the answer leaves them out", async () => {
+    responder(
+      respuesta(
+        JSON.stringify({
+          segmentos: SEGMENTOS,
+          enPantalla: [
+            { nombre: "Vaile Wright", rol: "Senior Director, APA", hablante: null },
+            { nombre: " ", rol: null, hablante: null },
+          ],
+        }),
+      ),
+    )
+    expect((await transcribir()).enPantalla).toEqual([
+      { nombre: "Vaile Wright", rol: "Senior Director, APA", hablante: null },
+    ])
+    responder(respuesta(JSON.stringify({ segmentos: SEGMENTOS })))
+    expect((await transcribir()).enPantalla).toEqual([])
   })
 
   it("reads the answer when the model splits it in several parts and skips its thoughts", async () => {

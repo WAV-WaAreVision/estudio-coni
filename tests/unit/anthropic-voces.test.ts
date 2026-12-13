@@ -256,6 +256,21 @@ describe("proponerVoces with what Gemini read in the video (5c)", () => {
     expect(r.voces[1]).toMatchObject({ nombre: "Marlynn Wei", certeza: "alta" })
   })
 
+  it("sends names shown on screen with no known voice apart, and never takes them as said for a voice", async () => {
+    const conPantalla = [...PISTAS, { etiqueta: null, nombre: "Vaile Wright", pista: "APA" }]
+    const cuerpos = respondiendo([
+      respuesta("Hablante 1", { nombre: "Vaile Wright", certeza: "alta" }),
+      respuesta("Hablante 2"),
+    ])
+    const r = await proponerVoces({ ...base(), partes: PARTES_GEMINI, pistas: conPantalla })
+    const contenido = cuerpos[0]?.messages[0]?.content ?? ""
+    expect(contenido).toContain('"enPantallaSinVoz":[{"nombre":"Vaile Wright","rol":"APA"}]')
+    expect(contenido).not.toContain('"etiqueta":null')
+    const guia = cuerpos[0]?.system.map((bloque) => bloque.text).join("\n") ?? ""
+    expect(guia).toContain("enPantallaSinVoz")
+    expect(r.voces[0]).toMatchObject({ nombre: "Vaile Wright", certeza: "media" })
+  })
+
   it("still lowers a name Gemini read for another voice", async () => {
     respondiendo([respuesta("Hablante 1", { nombre: "Marlynn Wei", certeza: "alta" }), respuesta("Hablante 2")])
     const r = await proponerVoces({ ...base(), partes: PARTES_GEMINI, pistas: PISTAS })

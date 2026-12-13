@@ -9,7 +9,8 @@ import {
   fueraDeVentana,
   type Hueco,
   huecos,
-  pistasDeHablantes,
+  type NombreEnPantalla,
+  pistasDelVideo,
   type Segmento,
   unirHueco,
   unirVentanas,
@@ -42,7 +43,14 @@ const SegmentoGuardado = z.object({
   pista: z.string().nullable(),
   texto: z.string(),
 })
-const TramoGuardado = z.object({ huella: z.string(), segmentos: z.array(SegmentoGuardado) })
+const NombreGuardado = z.object({ nombre: z.string(), rol: z.string().nullable(), hablante: z.string().nullable() })
+const TramoGuardado = z.object({
+  huella: z.string(),
+  segmentos: z.array(SegmentoGuardado),
+  enPantalla: z.array(NombreGuardado).default([]),
+})
+
+type Leida = { limite: false; segmentos: Segmento[]; enPantalla: NombreEnPantalla[] }
 
 interface Pedido {
   llave: string
@@ -62,7 +70,7 @@ async function intentoDeVentana(
   ventana: Ventana,
   voces: readonly VozConocida[],
   intento: 1 | 2,
-): Promise<Limite | { limite: false; segmentos: Segmento[] }> {
+): Promise<Limite | Leida> {
   const archivo = archivoDeTramo(ctx.material.id, ventana.numero, intento)
   const huella = huellaDe(
     pedido.idVideo,
@@ -73,7 +81,7 @@ async function intentoDeVentana(
     String(intento),
   )
   const previo = await pagadoAntes(ctx, archivo, TramoGuardado)
-  if (previo?.huella === huella) return { limite: false, segmentos: previo.segmentos }
+  if (previo?.huella === huella) return { limite: false, segmentos: previo.segmentos, enPantalla: previo.enPantalla }
   // Only before paying: a window read back from the store takes no time.
   exigirTiempo(ctx, ESPERA_GEMINI_MS)
   // The price of the moment this window is paid: a long video may cross 2027-01-01 between two windows.
@@ -89,11 +97,13 @@ async function intentoDeVentana(
         { llave: pedido.llave },
         { idVideo: pedido.idVideo, ventana, vocesConocidas: voces },
       )
-      return { datos: { huella, segmentos: r.segmentos }, realUsd: costoGemini(r.uso, fecha) }
+      return { datos: { huella, segmentos: r.segmentos, enPantalla: r.enPantalla }, realUsd: costoGemini(r.uso, fecha) }
     },
     cobroDeFalla: (error) => cobroDeFallaDeGemini(error, estimadoUsd, fecha),
   })
-  return pagado.limite ? LIMITE : { limite: false, segmentos: pagado.datos.segmentos }
+  return pagado.limite
+    ? LIMITE
+    : { limite: false, segmentos: pagado.datos.segmentos, enPantalla: pagado.datos.enPantalla }
 }
 
 /** A window whose times fall outside it is asked again once; a second miss fails the material. */
@@ -102,7 +112,7 @@ async function ventanaVerificada(
   pedido: Pedido,
   ventana: Ventana,
   voces: readonly VozConocida[],
-): Promise<Limite | { limite: false; segmentos: Segmento[] }> {
+): Promise<Limite | Leida> {
   const primero = await intentoDeVentana(ctx, pedido, ventana, voces, 1)
   if (primero.limite || !fueraDeVentana(primero.segmentos, ventana)) return primero
   const segundo = await intentoDeVentana(ctx, pedido, ventana, voces, 2)
@@ -117,16 +127,20 @@ async function ventanasEnOrden(
   pedido: Pedido,
   ventanas: readonly Ventana[],
   oidos: readonly Segmento[],
-): Promise<Limite | { limite: false; porVentana: { ventana: Ventana; segmentos: Segmento[] }[] }> {
+): Promise<
+  Limite | { limite: false; porVentana: { ventana: Ventana; segmentos: Segmento[] }[]; enPantalla: NombreEnPantalla[] }
+> {
   const porVentana: { ventana: Ventana; segmentos: Segmento[] }[] = []
+  const enPantalla: NombreEnPantalla[] = []
   const conocidos = [...oidos]
   for (const ventana of ventanas) {
     const r = await ventanaVerificada(ctx, pedido, ventana, vocesConocidasDe(conocidos))
     if (r.limite) return LIMITE
     porVentana.push({ ventana, segmentos: r.segmentos })
+    enPantalla.push(...r.enPantalla)
     conocidos.push(...r.segmentos)
   }
-  return { limite: false, porVentana }
+  return { limite: false, porVentana, enPantalla }
 }
 
 /**
@@ -142,6 +156,7 @@ export async function transcribirConGemini(
   const regulares = await ventanasEnOrden(ctx, pedido, ventanas, [])
   if (regulares.limite) return LIMITE
   let segmentos = unirVentanas(regulares.porVentana)
+  const enPantalla = [...regulares.enPantalla]
   const porPedir = huecos(segmentos, entrada.segundos)
   // Asking again only fills gaps: past a quarter missing the material fails now, without paying for them.
   if (faltante(porPedir, entrada.segundos) > FALTANTE_MAXIMO) throw new MaterialNoProcesable(MOTIVO_SIN_TRANSCRIPCION)
@@ -152,10 +167,11 @@ export async function transcribirConGemini(
     const r = await ventanasEnOrden(ctx, pedido, deHueco, segmentos)
     if (r.limite) return LIMITE
     segmentos = unirHueco(segmentos, hueco, r.porVentana)
+    enPantalla.push(...r.enPantalla)
   }
   const faltan = huecos(segmentos, entrada.segundos)
   await anotarFaltantes(ctx, faltan)
-  return { limite: false, partes: aPartes(segmentos), pistas: pistasDeHablantes(segmentos) }
+  return { limite: false, partes: aPartes(segmentos), pistas: pistasDelVideo(segmentos, enPantalla) }
 }
 
 async function anotarFaltantes(ctx: Contexto, faltan: readonly Hueco[]): Promise<void> {

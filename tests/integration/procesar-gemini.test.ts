@@ -149,7 +149,7 @@ describe("YouTube link without a pasted transcript (5c)", () => {
       { desde: 1140, hasta: 2340 },
     ])
     // The second window knows the voices of the first.
-    expect(gemini.textos[0]).not.toContain("ya aparecieron")
+    expect(gemini.textos[0]).not.toContain("ya se usaron")
     expect(gemini.textos[1]).toContain("- Hablante 2 (Marlynn Wei): Psiquiatra. Habló de 0:30 a ")
     expect(await deGoogle(id)).toEqual([
       expect.objectContaining({ paso: "transcripcion", estado: "confirmado" }),
@@ -166,6 +166,40 @@ describe("YouTube link without a pasted transcript (5c)", () => {
     )
     expect(rows.length).toBeGreaterThan(0)
     for (const { ubicacion } of rows) expect(ubicacion.hablante).toMatch(/^Hablante [12]$/)
+  })
+
+  it("hands the names shown on screen to the voices step, tied to a voice or loose (staging Keynote Panel)", async () => {
+    const almacen = almacenEnMemoria()
+    simularYoutube({ segundos: 600 })
+    const claude = simularClaude()
+    simularGemini((v) => ({
+      cuerpo: {
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    segmentos: turnos(v),
+                    enPantalla: [
+                      { nombre: "Rebecca Brendel", rol: "Moderadora, APA", hablante: "Hablante 1" },
+                      { nombre: "Vaile Wright", rol: "Senior Director, APA", hablante: null },
+                    ],
+                  }),
+                },
+              ],
+            },
+            finishReason: "STOP",
+          },
+        ],
+        usageMetadata: USO,
+      },
+    }))
+    const id = await link(almacen)
+
+    expect(await procesarMaterial(await deps(almacen, LLAVES), id)).toEqual({ resultado: "listo" })
+    expect(claude.voces[0]).toContain('"enVideo":{"nombre":"Rebecca Brendel","pista":"Moderadora"}')
+    expect(claude.voces[0]).toContain('"enPantallaSinVoz":[{"nombre":"Vaile Wright","rol":"Senior Director, APA"}]')
   })
 
   it("after a failure on window 3, a retry pays only windows 3 and 4", async () => {
