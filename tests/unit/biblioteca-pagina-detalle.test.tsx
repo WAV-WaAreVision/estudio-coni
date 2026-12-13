@@ -259,8 +259,8 @@ describe("the material detail page", () => {
     datos.leerMaterialConFicha.mockResolvedValueOnce({ material: MATERIAL, ficha: null, voces, vocesPorConfirmar: 1 })
     const arbol = elementos(await DetalleDeMaterial(conId(ID)))
     expect(arbol.filter((e) => e.type === VocesDelMaterial).map((e) => e.props)).toEqual([
-      { voces, autores: await datos.listarAutores() },
-      { voces, autores: await datos.listarAutores() },
+      { voces, autores: await datos.listarAutores(), video: MATERIAL.origen_url },
+      { voces, autores: await datos.listarAutores(), video: MATERIAL.origen_url },
     ])
     for (const columna of [
       arbol.filter((e) => e.props.className === "contents md:hidden")[1],
