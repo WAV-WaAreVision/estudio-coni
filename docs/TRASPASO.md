@@ -728,8 +728,11 @@ hablantes.
   guardada en `materiales/<id>/gemini/tramo-NNN.json` con huella (video, ventana, modelo, versión del pedido, voces
   conocidas): un reintento nunca paga dos veces la misma ventana. Las ventanas se unen cortando cada solape por la mitad
   (la anterior se queda con lo que empieza hasta 30 s antes de su fin, la siguiente con lo demás), así un turno cortado
-  por el borde de una ventana llega entero desde la otra. Cada ventana recibe las voces ya oídas para mantener las
-  etiquetas «Hablante N». Una respuesta con tiempos fuera de la ventana se pide otra vez (`tramo-NNN-2.json`); si vuelve
+  por el borde de una ventana llega entero desde la otra. Cada ventana recibe, armado solo con las ventanas guardadas
+  (sin otra llamada), cada etiqueta ya usada con su nombre y pista, el primer y último segundo en que se oyó y una
+  muestra de lo que dijo; la regla es reusar una etiqueta solo si la voz es claramente esa persona y, si duda, abrir la
+  siguiente (separar a una persona en dos se corrige; juntar a dos no). Versión del pedido `5c-2`: las ventanas
+  guardadas con `5c-1` se piden de nuevo. Una respuesta con tiempos fuera de la ventana se pide otra vez (`tramo-NNN-2.json`); si vuelve
   a fallar, el material falla. Cada ventana se cobra al precio del momento en que se paga.
 - **Videos largos (y cualquier material largo):** una corrida empieza un paso pagado solo si su peor caso termina 5 min
   antes del límite de 1800 s, contado desde que tomó el material: una ventana de Gemini (espera 600 s) hasta los 15 min;
@@ -751,9 +754,14 @@ hablantes.
 - **Precio por fecha:** `gemini-3.8-flash` a US$ 0,75 / 3,75 por millón de tokens hasta el 31-12-2026 (UTC), el doble
   desde el 01-01-2027 (`precioGemini`). El pensamiento se cobra como salida.
 - **Voces:** los segmentos pasan a partes de voz (forma 5a) y siguen el paso 5b-2; Claude recibe el nombre y la pista de
-  Gemini por hablante (`enVideo`), y un nombre que Gemini leyó para esa voz cuenta como dicho. Límite conocido: Gemini
-  puede reusar una etiqueta para otra persona en otra ventana; esa mezcla 5b-2 no la ve. Coni igual puede cambiar el
-  autor de la voz.
+  Gemini por hablante (`enVideo`), y un nombre que Gemini leyó para esa voz cuenta como dicho. Cada ventana también
+  pide los nombres escritos en pantalla (rótulos, tarjetas de título, diapositivas) con su rol y, si Gemini está
+  seguro, la etiqueta de quien lo lleva: ese nombre nombra a esa voz si no tenía. Los demás van una vez, sin etiqueta,
+  como `enPantallaSinVoz`; Claude puede usarlos para una voz que calce, pero nunca cuentan como dichos («media»).
+  Prueba pagada en staging (Keynote Panel, material 2d2bab0f, antes de este arreglo): el anfitrión, que solo abrió el
+  evento en la ventana 1, quedó con los turnos de la panelista Vaile Wright en la ventana 2 (5 personas, 4 etiquetas)
+  y los nombres de la tarjeta de título no llegaron al paso de voces. Límite que queda: Gemini aún puede reusar una
+  etiqueta para otra persona; esa mezcla 5b-2 no la ve, y Coni puede cambiar el autor de la voz.
 - **Respaldo:** pegar la transcripción sigue igual (5a, sin Data API ni Gemini). Subir ya no la exige para YouTube; la
   ayuda dice «Si el video es privado o no se puede leer, pega la transcripción.».
 - **Rechazos de Gemini:** solo una razón de llave (401, `API_KEY_*`, un mensaje sobre la «API key») abre la pausa de

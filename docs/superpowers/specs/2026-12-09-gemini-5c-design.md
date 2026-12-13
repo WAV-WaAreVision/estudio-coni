@@ -58,12 +58,20 @@ Paid steps go through `pagar` / `pagadoAntes` with a fingerprint per stored file
   picks up a hand-off whose run never started, after two hours.
 - Request: the YouTube URL as `file_data` with `video_metadata` start and end offsets, low media resolution, structured
   JSON output (`response_schema`): segments `{ inicio, fin, hablante, nombre, pista, texto }` (seconds, absolute to the
-  video). Instructions in Spanish: transcribe every word, one segment per speaker turn of at most 30 s, use the person's
-  name when shown on screen or introduced, otherwise «Hablante N», reuse the labels of the known voices given.
-- Known voices: each request after the first lists the voices found so far (label, name if any, one-line description),
-  so labels stay the same across windows. This is the main risk: a voice split in two across windows ends as two voices
-  for Coni to confirm (5b-2 handles it). Gemini may also reuse a label for a different person in another window: that
-  wrong merge 5b-2 cannot see; Coni can still change the voice's author.
+  video) and `enPantalla: [{ nombre, rol, hablante }]`, every person's name written on screen in the window (lower
+  thirds, title cards, slides) with its role and, only when Gemini is sure, the label of who carries it. Instructions
+  in Spanish: transcribe every word, one segment per speaker turn of at most 30 s, use the person's name when shown on
+  screen or introduced, otherwise «Hablante N». A missing or malformed `enPantalla` reads as empty: it never costs the
+  window's transcription. Request version `5c-2` (the version is in the window fingerprint, so windows stored under
+  `5c-1` are asked again).
+- Known voices: each request after the first describes every label used in the stored earlier windows, built only from
+  them (no extra call): name and hint if any, first and last second heard (`m:ss`) and a sample of what it said (its
+  turns joined, cut at a word near 200 characters), e.g. «- Hablante 1: Anfitrión del evento. Habló de 0:00 a 1:00.
+  Dijo, por ejemplo: «… Come on up.»». The rule: reuse a label only when the voice clearly is that person (same voice,
+  consistent with its role and what it said); if in doubt or someone else, open the next label, which the prompt
+  names. Splitting one person in two is acceptable (two voices for Coni to confirm, 5b-2 handles it); merging two
+  people is not, since 5b-2 cannot see it. Staging test (Keynote Panel, before this rule): the event host, who only
+  opened the event in window 1, got panelist Vaile Wright's turns in window 2 under the same label.
 - Validation (Zod): times within the window (± 5 s), `inicio < fin`, non-empty text. A window whose times fall outside
   is requested again once (fresh fingerprint suffix), then fails the step.
 - Merge: each overlap is cut at its middle (30 s before the earlier window ends): the earlier window keeps the segments
@@ -83,8 +91,10 @@ Paid steps go through `pagar` / `pagadoAntes` with a fingerprint per stored file
 ### After
 
 Segments become voice parts `{ segundo: inicio, hasta: fin, hablante }` (5a shape) and follow the 5b-2 flow. The voices
-step also receives Gemini's `nombre` and `pista` per speaker as hints; a name Gemini read on screen counts as said for the
-5b-2 name check.
+step also receives Gemini's `nombre` and `pista` per speaker as hints (`enVideo`); a name Gemini read on screen counts
+as said for the 5b-2 name check. A name on screen tied to a label with no name of its own names that label (its role
+fills an empty hint). Every other name on screen goes once, without a label, as `enPantallaSinVoz: [{ nombre, rol }]`:
+Claude may use it for a voice whose role or words match, but it never counts as said, so it stays at «media».
 
 ### Keys and failures
 
