@@ -2083,6 +2083,7 @@ export type Database = {
           fuente_id: string | null
           id: string
           idioma_original: string | null
+          minutos_faltantes: Json | null
           motivo_fallo: string | null
           origen_url: string | null
           rol: string
@@ -2111,6 +2112,7 @@ export type Database = {
           fuente_id?: string | null
           id?: string
           idioma_original?: string | null
+          minutos_faltantes?: Json | null
           motivo_fallo?: string | null
           origen_url?: string | null
           rol?: string
@@ -2139,6 +2141,7 @@ export type Database = {
           fuente_id?: string | null
           id?: string
           idioma_original?: string | null
+          minutos_faltantes?: Json | null
           motivo_fallo?: string | null
           origen_url?: string | null
           rol?: string
@@ -3665,6 +3668,8 @@ export type Database = {
           nombre_de_claude: boolean
           nombre_propuesto: string
           orden: number
+          origen_del_nombre: string | null
+          primer_segundo: number | null
           rol: string
         }
         Insert: {
@@ -3683,6 +3688,8 @@ export type Database = {
           nombre_de_claude?: boolean
           nombre_propuesto: string
           orden?: number
+          origen_del_nombre?: string | null
+          primer_segundo?: number | null
           rol: string
         }
         Update: {
@@ -3701,6 +3708,8 @@ export type Database = {
           nombre_de_claude?: boolean
           nombre_propuesto?: string
           orden?: number
+          origen_del_nombre?: string | null
+          primer_segundo?: number | null
           rol?: string
         }
         Relationships: [

@@ -6,6 +6,7 @@ import { Eleccion } from "@/components/ui/filas"
 import { LineaDeError } from "@/components/ui/linea-de-error"
 import { useAccion } from "@/components/use-accion"
 import type { AutorDeLista } from "@/lib/dominio/biblioteca/autores"
+import { reloj } from "@/lib/dominio/biblioteca/minutos-faltantes"
 import {
   ETIQUETA_DE_ROL_DE_VOZ,
   esPorConfirmar,
@@ -15,6 +16,7 @@ import {
   textoDeVocesPorConfirmar,
   type VozDelMaterial,
 } from "@/lib/dominio/biblioteca/voces"
+import { enlaceAlSegundo } from "@/lib/dominio/biblioteca/youtube"
 import { confirmarVozAccion, crearAutorAccion } from "../../acciones"
 import { SelectorDeAutor } from "../../selector-de-autor"
 
@@ -24,10 +26,12 @@ interface Propiedades {
   /** By first appearance in the recording. */
   voces: VozDelMaterial[]
   autores: AutorDeLista[]
+  /** The material's link: a YouTube video lets her listen where a voice whose name was read on screen starts. */
+  video: string | null
 }
 
 /** Who speaks in a recording (5b-2): confirm the proposed name in one tap, or change author and role. */
-export function VocesDelMaterial({ voces, autores }: Propiedades) {
+export function VocesDelMaterial({ voces, autores, video }: Propiedades) {
   const id = useId()
   // Confirmed here before the refreshed page says so; a refusal takes the voice out again.
   const [confirmadas, setConfirmadas] = useState<ReadonlySet<string>>(new Set())
@@ -55,6 +59,7 @@ export function VocesDelMaterial({ voces, autores }: Propiedades) {
             key={voz.id}
             voz={voz}
             autores={autores}
+            video={video}
             alConfirmar={() => marcar(voz.id, true)}
             alRevertir={() => marcar(voz.id, false)}
           />
@@ -67,11 +72,13 @@ export function VocesDelMaterial({ voces, autores }: Propiedades) {
 function FilaDeVoz({
   voz,
   autores,
+  video,
   alConfirmar,
   alRevertir,
 }: {
   voz: VozDelMaterial
   autores: AutorDeLista[]
+  video: string | null
   alConfirmar: () => void
   alRevertir: () => void
 }) {
@@ -151,6 +158,9 @@ function FilaDeVoz({
           {voz.segundo !== null ? `«${voz.frase}» · ${minutoDe(voz.segundo)}` : `«${voz.frase}»`}
         </p>
       ) : null}
+      {voz.origenDelNombre === "pantalla" && voz.nombre === voz.nombrePropuesto ? (
+        <TomadoDelVideo video={video} segundo={voz.primerSegundo} />
+      ) : null}
       {voz.ideasDescartadas && voz.rol !== "publico" ? (
         <p className="text-meta text-apagado">Sus ideas no se guardaron. Reprocesa el material para recuperarlas.</p>
       ) : null}
@@ -219,5 +229,22 @@ function FilaDeVoz({
         </div>
       )}
     </li>
+  )
+}
+
+/**
+ * Federico: a name Gemini took from the video (on screen or an introduction it heard) may confirm a voice, so she sees
+ * where it came from and can listen to it. Gone once she chose another author: it no longer speaks of the name shown.
+ */
+function TomadoDelVideo({ video, segundo }: { video: string | null; segundo: number | null }) {
+  const enlace = video !== null && segundo !== null ? enlaceAlSegundo(video, segundo) : null
+  if (enlace === null || segundo === null) return <p className="text-meta text-apagado">Nombre tomado del video</p>
+  return (
+    <p className="text-meta text-apagado">
+      Nombre tomado del video ·{" "}
+      <a href={enlace} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 text-tinta">
+        escúchala en el video ({reloj(segundo)})
+      </a>
+    </p>
   )
 }

@@ -209,12 +209,17 @@ export function depsFrecuente(
 
 const NOMBRE_EN_EL_VAULT = { elevenlabs: "elevenlabs", heygen: "heygen", claude: "anthropic" } as const
 
-/** The key each provider's tasks use: the Vault, except Voyage's, which is a Trigger.dev variable (plan amendment A7). */
+/**
+ * The key each provider's tasks use: the Vault, except Voyage's (plan amendment A7) and Gemini's (change 5c), which
+ * are Trigger.dev variables.
+ */
 async function chequearConLaLlave(db: SupabaseClient<Database>, pausa: PausaParaCerrar): Promise<ResultadoDeChequeo> {
   const llave =
     pausa.proveedor === "voyage"
       ? process.env.VOYAGE_API_KEY || null
-      : await leerSecreto(db, NOMBRE_EN_EL_VAULT[pausa.proveedor])
+      : pausa.proveedor === "google"
+        ? process.env.GEMINI_API_KEY || null
+        : await leerSecreto(db, NOMBRE_EN_EL_VAULT[pausa.proveedor])
   if (!llave) return { ok: false, motivo: "sin llave" }
   return chequearProveedor({
     proveedor: pausa.proveedor,
@@ -321,7 +326,7 @@ export function depsNocturno(): DepsNocturno {
  * The dependencies of a `procesar-material` run. Claude's key and ffmpeg are checked here, before the run spends
  * anything; ElevenLabs' key is read only when a material has audio to transcribe.
  */
-export async function depsProcesar(corrida: string): Promise<DepsProcesar> {
+export async function depsProcesar(corrida: string, seguir: DepsProcesar["seguir"]): Promise<DepsProcesar> {
   const db = clienteDeServicio()
   const llaveDeAnthropic = await leerSecreto(db, "anthropic")
   if (!llaveDeAnthropic) {
@@ -346,8 +351,11 @@ export async function depsProcesar(corrida: string): Promise<DepsProcesar> {
       return llave
     },
     llaveVoyage: () => process.env.VOYAGE_API_KEY || undefined,
+    llaveGemini: () => process.env.GEMINI_API_KEY || undefined,
+    llaveYoutube: () => process.env.YOUTUBE_API_KEY || undefined,
     ffmpeg,
     ahora: () => new Date().toISOString(),
     corrida,
+    seguir,
   }
 }

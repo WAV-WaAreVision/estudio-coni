@@ -12,7 +12,7 @@ export function limitePorDefecto(tope: number): number {
   return 2 * tope
 }
 
-export const PROVEEDORES = ["anthropic", "elevenlabs", "heygen", "voyage"] as const
+export const PROVEEDORES = ["anthropic", "elevenlabs", "heygen", "voyage", "google"] as const
 export type Proveedor = (typeof PROVEEDORES)[number]
 
 export function esProveedor(valor: string): valor is Proveedor {
@@ -71,6 +71,7 @@ const NOMBRES: Record<Proveedor, string> = {
   elevenlabs: "ElevenLabs",
   heygen: "HeyGen",
   voyage: "Voyage",
+  google: "Gemini",
 }
 
 /** The amount as the screens show it (cents): the tone, the amount and the percent all read this. */

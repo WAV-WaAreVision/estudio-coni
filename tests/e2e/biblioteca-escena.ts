@@ -221,10 +221,18 @@ export async function vaciarBiblioteca(): Promise<void> {
  * Three voices on a material (5b-2), written by the service role as processing writes them: the moderator confirmed
  * with the material's author, a proposed speaker with two claims and the audience.
  */
+export const VIDEO_DE_VOCES = "https://youtu.be/z2TSHNK8fY8"
+
 export async function sembrarVoces(materialId: string): Promise<void> {
   const db = clienteDeServicio()
   const { data: material, error } = await db.from("materiales").select("autor_id").eq("id", materialId).single()
   if (error) throw new Error(`No pude leer el material ${materialId}: ${error.message}`)
+  // Change 5c: a YouTube material, so the voice whose name was read on screen links to the video.
+  const { error: errorDeEnlace } = await db
+    .from("materiales")
+    .update({ origen_url: VIDEO_DE_VOCES })
+    .eq("id", materialId)
+  if (errorDeEnlace) throw new Error(`No pude poner el enlace del material: ${errorDeEnlace.message}`)
   // One insert for the three: PostgREST sends every column any row names, so each row names them all.
   const confirmada = new Date().toISOString()
   const { data: voces, error: errorDeVoces } = await db
@@ -243,6 +251,8 @@ export async function sembrarVoces(materialId: string): Promise<void> {
         estado: "confirmada",
         confirmada_en: confirmada,
         afirmaciones: 0,
+        origen_del_nombre: "pantalla",
+        primer_segundo: 1290,
       },
       {
         material_id: materialId,
@@ -257,6 +267,8 @@ export async function sembrarVoces(materialId: string): Promise<void> {
         certeza: "media",
         estado: "propuesta",
         afirmaciones: 2,
+        origen_del_nombre: "dicho",
+        primer_segundo: 70,
       },
       {
         material_id: materialId,
@@ -270,6 +282,8 @@ export async function sembrarVoces(materialId: string): Promise<void> {
         estado: "confirmada",
         confirmada_en: confirmada,
         afirmaciones: 0,
+        origen_del_nombre: null,
+        primer_segundo: null,
       },
     ])
     .select("id, etiqueta")

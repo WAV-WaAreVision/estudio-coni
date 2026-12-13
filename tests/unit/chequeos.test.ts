@@ -162,3 +162,33 @@ it("stays paused when the network drops", async () => {
     ok: false,
   })
 })
+
+describe("chequearProveedor google", () => {
+  const URL_GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+
+  it("is good when a one-word request answers, and stays paused on a refused key", async () => {
+    const pedidos: Request[] = []
+    servidor.use(
+      http.post(URL_GEMINI, ({ request }) => {
+        pedidos.push(request)
+        return HttpResponse.json({
+          candidates: [{ content: { parts: [{ text: "ok" }] }, finishReason: "STOP" }],
+          usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 },
+        })
+      }),
+    )
+    expect(await chequearProveedor({ proveedor: "google", motivo: "cuota", llave: LLAVE, bases: BASES })).toEqual({
+      ok: true,
+    })
+    expect(pedidos[0]?.headers.get("x-goog-api-key")).toBe(LLAVE)
+    servidor.use(
+      http.post(URL_GEMINI, () =>
+        HttpResponse.json({ error: { code: 403, status: "PERMISSION_DENIED", message: "no" } }, { status: 403 }),
+      ),
+    )
+    expect(await chequearProveedor({ proveedor: "google", motivo: "llave", llave: LLAVE, bases: BASES })).toEqual({
+      ok: false,
+      motivo: "pausa llave",
+    })
+  })
+})

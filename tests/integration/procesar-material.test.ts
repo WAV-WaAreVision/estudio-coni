@@ -216,8 +216,8 @@ describe("link", () => {
 })
 
 describe("link de YouTube", () => {
-  const PASOS =
-    "YouTube no deja leer lo que se dice en el video. Abre el video, toca «…más» y luego «Mostrar transcripción», cópiala y pégala como texto."
+  // Change 5c: without a pasted transcript Gemini watches the video; an id it cannot read fails before anyone is called.
+  const NO_RECONOCIDO = "No reconozco ese enlace de YouTube."
 
   it.each([
     "https://www.youtube.com/watch?v=abc123",
@@ -225,7 +225,7 @@ describe("link de YouTube", () => {
     "https://m.youtube.com/watch?v=abc123",
     "https://music.youtube.com/watch?v=abc123",
     "https://www.youtube-nocookie.com/embed/abc123",
-  ])("asks for the transcript without fetching or spending when %s has no pasted text", async (url) => {
+  ])("fails %s, whose video id is not one, without fetching or spending", async (url) => {
     const almacen = almacenEnMemoria()
     const claude = simularClaude()
     const pedidos: string[] = []
@@ -241,8 +241,8 @@ describe("link de YouTube", () => {
       id,
     )
 
-    expect(resultado).toEqual({ resultado: "fallido", motivo: PASOS })
-    expect(await material(id)).toMatchObject({ estado: "fallido", motivo_fallo: PASOS })
+    expect(resultado).toEqual({ resultado: "fallido", motivo: NO_RECONOCIDO })
+    expect(await material(id)).toMatchObject({ estado: "fallido", motivo_fallo: NO_RECONOCIDO })
     expect(pedidos).toEqual([])
     expect(claude.total).toBe(0)
     expect(await gastos(id)).toEqual([])
@@ -587,6 +587,36 @@ describe("una corrida por material", () => {
 
     expect((await procesarMaterial(await deps(almacen), id)).resultado).toBe("fallido")
     expect(await corridaDe(id)).toBeNull()
+  })
+
+  it("hands a long text to a new run before a chunk of claims that could outlast the task (5c)", async () => {
+    const almacen = almacenEnMemoria()
+    let reloj = Date.parse("2026-12-20T12:00:00.000Z")
+    // Every chunk takes Claude 21 minutes: past 20 minutes a run does not start another one.
+    const claude = simularClaude({
+      alExtraer: () => {
+        reloj += 21 * 60 * 1000
+      },
+    })
+    const parrafo = `${"La ansiedad es una alarma que se calibra con el tiempo y con la práctica diaria. ".repeat(40)}\n\n`
+    const id = await crearMaterial(almacen, { tipo: "documento", texto_pegado: parrafo.repeat(8) })
+    const seguidos: string[] = []
+    const corrida = (nombre: string) =>
+      deps(almacen, {
+        ahora: () => new Date(reloj).toISOString(),
+        corrida: nombre,
+        seguir: async (materialId) => {
+          seguidos.push(`${nombre}:${materialId}`)
+        },
+      })
+
+    expect(await procesarMaterial(await corrida("run_a"), id)).toEqual({ resultado: "sigue" })
+    expect(claude.afirmaciones).toHaveLength(1)
+    expect(await corridaDe(id)).toBeNull()
+    expect(await procesarMaterial(await corrida("run_b"), id)).toEqual({ resultado: "sigue" })
+    expect(await procesarMaterial(await corrida("run_c"), id)).toEqual({ resultado: "listo" })
+    expect(claude.afirmaciones).toHaveLength(3)
+    expect(seguidos).toEqual([`run_a:${id}`, `run_b:${id}`])
   })
 
   it("keeps the claim when the run fails for a reason that will be retried", async () => {

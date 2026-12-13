@@ -60,7 +60,7 @@ export async function leerPresupuestoDelMes(db: Db, ahora: number): Promise<Pres
   if (filaDelMes.error) throw fallo("No pude leer el límite del mes", filaDelMes.error)
   const avisoSinLeer = await hayAvisoSinLeer(db, mes, filaDelMes.data?.fijado_en ?? null)
 
-  const porProveedor: Record<Proveedor, number> = { anthropic: 0, elevenlabs: 0, heygen: 0, voyage: 0 }
+  const porProveedor: Record<Proveedor, number> = { anthropic: 0, elevenlabs: 0, heygen: 0, voyage: 0, google: 0 }
   let usado = 0
   let motor = 0
   let fusiones = 0
@@ -85,6 +85,7 @@ export async function leerPresupuestoDelMes(db: Db, ahora: number): Promise<Pres
       elevenlabs: aCuatroDecimales(porProveedor.elevenlabs),
       heygen: aCuatroDecimales(porProveedor.heygen),
       voyage: aCuatroDecimales(porProveedor.voyage),
+      google: aCuatroDecimales(porProveedor.google),
     },
     motor: { activo: ajustes.data.motor_semanal_activo, usd: aCuatroDecimales(motor) },
     fusiones: { activas: ajustes.data.fusiones_nocturnas_activas, usd: aCuatroDecimales(fusiones) },

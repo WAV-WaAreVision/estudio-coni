@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { asignarVoces, hablantesDistintos, type VozPropuesta } from "@/lib/dominio/biblioteca/voces"
+import {
+  asignarVoces,
+  hablantesDistintos,
+  origenDelNombre,
+  primerosSegundos,
+  type VozPropuesta,
+} from "@/lib/dominio/biblioteca/voces"
 
 const CONI = "c0000000-0000-4000-8000-0000000000c0"
 const ANA = "a0000000-0000-4000-8000-0000000000a0"
@@ -155,5 +161,70 @@ describe("hablantesDistintos", () => {
         { texto: "pantalla", ubicacion: { segundo: 5, pista: "pantalla" } },
       ]),
     ).toEqual(["speaker_1", "speaker_0"])
+  })
+})
+
+describe("primerosSegundos", () => {
+  it("gives each speaker the second it is first heard, rounded down to whole seconds", () => {
+    const voz = (segundo: number, hablante: string) => ({
+      texto: "t",
+      ubicacion: { segundo, pista: "voz" as const, hablante },
+    })
+    expect(
+      primerosSegundos([
+        voz(61.8, "Hablante 2"),
+        voz(0.4, "Hablante 1"),
+        voz(30, "Hablante 2"),
+        { texto: "pantalla", ubicacion: { segundo: 5, pista: "pantalla" } },
+      ]),
+    ).toEqual(
+      new Map([
+        ["Hablante 2", 30],
+        ["Hablante 1", 0],
+      ]),
+    )
+  })
+})
+
+describe("origenDelNombre", () => {
+  const asignada = (extra: { nombrePropuesto: string; nombreDeClaude: boolean; frase: string | null }) => ({
+    etiqueta: "Hablante 2",
+    ...extra,
+  })
+  const PISTAS = [
+    { etiqueta: "Hablante 2", nombre: "Carolyn Rodríguez", pista: "Moderadora" },
+    { etiqueta: null, nombre: "Vaile Wright", pista: "APA" },
+  ]
+
+  it("is «dicho» when the name comes with the phrase where the voice was introduced", () => {
+    const voz = asignada({ nombrePropuesto: "Carolyn Rodríguez", nombreDeClaude: true, frase: "I am Carolyn." })
+    expect(origenDelNombre(voz, PISTAS)).toBe("dicho")
+  })
+
+  it("is «pantalla» for a name Gemini read for that voice or read on screen with no voice, accents and case aside", () => {
+    expect(
+      origenDelNombre(asignada({ nombrePropuesto: "Carolyn Rodriguez", nombreDeClaude: true, frase: null }), PISTAS),
+    ).toBe("pantalla")
+    expect(
+      origenDelNombre(asignada({ nombrePropuesto: "Dra. Vaile Wright", nombreDeClaude: true, frase: null }), PISTAS),
+    ).toBe("pantalla")
+  })
+
+  it("is null for a placeholder name, a name tied to another voice or a name from nowhere in the recording", () => {
+    expect(
+      origenDelNombre(
+        asignada({ nombrePropuesto: "Expositor 1 de este material", nombreDeClaude: false, frase: null }),
+        PISTAS,
+      ),
+    ).toBeNull()
+    expect(
+      origenDelNombre(
+        { etiqueta: "Hablante 3", nombrePropuesto: "Carolyn Rodríguez", nombreDeClaude: true, frase: null },
+        PISTAS,
+      ),
+    ).toBeNull()
+    expect(
+      origenDelNombre(asignada({ nombrePropuesto: "Brandon Smith", nombreDeClaude: true, frase: null }), PISTAS),
+    ).toBeNull()
   })
 })

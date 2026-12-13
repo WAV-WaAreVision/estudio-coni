@@ -14,6 +14,7 @@ const NOMBRE: Record<ProveedorConPausa, string> = {
   heygen: "HeyGen",
   claude: "Claude (Anthropic)",
   voyage: "Voyage",
+  google: "Gemini (Google)",
 }
 
 const MOTIVO: Record<MotivoDePausa, string> = { pago: "pago pendiente", cuota: "sin saldo", llave: "llave rechazada" }
@@ -39,6 +40,11 @@ const ARREGLO: Record<ProveedorConPausa, Record<MotivoDePausa, string>> = {
     pago: "Revisa el pago en https://dashboard.voyageai.com.",
     cuota: "Revisa el saldo en https://dashboard.voyageai.com.",
     llave: "Revisa VOYAGE_API_KEY en las variables de Trigger.dev.",
+  },
+  google: {
+    pago: "Activa o revisa la facturación del proyecto en https://aistudio.google.com (Billing).",
+    cuota: "Recarga el crédito prepagado en https://aistudio.google.com (Billing).",
+    llave: "Revisa GEMINI_API_KEY en las variables de Trigger.dev (producción y staging).",
   },
 }
 

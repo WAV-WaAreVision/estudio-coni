@@ -13,6 +13,7 @@ import {
   type IdeaLeida,
 } from "@/lib/dominio/biblioteca/ideas"
 import { armarMapa, type FilaDeAfirmacion, type MapaDelMaterial } from "@/lib/dominio/biblioteca/mapa"
+import { MinutosFaltantes } from "@/lib/dominio/biblioteca/minutos-faltantes"
 import {
   ordenarTemas,
   seguirFusiones,
@@ -20,7 +21,12 @@ import {
   type TemaResumido,
   temasPrincipales,
 } from "@/lib/dominio/biblioteca/temas"
-import { esPorConfirmar, type RolDeVoz, type VozDelMaterial } from "@/lib/dominio/biblioteca/voces"
+import {
+  esPorConfirmar,
+  type OrigenDelNombre,
+  type RolDeVoz,
+  type VozDelMaterial,
+} from "@/lib/dominio/biblioteca/voces"
 import {
   esFuerza,
   esRed,
@@ -151,6 +157,8 @@ export interface MaterialLeido extends Omit<MaterialDeLista, "tema" | "vocesPorC
   credencial: string | null
   idioma_original: string | null
   origen_url: string | null
+  /** Change 5c: what Gemini did not transcribe; null when it missed nothing or the material is not a Gemini one. */
+  minutos_faltantes: MinutosFaltantes | null
 }
 
 /** One material with its author and its card (null while it has none, or when the card cannot be read). */
@@ -173,20 +181,25 @@ export async function leerMaterialConFicha(
   const { data, error } = await db
     .from("materiales")
     .select(
-      `${COLUMNAS}, idioma_original, origen_url, autores ( nombre, credencial ), fichas ( resumen, ideas_clave, citas, fuente ), fuentes ( ${COLUMNAS_DE_FUENTE} )`,
+      `${COLUMNAS}, idioma_original, origen_url, minutos_faltantes, autores ( nombre, credencial ), fichas ( resumen, ideas_clave, citas, fuente ), fuentes ( ${COLUMNAS_DE_FUENTE} )`,
     )
     .eq("id", id)
     .is("borrar_desde", null)
     .maybeSingle()
   if (error) throw new Error(`No pude leer el material ${id}: ${error.message}`, { cause: error })
   if (!data) return null
-  const { autores, fichas, fuentes, ...material } = data
+  const { autores, fichas, fuentes, minutos_faltantes, ...material } = data
   const fila = Array.isArray(fichas) ? fichas[0] : fichas
   const ficha = fila ? leerFicha(fila) : null
   if (fila && !ficha) console.error(`La ficha del material ${id} no tiene la forma que escribe la tarea`)
   const voces = await leerVoces(db, id)
   return {
-    material: { ...material, autor: autores?.nombre ?? "", credencial: autores?.credencial ?? null },
+    material: {
+      ...material,
+      autor: autores?.nombre ?? "",
+      credencial: autores?.credencial ?? null,
+      minutos_faltantes: leerMinutosFaltantes(id, minutos_faltantes),
+    },
     ficha,
     fichaIlegible: Boolean(fila) && ficha === null,
     ocurrenciaDeFicha: fila && ficha === null ? await ocurrenciaDeFicha(fila) : null,
@@ -196,15 +209,27 @@ export async function leerMaterialConFicha(
   }
 }
 
+/** The task writes the column; a shape it never writes is logged and shown as nothing missing. */
+function leerMinutosFaltantes(id: string, valor: unknown): MinutosFaltantes | null {
+  if (valor === null) return null
+  const leidos = MinutosFaltantes.safeParse(valor)
+  if (leidos.success) return leidos.data
+  console.error(`Los minutos que faltan del material ${id} no tienen la forma que escribe la tarea`)
+  return null
+}
+
 const ROLES_DE_VOZ: readonly string[] = ["expositor", "moderador", "publico", "coni"] satisfies RolDeVoz[]
 const esRolDeVoz = (rol: string): rol is RolDeVoz => ROLES_DE_VOZ.includes(rol)
+// The column's check allows only these two.
+const esOrigenDelNombre = (origen: string | null): origen is OrigenDelNombre =>
+  origen === "dicho" || origen === "pantalla"
 
 /** A material has a handful of voices: one page, by first appearance. */
 async function leerVoces(db: Db, materialId: string): Promise<VozDelMaterial[]> {
   const { data, error } = await db
     .from("voces")
     .select(
-      "id, etiqueta, rol, nombre_propuesto, nombre_de_claude, ideas_descartadas, frase, frase_segundo, autor_id, estado, afirmaciones, autores ( nombre )",
+      "id, etiqueta, rol, nombre_propuesto, nombre_de_claude, ideas_descartadas, frase, frase_segundo, autor_id, estado, afirmaciones, origen_del_nombre, primer_segundo, autores ( nombre )",
     )
     .eq("material_id", materialId)
     .order("orden")
@@ -224,6 +249,9 @@ async function leerVoces(db: Db, materialId: string): Promise<VozDelMaterial[]> 
       afirmaciones: voz.afirmaciones,
       nombreDeClaude: voz.nombre_de_claude,
       ideasDescartadas: voz.ideas_descartadas,
+      origenDelNombre: esOrigenDelNombre(voz.origen_del_nombre) ? voz.origen_del_nombre : null,
+      primerSegundo: voz.primer_segundo,
+      nombrePropuesto: voz.nombre_propuesto,
     }
   })
 }

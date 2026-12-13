@@ -171,6 +171,9 @@ export async function deps(almacen: AlmacenEnMemoria, extra: Partial<DepsProcesa
     ffmpeg: await ffmpegDePrueba(),
     ahora: () => new Date().toISOString(),
     corrida: `run_${crypto.randomUUID()}`,
+    seguir: async () => {
+      throw new Error("Esta prueba no esperaba que el material siguiera en otra corrida.")
+    },
     ...extra,
   }
 }
@@ -206,6 +209,8 @@ export interface OpcionesClaude {
   fichaFalla?: boolean
   /** Runs once, before the first claim extraction answers: something that happens while the material processes. */
   antesDeExtraer?: () => Promise<void>
+  /** Runs on every claim extraction, to move a fake clock. */
+  alExtraer?: () => void
   /** Makes the claim extraction answer 500 from its n-th call on (1-based). */
   afirmacionesFallanDesde?: number
   /** The model "adapts" the parts but loses one, which the adapter step rejects. */
@@ -271,6 +276,7 @@ export function simularClaude(opciones: OpcionesClaude = {}): LlamadasClaude {
       if (texto.includes("Extrae las afirmaciones de este fragmento")) {
         llamadas.afirmaciones.push(texto)
         if (llamadas.afirmaciones.length === 1) await opciones.antesDeExtraer?.()
+        opciones.alExtraer?.()
         if (opciones.afirmacionesFallanDesde && llamadas.afirmaciones.length >= opciones.afirmacionesFallanDesde)
           return HttpResponse.json({ error: { type: "api_error", message: "boom" } }, { status: 500 })
         const fuente =

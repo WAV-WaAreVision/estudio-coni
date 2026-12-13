@@ -108,18 +108,15 @@ test("Coni uploads a PDF from the Biblioteca: it goes straight to the store and 
   ])
 })
 
-test("a YouTube link asks for its transcript, keeps it with the address and starts the run", async ({ page }) => {
+test("a YouTube link keeps a pasted transcript with the address and starts the run", async ({ page }) => {
   const titulo = "Carga mental en video"
   const url = "https://www.youtube.com/watch?v=abc123"
   await page.goto("/biblioteca/subir")
   await page.getByLabel("Pega un enlace o elige un archivo").fill(url)
   await expect(page.getByText("Tipo: Video de YouTube")).toBeVisible()
+  await expect(page.getByText(/Si el video es privado o no se puede leer, pega la transcripción\./)).toBeVisible()
   await expect(page.getByText(/Mostrar transcripción/)).toBeVisible()
   await completar(page, titulo, "Referente")
-
-  await subir(page)
-  await expect(alerta(page, "Pega la transcripción del video.")).toBeVisible()
-  expect(await materialesCon(titulo)).toEqual([])
 
   await page.getByLabel("Transcripción del video").fill("Hoy hablamos de la carga mental.")
   await subir(page)
@@ -132,6 +129,24 @@ test("a YouTube link asks for its transcript, keeps it with the address and star
     texto_pegado: "Hoy hablamos de la carga mental.",
     archivo_clave: null,
   })
+  expect(disparosDeMateriales()).toEqual([
+    { tarea: "procesar-material", materialId: material.id, clave: `procesar-material:${material.id}` },
+  ])
+})
+
+test("a YouTube link goes without a transcript, for Gemini to watch (5c)", async ({ page }) => {
+  const titulo = "Carga mental sin transcripción"
+  const url = "https://youtu.be/z2TSHNK8fY8"
+  await page.goto("/biblioteca/subir")
+  await page.getByLabel("Pega un enlace o elige un archivo").fill(url)
+  await expect(page.getByText("Tipo: Video de YouTube")).toBeVisible()
+  await completar(page, titulo, "Referente")
+
+  await subir(page)
+
+  await expect(page).toHaveURL(/\/biblioteca\?subido=1$/)
+  const material = await unicoCon(titulo)
+  expect(material).toMatchObject({ tipo: "link", origen_url: url, texto_pegado: null, archivo_clave: null })
   expect(disparosDeMateriales()).toEqual([
     { tarea: "procesar-material", materialId: material.id, clave: `procesar-material:${material.id}` },
   ])

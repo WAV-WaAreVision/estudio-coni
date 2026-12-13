@@ -1,4 +1,4 @@
-import type { Parte } from "@/lib/ingesta/partes"
+import type { Parte, PistaDeHablante } from "@/lib/ingesta/partes"
 
 export type RolDeVoz = "expositor" | "moderador" | "publico" | "coni"
 export type Certeza = "alta" | "media" | "baja"
@@ -101,6 +101,53 @@ export function hablantesDistintos(partes: readonly Parte[]): string[] {
   return [...vistos]
 }
 
+/** The second each speaker is first heard (change 5c), whole seconds. */
+export function primerosSegundos(partes: readonly Parte[]): Map<string, number> {
+  const primeros = new Map<string, number>()
+  for (const { ubicacion } of partes) {
+    if (!("hablante" in ubicacion) || typeof ubicacion.hablante !== "string" || !("segundo" in ubicacion)) continue
+    const segundo = Math.floor(ubicacion.segundo)
+    const antes = primeros.get(ubicacion.hablante)
+    if (antes === undefined || segundo < antes) primeros.set(ubicacion.hablante, segundo)
+  }
+  return primeros
+}
+
+export type OrigenDelNombre = "dicho" | "pantalla"
+
+const palabras = (nombre: string) =>
+  ` ${nombre
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLocaleLowerCase("es")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()} `
+
+/** One name holds the other as whole words: «Dra. Vaile Wright» is «Vaile Wright». */
+const mismaPersona = (a: string, b: string) => {
+  const [x, y] = [palabras(a), palabras(b)]
+  return x.trim() !== "" && y.trim() !== "" && (x.includes(y) || y.includes(x))
+}
+
+/**
+ * Where a voice's proposed name came from (change 5c): «dicho» when it comes with the phrase that introduced the voice,
+ * «pantalla» when Gemini read it on screen, for this voice or for no voice; null for a placeholder or any other name.
+ */
+export function origenDelNombre(
+  voz: Pick<VozAsignada, "etiqueta" | "nombrePropuesto" | "nombreDeClaude" | "frase">,
+  pistas: readonly PistaDeHablante[],
+): OrigenDelNombre | null {
+  if (!voz.nombreDeClaude) return null
+  if (voz.frase !== null) return "dicho"
+  const leido = pistas.some(
+    (p) =>
+      p.nombre !== null &&
+      (p.etiqueta === null || p.etiqueta === voz.etiqueta) &&
+      mismaPersona(p.nombre, voz.nombrePropuesto),
+  )
+  return leido ? "pantalla" : null
+}
+
 /** A voice as the material detail shows it (5b-2): the author's name once it has one, else the proposed name. */
 export interface VozDelMaterial {
   id: string
@@ -117,6 +164,12 @@ export interface VozDelMaterial {
   nombreDeClaude: boolean
   /** Claude took it for the audience, so its claims were not saved: a person now needs a reprocess to get them. */
   ideasDescartadas: boolean
+  /** Change 5c: heard with its phrase, or read on screen by Gemini; null for a placeholder or a name from elsewhere. */
+  origenDelNombre: OrigenDelNombre | null
+  /** Second the voice is first heard, to check a name read on screen against the video. */
+  primerSegundo: number | null
+  /** The name the run proposed; the origin only speaks of it, not of an author Coni chose later. */
+  nombrePropuesto: string
 }
 
 /** The audience is never confirmed by her: it never counts as waiting. */

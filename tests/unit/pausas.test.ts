@@ -36,12 +36,14 @@ describe("texts", () => {
       heygen: "Tu video está en pausa. Ya le avisamos a WAV.",
       claude: "Las ideas y los guiones están en pausa. Ya le avisamos a WAV.",
       voyage: "La Biblioteca está en pausa. Ya le avisamos a WAV.",
+      google: "Los videos de YouTube sin transcripción están en pausa. Ya le avisamos a WAV.",
     })
     expect(TEXTO_PAUSA_CERRADA).toEqual({
       elevenlabs: "Ya puedes preparar tu voz de nuevo.",
       heygen: "Ya puedes grabar tus videos de nuevo.",
       claude: "Las ideas y los guiones funcionan de nuevo.",
       voyage: "La Biblioteca funciona de nuevo.",
+      google: "Ya puedes subir videos de YouTube sin pegar la transcripción.",
     })
     for (const texto of [...Object.values(TEXTO_PAUSA), ...Object.values(TEXTO_PAUSA_CERRADA)]) {
       expect(texto).not.toContain("\u2014")
@@ -76,6 +78,7 @@ describe("texts", () => {
 
   it("knows its providers", () => {
     expect(esProveedorConPausa("claude")).toBe(true)
+    expect(esProveedorConPausa("google")).toBe(true)
     expect(esProveedorConPausa("anthropic")).toBe(false)
   })
 })
@@ -153,6 +156,11 @@ describe("lineaDePausaDeInicio", () => {
       "claude",
       "llave",
       "Las ideas y los guiones están en pausa: la clave de Claude dejó de funcionar. WAV ya lo está resolviendo.",
+    ],
+    [
+      "google",
+      "cuota",
+      "Los videos de YouTube sin transcripción están en pausa: la cuenta de Gemini se quedó sin saldo. WAV ya lo está resolviendo.",
     ],
   ] as const)("words %s %s", (proveedor, motivo, texto) => {
     expect(lineaDePausaDeInicio(proveedor, motivo)).toBe(texto)

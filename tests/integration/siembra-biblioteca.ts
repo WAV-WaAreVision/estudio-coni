@@ -122,6 +122,8 @@ export interface VozDePrueba {
   /** False for a placeholder name («Expositor N de …»); true by default. */
   nombreDeClaude?: boolean
   ideasDescartadas?: boolean
+  origenDelNombre?: "dicho" | "pantalla" | null
+  primerSegundo?: number | null
 }
 
 /** A voice of a material (5b-2), written as the service would: `confirmada_en` set only for a confirmed one. */
@@ -130,8 +132,9 @@ export async function sembrarVoz(materialId: string, v: VozDePrueba): Promise<st
   const { rows } = await pool.query<{ id: string }>(
     `insert into public.voces
        (material_id, etiqueta, orden, rol, nombre_propuesto, frase, frase_segundo, certeza, autor_id, estado,
-        afirmaciones, confirmada_en, nombre_de_claude, ideas_descartadas)
-     values ($1, $2, $3, $4, $5, $6, $7, 'media', $8, $9, $10, case when $9 = 'confirmada' then now() end, $11, $12)
+        afirmaciones, confirmada_en, nombre_de_claude, ideas_descartadas, origen_del_nombre, primer_segundo)
+     values ($1, $2, $3, $4, $5, $6, $7, 'media', $8, $9, $10, case when $9 = 'confirmada' then now() end, $11, $12,
+             $13, $14)
      returning id`,
     [
       materialId,
@@ -146,6 +149,8 @@ export async function sembrarVoz(materialId: string, v: VozDePrueba): Promise<st
       v.afirmaciones ?? 0,
       v.nombreDeClaude ?? true,
       v.ideasDescartadas ?? false,
+      v.origenDelNombre ?? null,
+      v.primerSegundo ?? null,
     ],
   )
   const id = rows[0]?.id

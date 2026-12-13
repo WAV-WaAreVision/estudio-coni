@@ -153,6 +153,17 @@ describe("leerMaterialConFicha", () => {
     expect(await leerMaterialConFicha(coni, randomUUID())).toBeNull()
   })
 
+  it("reads the minutes Gemini did not transcribe, and none when the column is empty (5c)", async () => {
+    expect((await leerMaterialConFicha(coni, estrategia))?.material.minutos_faltantes).toBeNull()
+    await pool.query(
+      `update public.materiales set minutos_faltantes = '[{"desde": 2490, "hasta": 2690}]'::jsonb where id = $1`,
+      [estrategia],
+    )
+    const leido = await leerMaterialConFicha(coni, estrategia)
+    await pool.query("update public.materiales set minutos_faltantes = null where id = $1", [estrategia])
+    expect(leido?.material.minutos_faltantes).toEqual([{ desde: 2490, hasta: 2690 }])
+  })
+
   it("tells a card that cannot be read apart from no card at all", async () => {
     expect((await leerMaterialConFicha(coni, estrategia))?.fichaIlegible).toBe(false)
     expect((await leerMaterialConFicha(coni, estrategia))?.ocurrenciaDeFicha).toBeNull()
@@ -320,6 +331,8 @@ describe("the voices of a material", () => {
       frase: "Le damos la palabra a Ana.",
       segundo: 75,
       afirmaciones: 4,
+      origenDelNombre: "dicho",
+      primerSegundo: 70,
     })
     await sembrarVoz(id, {
       etiqueta: "speaker_2",
@@ -353,6 +366,9 @@ describe("the voices of a material", () => {
         afirmaciones: 4,
         nombreDeClaude: true,
         ideasDescartadas: false,
+        origenDelNombre: "dicho",
+        primerSegundo: 70,
+        nombrePropuesto: "Ana Pérez",
       },
       expect.objectContaining({
         etiqueta: "speaker_1",

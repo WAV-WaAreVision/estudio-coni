@@ -4,6 +4,7 @@ import { CALIBRACION_INICIAL, type ModeloDeHuellas } from "@/lib/dominio/parecid
 import type { MotivoDePausa, ProveedorConPausa } from "@/lib/dominio/pausas"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
 import { traducirErrorDeClaude } from "@/lib/proveedores/anthropic"
+import { probarGemini } from "@/lib/proveedores/gemini"
 import { embeber } from "@/lib/proveedores/voyage"
 
 // Spec 2026-11-07, decision 5: one minimal question per open pause, every ten minutes. The doc of each call is cited
@@ -153,6 +154,17 @@ async function chequearVoyage(entrada: EntradaDeChequeo): Promise<ResultadoDeChe
   }
 }
 
+/** One word of Gemini: it answers only while the key works and the account has credit. */
+async function chequearGemini(entrada: EntradaDeChequeo): Promise<ResultadoDeChequeo> {
+  try {
+    await probarGemini(entrada.llave)
+    return { ok: true }
+  } catch (error) {
+    if (error instanceof Error) return no(error instanceof PausaDeProveedor ? `pausa ${error.motivo}` : error.name)
+    throw error
+  }
+}
+
 /** A failed check is a result, never an exception: the maintenance run must not fail every ten minutes. */
 export function chequearProveedor(entrada: EntradaDeChequeo): Promise<ResultadoDeChequeo> {
   switch (entrada.proveedor) {
@@ -164,5 +176,7 @@ export function chequearProveedor(entrada: EntradaDeChequeo): Promise<ResultadoD
       return chequearClaude(entrada)
     case "voyage":
       return chequearVoyage(entrada)
+    case "google":
+      return chequearGemini(entrada)
   }
 }

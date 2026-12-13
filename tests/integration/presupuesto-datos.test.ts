@@ -53,14 +53,15 @@ describe("leerPresupuestoDelMes", () => {
     await gasto("anthropic", "temas", "temas:fusionar:prueba-datos", "confirmado", 0.25)
     await gasto("heygen", "grabar", "prueba-datos-heygen", "reservado", 2)
     await gasto("elevenlabs", "voz", "prueba-datos-liberado", "liberado", 5)
+    await gasto("google", "transcripcion", "prueba-datos-gemini", "confirmado", 0.5)
 
     expect(await leerPresupuestoDelMes(coni, Date.now())).toEqual({
       tope: 40,
       limiteExplicito: null,
       limite: 80,
       reactivado: false,
-      usado: 3.5,
-      porProveedor: { anthropic: 1.5, elevenlabs: 0, heygen: 2, voyage: 0 },
+      usado: 4,
+      porProveedor: { anthropic: 1.5, elevenlabs: 0, heygen: 2, voyage: 0, google: 0.5 },
       motor: { activo: true, usd: 1.25 },
       fusiones: { activas: true, usd: 0.25 },
       taller: { usd: 0 },

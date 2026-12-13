@@ -19,7 +19,9 @@ export interface DepsCorridasMuertas {
 /**
  * Releases the materials a dead run left in `procesando`: without this Coni sees «Procesando» for ever and has no
  * button. The claim goes and a reason offers «Reintentar», as when she deletes a material mid-run. What Coni marked
- * to delete stays with the deferred deletion.
+ * to delete stays with the deferred deletion. Also a material a run handed to a chained run (change 5c: no
+ * `corrida_id`, `corrida_desde` the time of the hand-off) that never started: its trigger expires after an hour, well
+ * before this. A material with neither (never taken, or stopped by the month's limit) is left alone.
  */
 export async function rescatarCorridasMuertas(deps: DepsCorridasMuertas): Promise<{ materiales: string[] }> {
   const corte = new Date(Date.parse(deps.ahora()) - EDAD_DE_CORRIDA_MUERTA_MS).toISOString()
@@ -27,7 +29,6 @@ export async function rescatarCorridasMuertas(deps: DepsCorridasMuertas): Promis
     .from("materiales")
     .update({ motivo_fallo: MOTIVO_CORRIDA_MUERTA, corrida_id: null, corrida_desde: null })
     .eq("estado", "procesando")
-    .not("corrida_id", "is", null)
     .lt("corrida_desde", corte)
     .is("borrar_desde", null)
     .select("id")

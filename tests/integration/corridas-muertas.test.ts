@@ -23,7 +23,7 @@ const ahora = () => new Date().toISOString()
 
 async function tomado(
   corridaDesde: string | null,
-  extra: { estado?: "listo" | "procesando" | "fallido"; motivo?: string } = {},
+  extra: { estado?: "listo" | "procesando" | "fallido"; motivo?: string; corrida?: string | null } = {},
 ): Promise<string> {
   const autor = await sembrarAutor(`Autora de corrida ${SUFIJO} ${randomUUID().slice(0, 4)}`)
   autores.push(autor)
@@ -37,7 +37,7 @@ async function tomado(
   materiales.push(id)
   await pool.query("update public.materiales set corrida_id = $2, corrida_desde = $3 where id = $1", [
     id,
-    corridaDesde ? "run_muerta" : null,
+    extra.corrida !== undefined ? extra.corrida : corridaDesde ? "run_muerta" : null,
     corridaDesde,
   ])
   return id
@@ -70,6 +70,23 @@ describe("rescatarCorridasMuertas", () => {
       corrida_id: null,
       corrida_desde: null,
     })
+  })
+
+  it("rescues a material handed to a chained run that never started, and leaves a recent hand-off alone (5c)", async () => {
+    const perdido = await tomado(haceHoras(3), { corrida: null })
+    const reciente = await tomado(haceHoras(1), { corrida: null })
+
+    const resultado = await rescatarCorridasMuertas({ db: clienteDeServicio(), ahora })
+
+    expect(resultado.materiales).toContain(perdido)
+    expect(resultado.materiales).not.toContain(reciente)
+    expect(await fila(perdido)).toEqual({
+      estado: "procesando",
+      motivo_fallo: MOTIVO_CORRIDA_MUERTA,
+      corrida_id: null,
+      corrida_desde: null,
+    })
+    expect((await fila(reciente))?.motivo_fallo).toBeNull()
   })
 
   it("leaves a live run, an untaken material, a ready one and one marked to delete alone", async () => {

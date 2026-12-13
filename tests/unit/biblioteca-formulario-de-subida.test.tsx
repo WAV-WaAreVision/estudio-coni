@@ -67,7 +67,7 @@ describe("FormularioDeSubida: the field and its type", () => {
     pegar("https://youtu.be/abc123")
     expect(screen.getByText("Tipo: Video de YouTube")).toBeInTheDocument()
     expect(screen.getByLabelText("Transcripción del video")).toHaveAccessibleDescription(/Mostrar transcripción/)
-    expect(screen.getByLabelText("Transcripción del video")).toHaveAttribute("aria-required", "true")
+    expect(screen.getByLabelText("Transcripción del video")).not.toHaveAttribute("aria-required")
   })
 
   it("asks for the transcript of a YouTube link pasted without its scheme", () => {

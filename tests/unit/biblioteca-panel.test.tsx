@@ -28,6 +28,7 @@ const panel: PanelDelMaterial = {
     creado_en: "2026-10-31T12:00:00Z",
     idioma_original: "es",
     origen_url: null,
+    minutos_faltantes: null,
   },
   ideas: { total: 12, primeras: ["El aislamiento pesa más que las horas extra.", "Las pausas acordadas protegen."] },
   evidencia: { estudio: 9, opinion: 3 },

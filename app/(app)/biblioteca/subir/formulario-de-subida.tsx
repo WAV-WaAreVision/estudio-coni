@@ -456,7 +456,6 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
                 rows={6}
                 value={transcripcion}
                 aria-describedby={`${id}-transcripcion-ayuda`}
-                aria-required="true"
                 onChange={(evento) => {
                   olvidarCreado()
                   setTranscripcion(evento.target.value)
