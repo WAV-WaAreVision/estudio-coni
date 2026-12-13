@@ -171,7 +171,18 @@ describe("YouTube link without a pasted transcript (5c)", () => {
   it("hands the names shown on screen to the voices step, tied to a voice or loose (staging Keynote Panel)", async () => {
     const almacen = almacenEnMemoria()
     simularYoutube({ segundos: 600 })
-    const claude = simularClaude()
+    const voz = (etiqueta: string, nombre: string, certeza: string) => ({
+      etiqueta,
+      rol: "expositor",
+      nombre,
+      frase: null,
+      frase_segundo: null,
+      certeza,
+      autor_existente: null,
+    })
+    const claude = simularClaude({
+      voces: [voz("Hablante 1", "Rebecca Brendel", "alta"), voz("Hablante 2", "Vaile Wright", "media")],
+    })
     simularGemini((v) => ({
       cuerpo: {
         candidates: [
@@ -200,6 +211,15 @@ describe("YouTube link without a pasted transcript (5c)", () => {
     expect(await procesarMaterial(await deps(almacen, LLAVES), id)).toEqual({ resultado: "listo" })
     expect(claude.voces[0]).toContain('"enVideo":{"nombre":"Rebecca Brendel","pista":"Moderadora"}')
     expect(claude.voces[0]).toContain('"enPantallaSinVoz":[{"nombre":"Vaile Wright","rol":"Senior Director, APA"}]')
+    // Federico: a name read on screen for a voice still confirms it, but Coni sees where it came from and when to listen.
+    const { rows } = await pool.query(
+      "select etiqueta, estado, origen_del_nombre, primer_segundo from public.voces where material_id = $1 order by etiqueta",
+      [id],
+    )
+    expect(rows).toEqual([
+      { etiqueta: "Hablante 1", estado: "confirmada", origen_del_nombre: "pantalla", primer_segundo: 0 },
+      { etiqueta: "Hablante 2", estado: "propuesta", origen_del_nombre: "pantalla", primer_segundo: 30 },
+    ])
   })
 
   it("after a failure on window 3, a retry pays only windows 3 and 4", async () => {

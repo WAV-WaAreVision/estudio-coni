@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto"
 import { z } from "zod"
-import { asignarVoces, hablantesDistintos, type RolDeVoz } from "@/lib/dominio/biblioteca/voces"
+import {
+  asignarVoces,
+  hablantesDistintos,
+  type OrigenDelNombre,
+  origenDelNombre,
+  primerosSegundos,
+  type RolDeVoz,
+  type VozAsignada,
+} from "@/lib/dominio/biblioteca/voces"
 import {
   type Contexto,
   falloDeBase,
@@ -170,13 +178,19 @@ export async function vocesDelMaterial(
     evento: datos.evento,
     ordenDeAparicion: hablantesDistintos(partes),
   })
-  return { limite: false, voces: await guardarVoces(deps.db, material.id, asignadas) }
+  const primeros = primerosSegundos(partes)
+  const conOrigen = asignadas.map((voz) => ({
+    ...voz,
+    origenDelNombre: origenDelNombre(voz, pistas),
+    primerSegundo: primeros.get(voz.etiqueta) ?? null,
+  }))
+  return { limite: false, voces: await guardarVoces(deps.db, material.id, conOrigen) }
 }
 
 async function guardarVoces(
   db: Db,
   materialId: string,
-  asignadas: ReturnType<typeof asignarVoces>,
+  asignadas: readonly (VozAsignada & { origenDelNombre: OrigenDelNombre | null; primerSegundo: number | null })[],
 ): Promise<VocesDelMaterial> {
   const { data, error } = await db.rpc("guardar_voces", {
     p_material: materialId,
@@ -191,6 +205,8 @@ async function guardarVoces(
       estado: voz.estado,
       autor_id: voz.autor && "id" in voz.autor ? voz.autor.id : null,
       crear: voz.autor && "crear" in voz.autor ? voz.autor.crear : null,
+      origen_del_nombre: voz.origenDelNombre,
+      primer_segundo: voz.primerSegundo,
     })),
   })
   if (error) throw falloDeBase("No pude guardar las voces del material", error)
