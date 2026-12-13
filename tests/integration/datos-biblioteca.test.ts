@@ -331,6 +331,8 @@ describe("the voices of a material", () => {
       frase: "Le damos la palabra a Ana.",
       segundo: 75,
       afirmaciones: 4,
+      origenDelNombre: "dicho",
+      primerSegundo: 70,
     })
     await sembrarVoz(id, {
       etiqueta: "speaker_2",
@@ -364,6 +366,8 @@ describe("the voices of a material", () => {
         afirmaciones: 4,
         nombreDeClaude: true,
         ideasDescartadas: false,
+        origenDelNombre: "dicho",
+        primerSegundo: 70,
       },
       expect.objectContaining({
         etiqueta: "speaker_1",
