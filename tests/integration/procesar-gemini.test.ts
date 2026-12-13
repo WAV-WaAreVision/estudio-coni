@@ -1,5 +1,5 @@
 import { HttpResponse, http } from "msw"
-import { afterAll, afterEach, describe, expect, it } from "vitest"
+import { afterAll, afterEach, describe, expect, it, onTestFinished } from "vitest"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import type { Segmento } from "@/lib/ingesta/gemini-tramos"
 import { estimarAntesDeGemini, procesarMaterial } from "@/lib/ingesta/procesar"
@@ -169,6 +169,12 @@ describe("YouTube link without a pasted transcript (5c)", () => {
   })
 
   it("hands the names shown on screen to the voices step, tied to a voice or loose (staging Keynote Panel)", async () => {
+    // The sure voice creates its author: it goes after the material (on delete set null), so the shared database keeps
+    // only the authors other files seed.
+    onTestFinished(async () => {
+      await limpiar()
+      await pool.query("delete from public.autores where nombre = 'Rebecca Brendel'")
+    })
     const almacen = almacenEnMemoria()
     simularYoutube({ segundos: 600 })
     const voz = (etiqueta: string, nombre: string, certeza: string) => ({
