@@ -52,3 +52,9 @@ export function idDeVideo(direccion: string): string | null {
           : null
   return candidato && ID_DE_VIDEO.test(candidato) ? candidato : null
 }
+
+/** The video at that second, whatever form the link had (change 5c); null for a link that is not a YouTube video. */
+export function enlaceAlSegundo(direccion: string, segundo: number): string | null {
+  const id = idDeVideo(direccion)
+  return id === null ? null : `https://www.youtube.com/watch?v=${id}&t=${Math.max(0, Math.floor(segundo))}s`
+}

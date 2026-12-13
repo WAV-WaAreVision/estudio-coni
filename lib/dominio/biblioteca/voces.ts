@@ -164,6 +164,10 @@ export interface VozDelMaterial {
   nombreDeClaude: boolean
   /** Claude took it for the audience, so its claims were not saved: a person now needs a reprocess to get them. */
   ideasDescartadas: boolean
+  /** Change 5c: heard with its phrase, or read on screen by Gemini; null for a placeholder or a name from elsewhere. */
+  origenDelNombre: OrigenDelNombre | null
+  /** Second the voice is first heard, to check a name read on screen against the video. */
+  primerSegundo: number | null
 }
 
 /** The audience is never confirmed by her: it never counts as waiting. */

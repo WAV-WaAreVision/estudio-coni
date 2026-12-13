@@ -40,6 +40,12 @@ test("Coni sees the three voices and confirms the proposed one in one tap", asyn
   await expect(voces.getByRole("listitem")).toHaveCount(3)
   await expect(voces.getByText("1 voz por confirmar")).toBeVisible()
   await expect(voces.getByText("«Le damos la palabra a Ana.» · 01:15")).toBeVisible()
+  // Change 5c: the moderator's name was read on screen; the link opens the video where her voice starts.
+  const video = voces.getByRole("link", { name: "escúchala en el video (21:30)" })
+  await expect(video).toBeVisible()
+  await expect(video).toHaveAttribute("href", "https://www.youtube.com/watch?v=z2TSHNK8fY8&t=1290s")
+  await expect(video).toHaveAttribute("target", "_blank")
+  await expect(video).toHaveAttribute("rel", "noopener noreferrer")
   expect(await revisarConAxe(page, "voces del material")).toEqual([])
 
   await voces.getByRole("button", { name: `Confirmar ${ORADORA}` }).click()

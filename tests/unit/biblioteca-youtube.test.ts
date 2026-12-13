@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { AVISO_DE_PODCAST, esPodcast, esYoutube, idDeVideo, PASOS_DE_YOUTUBE } from "@/lib/dominio/biblioteca/youtube"
+import {
+  AVISO_DE_PODCAST,
+  enlaceAlSegundo,
+  esPodcast,
+  esYoutube,
+  idDeVideo,
+  PASOS_DE_YOUTUBE,
+} from "@/lib/dominio/biblioteca/youtube"
 
 describe("esYoutube", () => {
   it.each([
@@ -91,5 +98,21 @@ describe("idDeVideo", () => {
     "no es un enlace",
   ])("finds no video id in %s", (url) => {
     expect(idDeVideo(url)).toBeNull()
+  })
+})
+
+describe("enlaceAlSegundo", () => {
+  it("opens any link form of the video at that second", () => {
+    expect(enlaceAlSegundo("https://youtu.be/z2TSHNK8fY8?si=abc", 1250)).toBe(
+      "https://www.youtube.com/watch?v=z2TSHNK8fY8&t=1250s",
+    )
+    expect(enlaceAlSegundo("https://www.youtube.com/watch?v=z2TSHNK8fY8&t=99s", 0)).toBe(
+      "https://www.youtube.com/watch?v=z2TSHNK8fY8&t=0s",
+    )
+  })
+
+  it("is null for a link that is not a YouTube video", () => {
+    expect(enlaceAlSegundo("https://open.spotify.com/episode/abc", 10)).toBeNull()
+    expect(enlaceAlSegundo("https://www.youtube.com/@canal", 10)).toBeNull()
   })
 })

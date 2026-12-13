@@ -21,7 +21,12 @@ import {
   type TemaResumido,
   temasPrincipales,
 } from "@/lib/dominio/biblioteca/temas"
-import { esPorConfirmar, type RolDeVoz, type VozDelMaterial } from "@/lib/dominio/biblioteca/voces"
+import {
+  esPorConfirmar,
+  type OrigenDelNombre,
+  type RolDeVoz,
+  type VozDelMaterial,
+} from "@/lib/dominio/biblioteca/voces"
 import {
   esFuerza,
   esRed,
@@ -215,13 +220,16 @@ function leerMinutosFaltantes(id: string, valor: unknown): MinutosFaltantes | nu
 
 const ROLES_DE_VOZ: readonly string[] = ["expositor", "moderador", "publico", "coni"] satisfies RolDeVoz[]
 const esRolDeVoz = (rol: string): rol is RolDeVoz => ROLES_DE_VOZ.includes(rol)
+// The column's check allows only these two.
+const esOrigenDelNombre = (origen: string | null): origen is OrigenDelNombre =>
+  origen === "dicho" || origen === "pantalla"
 
 /** A material has a handful of voices: one page, by first appearance. */
 async function leerVoces(db: Db, materialId: string): Promise<VozDelMaterial[]> {
   const { data, error } = await db
     .from("voces")
     .select(
-      "id, etiqueta, rol, nombre_propuesto, nombre_de_claude, ideas_descartadas, frase, frase_segundo, autor_id, estado, afirmaciones, autores ( nombre )",
+      "id, etiqueta, rol, nombre_propuesto, nombre_de_claude, ideas_descartadas, frase, frase_segundo, autor_id, estado, afirmaciones, origen_del_nombre, primer_segundo, autores ( nombre )",
     )
     .eq("material_id", materialId)
     .order("orden")
@@ -241,6 +249,8 @@ async function leerVoces(db: Db, materialId: string): Promise<VozDelMaterial[]> 
       afirmaciones: voz.afirmaciones,
       nombreDeClaude: voz.nombre_de_claude,
       ideasDescartadas: voz.ideas_descartadas,
+      origenDelNombre: esOrigenDelNombre(voz.origen_del_nombre) ? voz.origen_del_nombre : null,
+      primerSegundo: voz.primer_segundo,
     }
   })
 }

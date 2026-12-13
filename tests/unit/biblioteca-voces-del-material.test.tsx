@@ -28,6 +28,8 @@ const MODERADOR: VozDelMaterial = {
   afirmaciones: 2,
   nombreDeClaude: true,
   ideasDescartadas: false,
+  origenDelNombre: null,
+  primerSegundo: null,
 }
 const ANA: VozDelMaterial = {
   id: "v-2",
@@ -41,6 +43,8 @@ const ANA: VozDelMaterial = {
   afirmaciones: 4,
   nombreDeClaude: true,
   ideasDescartadas: false,
+  origenDelNombre: null,
+  primerSegundo: null,
 }
 const PUBLICO: VozDelMaterial = {
   id: "v-3",
@@ -54,6 +58,8 @@ const PUBLICO: VozDelMaterial = {
   afirmaciones: 0,
   nombreDeClaude: false,
   ideasDescartadas: true,
+  origenDelNombre: null,
+  primerSegundo: null,
 }
 const VOCES = [MODERADOR, ANA, PUBLICO]
 
@@ -70,12 +76,12 @@ beforeEach(() => vi.clearAllMocks())
 
 describe("VocesDelMaterial", () => {
   it("shows nothing for a material without voices", () => {
-    const { container } = render(<VocesDelMaterial voces={[]} autores={AUTORES} />)
+    const { container } = render(<VocesDelMaterial voces={[]} autores={AUTORES} video={null} />)
     expect(container).toBeEmptyDOMElement()
   })
 
   it("lists the voices in order with role, phrase and minute, ideas and state, counting only one to confirm", () => {
-    render(<VocesDelMaterial voces={VOCES} autores={AUTORES} />)
+    render(<VocesDelMaterial voces={VOCES} autores={AUTORES} video={null} />)
     const filas = within(region()).getAllByRole("listitem")
     expect(filas.map((li) => li.textContent)).toEqual([
       expect.stringContaining("Luis Rojas"),
@@ -90,15 +96,43 @@ describe("VocesDelMaterial", () => {
     expect(within(fila("Luis Rojas")).getByRole("button", { name: "Cambiar Luis Rojas" })).toBeInTheDocument()
   })
 
+  it("says a name was read on screen and links to the second the voice is first heard in the YouTube video", () => {
+    const leida = { ...ANA, frase: null, segundo: null, origenDelNombre: "pantalla" as const, primerSegundo: 1290 }
+    render(<VocesDelMaterial voces={[leida]} autores={AUTORES} video="https://youtu.be/z2TSHNK8fY8" />)
+    const item = fila("Ana Pérez")
+    expect(item).toHaveTextContent("Nombre leído en pantalla · escúchala en el video (21:30)")
+    const enlace = within(item).getByRole("link", { name: "escúchala en el video (21:30)" })
+    expect(enlace).toHaveAttribute("href", "https://www.youtube.com/watch?v=z2TSHNK8fY8&t=1290s")
+    expect(enlace).toHaveAttribute("target", "_blank")
+    expect(enlace).toHaveAttribute("rel", "noopener noreferrer")
+  })
+
+  it("says only that the name was read on screen without a YouTube video or a known second", () => {
+    const leida = { ...ANA, frase: null, segundo: null, origenDelNombre: "pantalla" as const, primerSegundo: 1290 }
+    const { unmount } = render(<VocesDelMaterial voces={[leida]} autores={AUTORES} video={null} />)
+    expect(within(fila("Ana Pérez")).getByText("Nombre leído en pantalla")).toBeInTheDocument()
+    expect(within(fila("Ana Pérez")).queryByRole("link")).toBeNull()
+    unmount()
+    render(
+      <VocesDelMaterial
+        voces={[{ ...leida, primerSegundo: null }]}
+        autores={AUTORES}
+        video="https://www.youtube.com/watch?v=z2TSHNK8fY8"
+      />,
+    )
+    expect(within(fila("Ana Pérez")).getByText("Nombre leído en pantalla")).toBeInTheDocument()
+    expect(within(fila("Ana Pérez")).queryByRole("link")).toBeNull()
+  })
+
   it("says how many voices wait in plural, never counting the audience", () => {
     const otra = { ...ANA, id: "v-4", etiqueta: "speaker_3", nombre: "Expositor 2 de este material" }
-    render(<VocesDelMaterial voces={[...VOCES, otra]} autores={AUTORES} />)
+    render(<VocesDelMaterial voces={[...VOCES, otra]} autores={AUTORES} video={null} />)
     expect(within(region()).getByText("2 voces por confirmar")).toBeInTheDocument()
   })
 
   it("asks her to choose who speaks when the proposed name is only a placeholder", () => {
     const sinNombre = { ...ANA, nombre: "Expositor 1 de este material", nombreDeClaude: false }
-    render(<VocesDelMaterial voces={[MODERADOR, sinNombre]} autores={AUTORES} />)
+    render(<VocesDelMaterial voces={[MODERADOR, sinNombre]} autores={AUTORES} video={null} />)
     const item = fila("Expositor 1 de este material")
     expect(within(item).queryByRole("button", { name: /^Confirmar/ })).toBeNull()
     fireEvent.click(within(item).getByRole("button", { name: "Elegir quién habla: Expositor 1 de este material" }))
@@ -107,7 +141,7 @@ describe("VocesDelMaterial", () => {
 
   it("says the claims were not saved for a voice that is no longer the audience", () => {
     const antesPublico = { ...ANA, estado: "confirmada" as const, autorId: "a-2", ideasDescartadas: true }
-    render(<VocesDelMaterial voces={[antesPublico, PUBLICO]} autores={AUTORES} />)
+    render(<VocesDelMaterial voces={[antesPublico, PUBLICO]} autores={AUTORES} video={null} />)
     expect(
       within(fila("Ana Pérez")).getByText("Sus ideas no se guardaron. Reprocesa el material para recuperarlas."),
     ).toBeInTheDocument()
@@ -115,7 +149,7 @@ describe("VocesDelMaterial", () => {
   })
 
   it("confirms the proposed name in one tap and shows it confirmed right away", async () => {
-    render(<VocesDelMaterial voces={VOCES} autores={AUTORES} />)
+    render(<VocesDelMaterial voces={VOCES} autores={AUTORES} video={null} />)
     fireEvent.click(within(fila("Ana Pérez")).getByRole("button", { name: "Confirmar Ana Pérez" }))
     expect(within(fila("Ana Pérez")).getByText("Expone · 4 ideas · Confirmada")).toBeInTheDocument()
     expect(within(region()).queryByText(/por confirmar/)).toBeNull()
@@ -130,7 +164,7 @@ describe("VocesDelMaterial", () => {
 
   it("puts the voice back and says why under it when the confirmation is refused", async () => {
     confirmarVozAccion.mockResolvedValueOnce({ ok: false, error: "Esa voz ya no está. Recarga la página." })
-    render(<VocesDelMaterial voces={VOCES} autores={AUTORES} />)
+    render(<VocesDelMaterial voces={VOCES} autores={AUTORES} video={null} />)
     fireEvent.click(within(fila("Ana Pérez")).getByRole("button", { name: "Confirmar Ana Pérez" }))
     expect(await within(fila("Ana Pérez")).findByRole("alert")).toHaveTextContent(
       "Esa voz ya no está. Recarga la página.",
@@ -140,7 +174,7 @@ describe("VocesDelMaterial", () => {
   })
 
   it("changes the author and role, moving the focus into the editor and back", async () => {
-    render(<VocesDelMaterial voces={VOCES} autores={AUTORES} />)
+    render(<VocesDelMaterial voces={VOCES} autores={AUTORES} video={null} />)
     fireEvent.click(within(fila("Ana Pérez")).getByRole("button", { name: "Cambiar Ana Pérez" }))
     const editor = screen.getByRole("group", { name: "Quién habla en esta voz" })
     expect(editor).toHaveFocus()
@@ -156,7 +190,7 @@ describe("VocesDelMaterial", () => {
   })
 
   it("marks a voice as the audience without asking for an author", async () => {
-    render(<VocesDelMaterial voces={VOCES} autores={AUTORES} />)
+    render(<VocesDelMaterial voces={VOCES} autores={AUTORES} video={null} />)
     fireEvent.click(within(fila("Ana Pérez")).getByRole("button", { name: "Cambiar Ana Pérez" }))
     const editor = screen.getByRole("group", { name: "Quién habla en esta voz" })
     fireEvent.click(within(editor).getByRole("radio", { name: "Público" }))
@@ -167,7 +201,7 @@ describe("VocesDelMaterial", () => {
 
   it("asks for an author before saving a person without one, and disables the buttons while saving", async () => {
     let terminar: (r: R) => void = () => {}
-    render(<VocesDelMaterial voces={VOCES} autores={AUTORES} />)
+    render(<VocesDelMaterial voces={VOCES} autores={AUTORES} video={null} />)
     fireEvent.click(within(fila("Ana Pérez")).getByRole("button", { name: "Cambiar Ana Pérez" }))
     const editor = screen.getByRole("group", { name: "Quién habla en esta voz" })
     fireEvent.click(within(editor).getByRole("button", { name: "Guardar voz" }))

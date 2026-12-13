@@ -86,7 +86,7 @@ export default async function DetalleDeMaterial({ params }: { params: Promise<{ 
   )
   const evento = <EventoDelMaterial materialId={material.id} fuentes={fuentes} fuente={leido.fuente} />
   // Hidden when the material has no voices (a single speaker, or a document).
-  const voces = <VocesDelMaterial voces={leido.voces} autores={autores} />
+  const voces = <VocesDelMaterial voces={leido.voces} autores={autores} video={material.origen_url} />
   const reprocesar =
     material.estado === "listo" ? (
       <BotonReprocesar materialId={material.id} rol={rol} costoUsd={material.costo_estimado_usd} />
