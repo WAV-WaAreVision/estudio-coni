@@ -366,6 +366,54 @@ describe("voces", () => {
     })
   })
 
+  it("writes where a voice's name came from and when the voice is first heard, which Coni cannot change", async () => {
+    await como(comoPostgres, async (c) => {
+      const autor = await crearAutor(c, "Mesa")
+      const material = await crearMaterial(c, autor)
+      await asumir(c, comoServicio)
+      const voz = (etiqueta: string, origen: string | null, segundo: number | null) => ({
+        etiqueta,
+        rol: "expositor",
+        nombre_propuesto: "Vaile Wright",
+        frase: null,
+        frase_segundo: null,
+        certeza: "media",
+        estado: "propuesta",
+        autor_id: null,
+        crear: null,
+        origen_del_nombre: origen,
+        primer_segundo: segundo,
+      })
+      await c.query("select public.guardar_voces($1, $2::jsonb)", [
+        material,
+        JSON.stringify([voz("Hablante 1", "pantalla", 1250.6), voz("Hablante 2", null, null)]),
+      ])
+      const { rows } = await c.query(
+        "select etiqueta, origen_del_nombre, primer_segundo from public.voces where material_id = $1 order by etiqueta",
+        [material],
+      )
+      expect(rows).toEqual([
+        { etiqueta: "Hablante 1", origen_del_nombre: "pantalla", primer_segundo: 1251 },
+        { etiqueta: "Hablante 2", origen_del_nombre: null, primer_segundo: null },
+      ])
+      const invalido = await fallaCon(c, "select public.guardar_voces($1, $2::jsonb)", [
+        material,
+        JSON.stringify([voz("Hablante 1", "inventado", 3)]),
+      ])
+      expect(invalido.code).toBe("23514")
+    })
+    await como(comoConi, async (c) => {
+      const { voz } = await sembrar(c)
+      await asumir(c, comoConi)
+      const sinPermiso = await fallaCon(
+        c,
+        "update public.voces set origen_del_nombre = 'dicho', primer_segundo = 0 where id = $1",
+        [voz],
+      )
+      expect(sinPermiso.code).toBe("42501")
+    })
+  })
+
   it("moves voices to the destination when two authors merge", async () => {
     await como(comoConi, async (c) => {
       const { autor, otro, material, voz } = await sembrar(c)

@@ -3668,6 +3668,8 @@ export type Database = {
           nombre_de_claude: boolean
           nombre_propuesto: string
           orden: number
+          origen_del_nombre: string | null
+          primer_segundo: number | null
           rol: string
         }
         Insert: {
@@ -3686,6 +3688,8 @@ export type Database = {
           nombre_de_claude?: boolean
           nombre_propuesto: string
           orden?: number
+          origen_del_nombre?: string | null
+          primer_segundo?: number | null
           rol: string
         }
         Update: {
@@ -3704,6 +3708,8 @@ export type Database = {
           nombre_de_claude?: boolean
           nombre_propuesto?: string
           orden?: number
+          origen_del_nombre?: string | null
+          primer_segundo?: number | null
           rol?: string
         }
         Relationships: [
