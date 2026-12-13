@@ -150,7 +150,7 @@ describe("YouTube link without a pasted transcript (5c)", () => {
     ])
     // The second window knows the voices of the first.
     expect(gemini.textos[0]).not.toContain("ya aparecieron")
-    expect(gemini.textos[1]).toContain("- Hablante 2 (Marlynn Wei): Psiquiatra")
+    expect(gemini.textos[1]).toContain("- Hablante 2 (Marlynn Wei): Psiquiatra. Habló de 0:30 a ")
     expect(await deGoogle(id)).toEqual([
       expect.objectContaining({ paso: "transcripcion", estado: "confirmado" }),
       expect.objectContaining({ paso: "transcripcion", estado: "confirmado" }),

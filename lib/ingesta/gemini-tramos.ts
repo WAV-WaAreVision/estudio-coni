@@ -137,3 +137,43 @@ export function pistasDeHablantes(segmentos: readonly Segmento[]): PistaDeHablan
     pista,
   }))
 }
+
+/**
+ * What a window is told about a label used before: its name and hint, when it was heard and a sample of what it said.
+ * Built only from the stored windows, so the request (and its fingerprint) is the same on every retry.
+ */
+export type VozConocida = {
+  hablante: string
+  nombre: string | null
+  pista: string | null
+  desde: number
+  hasta: number
+  muestra: string
+}
+
+const LARGO_DE_MUESTRA = 200
+
+function muestraDe(textos: readonly string[]): string {
+  const todo = textos
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .join(" ")
+  if (todo.length <= LARGO_DE_MUESTRA) return todo
+  const corte = todo.slice(0, LARGO_DE_MUESTRA)
+  return `${corte.slice(0, corte.lastIndexOf(" "))}…`
+}
+
+/** Every label heard so far, in order of appearance (change 5c, after the staging test: a host merged with a panelist). */
+export function vocesConocidasDe(segmentos: readonly Segmento[]): VozConocida[] {
+  return pistasDeHablantes(segmentos).map(({ etiqueta, nombre, pista }) => {
+    const suyos = segmentos.filter((s) => s.hablante === etiqueta)
+    return {
+      hablante: etiqueta,
+      nombre,
+      pista,
+      desde: Math.min(...suyos.map((s) => s.inicio)),
+      hasta: Math.max(...suyos.map((s) => s.fin)),
+      muestra: muestraDe(suyos.map((s) => s.texto)),
+    }
+  })
+}

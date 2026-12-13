@@ -14,8 +14,10 @@ import {
   unirHueco,
   unirVentanas,
   type Ventana,
+  type VozConocida,
   ventanasDe,
   ventanasDeHueco,
+  vocesConocidasDe,
 } from "@/lib/ingesta/gemini-tramos"
 import type { Parte, PistaDeHablante } from "@/lib/ingesta/partes"
 import { exigirTiempo } from "@/lib/ingesta/presupuesto-de-corrida"
@@ -27,11 +29,10 @@ import {
   MODELO_GEMINI,
   MOTIVO_SIN_TRANSCRIPCION,
   transcribirVentana,
-  type VozConocida,
 } from "@/lib/proveedores/gemini"
 
 /** Bump when the request changes in a way that should not reuse stored windows. */
-const VERSION_DEL_PEDIDO = "5c-1"
+const VERSION_DEL_PEDIDO = "5c-2"
 
 const SegmentoGuardado = z.object({
   inicio: z.number(),
@@ -50,9 +51,6 @@ interface Pedido {
 
 const archivoDeTramo = (material: string, numero: number, intento: 1 | 2) =>
   `materiales/${material}/gemini/tramo-${String(numero).padStart(3, "0")}${intento === 2 ? "-2" : ""}.json`
-
-const vocesDe = (segmentos: readonly Segmento[]): VozConocida[] =>
-  pistasDeHablantes(segmentos).map((p) => ({ hablante: p.etiqueta, nombre: p.nombre, pista: p.pista }))
 
 /**
  * One window, paid once: a stored answer with the same fingerprint (video, window, model, request version, known
@@ -123,7 +121,7 @@ async function ventanasEnOrden(
   const porVentana: { ventana: Ventana; segmentos: Segmento[] }[] = []
   const conocidos = [...oidos]
   for (const ventana of ventanas) {
-    const r = await ventanaVerificada(ctx, pedido, ventana, vocesDe(conocidos))
+    const r = await ventanaVerificada(ctx, pedido, ventana, vocesConocidasDe(conocidos))
     if (r.limite) return LIMITE
     porVentana.push({ ventana, segmentos: r.segmentos })
     conocidos.push(...r.segmentos)

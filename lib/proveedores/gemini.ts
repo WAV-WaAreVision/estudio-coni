@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { reloj } from "@/lib/dominio/biblioteca/minutos-faltantes"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
 import { MaterialNoProcesable } from "@/lib/ingesta/falla-material"
@@ -10,6 +11,7 @@ import {
   type Segmento,
   SOLAPE_SEGUNDOS,
   type Ventana,
+  type VozConocida,
 } from "@/lib/ingesta/gemini-tramos"
 
 // Gemini API, generateContent over REST (https://ai.google.dev/gemini-api/docs/generate-content/video-understanding,
@@ -82,7 +84,7 @@ const TOKENS_DE_SALIDA_POR_SEGUNDO = 12
 const TOKENS_FIJOS_DE_ENTRADA = 1500
 const TOKENS_DE_PENSAMIENTO = 2000
 
-export type VozConocida = { hablante: string; nombre: string | null; pista: string | null }
+export type { VozConocida }
 export type UsoDeGemini = { entrada: number; salida: number }
 export type EntradaDeVentana = { idVideo: string; ventana: Ventana; vocesConocidas: readonly VozConocida[] }
 
@@ -175,6 +177,11 @@ const ESQUEMA_DE_RESPUESTA = {
   required: ["segmentos"],
 }
 
+function proximoNumero(voces: readonly VozConocida[]): number {
+  const numeros = voces.map((v) => Number(/^Hablante (\d+)$/.exec(v.hablante)?.[1] ?? 0))
+  return Math.max(voces.length, ...numeros) + 1
+}
+
 function instrucciones(ventana: Ventana, voces: readonly VozConocida[]): string {
   const { desde, hasta } = ventana
   const reglas = `Transcribe el tramo de este video que va del segundo ${desde} al segundo ${hasta}.
@@ -183,16 +190,21 @@ Reglas:
 1. Transcribe cada palabra que se dice, en el idioma en que se dice. No resumas, no traduzcas y no inventes: si algo no se entiende, déjalo fuera.
 2. Un segmento por cada turno de quien habla. Si un turno dura más de 30 segundos, divídelo en segmentos de 30 segundos o menos.
 3. «inicio» y «fin» van en segundos contados desde el comienzo del video completo, no desde el comienzo del tramo: todos quedan entre ${desde} y ${hasta}.
-4. «hablante» es una etiqueta estable: «Hablante 1», «Hablante 2», y así. La misma persona lleva siempre la misma etiqueta.
+4. «hablante» es una etiqueta: «Hablante 1», «Hablante 2», y así. En este tramo, la misma persona lleva siempre la misma etiqueta.
 5. «nombre» es el nombre de la persona si aparece escrito en pantalla o alguien la presenta; si no, null.
 6. «pista» es una línea que describe a la persona (su rol, de qué habla, cómo se presenta); si no hay nada que decir, null.`
   if (voces.length === 0) return reglas
   const lista = voces
-    .map((v) => `- ${v.hablante}${v.nombre ? ` (${v.nombre})` : ""}${v.pista ? `: ${v.pista}` : ""}`)
+    .map(
+      (v) =>
+        `- ${v.hablante}${v.nombre ? ` (${v.nombre})` : ""}: ${v.pista ? `${v.pista.replace(/\.$/, "")}. ` : ""}` +
+        `Habló de ${reloj(v.desde)} a ${reloj(v.hasta)}. Dijo, por ejemplo: «${v.muestra}»`,
+    )
     .join("\n")
+  // Reusing a label for someone else merges two people, which the voices step cannot see; a split it can (Coni merges).
   return `${reglas}
 
-Estas voces ya aparecieron antes en el video. Si vuelven a hablar, usa exactamente su misma etiqueta; a una voz nueva dale el número que sigue:
+Estas etiquetas ya se usaron antes en el video. Usa una solo si la voz es claramente esa misma persona: la misma voz, y coherente con su rol y con lo que dijo antes. Si dudas, o si es otra persona, usa una etiqueta nueva; la próxima es «Hablante ${proximoNumero(voces)}». Separar a una persona en dos etiquetas se corrige después; juntar a dos personas en una sola etiqueta no.
 ${lista}`
 }
 

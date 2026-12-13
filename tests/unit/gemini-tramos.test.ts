@@ -15,6 +15,7 @@ import {
   type Ventana,
   ventanasDe,
   ventanasDeHueco,
+  vocesConocidasDe,
 } from "@/lib/ingesta/gemini-tramos"
 import { Parte } from "@/lib/ingesta/partes"
 
@@ -237,5 +238,46 @@ describe("pistasDeHablantes", () => {
       { etiqueta: "Hablante 2", nombre: null, pista: "Psiquiatra" },
       { etiqueta: "Hablante 1", nombre: "Rebecca Brendel", pista: "Moderadora" },
     ])
+  })
+})
+
+describe("vocesConocidasDe", () => {
+  it("describes every label from the windows stored so far: name, hint, when it was heard and what it said", () => {
+    const con = (s: Segmento, nombre: string | null, pista: string | null): Segmento => ({ ...s, nombre, pista })
+    expect(
+      vocesConocidasDe([
+        con(seg(0, 20, "Welcome everyone to the keynote panel.", "Hablante 1"), null, "Anfitrión del evento"),
+        con(seg(20, 60, "Please welcome our moderator. Come on up.", "Hablante 1"), null, null),
+        con(seg(60, 90, "Thank you. I am Carolyn.", "Hablante 2"), "Carolyn", "Moderadora"),
+        con(seg(3700, 3725, "Más tarde.", "Hablante 2"), null, null),
+      ]),
+    ).toEqual([
+      {
+        hablante: "Hablante 1",
+        nombre: null,
+        pista: "Anfitrión del evento",
+        desde: 0,
+        hasta: 60,
+        muestra: "Welcome everyone to the keynote panel. Please welcome our moderator. Come on up.",
+      },
+      {
+        hablante: "Hablante 2",
+        nombre: "Carolyn",
+        pista: "Moderadora",
+        desde: 60,
+        hasta: 3725,
+        muestra: "Thank you. I am Carolyn. Más tarde.",
+      },
+    ])
+  })
+
+  it("keeps the sample short, cut at a word", () => {
+    const largo = Array.from({ length: 30 }, (_, i) =>
+      seg(i * 10, i * 10 + 10, `palabra${i} otra cosa más`, "Hablante 1"),
+    )
+    const [voz] = vocesConocidasDe(largo)
+    expect(voz?.muestra.length).toBeLessThanOrEqual(201)
+    expect(voz?.muestra.endsWith("…")).toBe(true)
+    expect(voz?.muestra).toMatch(/ (palabra\d+|otra|cosa|más)…$/)
   })
 })

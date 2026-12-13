@@ -7,7 +7,7 @@ export type MinutosFaltantes = z.infer<typeof MinutosFaltantes>
 const dos = (n: number) => String(n).padStart(2, "0")
 
 /** `m:ss`, or `h:mm:ss` past an hour. */
-function reloj(segundos: number): string {
+export function reloj(segundos: number): string {
   const total = Math.max(0, Math.round(segundos))
   const horas = Math.floor(total / 3600)
   const minutos = Math.floor((total % 3600) / 60)

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
 import { MaterialNoProcesable } from "@/lib/ingesta/falla-material"
+import { type Segmento, vocesConocidasDe } from "@/lib/ingesta/gemini-tramos"
 import {
   cobroDeFallaDeGemini,
   costoGemini,
@@ -24,8 +25,22 @@ const LLAVE = "llave-de-gemini-de-prueba"
 const ID = "z2TSHNK8fY8"
 const VENTANA = { numero: 2, desde: 1140, hasta: 2340 }
 const VOCES = [
-  { hablante: "Hablante 1", nombre: "Rebecca Brendel", pista: "Moderadora, presenta a los panelistas" },
-  { hablante: "Hablante 2", nombre: null, pista: "Psiquiatra, habla de terapia virtual" },
+  {
+    hablante: "Hablante 1",
+    nombre: "Rebecca Brendel",
+    pista: "Moderadora, presenta a los panelistas",
+    desde: 0,
+    hasta: 1140,
+    muestra: "Bienvenidos al panel.",
+  },
+  {
+    hablante: "Hablante 2",
+    nombre: null,
+    pista: "Psiquiatra, habla de terapia virtual",
+    desde: 120,
+    hasta: 1110,
+    muestra: "La terapia virtual llegó para quedarse.",
+  },
 ]
 
 const INSTRUCCIONES = `Transcribe el tramo de este video que va del segundo 1140 al segundo 2340.
@@ -34,13 +49,13 @@ Reglas:
 1. Transcribe cada palabra que se dice, en el idioma en que se dice. No resumas, no traduzcas y no inventes: si algo no se entiende, déjalo fuera.
 2. Un segmento por cada turno de quien habla. Si un turno dura más de 30 segundos, divídelo en segmentos de 30 segundos o menos.
 3. «inicio» y «fin» van en segundos contados desde el comienzo del video completo, no desde el comienzo del tramo: todos quedan entre 1140 y 2340.
-4. «hablante» es una etiqueta estable: «Hablante 1», «Hablante 2», y así. La misma persona lleva siempre la misma etiqueta.
+4. «hablante» es una etiqueta: «Hablante 1», «Hablante 2», y así. En este tramo, la misma persona lleva siempre la misma etiqueta.
 5. «nombre» es el nombre de la persona si aparece escrito en pantalla o alguien la presenta; si no, null.
 6. «pista» es una línea que describe a la persona (su rol, de qué habla, cómo se presenta); si no hay nada que decir, null.
 
-Estas voces ya aparecieron antes en el video. Si vuelven a hablar, usa exactamente su misma etiqueta; a una voz nueva dale el número que sigue:
-- Hablante 1 (Rebecca Brendel): Moderadora, presenta a los panelistas
-- Hablante 2: Psiquiatra, habla de terapia virtual`
+Estas etiquetas ya se usaron antes en el video. Usa una solo si la voz es claramente esa misma persona: la misma voz, y coherente con su rol y con lo que dijo antes. Si dudas, o si es otra persona, usa una etiqueta nueva; la próxima es «Hablante 3». Separar a una persona en dos etiquetas se corrige después; juntar a dos personas en una sola etiqueta no.
+- Hablante 1 (Rebecca Brendel): Moderadora, presenta a los panelistas. Habló de 0:00 a 19:00. Dijo, por ejemplo: «Bienvenidos al panel.»
+- Hablante 2: Psiquiatra, habla de terapia virtual. Habló de 2:00 a 18:30. Dijo, por ejemplo: «La terapia virtual llegó para quedarse.»`
 
 const SEGMENTOS = [
   {
@@ -132,6 +147,51 @@ describe("pedidoDeVentana", () => {
         thinkingConfig: { thinkingLevel: "LOW" },
       },
     })
+  })
+
+  it("describes the host of window 1 as such to window 2, so a new panelist gets a new label (staging Keynote Panel)", () => {
+    // Shaped like the stored windows of the staging test: the host only opens the event and hands over to Carolyn.
+    const ventana1: Segmento[] = [
+      {
+        inicio: 0,
+        fin: 28,
+        hablante: "Hablante 1",
+        nombre: null,
+        pista: "Anfitrión del evento",
+        texto: "Good morning and welcome to the keynote panel on the future of mental health care.",
+      },
+      {
+        inicio: 28,
+        fin: 60,
+        hablante: "Hablante 1",
+        nombre: null,
+        pista: null,
+        texto: "Please join me in welcoming our moderator, Carolyn. Come on up.",
+      },
+      ...Array.from({ length: 38 }, (_, i) => ({
+        inicio: 60 + i * 30,
+        fin: 90 + i * 30,
+        hablante: i % 2 === 0 ? "Hablante 2" : "Hablante 3",
+        nombre: i % 2 === 0 ? "Carolyn" : "Ehsan",
+        pista: i % 2 === 0 ? "Moderadora del panel" : "Panelista",
+        texto: i % 2 === 0 ? "Let me turn to our panel." : "Access is the main problem.",
+      })),
+    ]
+    const texto = JSON.stringify(
+      pedidoDeVentana({
+        idVideo: ID,
+        ventana: { numero: 2, desde: 1140, hasta: 2340 },
+        vocesConocidas: vocesConocidasDe(ventana1),
+      }),
+    )
+    expect(texto).toContain(
+      "- Hablante 1: Anfitrión del evento. Habló de 0:00 a 1:00. Dijo, por ejemplo: «Good morning and welcome to the keynote panel",
+    )
+    expect(texto).toContain("Come on up.")
+    expect(texto).toContain("Usa una solo si la voz es claramente esa misma persona")
+    expect(texto).toContain("la próxima es «Hablante 4»")
+    expect(texto).toContain("juntar a dos personas en una sola etiqueta no")
+    expect(texto).not.toContain("usa exactamente su misma etiqueta")
   })
 
   it("leaves the known voices out of the first window", () => {
