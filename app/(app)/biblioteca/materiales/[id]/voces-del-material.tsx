@@ -158,7 +158,9 @@ function FilaDeVoz({
           {voz.segundo !== null ? `«${voz.frase}» · ${minutoDe(voz.segundo)}` : `«${voz.frase}»`}
         </p>
       ) : null}
-      {voz.origenDelNombre === "pantalla" ? <LeidoEnPantalla video={video} segundo={voz.primerSegundo} /> : null}
+      {voz.origenDelNombre === "pantalla" && voz.nombre === voz.nombrePropuesto ? (
+        <TomadoDelVideo video={video} segundo={voz.primerSegundo} />
+      ) : null}
       {voz.ideasDescartadas && voz.rol !== "publico" ? (
         <p className="text-meta text-apagado">Sus ideas no se guardaron. Reprocesa el material para recuperarlas.</p>
       ) : null}
@@ -230,13 +232,16 @@ function FilaDeVoz({
   )
 }
 
-/** Federico: a name Gemini read on screen may confirm a voice, so she sees where it came from and can listen to it. */
-function LeidoEnPantalla({ video, segundo }: { video: string | null; segundo: number | null }) {
+/**
+ * Federico: a name Gemini took from the video (on screen or an introduction it heard) may confirm a voice, so she sees
+ * where it came from and can listen to it. Gone once she chose another author: it no longer speaks of the name shown.
+ */
+function TomadoDelVideo({ video, segundo }: { video: string | null; segundo: number | null }) {
   const enlace = video !== null && segundo !== null ? enlaceAlSegundo(video, segundo) : null
-  if (enlace === null || segundo === null) return <p className="text-meta text-apagado">Nombre leído en pantalla</p>
+  if (enlace === null || segundo === null) return <p className="text-meta text-apagado">Nombre tomado del video</p>
   return (
     <p className="text-meta text-apagado">
-      Nombre leído en pantalla ·{" "}
+      Nombre tomado del video ·{" "}
       <a href={enlace} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 text-tinta">
         escúchala en el video ({reloj(segundo)})
       </a>

@@ -251,6 +251,7 @@ async function leerVoces(db: Db, materialId: string): Promise<VozDelMaterial[]> 
       ideasDescartadas: voz.ideas_descartadas,
       origenDelNombre: esOrigenDelNombre(voz.origen_del_nombre) ? voz.origen_del_nombre : null,
       primerSegundo: voz.primer_segundo,
+      nombrePropuesto: voz.nombre_propuesto,
     }
   })
 }

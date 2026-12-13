@@ -760,9 +760,11 @@ hablantes.
   como `enPantallaSinVoz`; Claude puede usarlos para una voz que calce, pero nunca cuentan como dichos («media»).
   Federico (13-12): un nombre leído en pantalla para una voz sigue confirmándola solo, pero Coni ve de dónde salió. La
   migración `20261211000200_voces_origen_del_nombre.sql` agrega a `voces` `origen_del_nombre` («dicho» o «pantalla») y
-  `primer_segundo`, que escribe solo `guardar_voces`. En el detalle, una voz «pantalla» dice «Nombre leído en pantalla ·
+  `primer_segundo`, que escribe solo `guardar_voces`. En el detalle, una voz «pantalla» dice «Nombre tomado del video ·
   escúchala en el video (m:ss)», con un enlace al video de YouTube en el segundo en que se oye por primera vez (sin
-  YouTube o sin segundo, solo «Nombre leído en pantalla»).
+  YouTube o sin segundo, solo «Nombre tomado del video»). El texto es neutro porque el nombre que Gemini pone a un
+  segmento también puede venir de una presentación hablada. La línea solo aparece mientras el nombre que se muestra sea
+  el propuesto: si Coni eligió otro autor, desaparece.
   Prueba pagada en staging (Keynote Panel, material 2d2bab0f, antes de este arreglo): el anfitrión, que solo abrió el
   evento en la ventana 1, quedó con los turnos de la panelista Vaile Wright en la ventana 2 (5 personas, 4 etiquetas)
   y los nombres de la tarjeta de título no llegaron al paso de voces. Límite que queda: Gemini aún puede reusar una

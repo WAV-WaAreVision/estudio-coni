@@ -98,8 +98,10 @@ Claude may use it for a voice whose role or words match, but it never counts as 
 Federico chose that a name read on screen for a voice keeps confirming it, but Coni sees its origin: migration
 `20261211000200_voces_origen_del_nombre.sql` adds `voces.origen_del_nombre` ('dicho' with a phrase, 'pantalla' read on
 screen for that voice or for no voice, else null) and `voces.primer_segundo`, written by `guardar_voces`. The voices list
-shows «Nombre leído en pantalla · escúchala en el video (m:ss)», linking to the YouTube video at the voice's first
-second (new tab); without a YouTube link or a second, only «Nombre leído en pantalla».
+shows «Nombre tomado del video · escúchala en el video (m:ss)» (neutral: Gemini's name for a segment may also come
+from a spoken introduction), linking to the YouTube video at the voice's first second (new tab); without a YouTube link
+or a second, only «Nombre tomado del video». The line shows only while the shown name is still the proposed one: once
+Coni chose another author it no longer applies.
 
 ### Keys and failures
 

@@ -43,6 +43,7 @@ test("Coni sees the three voices and confirms the proposed one in one tap", asyn
   // Change 5c: the moderator's name was read on screen; the link opens the video where her voice starts.
   const video = voces.getByRole("link", { name: "escúchala en el video (21:30)" })
   await expect(video).toBeVisible()
+  await expect(voces.getByText("Nombre tomado del video ·")).toBeVisible()
   await expect(video).toHaveAttribute("href", "https://www.youtube.com/watch?v=z2TSHNK8fY8&t=1290s")
   await expect(video).toHaveAttribute("target", "_blank")
   await expect(video).toHaveAttribute("rel", "noopener noreferrer")

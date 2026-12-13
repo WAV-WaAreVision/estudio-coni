@@ -30,6 +30,7 @@ const MODERADOR: VozDelMaterial = {
   ideasDescartadas: false,
   origenDelNombre: null,
   primerSegundo: null,
+  nombrePropuesto: "Luis Rojas",
 }
 const ANA: VozDelMaterial = {
   id: "v-2",
@@ -45,6 +46,7 @@ const ANA: VozDelMaterial = {
   ideasDescartadas: false,
   origenDelNombre: null,
   primerSegundo: null,
+  nombrePropuesto: "Ana Pérez",
 }
 const PUBLICO: VozDelMaterial = {
   id: "v-3",
@@ -60,6 +62,7 @@ const PUBLICO: VozDelMaterial = {
   ideasDescartadas: true,
   origenDelNombre: null,
   primerSegundo: null,
+  nombrePropuesto: "Público",
 }
 const VOCES = [MODERADOR, ANA, PUBLICO]
 
@@ -96,21 +99,37 @@ describe("VocesDelMaterial", () => {
     expect(within(fila("Luis Rojas")).getByRole("button", { name: "Cambiar Luis Rojas" })).toBeInTheDocument()
   })
 
-  it("says a name was read on screen and links to the second the voice is first heard in the YouTube video", () => {
+  it("says a name was taken from the video and links to the second the voice is first heard in the YouTube video", () => {
     const leida = { ...ANA, frase: null, segundo: null, origenDelNombre: "pantalla" as const, primerSegundo: 1290 }
     render(<VocesDelMaterial voces={[leida]} autores={AUTORES} video="https://youtu.be/z2TSHNK8fY8" />)
     const item = fila("Ana Pérez")
-    expect(item).toHaveTextContent("Nombre leído en pantalla · escúchala en el video (21:30)")
+    expect(item).toHaveTextContent("Nombre tomado del video · escúchala en el video (21:30)")
     const enlace = within(item).getByRole("link", { name: "escúchala en el video (21:30)" })
     expect(enlace).toHaveAttribute("href", "https://www.youtube.com/watch?v=z2TSHNK8fY8&t=1290s")
     expect(enlace).toHaveAttribute("target", "_blank")
     expect(enlace).toHaveAttribute("rel", "noopener noreferrer")
   })
 
-  it("says only that the name was read on screen without a YouTube video or a known second", () => {
+  it("drops the line once Coni chose another author than the proposed name", () => {
+    const cambiada = {
+      ...ANA,
+      nombre: "Marta Soto",
+      autorId: "a-2",
+      estado: "confirmada" as const,
+      frase: null,
+      segundo: null,
+      origenDelNombre: "pantalla" as const,
+      primerSegundo: 1290,
+    }
+    render(<VocesDelMaterial voces={[cambiada]} autores={AUTORES} video="https://youtu.be/z2TSHNK8fY8" />)
+    expect(within(fila("Marta Soto")).queryByText(/Nombre tomado del video/)).toBeNull()
+    expect(within(fila("Marta Soto")).queryByRole("link")).toBeNull()
+  })
+
+  it("says only that the name was taken from the video without a YouTube video or a known second", () => {
     const leida = { ...ANA, frase: null, segundo: null, origenDelNombre: "pantalla" as const, primerSegundo: 1290 }
     const { unmount } = render(<VocesDelMaterial voces={[leida]} autores={AUTORES} video={null} />)
-    expect(within(fila("Ana Pérez")).getByText("Nombre leído en pantalla")).toBeInTheDocument()
+    expect(within(fila("Ana Pérez")).getByText("Nombre tomado del video")).toBeInTheDocument()
     expect(within(fila("Ana Pérez")).queryByRole("link")).toBeNull()
     unmount()
     render(
@@ -120,7 +139,7 @@ describe("VocesDelMaterial", () => {
         video="https://www.youtube.com/watch?v=z2TSHNK8fY8"
       />,
     )
-    expect(within(fila("Ana Pérez")).getByText("Nombre leído en pantalla")).toBeInTheDocument()
+    expect(within(fila("Ana Pérez")).getByText("Nombre tomado del video")).toBeInTheDocument()
     expect(within(fila("Ana Pérez")).queryByRole("link")).toBeNull()
   })
 

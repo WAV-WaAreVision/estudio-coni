@@ -368,6 +368,7 @@ describe("the voices of a material", () => {
         ideasDescartadas: false,
         origenDelNombre: "dicho",
         primerSegundo: 70,
+        nombrePropuesto: "Ana Pérez",
       },
       expect.objectContaining({
         etiqueta: "speaker_1",

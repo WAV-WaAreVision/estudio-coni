@@ -168,6 +168,8 @@ export interface VozDelMaterial {
   origenDelNombre: OrigenDelNombre | null
   /** Second the voice is first heard, to check a name read on screen against the video. */
   primerSegundo: number | null
+  /** The name the run proposed; the origin only speaks of it, not of an author Coni chose later. */
+  nombrePropuesto: string
 }
 
 /** The audience is never confirmed by her: it never counts as waiting. */
