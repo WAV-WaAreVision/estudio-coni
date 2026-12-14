@@ -274,6 +274,26 @@ describe("proponerVoces holds a sure name to the recording", () => {
     expect(voces[2]).toMatchObject({ frase: null, fraseSegundo: null })
   })
 
+  it("takes only real English hand-offs as introductions, not a polite «you're welcome» or a past «introduced»", async () => {
+    const frases = [
+      "Please welcome our first panelist.",
+      "Welcome to the stage our keynote.",
+      "Join me in welcoming the panel.",
+      "I'm introducing someone special.",
+      "Let me introduce our moderator.",
+      "You're welcome.",
+      "The welcome application is open.",
+      "She introduced herself earlier.",
+      "It reintroduces the old idea.",
+      "Thank you, everyone.",
+    ]
+    const cuerpos = respondiendo([respuesta("speaker_0")])
+    await pedir(frases.map((texto, n) => voz(n * 10, n * 10 + 10, "speaker_0", texto)))
+    const enviado = cuerpos[0]?.messages[0]?.content ?? ""
+    const datos = JSON.parse(enviado.split("<fuente>\n")[1]?.split("\n</fuente>")[0] ?? "{}")
+    expect(datos.voces[0].presentaciones.map((p: { texto: string }) => p.texto)).toEqual(frases.slice(0, 5))
+  })
+
   it("lowers an invented name to «media» and says so", async () => {
     respondiendo([
       respuesta("speaker_0", { rol: "moderador" }),
