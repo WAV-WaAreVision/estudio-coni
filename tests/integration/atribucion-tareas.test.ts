@@ -12,7 +12,9 @@ import { almacenEnMemoria, crearMaterial, deps, limpiar, simularClaude } from ".
 
 afterEach(async () => {
   await limpiar()
-  await pool.query("delete from public.autores where nombre in ('Marlynn Wei', 'Carolyn Test', 'Carolyn Pérez')")
+  await pool.query(
+    "delete from public.autores where nombre in ('Marlynn Wei', 'Carolyn Test', 'Carolyn Tst', 'Carolyn Pérez', 'Carolyn A Mano')",
+  )
 })
 afterAll(() => pool.end())
 
@@ -424,6 +426,39 @@ describe("aplicarAtribucion with names confirmed by list", () => {
     expect(await aplicarAtribucion(d, { materiales: [id] })).toMatchObject({ conAutor: 1 })
     expect(await voz(id, "Hablante 1")).toMatchObject({ estado: "confirmada", autor: "Carolyn Test" })
     await revertirAtribucion(d, { materiales: [id] })
+  })
+
+  it("never deletes on revertir an author made by hand between probar and aplicar and linked by the list", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    simularVideo()
+    const d = await deps(almacen)
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5, subtitulos })
+    await pool.query("insert into public.autores (nombre, tipo) values ('Carolyn A Mano', 'persona')")
+    await aplicarAtribucion(d, {
+      materiales: [id],
+      confirmar: [{ materialId: id, etiqueta: "Hablante 1", nombre: "Carolyn A Mano" }],
+    })
+    expect(await voz(id, "Hablante 1")).toMatchObject({ estado: "confirmada", autor: "Carolyn A Mano" })
+    await revertirAtribucion(d, { materiales: [id] })
+    expect(await autoresLlamados("Carolyn A Mano")).toBe(1)
+    expect(await autoresLlamados("Marlynn Wei")).toBe(0)
+  })
+
+  it("deletes right away the author of a name a later list corrected, and revertir the corrected one", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    simularVideo()
+    const d = await deps(almacen)
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5, subtitulos })
+    const confirmar = (nombre: string) => [{ materialId: id, etiqueta: "Hablante 1", nombre }]
+    await aplicarAtribucion(d, { materiales: [id], confirmar: confirmar("Carolyn Tst") })
+    expect(await autoresLlamados("Carolyn Tst")).toBe(1)
+    await aplicarAtribucion(d, { materiales: [id], confirmar: confirmar("Carolyn Test") })
+    expect(await voz(id, "Hablante 1")).toMatchObject({ estado: "confirmada", autor: "Carolyn Test" })
+    expect(await autoresLlamados("Carolyn Tst")).toBe(0)
+    await revertirAtribucion(d, { materiales: [id] })
+    expect(await autoresLlamados("Carolyn Test")).toBe(0)
   })
 
   it("gives a confirmed name the existing author with that name or alias, whatever its accents and case", async () => {

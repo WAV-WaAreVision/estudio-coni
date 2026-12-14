@@ -210,8 +210,10 @@ export async function guardarVoces(
   db: Db,
   materialId: string,
   asignadas: readonly VozPropuesta[],
+  /** Change 5e's variant also records the authors it creates, so its revert deletes only those. */
+  funcion: "guardar_voces" | "guardar_voces_de_atribucion" = "guardar_voces",
 ): Promise<VocesDelMaterial> {
-  const { data, error } = await db.rpc("guardar_voces", {
+  const { data, error } = await db.rpc(funcion, {
     p_material: materialId,
     p_voces: asignadas.map((voz) => ({
       etiqueta: voz.etiqueta,

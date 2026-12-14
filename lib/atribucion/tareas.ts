@@ -359,7 +359,7 @@ export async function aplicarAtribucion(
     const propuestas =
       guardado.voces?.map((v) => delMaterial?.get(v.etiqueta) ?? conLoConfirmado(v, yaConfirmadas.get(v.etiqueta))) ??
       null
-    const voces = propuestas ? await guardarVoces(deps.db, id, propuestas) : null
+    const voces = propuestas ? await guardarVoces(deps.db, id, propuestas, "guardar_voces_de_atribucion") : null
     const decisiones = data.flatMap((f) => {
       const d = decidir(
         {
@@ -390,6 +390,9 @@ export async function aplicarAtribucion(
     r.conAutor += conAutor
     r.soloMinuto += cambiadas.length - conAutor
     if (voces) await contarAfirmacionesDeVoces(deps.db, id)
+    // Once the claims follow their voices: an author 5e created for a name a later list corrected is left unused.
+    const { error: e3 } = await deps.db.rpc("borrar_autores_sueltos_de_atribucion")
+    if (e3) throw falloDeBase("No pude borrar los autores que la atribución dejó sin uso", e3)
   }
   return r
 }
