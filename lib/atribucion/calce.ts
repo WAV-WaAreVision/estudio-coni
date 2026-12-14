@@ -53,6 +53,8 @@ export const UMBRAL_SEGURO = 0.8
 export const UMBRAL_DUDOSO = 0.5
 /** The best place must beat any other place by this much, or the cita could be either. */
 export const MARGEN_MINIMO = 0.15
+/** 19/20 - 16/20 is 0.1499999… in floating point; a margin of exactly 0.15 must still pass. */
+const TOLERANCIA = 1e-9
 /** Share of the matched words one speaker must hold. */
 export const MAYORIA_DE_HABLANTE = 0.8
 /** A window is the cita's length plus this share, for words Gemini heard that the caption lost. */
@@ -178,7 +180,7 @@ export function calzar(textoDeCita: string, palabras: readonly Palabra[]): Calce
     segundo: primero.segundo,
     hasta: ultimo.hasta,
   }
-  if (mejor.puntaje >= UMBRAL_SEGURO && mejor.puntaje - segundoPuntaje >= MARGEN_MINIMO && unaVoz)
+  if (mejor.puntaje >= UMBRAL_SEGURO && mejor.puntaje - segundoPuntaje >= MARGEN_MINIMO - TOLERANCIA && unaVoz)
     return { clase: "seguro", ...base }
   if (mejor.puntaje >= UMBRAL_DUDOSO) return { clase: "dudoso", ...base }
   return SIN_CALCE

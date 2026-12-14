@@ -168,3 +168,22 @@ describe("calzar, edges", () => {
     expect(calzar(`${FRASE} the`, palabras)).toMatchObject({ clase: "seguro", etiqueta: "speaker_1", hasta: 19 })
   })
 })
+
+describe("calzar, margin", () => {
+  it("is safe when the best place beats the runner-up by exactly the minimum margin", () => {
+    const cita = Array.from({ length: 20 }, (_, n) => `w${n}`)
+    const cambiando = (posiciones: number[]) => cita.map((p, n) => (posiciones.includes(n) ? `x${n}` : p)).join(" ")
+    const lejos = Array.from({ length: 40 }, (_, n) => `f${n}`).join(" ")
+    const palabras = palabrasDe([
+      tramo(cambiando([10]), 0, "speaker_1"),
+      tramo(lejos, 50, "speaker_0"),
+      tramo(cambiando([4, 8, 12, 16]), 100, "speaker_2"),
+    ])
+    expect(calzar(cita.join(" "), palabras)).toMatchObject({
+      clase: "seguro",
+      puntaje: 0.95,
+      segundoPuntaje: 0.8,
+      etiqueta: "speaker_1",
+    })
+  })
+})
