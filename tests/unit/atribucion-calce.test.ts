@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { normalizar, palabrasDe } from "@/lib/atribucion/calce"
+import { calzar, normalizar, type Palabra, palabrasDe } from "@/lib/atribucion/calce"
 
 describe("normalizar", () => {
   it("drops fillers, punctuation and accents and lowercases", () => {
@@ -46,5 +46,61 @@ describe("palabrasDe", () => {
       { palabra: "there", segundo: 10, hasta: 12, hablante: "speaker_1" },
       { palabra: "bye", segundo: 20, hasta: 20, hablante: null },
     ])
+  })
+})
+
+const tramo = (texto: string, segundo: number, hablante: string) => ({
+  texto,
+  ubicacion: { segundo, hasta: segundo + 9, hablante, pista: "voz" as const },
+})
+
+const TRANSCRIPCION: Palabra[] = palabrasDe([
+  tramo("Welcome everyone to the symposium on AI for mental health.", 0, "speaker_0"),
+  tramo("What LLMs have brought is a way to understand the language", 100, "speaker_1"),
+  tramo("and to quantify the language in a way that was not possible before.", 110, "speaker_1"),
+  tramo("First, we want the model to be able to recognize risk in the moment and over time.", 300, "speaker_2"),
+  tramo("Thank you, we have a question from the audience.", 400, "speaker_0"),
+])
+
+describe("calzar", () => {
+  it("keeps a cita that lost a stretch of words as doubtful, with its speaker", () => {
+    const c = calzar(
+      "what LLM have brought is a way to understand the language to systematically turn the language uh to quantify the language in a way that",
+      TRANSCRIPCION,
+    )
+    expect(c.clase).toBe("dudoso")
+    expect(c.etiqueta).toBe("speaker_1")
+  })
+
+  it("is safe when nearly every word is there, in order, from one speaker", () => {
+    const c = calzar(
+      "First, we want the model to be able to recognize risk both in the moment and over time.",
+      TRANSCRIPCION,
+    )
+    expect(c).toMatchObject({ clase: "seguro", etiqueta: "speaker_2", segundo: 300, hasta: 309 })
+    expect(c.puntaje).toBeGreaterThanOrEqual(0.8)
+  })
+
+  it("has no match when the words are not in the transcript", () => {
+    expect(calzar("Infinite scroll, autoplay and algorithmic feeds harm developing minds.", TRANSCRIPCION).clase).toBe(
+      "sin_calce",
+    )
+  })
+
+  it("is doubtful when the same words appear twice far apart, from different speakers", () => {
+    const repetida = palabrasDe([
+      tramo("we want the model to recognize risk over time", 0, "speaker_1"),
+      tramo("something else entirely said in between by someone", 50, "speaker_0"),
+      tramo("we want the model to recognize risk over time", 100, "speaker_2"),
+    ])
+    expect(calzar("we want the model to recognize risk over time", repetida).clase).toBe("dudoso")
+  })
+
+  it("is doubtful when the match spans two speakers without a clear majority", () => {
+    const partida = palabrasDe([
+      tramo("we want the model", 0, "speaker_1"),
+      tramo("to recognize risk over time", 5, "speaker_2"),
+    ])
+    expect(calzar("we want the model to recognize risk over time", partida).clase).toBe("dudoso")
   })
 })

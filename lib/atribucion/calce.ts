@@ -42,3 +42,108 @@ export function palabrasDe(partes: readonly Parte[]): Palabra[] {
     return normalizar(parte.texto).map((palabra) => ({ palabra, segundo: u.segundo, hasta, hablante }))
   })
 }
+
+export const UMBRAL_SEGURO = 0.8
+export const UMBRAL_DUDOSO = 0.5
+/** The best place must beat any other place by this much, or the cita could be either. */
+export const MARGEN_MINIMO = 0.15
+/** Share of the matched words one speaker must hold. */
+export const MAYORIA_DE_HABLANTE = 0.8
+/** A window is the cita's length plus this share, for words Gemini heard that the caption lost. */
+const HOLGURA = 0.3
+
+export type Clase = "seguro" | "dudoso" | "sin_calce"
+
+export interface Calce {
+  clase: Clase
+  puntaje: number
+  segundoPuntaje: number
+  etiqueta: string | null
+  segundo: number | null
+  hasta: number | null
+}
+
+const SIN_CALCE: Calce = {
+  clase: "sin_calce",
+  puntaje: 0,
+  segundoPuntaje: 0,
+  etiqueta: null,
+  segundo: null,
+  hasta: null,
+}
+
+const trigrama = (p: readonly string[], i: number) => `${p[i]} ${p[i + 1]} ${p[i + 2]}`
+
+/** Indices of `ventana` that belong to a longest common subsequence with `cita`. */
+function alineados(cita: readonly string[], ventana: readonly string[]): number[] {
+  const n = cita.length
+  const m = ventana.length
+  const t: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--)
+      t[i][j] = cita[i] === ventana[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1])
+  const r: number[] = []
+  for (let i = 0, j = 0; i < n && j < m; ) {
+    if (cita[i] === ventana[j]) {
+      r.push(j)
+      i++
+      j++
+    } else if (t[i + 1][j] >= t[i][j + 1]) i++
+    else j++
+  }
+  return r
+}
+
+/** Window starts worth scoring: where a trigram of the cita appears, shifted back to where the cita would start. */
+function comienzos(cita: readonly string[], palabras: readonly Palabra[], largo: number): number[] {
+  if (cita.length < 3) return palabras.map((_, i) => i).filter((i) => palabras[i].palabra === cita[0])
+  const enCita = new Map<string, number[]>()
+  for (let k = 0; k + 2 < cita.length; k++) enCita.set(trigrama(cita, k), [...(enCita.get(trigrama(cita, k)) ?? []), k])
+  const texto = palabras.map((p) => p.palabra)
+  const votos = new Map<number, number>()
+  const atras = Math.floor((largo - cita.length) / 2)
+  for (let i = 0; i + 2 < texto.length; i++)
+    for (const k of enCita.get(trigrama(texto, i)) ?? []) {
+      const inicio = Math.max(0, i - k - atras)
+      votos.set(inicio, (votos.get(inicio) ?? 0) + 1)
+    }
+  const minimo = cita.length >= 6 ? 2 : 1
+  return [...votos].filter(([, v]) => v >= minimo).map(([i]) => i)
+}
+
+export function calzar(textoDeCita: string, palabras: readonly Palabra[]): Calce {
+  const cita = normalizar(textoDeCita)
+  if (cita.length === 0) return SIN_CALCE
+  const largo = Math.ceil(cita.length * (1 + HOLGURA))
+  const puntuados = comienzos(cita, palabras, largo).map((inicio) => {
+    const ventana = palabras.slice(inicio, inicio + largo)
+    const indices = alineados(
+      cita,
+      ventana.map((p) => p.palabra),
+    ).map((j) => inicio + j)
+    return { inicio, indices, puntaje: indices.length / cita.length }
+  })
+  if (puntuados.length === 0) return SIN_CALCE
+  puntuados.sort((a, b) => b.puntaje - a.puntaje || a.inicio - b.inicio)
+  const mejor = puntuados[0]
+  const otro = puntuados.find((p) => Math.abs(p.inicio - mejor.inicio) >= largo)
+  const segundoPuntaje = otro?.puntaje ?? 0
+  const primero = palabras[mejor.indices[0]]
+  const ultimo = palabras[mejor.indices[mejor.indices.length - 1]]
+  const porHablante = new Map<string | null, number>()
+  for (const i of mejor.indices) porHablante.set(palabras[i].hablante, (porHablante.get(palabras[i].hablante) ?? 0) + 1)
+  const [etiqueta, cuantas] = [...porHablante].sort((a, b) => b[1] - a[1])[0]
+  const unaVoz = etiqueta !== null && cuantas / mejor.indices.length >= MAYORIA_DE_HABLANTE
+  const redondo = (x: number) => Number(x.toFixed(3))
+  const base = {
+    puntaje: redondo(mejor.puntaje),
+    segundoPuntaje: redondo(segundoPuntaje),
+    etiqueta,
+    segundo: primero.segundo,
+    hasta: ultimo.hasta,
+  }
+  if (mejor.puntaje >= UMBRAL_SEGURO && mejor.puntaje - segundoPuntaje >= MARGEN_MINIMO && unaVoz)
+    return { clase: "seguro", ...base }
+  if (mejor.puntaje >= UMBRAL_DUDOSO) return { clase: "dudoso", ...base }
+  return SIN_CALCE
+}
