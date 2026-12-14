@@ -22,11 +22,14 @@ const unicas = (inicio: number) =>
     .map((w) => `${w}${inicio}`)
     .join(" ")
 
-/** The video's captions: one line every 30 s, each with its own words; the host introduces Marlynn Wei at second 0. */
+/**
+ * The video's captions: one line every 30 s, each with its own words; the host introduces Marlynn Wei at second 0 and
+ * YouTube marked the speaker changes at 30 s and 60 s with «>>».
+ */
 const LINEAS: Linea[] = [0, 30, 60, 90, 120].map((inicio) => [
   inicio,
   inicio + 30,
-  inicio === 0 ? `${unicas(0)}. Please welcome Marlynn Wei.` : `${unicas(inicio)}.`,
+  inicio === 0 ? `${unicas(0)}. Please welcome Marlynn Wei.` : `${inicio <= 60 ? ">> " : ""}${unicas(inicio)}.`,
 ])
 const subtitulos = (idVideo: string) => (idVideo === ID ? LINEAS : null)
 
@@ -96,6 +99,7 @@ describe("probarAtribucion", () => {
     const informe = await probarAtribucion(await deps(almacen), { materiales: [id], topeUsd: 5, subtitulos })
     expect(informe.materiales[0]).toMatchObject({ materialId: id, afirmaciones: 3, noSeguras: [] })
     expect(informe.omitidos).toEqual([])
+    expect(informe.materiales[0]?.turnos).toEqual({ cambios: 4, sinMarca: 2, marcasIgnoradas: 0 })
     expect([claude.turnos.length, claude.voces.length]).toEqual([1, 1])
     const filas = await pool.query(
       "select clase, etiqueta, segundo from public.atribuciones where material_id = $1 order by segundo",
@@ -172,6 +176,7 @@ describe("turnosDelMaterial", () => {
     expect(primera).toEqual(segunda)
     expect(primera).toEqual({
       limite: false,
+      turnos: { cambios: 1, sinMarca: 1, marcasIgnoradas: 0 },
       partes: [
         { texto: "Welcome.", ubicacion: { segundo: 0, hasta: 5, hablante: "Hablante 1", pista: "voz" } },
         { texto: "Thank you.", ubicacion: { segundo: 5, hasta: 9, hablante: "Hablante 2", pista: "voz" } },

@@ -5,8 +5,10 @@ import { type Contexto, LIMITE, type Limite, pagadoAntes, pagar, redondear } fro
 import type { Parte } from "@/lib/ingesta/partes"
 import {
   type CambioDeTurno,
+  contarMarcas,
   costoClaude,
   GUIA_DE_TURNOS,
+  type MarcasDeTurnos,
   MODELO_POR_TAREA,
   pedidoDeTurnos,
   separarTurnos,
@@ -58,7 +60,7 @@ const Turnos = z.object({
 export async function turnosDelMaterial(
   ctx: Contexto,
   lineas: readonly Linea[],
-): Promise<Limite | { limite: false; partes: Parte[] }> {
+): Promise<Limite | { limite: false; partes: Parte[]; turnos: MarcasDeTurnos }> {
   const { deps, material } = ctx
   const modelo = MODELO_POR_TAREA.separarTurnos.modelo
   const huella = huellaDeTurnos({ modelo, guia: GUIA_DE_TURNOS, pedido: pedidoDeTurnos(lineas) })
@@ -80,5 +82,5 @@ export async function turnosDelMaterial(
     if (pagado.limite) return LIMITE
     cambios = pagado.datos.cambios
   }
-  return { limite: false, partes: partesDeTurnos(lineas, cambios) }
+  return { limite: false, partes: partesDeTurnos(lineas, cambios), turnos: contarMarcas(lineas, cambios) }
 }

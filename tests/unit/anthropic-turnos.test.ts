@@ -63,6 +63,7 @@ describe("separarTurnos", () => {
     const guia = cuerpo?.system.map((b) => b.text).join("\n") ?? ""
     expect(guia).toContain("<fuente>")
     expect(guia).toContain("Hablante 1")
+    expect(guia).toContain("«>>»")
   })
 
   it("keeps the changes Claude gave in order", async () => {
@@ -160,6 +161,26 @@ describe("separarTurnos", () => {
     respondiendo([])
     const { cambios } = await pedir()
     expect(cambios).toEqual([{ linea: 0, etiqueta: "Hablante 1" }])
+  })
+})
+
+describe("separarTurnos counts YouTube's «>>» speaker marks against Claude's turns", () => {
+  it("counts the changes, those on lines without «>>» and the «>>» lines Claude left in the same turn", async () => {
+    respondiendo([
+      { linea: 0, etiqueta: "Hablante 1" },
+      { linea: 1, etiqueta: "Hablante 2" },
+      { linea: 3, etiqueta: "Hablante 1" },
+    ])
+    const { marcas } = await separarTurnos({
+      cliente: cliente(),
+      lineas: [
+        [0, 1, ">> Welcome."],
+        [1, 2, ">> Thanks."],
+        [2, 3, ">> Indeed."],
+        [3, 4, "Back to me."],
+      ],
+    })
+    expect(marcas).toEqual({ cambios: 2, sinMarca: 1, marcasIgnoradas: 1 })
   })
 })
 

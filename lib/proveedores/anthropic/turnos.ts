@@ -21,8 +21,30 @@ REGLAS
 - Las etiquetas son "Hablante 1", "Hablante 2", "Hablante 3", ... en el orden en que cada persona habla por primera vez. La primera línea es siempre de "Hablante 1".
 - La misma persona conserva su etiqueta toda la grabación, aunque hable muchas veces.
 - Las pistas de un cambio son los traspasos («gracias», «le paso la palabra», «bienvenida», una pregunta seguida de una respuesta), el tono y el tema.
+- Una línea que empieza con «>>» es donde los subtítulos de YouTube detectaron que cambió quien habla. Casi siempre abre un turno, pero a veces se equivoca o falta: confírmalo con el texto.
 - Si el cambio ocurre dentro de una línea, márcalo en la línea que tiene la mayor parte de las palabras de quien empieza.
 - Nunca inventes un cambio que el texto no muestre. Si dudas, deja la línea con quien venía hablando.`
+
+/** How Claude's turns compare with YouTube's «>>» marks, for the report: a large gap is a reason to look closer. */
+export interface MarcasDeTurnos {
+  /** Speaker changes after the first line. */
+  cambios: number
+  /** Changes on a line without «>>». */
+  sinMarca: number
+  /** «>>» lines past the first where Claude marked no change. */
+  marcasIgnoradas: number
+}
+
+const conMarca = (linea: Linea | undefined) => linea?.[2].startsWith(">>") ?? false
+
+export function contarMarcas(lineas: readonly Linea[], cambios: readonly CambioDeTurno[]): MarcasDeTurnos {
+  const abren = new Set(cambios.map((c) => c.linea).filter((n) => n > 0))
+  return {
+    cambios: abren.size,
+    sinMarca: [...abren].filter((n) => !conMarca(lineas[n])).length,
+    marcasIgnoradas: lineas.filter((linea, n) => n > 0 && conMarca(linea) && !abren.has(n)).length,
+  }
+}
 
 const ETIQUETA = /^(?:hablante|speaker)\s*([1-9]\d*)$/i
 
@@ -58,7 +80,7 @@ ${sinCierre(texto)}
 export async function separarTurnos(entrada: {
   cliente: Anthropic
   lineas: readonly Linea[]
-}): Promise<{ cambios: CambioDeTurno[]; avisos: string[]; uso: UsoClaude }> {
+}): Promise<{ cambios: CambioDeTurno[]; marcas: MarcasDeTurnos; avisos: string[]; uso: UsoClaude }> {
   const { salida, uso } = await pedirJson(entrada.cliente, "separarTurnos", {
     guia: GUIA_DE_TURNOS,
     usuario: pedidoDeTurnos(entrada.lineas),
@@ -98,5 +120,5 @@ export async function separarTurnos(entrada: {
     cambios.push({ linea, etiqueta })
   }
   if (cambios.length === 0 && entrada.lineas.length > 0) cambios.push({ linea: 0, etiqueta: PRIMER_HABLANTE })
-  return { cambios, avisos, uso }
+  return { cambios, marcas: contarMarcas(entrada.lineas, cambios), avisos, uso }
 }

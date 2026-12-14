@@ -22,6 +22,7 @@ import {
   proponerVocesDelMaterial,
   type VozPropuesta,
 } from "@/lib/ingesta/voces"
+import type { MarcasDeTurnos } from "@/lib/proveedores/anthropic"
 
 /** The 6 AI4MH Symposium 2026 materials in prod (2026-10-08). Staging passes its own ids. */
 export const MATERIALES_DEL_SIMPOSIO: readonly string[] = [
@@ -70,6 +71,8 @@ export interface InformeDeMaterial {
   muestras: Muestra[]
   /** The doubtful and unmatched claims: they keep today's author and minute. */
   noSeguras: NoSegura[]
+  /** Claude's speaker changes against YouTube's «>>» marks: many unmarked or ignored ones point to a bad split. */
+  turnos: MarcasDeTurnos
   costoUsd: number
 }
 
@@ -220,6 +223,7 @@ export async function probarAtribucion(
       porVoz: resumenPorVoz(vocesDelInforme, filas),
       muestras: muestras(filas, vocesDelInforme, material.origen_url ?? "", MUESTRAS),
       noSeguras: noSeguras(filas, material.origen_url ?? ""),
+      turnos: t.turnos,
       costoUsd,
     })
   }

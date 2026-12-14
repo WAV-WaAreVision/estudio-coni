@@ -92,7 +92,9 @@ export {
 } from "./anthropic/traduccion"
 export {
   type CambioDeTurno,
+  contarMarcas,
   GUIA_DE_TURNOS,
+  type MarcasDeTurnos,
   PRIMER_HABLANTE,
   pedidoDeTurnos,
   separarTurnos,
