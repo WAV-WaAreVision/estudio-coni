@@ -76,7 +76,9 @@ Input of all three: the list of material ids (the 6, fixed in a constant, overri
    chosen by a hash of the claim id (a rerun shows the same ones), each with quote, speaker, proposed person, voice
    state and YouTube minute link; and real cost. The full rows stay in `atribuciones`. Writes nothing in
    `afirmaciones`, `voces` or `autores`.
-   Refuses to start if the estimate is above an input `tope_usd` (default 5).
+   Refuses to start if the estimate is above an input `tope_usd` (default 5). The estimate per video is only what
+   `probar` pays: Gemini's worst case plus the voice request for two speakers (`estimarTranscripcionYVoces`, the same
+   assumptions as 5c's `estimarAntesDeGemini` without its claim or card cost).
 2. **`aplicar-atribucion`** (free). Saves each material's voices (`guardar_voces`, which creates the named authors as
    5c does), then applies the table above in one transaction per material, storing the claim's previous `voz_id`,
    `autor_id` and `ubicacion` in its row and stamping `aplicada_en`. Idempotent: a rerun only touches rows whose
@@ -119,9 +121,9 @@ author, pasted transcript and event; `confirmar_voz` and `reprocesar_material`.
 - **Gemini merges two people in one voice.** 5c's carried-forward voice context reduces it; the per-person summary
   shows it before applying.
 - **Wrong person matched.** Strict thresholds; doubtful never applied; Federico's samples.
-- **The cap counts cached work.** The estimate behind `tope_usd` prices every material as new (Gemini plus 5c's card
-  and claims cost, which 5e never pays), because whether 5c's stored windows still match their fingerprints is only
-  known while transcribing. A rerun after a partial `probar` may need a higher `topeUsd` even though it pays little.
+- **The cap counts cached work.** The estimate behind `tope_usd` prices every material as new (Gemini plus the
+  voices), because whether 5c's stored windows still match their fingerprints is only known while transcribing. A
+  rerun after a partial `probar` may need a higher `topeUsd` even though it pays little.
 - **A video over 4 h** is rejected by 5c; `probar` reports it and that material keeps today's author.
 - **Claims from the opening/closing remarks with one speaker** get no voices (`tieneVoces` false): they keep the
   account author and only gain the minute.

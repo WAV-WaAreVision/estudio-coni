@@ -1,6 +1,9 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest"
 import { aplicarAtribucion, probarAtribucion, revertirAtribucion } from "@/lib/atribucion/tareas"
+import { redondear } from "@/lib/ingesta/gasto-material"
+import { estimarVoces } from "@/lib/ingesta/voces"
 import type { AlmacenEnMemoria } from "@/lib/proveedores/almacen"
+import { estimarGemini } from "@/lib/proveedores/gemini"
 import { pool } from "./db"
 import { ENLACE, LLAVES, simularGemini, simularYoutube, turnos, type Ventana } from "./gemini-comun"
 import { almacenEnMemoria, crearMaterial, deps, limpiar, simularClaude } from "./procesar-comun"
@@ -91,6 +94,18 @@ describe("probarAtribucion", () => {
     const gemini = simularGemini(conTextoUnico)
     await expect(probarAtribucion(await deps(almacen, LLAVES), { materiales: [id], topeUsd: 0.01 })).rejects.toThrow(
       /tope/,
+    )
+    expect(gemini.ventanas).toHaveLength(0)
+  })
+
+  it("estimates only the Gemini transcription and the voices, not the claim extraction it never pays", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    simularYoutube({ segundos: 3600 })
+    const gemini = simularGemini(conTextoUnico)
+    const esperado = redondear(estimarGemini(3600, new Date()) + estimarVoces(2))
+    await expect(probarAtribucion(await deps(almacen, LLAVES), { materiales: [id], topeUsd: 0.01 })).rejects.toThrow(
+      `El estimado (US$ ${esperado}) supera el tope de US$ 0.01. No se pagó nada.`,
     )
     expect(gemini.ventanas).toHaveLength(0)
   })

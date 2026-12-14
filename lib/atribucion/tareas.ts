@@ -13,7 +13,7 @@ import { idDeVideo } from "@/lib/dominio/biblioteca/youtube"
 import { type Contexto, falloDeBase, guardarJson, leerJson, redondear } from "@/lib/ingesta/gasto-material"
 import { transcribirConGemini } from "@/lib/ingesta/gemini"
 import { Parte, PistaDeHablante } from "@/lib/ingesta/partes"
-import { type DepsProcesar, estimarAntesDeGemini } from "@/lib/ingesta/procesar"
+import { type DepsProcesar, estimarTranscripcionYVoces } from "@/lib/ingesta/procesar"
 import {
   contarAfirmacionesDeVoces,
   guardarVoces,
@@ -161,7 +161,7 @@ export async function probarAtribucion(
       informe.omitidos.push({ materialId: id, motivo: "El video dura más de 4 horas." })
       continue
     }
-    estimado += estimarAntesDeGemini(video.segundos, material.rol, new Date(deps.ahora()))
+    estimado += estimarTranscripcionYVoces(video.segundos, new Date(deps.ahora()))
     porProcesar.push({ material, idVideo, segundos: video.segundos })
   }
   if (estimado > entrada.topeUsd)

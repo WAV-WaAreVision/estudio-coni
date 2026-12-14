@@ -794,7 +794,7 @@ con el MCP). Sin entrada usan los 6 materiales del simposio.
 
 | Tarea | Entrada | Qué paga |
 |---|---|---|
-| `probar-atribucion` | `materiales`, `topeUsd` (5 por defecto) | Gemini y Claude: unos US$ 2 a 3 por los 6 materiales. Necesita `GEMINI_API_KEY` y `YOUTUBE_API_KEY`. No toca las afirmaciones. |
+| `probar-atribucion` | `materiales`, `topeUsd` (5 por defecto) | Gemini y Claude: unos US$ 2 a 3 por los 6 materiales. El estimado que se compara con `topeUsd` es solo Gemini (peor caso) y las voces, unos US$ 1,64 por hora de video (US$ 3,18 desde el 01-01-2027, cuando Gemini sube de precio). Necesita `GEMINI_API_KEY` y `YOUTUBE_API_KEY`. No toca las afirmaciones. |
 | `aplicar-atribucion` | `materiales` | Nada, no necesita llaves. Guarda las voces y escribe cada calce seguro. |
 | `revertir-atribucion` | `materiales` | Nada, no necesita llaves. Deja las afirmaciones como estaban antes de aplicar. |
 
