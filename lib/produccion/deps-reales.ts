@@ -359,3 +359,10 @@ export async function depsProcesar(corrida: string, seguir: DepsProcesar["seguir
     seguir,
   }
 }
+
+/** Change 5e: the processing deps for one attribution run; it never chains another run. */
+export async function depsAtribucion(corrida: string): Promise<DepsProcesar> {
+  return depsProcesar(corrida, async () => {
+    throw new Error("La atribución del simposio no encadena corridas: vuelve a correr probar-atribucion.")
+  })
+}
