@@ -163,7 +163,7 @@ export async function probarAtribucion(
       continue
     }
     const lineas = subtitulos(idVideo)
-    if (!lineas) {
+    if (!lineas || lineas.length === 0) {
       informe.omitidos.push({ materialId: id, motivo: "No hay subtítulos guardados para este video." })
       continue
     }

@@ -140,6 +140,15 @@ describe("probarAtribucion", () => {
     expect(claude.total).toBe(0)
   })
 
+  it("skips a video whose captions file has no lines, as if it had none", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    const claude = simularVideo()
+    const informe = await probarAtribucion(await deps(almacen), { materiales: [id], topeUsd: 5, subtitulos: () => [] })
+    expect(informe.omitidos).toEqual([{ materialId: id, motivo: "No hay subtítulos guardados para este video." }])
+    expect(claude.total).toBe(0)
+  })
+
   it("does not pay the turns nor the voices again on a rerun", async () => {
     const almacen = almacenEnMemoria()
     const { id } = await simposio(almacen)
