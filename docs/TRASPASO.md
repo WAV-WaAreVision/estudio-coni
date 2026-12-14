@@ -787,14 +787,28 @@ hablantes.
 
 Quinta parte del cambio 5 (spec `docs/superpowers/specs/2026-12-13-atribucion-5e-design.md`): las 189 afirmaciones de
 los 6 materiales del AI4MH Symposium 2026 (procesadas antes de 5a con la transcripción pegada) reciben su voz, su autor
-y su minuto, calzando cada cita con la transcripción de Gemini. Código: `lib/atribucion/` y `trigger/atribuir-simposio.ts`.
+y su minuto, calzando cada cita con los subtítulos automáticos de YouTube (enmienda del 14-12-2026: Gemini resumía el
+habla y dejaba 14 de 41 citas sin lugar; los subtítulos las tienen todas). Código: `lib/atribucion/` y
+`trigger/atribuir-simposio.ts`.
+
+Los subtítulos (`en-orig`) de los 6 videos están en el repo, en `lib/atribucion/subtitulos/<videoId>.json` (unos 310 KB):
+Trigger no los baja porque YouTube bloquea esas IPs. Para renovarlos, desde el computador de Federico:
+
+```
+yt-dlp --skip-download --write-auto-subs --sub-langs en-orig --sub-format json3 -o "%(id)s" <enlace>
+pnpm tsx scripts/subtitulos-5e.ts <videoId>.en-orig.json3 [...]
+```
+
+Un material cuyo video no tiene archivo de subtítulos se salta con motivo en `omitidos`. Claude (`separarTurnos`, Opus,
+esfuerzo medio) separa los turnos de quienes hablan (`Hablante 1`, `Hablante 2`, ...) y luego el pedido de voces de 5b-2
+los nombra; los dos se guardan con huella, así que repetir `probar-atribucion` no los vuelve a pagar.
 
 Tareas manuales (cola de mantenimiento, sin reintentos, 1 h; se lanzan desde el botón «Test» del panel de Trigger.dev o
 con el MCP). Sin entrada usan los 6 materiales del simposio.
 
 | Tarea | Entrada | Qué paga |
 |---|---|---|
-| `probar-atribucion` | `materiales`, `topeUsd` (5 por defecto) | Gemini y Claude: unos US$ 2 a 3 por los 6 materiales. El estimado que se compara con `topeUsd` es solo Gemini (peor caso) y las voces, unos US$ 1,64 por hora de video (US$ 3,18 desde el 01-01-2027, cuando Gemini sube de precio). Necesita `GEMINI_API_KEY` y `YOUTUBE_API_KEY`. No toca las afirmaciones. |
+| `probar-atribucion` | `materiales`, `topeUsd` (5 por defecto) | Solo Claude: los turnos y las voces, unos US$ 0,30 por hora de video en el peor caso más US$ 0,17 de voces por material (estimado de los 6: unos US$ 2,18; el real, menos). No necesita `GEMINI_API_KEY` ni `YOUTUBE_API_KEY`. No toca las afirmaciones. |
 | `aplicar-atribucion` | `materiales` | Nada, no necesita llaves. Guarda las voces y escribe cada calce seguro. |
 | `revertir-atribucion` | `materiales` | Nada, no necesita llaves. Deja las afirmaciones como estaban antes de aplicar. |
 

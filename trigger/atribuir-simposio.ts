@@ -11,9 +11,10 @@ import { alFallarDeTarea } from "@/lib/produccion/fallas"
 import { COLA_DE_MANTENIMIENTO } from "./mantenimiento"
 
 /**
- * Change 5e. Manual only (the dashboard's «Test» button or the Trigger MCP). No retries: a retry would pay again, and a
- * rerun by hand pays only what is missing (5c's paid steps keep their files). An hour: if six videos do not fit,
- * rerun `probar-atribucion` and it goes on where it stopped.
+ * Change 5e. Manual only (the dashboard's «Test» button or the Trigger MCP). `probar-atribucion` reads the captions
+ * committed under `lib/atribucion/subtitulos/` (Trigger never fetches YouTube) and pays only Claude, for the speakers'
+ * turns and the voices. No retries: a retry would pay again, and a rerun by hand pays only what is missing (both paid
+ * steps keep their files). An hour: if six videos do not fit, rerun `probar-atribucion` and it goes on where it stopped.
  */
 export const CONFIGURACION_DE_ATRIBUCION = {
   queue: COLA_DE_MANTENIMIENTO,
