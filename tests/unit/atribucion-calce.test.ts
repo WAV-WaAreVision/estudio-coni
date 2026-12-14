@@ -65,6 +65,20 @@ describe("palabrasDe", () => {
       { palabra: "bye", segundo: 20, hasta: 20, hablante: null },
     ])
   })
+  it("collapses a word or a pair repeated across two parts, keeping the first one's time and speaker", () => {
+    expect(
+      palabrasDe([
+        { texto: "we see a high", ubicacion: { segundo: 10, hablante: "speaker_1", pista: "voz" } },
+        { texto: "a high high association", ubicacion: { segundo: 20, hablante: "speaker_2", pista: "voz" } },
+      ]).map((p) => [p.palabra, p.segundo, p.hablante]),
+    ).toEqual([
+      ["we", 10, "speaker_1"],
+      ["see", 10, "speaker_1"],
+      ["a", 10, "speaker_1"],
+      ["high", 10, "speaker_1"],
+      ["association", 20, "speaker_2"],
+    ])
+  })
 })
 
 const tramo = (texto: string, segundo: number, hablante: string) => ({

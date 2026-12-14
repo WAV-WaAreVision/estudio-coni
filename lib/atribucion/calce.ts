@@ -14,20 +14,24 @@ export interface Palabra {
   hablante: string | null
 }
 
-/** «a high a high» → «a high»: YouTube's captions repeat stutters that Gemini cleans, and vice versa. */
-function sinRepeticiones(palabras: readonly string[]): string[] {
-  const r: string[] = []
-  for (const p of palabras) {
-    r.push(p)
+/**
+ * «a high a high» → «a high»: YouTube's captions repeat stutters that Gemini cleans, and vice versa.
+ * The first occurrence stays, so a transcript word keeps the time and speaker it was first said with.
+ */
+function sinRepeticiones<T>(items: readonly T[], clave: (item: T) => string): T[] {
+  const r: T[] = []
+  const igual = (a: number, b: number) => clave(r[a]) === clave(r[b])
+  for (const item of items) {
+    r.push(item)
     const n = r.length
-    if (n >= 2 && r[n - 1] === r[n - 2]) r.pop()
-    else if (n >= 4 && r[n - 1] === r[n - 3] && r[n - 2] === r[n - 4]) r.splice(n - 2, 2)
+    if (n >= 2 && igual(n - 1, n - 2)) r.pop()
+    else if (n >= 4 && igual(n - 1, n - 3) && igual(n - 2, n - 4)) r.splice(n - 2, 2)
   }
   return r
 }
 
-export function normalizar(texto: string): string[] {
-  const palabras = texto
+function palabrasSueltas(texto: string): string[] {
+  return texto
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
     .toLowerCase()
@@ -36,17 +40,22 @@ export function normalizar(texto: string): string[] {
     .replace(/[^\p{L}\p{N}\s]/gu, "")
     .split(/\s+/)
     .filter((p) => p !== "" && !MULETILLAS.has(p))
-  return sinRepeticiones(palabras)
 }
 
+export function normalizar(texto: string): string[] {
+  return sinRepeticiones(palabrasSueltas(texto), (p) => p)
+}
+
+/** Repeats are collapsed over the whole transcript, since a stutter can straddle two parts. */
 export function palabrasDe(partes: readonly Parte[]): Palabra[] {
-  return partes.flatMap((parte) => {
+  const palabras = partes.flatMap((parte) => {
     const u = parte.ubicacion
     if (!("segundo" in u) || u.pista !== "voz") return []
     const hablante = u.hablante ?? null
     const hasta = u.hasta ?? u.segundo
-    return normalizar(parte.texto).map((palabra) => ({ palabra, segundo: u.segundo, hasta, hablante }))
+    return palabrasSueltas(parte.texto).map((palabra) => ({ palabra, segundo: u.segundo, hasta, hablante }))
   })
+  return sinRepeticiones(palabras, (p) => p.palabra)
 }
 
 export const UMBRAL_SEGURO = 0.8
