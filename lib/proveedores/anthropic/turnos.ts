@@ -24,6 +24,14 @@ REGLAS
 - Si el cambio ocurre dentro de una línea, márcalo en la línea que tiene la mayor parte de las palabras de quien empieza.
 - Nunca inventes un cambio que el texto no muestre. Si dudas, deja la línea con quien venía hablando.`
 
+const ETIQUETA = /^(?:hablante|speaker)\s*([1-9]\d*)$/i
+
+/** «speaker 2», «HABLANTE2» and the like as «Hablante 2»; null for anything that is not a numbered speaker. */
+function etiquetaNormal(cruda: string): string | null {
+  const numero = ETIQUETA.exec(cruda.trim())?.[1]
+  return numero ? `Hablante ${numero}` : null
+}
+
 const SalidaTurnos = z.object({
   cambios: z.array(z.object({ linea: z.number(), etiqueta: z.string() })),
 })
@@ -60,7 +68,7 @@ export async function separarTurnos(entrada: {
   const avisos: string[] = []
   const cambios: CambioDeTurno[] = []
   for (const { linea, etiqueta: cruda } of salida.cambios) {
-    const etiqueta = cruda.trim()
+    const etiqueta = etiquetaNormal(cruda)
     if (!Number.isInteger(linea)) {
       avisos.push(`Claude marcó una línea que no es un número entero: ${linea}`)
       continue
@@ -74,8 +82,8 @@ export async function separarTurnos(entrada: {
       avisos.push(`Claude marcó una línea fuera de orden: ${linea}`)
       continue
     }
-    if (etiqueta === "") {
-      avisos.push(`Claude dejó sin hablante la línea ${linea}`)
+    if (etiqueta === null) {
+      avisos.push(`Claude dio una etiqueta que no es «Hablante N» en la línea ${linea}: «${cruda}»`)
       continue
     }
     if (!anterior && linea !== 0) {

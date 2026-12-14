@@ -105,6 +105,30 @@ describe("separarTurnos", () => {
     ])
   })
 
+  it("writes every label as «Hablante N» and drops any other label", async () => {
+    respondiendo([
+      { linea: 0, etiqueta: "  speaker 1 " },
+      { linea: 1, etiqueta: "Ana Perez" },
+      { linea: 1, etiqueta: "   " },
+      { linea: 1, etiqueta: "" },
+      { linea: 1, etiqueta: "Hablante 0" },
+      { linea: 2, etiqueta: "HABLANTE2" },
+      { linea: 3, etiqueta: "Speaker 10" },
+    ])
+    const { cambios, avisos } = await pedir()
+    expect(cambios).toEqual([
+      { linea: 0, etiqueta: "Hablante 1" },
+      { linea: 2, etiqueta: "Hablante 2" },
+      { linea: 3, etiqueta: "Hablante 10" },
+    ])
+    expect(avisos).toEqual([
+      "Claude dio una etiqueta que no es «Hablante N» en la línea 1: «Ana Perez»",
+      "Claude dio una etiqueta que no es «Hablante N» en la línea 1: «   »",
+      "Claude dio una etiqueta que no es «Hablante N» en la línea 1: «»",
+      "Claude dio una etiqueta que no es «Hablante N» en la línea 1: «Hablante 0»",
+    ])
+  })
+
   it("opens a turn at the first line with the first label when Claude did not", async () => {
     respondiendo([
       { linea: 2, etiqueta: "Hablante 2" },
