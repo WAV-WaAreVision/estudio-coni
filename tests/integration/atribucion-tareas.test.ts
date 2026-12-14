@@ -13,7 +13,7 @@ import { almacenEnMemoria, crearMaterial, deps, limpiar, simularClaude } from ".
 afterEach(async () => {
   await limpiar()
   await pool.query(
-    "delete from public.autores where nombre in ('Marlynn Wei', 'Carolyn Test', 'Carolyn Tst', 'Carolyn Pérez', 'Carolyn A Mano')",
+    "delete from public.autores where nombre in ('Marlynn Wei', 'Carolyn Test', 'Carolyn Tst', 'Carolyn Pérez', 'Carolyn A Mano', 'Clínica Test', 'Borrada Test')",
   )
 })
 afterAll(() => pool.end())
@@ -406,7 +406,7 @@ describe("aplicarAtribucion with names confirmed by list", () => {
     await revertirAtribucion(d, { materiales: [id] })
   })
 
-  it("keeps a voice Coni confirmed in the app on a later aplicar", async () => {
+  it("leaves a voice Coni confirmed in the app as she left it on a later aplicar without the list", async () => {
     const almacen = almacenEnMemoria()
     const { id } = await simposio(almacen)
     simularVideo()
@@ -426,6 +426,101 @@ describe("aplicarAtribucion with names confirmed by list", () => {
     expect(await aplicarAtribucion(d, { materiales: [id] })).toMatchObject({ conAutor: 1 })
     expect(await voz(id, "Hablante 1")).toMatchObject({ estado: "confirmada", autor: "Carolyn Test" })
     await revertirAtribucion(d, { materiales: [id] })
+  })
+
+  it("reports each confirmation: the author it got, its name, whether this run created it and how the voice ended", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    simularVideo()
+    const d = await deps(almacen)
+    await pool.query("insert into public.autores (nombre, tipo, alias) values ('Carolyn Pérez', 'persona', $1)", [
+      ["Dra. Carolyn"],
+    ])
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5, subtitulos })
+    const confirmar = [
+      { materialId: id, etiqueta: "Hablante 1", nombre: "dra. CAROLYN" },
+      { materialId: id, etiqueta: "Hablante 2", nombre: "Marlynn Wei" },
+    ]
+    const idDe = (nombre: string) =>
+      pool.query<{ id: string }>("select id from public.autores where nombre = $1", [nombre]).then((r) => r.rows[0]?.id)
+    const primera = await aplicarAtribucion(d, { materiales: [id], confirmar })
+    expect(primera.confirmadas).toEqual([
+      {
+        materialId: id,
+        etiqueta: "Hablante 1",
+        nombre: "dra. CAROLYN",
+        autorId: await idDe("Carolyn Pérez"),
+        autorNombre: "Carolyn Pérez",
+        creado: false,
+        estado: "confirmada",
+      },
+      {
+        materialId: id,
+        etiqueta: "Hablante 2",
+        nombre: "Marlynn Wei",
+        autorId: await idDe("Marlynn Wei"),
+        autorNombre: "Marlynn Wei",
+        creado: true,
+        estado: "confirmada",
+      },
+    ])
+    const segunda = await aplicarAtribucion(d, { materiales: [id], confirmar })
+    expect(segunda.confirmadas.map((c) => c.creado)).toEqual([false, false])
+    expect((await aplicarAtribucion(d, { materiales: [id] })).confirmadas).toEqual([])
+    await revertirAtribucion(d, { materiales: [id] })
+  })
+
+  it("refuses before writing a voice Coni confirmed in the app, a reverted material, and a name that is no person", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    simularVideo()
+    const d = await deps(almacen)
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5, subtitulos })
+    await aplicarAtribucion(d, { materiales: [id] })
+    await pool.query("insert into public.autores (nombre, tipo) values ('Clínica Test', 'institucion')")
+    await pool.query(
+      "insert into public.autores (nombre, tipo, borrar_desde) values ('Borrada Test', 'persona', now())",
+    )
+    const confirmar = (etiqueta: string, nombre: string) => ({
+      materiales: [id],
+      confirmar: [{ materialId: id, etiqueta, nombre }],
+    })
+    const antes = await estado(id)
+    await expect(aplicarAtribucion(d, confirmar("Hablante 1", "clinica test"))).rejects.toThrow(
+      /«Clínica Test», que es institucion y no una persona/,
+    )
+    await expect(aplicarAtribucion(d, confirmar("Hablante 1", "Borrada Test"))).rejects.toThrow(/marcado para borrar/)
+    await expect(aplicarAtribucion(d, confirmar("Hablante 1", "Constanza del Rosario"))).rejects.toThrow(
+      /que es coni y no una persona/,
+    )
+    expect(await estado(id)).toEqual(antes)
+
+    await pool.query(
+      "update public.voces set confirmada_en = now() where material_id = $1 and etiqueta = 'Hablante 2'",
+      [id],
+    )
+    await expect(aplicarAtribucion(d, confirmar("Hablante 2", "Marlynn West"))).rejects.toThrow(
+      /Coni ya confirmó la voz Hablante 2/,
+    )
+    await revertirAtribucion(d, { materiales: [id] })
+    await expect(aplicarAtribucion(d, confirmar("Hablante 1", "Carolyn Test"))).rejects.toThrow(
+      /no tiene atribución registrada/,
+    )
+    expect(await autoresLlamados("Carolyn Test")).toBe(0)
+  })
+
+  it("refuses to name a voice Claude heard as Coni", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    simularClaude({ turnos: TURNOS, voces: [{ ...VOCES[0], rol: "coni" }, VOCES[1]] })
+    const d = await deps(almacen)
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5, subtitulos })
+    await expect(
+      aplicarAtribucion(d, {
+        materiales: [id],
+        confirmar: [{ materialId: id, etiqueta: "Hablante 1", nombre: "Ana" }],
+      }),
+    ).rejects.toThrow(/es del público o de Coni/)
   })
 
   it("never deletes on revertir an author made by hand between probar and aplicar and linked by the list", async () => {

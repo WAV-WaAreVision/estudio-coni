@@ -20,6 +20,7 @@ import {
   estimarVoces,
   guardarVoces,
   proponerVocesDelMaterial,
+  type VocesDelMaterial,
   type VozPropuesta,
 } from "@/lib/ingesta/voces"
 import { type MarcasDeTurnos, RespuestaCortada } from "@/lib/proveedores/anthropic"
@@ -250,67 +251,152 @@ export interface Confirmacion {
   nombre: string
 }
 
-/**
- * The confirmations as voices, checked against what probar stored, all before aplicar writes anything. The author is
- * resolved by guardar_voces: an existing author with that name or alias (accents and case aside), or a new one.
- */
-async function vocesConfirmadas(
-  almacen: DepsProcesar["almacen"],
-  materiales: readonly string[],
-  confirmar: readonly Confirmacion[],
-): Promise<Map<string, Map<string, VozPropuesta>>> {
-  const porMaterial = new Map<string, Map<string, VozPropuesta>>()
-  for (const c of confirmar) {
-    if (!materiales.includes(c.materialId))
-      throw new Error(`La confirmación de ${c.etiqueta} es del material ${c.materialId}, que no está en materiales.`)
-    const guardado = await leerJson(almacen, clave(c.materialId), Guardado)
-    if (!guardado?.voces)
-      throw new Error(
-        `El material ${c.materialId} no tiene voces guardadas por probar-atribucion: córrelo antes de confirmar.`,
-      )
-    const voz = guardado.voces.find((v) => v.etiqueta === c.etiqueta)
-    if (!voz) throw new Error(`El material ${c.materialId} no tiene la voz ${c.etiqueta}.`)
-    if (voz.rol === "publico" || voz.rol === "coni")
-      throw new Error(`La voz ${c.etiqueta} del material ${c.materialId} es del público o de Coni: no lleva nombre.`)
-    const nombre = c.nombre.trim()
-    if (nombre === "") throw new Error(`La voz ${c.etiqueta} del material ${c.materialId} tiene un nombre vacío.`)
-    if (nombre.includes("\u2014"))
-      throw new Error(`El nombre de la voz ${c.etiqueta} del material ${c.materialId} lleva una raya: «${nombre}».`)
-    const delMaterial = porMaterial.get(c.materialId) ?? new Map<string, VozPropuesta>()
-    if (delMaterial.has(c.etiqueta))
-      throw new Error(`La voz ${c.etiqueta} del material ${c.materialId} viene dos veces en confirmar.`)
-    // origenDelNombre null: the name came from Federico, neither said with a phrase nor read on screen.
-    delMaterial.set(c.etiqueta, {
-      ...voz,
-      estado: "confirmada",
-      certeza: "alta",
-      nombrePropuesto: nombre,
-      nombreDeClaude: false,
-      autor: { crear: nombre },
-      origenDelNombre: null,
-    })
-    porMaterial.set(c.materialId, delMaterial)
-  }
-  return porMaterial
+/** What aplicar did with one confirmation; `creado` says this very run created the author. */
+export interface ConfirmacionAplicada extends Confirmacion {
+  autorId: string | null
+  autorNombre: string | null
+  creado: boolean
+  estado: string
 }
 
 type VozConfirmadaEnLaBase = {
   nombre_propuesto: string
   nombre_de_claude: boolean
-  certeza: string
+  certeza: VozPropuesta["certeza"]
   autor_id: string | null
-  origen_del_nombre: string | null
+  origen_del_nombre: VozPropuesta["origenDelNombre"]
 }
 
-/** The voices of a material already confirmed in the base, by a list on an earlier aplicar or by Coni. */
-async function vocesYaConfirmadas(db: Db, materialId: string): Promise<Map<string, VozConfirmadaEnLaBase>> {
+const VozDeLaBase = z.object({
+  etiqueta: z.string(),
+  estado: z.string(),
+  confirmada_en: z.string().nullable(),
+  nombre_propuesto: z.string(),
+  nombre_de_claude: z.boolean(),
+  certeza: VozPropuestaGuardada.shape.certeza,
+  autor_id: z.string().nullable(),
+  origen_del_nombre: VozPropuestaGuardada.shape.origenDelNombre,
+})
+
+/** Everything aplicar needs from one material, read and checked before any material is written. */
+interface MaterialParaAplicar {
+  id: string
+  filas: {
+    afirmacion_id: string
+    clase: string
+    puntaje: number
+    segundo_puntaje: number
+    etiqueta: string | null
+    segundo: number | null
+    hasta: number | null
+  }[]
+  guardado: z.infer<typeof Guardado> | null
+  yaConfirmadas: Map<string, VozConfirmadaEnLaBase>
+  porConfirmar: Map<string, { voz: VozPropuesta; confirmacion: Confirmacion; existia: boolean }>
+}
+
+/** The voices of a material already in the base: those confirmed (by a list or by Coni) and those Coni confirmed. */
+async function vocesEnLaBase(db: Db, materialId: string) {
   const { data, error } = await db
     .from("voces")
-    .select("etiqueta, nombre_propuesto, nombre_de_claude, certeza, autor_id, origen_del_nombre")
+    .select("etiqueta, estado, confirmada_en, nombre_propuesto, nombre_de_claude, certeza, autor_id, origen_del_nombre")
     .eq("material_id", materialId)
-    .eq("estado", "confirmada")
-  if (error) throw falloDeBase("No pude leer las voces confirmadas del material", error)
-  return new Map(data.map(({ etiqueta, ...voz }) => [etiqueta, voz]))
+  if (error) throw falloDeBase("No pude leer las voces del material", error)
+  const voces = data.map((fila) => {
+    const voz = VozDeLaBase.safeParse(fila)
+    if (!voz.success)
+      throw new Error(`La voz ${fila.etiqueta} del material ${materialId} no se puede leer: ${voz.error.message}`)
+    return voz.data
+  })
+  return {
+    yaConfirmadas: new Map(
+      voces
+        .filter((v) => v.estado === "confirmada")
+        .map(({ etiqueta, estado, confirmada_en, ...voz }) => [etiqueta, voz]),
+    ),
+    deConi: new Set(voces.filter((v) => v.confirmada_en !== null).map((v) => v.etiqueta)),
+  }
+}
+
+/**
+ * The author guardar_voces will take for a confirmed name, refused when it would not end a confirmed person: an
+ * organization, an account or Coni herself, or a name held by an author marked for deletion (the voice would stay
+ * proposed). Says whether that author already exists.
+ */
+async function autorParaConfirmar(db: Db, c: Confirmacion, nombre: string): Promise<boolean> {
+  const { data, error } = await db.rpc("autor_de_nombre", { p_nombre: nombre })
+  if (error) throw falloDeBase("No pude buscar el autor del nombre confirmado", error)
+  const [autor] = data
+  if (!autor) return false
+  const voz = `La voz ${c.etiqueta} del material ${c.materialId}`
+  if (autor.borrado)
+    throw new Error(`${voz} se llamaría «${autor.nombre}», un autor marcado para borrar: restáuralo o usa otro nombre.`)
+  if (autor.tipo !== "persona")
+    throw new Error(`${voz} se llamaría «${autor.nombre}», que es ${autor.tipo} y no una persona.`)
+  return true
+}
+
+/**
+ * Reads every material and checks every confirmation before aplicar writes anything: a wrong entry stops the whole run
+ * with nothing written. Each confirmed voice is sent as Federico named it; the author is resolved by guardar_voces (an
+ * existing author with that name or alias, accents and case aside, or a new one).
+ */
+async function prepararAplicar(
+  deps: Pick<DepsProcesar, "db" | "almacen">,
+  materiales: readonly string[],
+  confirmar: readonly Confirmacion[],
+): Promise<MaterialParaAplicar[]> {
+  for (const c of confirmar)
+    if (!materiales.includes(c.materialId))
+      throw new Error(`La confirmación de ${c.etiqueta} es del material ${c.materialId}, que no está en materiales.`)
+  const preparados: MaterialParaAplicar[] = []
+  for (const id of materiales) {
+    const suyas = confirmar.filter((c) => c.materialId === id)
+    const { data: filas, error } = await deps.db
+      .from("atribuciones")
+      .select("afirmacion_id, clase, puntaje, segundo_puntaje, etiqueta, segundo, hasta")
+      .eq("material_id", id)
+    if (error) throw falloDeBase("No pude leer la atribución", error)
+    const guardado = filas.length > 0 ? await leerJson(deps.almacen, clave(id), Guardado) : null
+    if (suyas.length > 0 && filas.length === 0)
+      throw new Error(`El material ${id} no tiene atribución registrada: corre probar-atribucion antes de confirmar.`)
+    if (suyas.length > 0 && !guardado?.voces)
+      throw new Error(`El material ${id} no tiene voces guardadas por probar-atribucion: córrelo antes de confirmar.`)
+    // Read now, written later: if Coni confirms a voice in between, guardar_voces still leaves hers as she left it.
+    const { yaConfirmadas, deConi } = await vocesEnLaBase(deps.db, id)
+    const porConfirmar: MaterialParaAplicar["porConfirmar"] = new Map()
+    for (const c of suyas) {
+      const voz = guardado?.voces?.find((v) => v.etiqueta === c.etiqueta)
+      if (!voz) throw new Error(`El material ${id} no tiene la voz ${c.etiqueta}.`)
+      if (voz.rol === "publico" || voz.rol === "coni")
+        throw new Error(`La voz ${c.etiqueta} del material ${id} es del público o de Coni: no lleva nombre.`)
+      if (deConi.has(c.etiqueta))
+        throw new Error(`Coni ya confirmó la voz ${c.etiqueta} del material ${id} en la app: corrígela ahí.`)
+      const nombre = c.nombre.trim()
+      if (nombre === "") throw new Error(`La voz ${c.etiqueta} del material ${id} tiene un nombre vacío.`)
+      if (nombre.includes("\u2014"))
+        throw new Error(`El nombre de la voz ${c.etiqueta} del material ${id} lleva una raya: «${nombre}».`)
+      if (porConfirmar.has(c.etiqueta))
+        throw new Error(`La voz ${c.etiqueta} del material ${id} viene dos veces en confirmar.`)
+      const existia = await autorParaConfirmar(deps.db, c, nombre)
+      // origenDelNombre null: the name came from Federico, neither said with a phrase nor read on screen.
+      porConfirmar.set(c.etiqueta, {
+        confirmacion: c,
+        existia,
+        voz: {
+          ...voz,
+          estado: "confirmada",
+          certeza: "alta",
+          nombrePropuesto: nombre,
+          nombreDeClaude: false,
+          autor: { crear: nombre },
+          origenDelNombre: null,
+        },
+      })
+    }
+    preparados.push({ id, filas, guardado, yaConfirmadas, porConfirmar })
+  }
+  return preparados
 }
 
 /**
@@ -322,45 +408,58 @@ function conLoConfirmado(voz: VozPropuesta, enLaBase: VozConfirmadaEnLaBase | un
   return {
     ...voz,
     estado: "confirmada",
-    certeza: VozPropuestaGuardada.shape.certeza.parse(enLaBase.certeza),
+    certeza: enLaBase.certeza,
     nombrePropuesto: enLaBase.nombre_propuesto,
     nombreDeClaude: enLaBase.nombre_de_claude,
     autor: { id: enLaBase.autor_id },
-    origenDelNombre: VozPropuestaGuardada.shape.origenDelNombre.parse(enLaBase.origen_del_nombre),
+    origenDelNombre: enLaBase.origen_del_nombre,
   }
+}
+
+async function nombresDeAutores(db: Db, ids: readonly string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map()
+  const { data, error } = await db
+    .from("autores")
+    .select("id, nombre")
+    .in("id", [...ids])
+  if (error) throw falloDeBase("No pude leer los autores confirmados", error)
+  return new Map(data.map((a) => [a.id, a.nombre]))
 }
 
 /** `aplicar-atribucion`: free. Saves the voices and writes each safe match; a rerun only writes what changed. */
 export async function aplicarAtribucion(
   deps: Pick<DepsProcesar, "db" | "almacen">,
   entrada: { materiales: readonly string[]; confirmar?: readonly Confirmacion[] },
-): Promise<{ conAutor: number; soloMinuto: number; omitidos: InformeDeAtribucion["omitidos"] }> {
-  const r = { conAutor: 0, soloMinuto: 0, omitidos: [] as InformeDeAtribucion["omitidos"] }
-  const confirmadas = await vocesConfirmadas(deps.almacen, entrada.materiales, entrada.confirmar ?? [])
-  for (const id of entrada.materiales) {
+): Promise<{
+  conAutor: number
+  soloMinuto: number
+  omitidos: InformeDeAtribucion["omitidos"]
+  confirmadas: ConfirmacionAplicada[]
+}> {
+  const r = {
+    conAutor: 0,
+    soloMinuto: 0,
+    omitidos: [] as InformeDeAtribucion["omitidos"],
+    confirmadas: [] as ConfirmacionAplicada[],
+  }
+  const preparados = await prepararAplicar(deps, entrada.materiales, entrada.confirmar ?? [])
+  for (const { id, filas, guardado, yaConfirmadas, porConfirmar } of preparados) {
     // The rows first: without them (reverted, or probar stopped before recording) saving voices would leave voices
     // and authors that revertir skips and that make probar refuse.
-    const { data, error } = await deps.db
-      .from("atribuciones")
-      .select("afirmacion_id, clase, puntaje, segundo_puntaje, etiqueta, segundo, hasta")
-      .eq("material_id", id)
-    if (error) throw falloDeBase("No pude leer la atribución", error)
-    if (data.length === 0) {
+    if (filas.length === 0) {
       r.omitidos.push({ materialId: id, motivo: "No tiene atribución registrada: corre probar-atribucion primero." })
       continue
     }
-    const guardado = await leerJson(deps.almacen, clave(id), Guardado)
     if (!guardado) {
       r.omitidos.push({ materialId: id, motivo: "Falta la transcripción de probar-atribucion: córrelo de nuevo." })
       continue
     }
-    const delMaterial = confirmadas.get(id)
-    const yaConfirmadas = await vocesYaConfirmadas(deps.db, id)
     const propuestas =
-      guardado.voces?.map((v) => delMaterial?.get(v.etiqueta) ?? conLoConfirmado(v, yaConfirmadas.get(v.etiqueta))) ??
-      null
+      guardado.voces?.map(
+        (v) => porConfirmar.get(v.etiqueta)?.voz ?? conLoConfirmado(v, yaConfirmadas.get(v.etiqueta)),
+      ) ?? null
     const voces = propuestas ? await guardarVoces(deps.db, id, propuestas, "guardar_voces_de_atribucion") : null
-    const decisiones = data.flatMap((f) => {
+    const decisiones = filas.flatMap((f) => {
       const d = decidir(
         {
           clase: z.enum(CLASES).parse(f.clase),
@@ -393,8 +492,36 @@ export async function aplicarAtribucion(
     // Once the claims follow their voices: an author 5e created for a name a later list corrected is left unused.
     const { error: e3 } = await deps.db.rpc("borrar_autores_sueltos_de_atribucion")
     if (e3) throw falloDeBase("No pude borrar los autores que la atribución dejó sin uso", e3)
+    r.confirmadas.push(...(await informeDeConfirmadas(deps.db, porConfirmar, voces)))
   }
   return r
+}
+
+/**
+ * Reported, not thrown: prepararAplicar already refused every case known to keep a voice from ending confirmed, and by
+ * now the material is written, so throwing would only stop the next materials. A voice that still ends otherwise shows
+ * its estado here.
+ */
+async function informeDeConfirmadas(
+  db: Db,
+  porConfirmar: MaterialParaAplicar["porConfirmar"],
+  voces: VocesDelMaterial | null,
+): Promise<ConfirmacionAplicada[]> {
+  const guardadas = [...porConfirmar.values()].map(({ confirmacion, existia }) => {
+    const voz = voces?.get(confirmacion.etiqueta) ?? null
+    return { confirmacion, existia, autorId: voz?.autorId ?? null }
+  })
+  const nombres = await nombresDeAutores(
+    db,
+    guardadas.flatMap((g) => (g.autorId ? [g.autorId] : [])),
+  )
+  return guardadas.map(({ confirmacion, existia, autorId }) => ({
+    ...confirmacion,
+    autorId,
+    autorNombre: autorId ? (nombres.get(autorId) ?? null) : null,
+    creado: autorId !== null && !existia,
+    estado: autorId ? "confirmada" : "propuesta",
+  }))
 }
 
 /** `revertir-atribucion`: free. Puts the claims back as they were before `aplicar`. */
