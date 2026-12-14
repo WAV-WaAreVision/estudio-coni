@@ -4191,7 +4191,7 @@ export type Database = {
       }
       aplicar_atribucion: {
         Args: { p_decisiones: Json; p_material: string }
-        Returns: number
+        Returns: string[]
       }
       aplicar_lote_de_pilares: {
         Args: { p_filas: Json; p_lote: string }

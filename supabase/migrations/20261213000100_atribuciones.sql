@@ -39,13 +39,10 @@ begin
         etiqueta = excluded.etiqueta, segundo = excluded.segundo, hasta = excluded.hasta;
 end $$;
 
--- Writes the decisions of one material in one statement; a null voice or author keeps the claim's own. Returns how many
--- claims changed, so a rerun after nothing changed reports 0.
-create function public.aplicar_atribucion(p_material uuid, p_decisiones jsonb) returns integer
-language plpgsql security definer set search_path = '' as $$
-declare
-  cambiadas integer;
-begin
+-- Writes the decisions of one material in one statement; a null voice or author keeps the claim's own. Returns the ids of
+-- the claims that changed, so the caller counts exactly and a rerun after nothing changed returns none.
+create function public.aplicar_atribucion(p_material uuid, p_decisiones jsonb) returns setof uuid
+language sql security definer set search_path = '' as $$
   with d as (
     select * from jsonb_to_recordset(p_decisiones) as d(afirmacion_id uuid, ubicacion jsonb, voz_id uuid, autor_id uuid)
   ), cambio as (
@@ -58,10 +55,9 @@ begin
           is distinct from (d.ubicacion, coalesce(d.voz_id, f.voz_id), coalesce(d.autor_id, f.autor_id))
     returning f.id
   )
-  update public.atribuciones a set aplicada_en = now() from cambio where a.afirmacion_id = cambio.id;
-  get diagnostics cambiadas = row_count;
-  return cambiadas;
-end $$;
+  update public.atribuciones a set aplicada_en = now() from cambio where a.afirmacion_id = cambio.id
+  returning a.afirmacion_id;
+$$;
 
 -- Puts every recorded claim back, deletes the voices of those materials (they had none before 5e) and the person
 -- authors those voices brought that nothing else uses, then forgets the rows.

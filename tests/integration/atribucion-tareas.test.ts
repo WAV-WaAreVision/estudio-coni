@@ -1,0 +1,158 @@
+import { afterAll, afterEach, describe, expect, it } from "vitest"
+import { aplicarAtribucion, probarAtribucion, revertirAtribucion } from "@/lib/atribucion/tareas"
+import type { AlmacenEnMemoria } from "@/lib/proveedores/almacen"
+import { pool } from "./db"
+import { ENLACE, LLAVES, simularGemini, simularYoutube, turnos, type Ventana } from "./gemini-comun"
+import { almacenEnMemoria, crearMaterial, deps, limpiar, simularClaude } from "./procesar-comun"
+
+afterEach(async () => {
+  await limpiar()
+  await pool.query("delete from public.autores where nombre = 'Marlynn Wei'")
+})
+afterAll(() => pool.end())
+
+/** Every turn says words no other turn says, so a quote has exactly one place. */
+const unicas = (inicio: number) =>
+  ["alfa", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa"]
+    .map((w) => `${w}${inicio}`)
+    .join(" ")
+const conTextoUnico = (v: Ventana) => turnos(v).map((s) => ({ ...s, texto: `${unicas(s.inicio)}.` }))
+
+/** Hablante 2 (on screen as Marlynn Wei) is named and sure; Hablante 1 is the unnamed moderator. */
+const VOCES = [
+  {
+    etiqueta: "Hablante 1",
+    rol: "moderador",
+    nombre: null,
+    frase: null,
+    frase_segundo: null,
+    certeza: "baja",
+    autor_existente: null,
+  },
+  {
+    etiqueta: "Hablante 2",
+    rol: "expositor",
+    nombre: "Marlynn Wei",
+    frase: null,
+    frase_segundo: null,
+    certeza: "alta",
+    autor_existente: null,
+  },
+]
+
+/**
+ * A symposium material as prod has it: a YouTube link with a pasted transcript, already processed, with three claims
+ * without minute under the material's author: two said by Hablante 2 (turns at 30 s and 90 s), one by Hablante 1 (60 s).
+ */
+async function simposio(almacen: AlmacenEnMemoria): Promise<{ id: string; autor: string }> {
+  const id = await crearMaterial(almacen, { tipo: "link", origen_url: ENLACE, texto_pegado: "transcripción pegada" })
+  const { rows } = await pool.query<{ autor_id: string }>("select autor_id from public.materiales where id = $1", [id])
+  const autor = rows[0].autor_id
+  for (const segundo of [30, 60, 90])
+    await pool.query(
+      `insert into public.afirmaciones (material_id, autor_id, tramo, ubicacion, texto, cita, tipo, evidencia, publico, dolor, emocion)
+       values ($1, $2, 0, '{"pagina":null}'::jsonb, $3, $4, 'dato', 'estudio', 'líderes', 'sobrecarga', 'alivio')`,
+      [id, autor, `Afirmación ${segundo}`, unicas(segundo)],
+    )
+  return { id, autor }
+}
+
+const estado = (id: string) =>
+  pool
+    .query("select id, autor_id, voz_id, ubicacion from public.afirmaciones where material_id = $1 order by texto", [
+      id,
+    ])
+    .then((r) => r.rows)
+
+function simularVideo() {
+  simularYoutube({ segundos: 2340 })
+  return { gemini: simularGemini(conTextoUnico), claude: simularClaude({ voces: VOCES }) }
+}
+
+describe("probarAtribucion", () => {
+  it("pays Gemini and Claude, records one row per claim and writes no claim, voice nor author", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    simularVideo()
+    const antes = await estado(id)
+    const informe = await probarAtribucion(await deps(almacen, LLAVES), { materiales: [id], topeUsd: 5 })
+    expect(informe.materiales[0]).toMatchObject({ materialId: id, afirmaciones: 3 })
+    const filas = await pool.query("select clase from public.atribuciones where material_id = $1", [id])
+    expect(filas.rows.map((r) => r.clase)).toEqual(["seguro", "seguro", "seguro"])
+    expect(await estado(id)).toEqual(antes)
+    const voces = await pool.query("select count(*)::int as n from public.voces where material_id = $1", [id])
+    expect(voces.rows[0].n).toBe(0)
+  })
+
+  it("refuses before paying when the estimate is above the cap", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    simularYoutube({ segundos: 3 * 3600 })
+    const gemini = simularGemini(conTextoUnico)
+    await expect(probarAtribucion(await deps(almacen, LLAVES), { materiales: [id], topeUsd: 0.01 })).rejects.toThrow(
+      /tope/,
+    )
+    expect(gemini.ventanas).toHaveLength(0)
+  })
+})
+
+describe("aplicarAtribucion and revertirAtribucion", () => {
+  it("gives the named voice's claims their author, keeps the moderator's, and the round trip restores everything", async () => {
+    const almacen = almacenEnMemoria()
+    const { id, autor } = await simposio(almacen)
+    simularVideo()
+    const d = await deps(almacen, LLAVES)
+    const antes = await estado(id)
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5 })
+    expect(await aplicarAtribucion(d, { materiales: [id] })).toMatchObject({ conAutor: 2, soloMinuto: 1 })
+    const tras = await pool.query<{ nombre: string; segundo: number }>(
+      `select a.nombre, (f.ubicacion ->> 'segundo')::int as segundo
+       from public.afirmaciones f join public.autores a on a.id = f.autor_id where f.material_id = $1 order by f.texto`,
+      [id],
+    )
+    const {
+      rows: [delMaterial],
+    } = await pool.query("select nombre from public.autores where id = $1", [autor])
+    expect(tras.rows).toEqual([
+      { nombre: "Marlynn Wei", segundo: 30 },
+      { nombre: delMaterial.nombre, segundo: 60 },
+      { nombre: "Marlynn Wei", segundo: 90 },
+    ])
+    expect(await aplicarAtribucion(d, { materiales: [id] })).toMatchObject({ conAutor: 0, soloMinuto: 0 })
+    await revertirAtribucion(d, { materiales: [id] })
+    expect(await estado(id)).toEqual(antes)
+  })
+
+  it("leaves a signed piece's backing snapshot untouched", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    simularVideo()
+    const d = await deps(almacen, LLAVES)
+    const [primera] = await estado(id)
+    const respaldo = {
+      teoria: { id: crypto.randomUUID(), titulo: "T", tesis: "T", porQue: "T" },
+      afirmaciones: [
+        {
+          id: primera.id,
+          texto: "Afirmación 30",
+          cita: unicas(30),
+          aporte: "a",
+          autor: "Cuenta",
+          deConi: false,
+          esPersona: false,
+        },
+      ],
+    }
+    const {
+      rows: [pieza],
+    } = await pool.query<{ id: string }>(
+      "insert into public.piezas (titulo, respaldo) values ('Firmada 5e', $1::jsonb) returning id",
+      [JSON.stringify(respaldo)],
+    )
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5 })
+    await aplicarAtribucion(d, { materiales: [id] })
+    const { rows } = await pool.query("select respaldo from public.piezas where id = $1", [pieza.id])
+    expect(rows[0].respaldo).toEqual(respaldo)
+    await pool.query("delete from public.piezas where id = $1", [pieza.id])
+  })
+})

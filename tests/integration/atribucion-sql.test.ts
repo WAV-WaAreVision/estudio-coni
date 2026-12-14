@@ -6,7 +6,7 @@ import { CONI, como, comoConi, comoPostgres, comoServicio, fallaCon, pool } from
 afterAll(() => pool.end())
 
 const REGISTRAR = "select public.registrar_atribucion($1::uuid, $2::jsonb)"
-const APLICAR = "select public.aplicar_atribucion($1::uuid, $2::jsonb) as aplicadas"
+const APLICAR = "select count(*)::int as aplicadas from public.aplicar_atribucion($1::uuid, $2::jsonb)"
 const REVERTIR = "select revertidas, voces, autores from public.revertir_atribucion($1::uuid[])"
 
 async function uno(c: pg.PoolClient, sql: string, params: unknown[] = []): Promise<string> {
