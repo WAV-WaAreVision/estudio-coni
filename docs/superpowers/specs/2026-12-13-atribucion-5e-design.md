@@ -57,7 +57,9 @@ no change to `confirmar_voz`.
    positions that share at least two word trigrams with the cita.
 3. **Score** each candidate window (cita length ± 30 %) with LCS ratio = longest common word subsequence ÷ cita words.
 4. **Class:** `seguro` if score ≥ 0.80, the runner-up that does not overlap the best is at least 0.15 lower, and one
-   speaker holds ≥ 80 % of the window's words; `dudoso` if score ≥ 0.50 and not `seguro`; `sin_calce` below 0.50.
+   speaker holds ≥ 80 % of the aligned (matched) words; `dudoso` if score ≥ 0.50 and not `seguro`; `sin_calce` below
+   0.50. A transcript without speaker labels never reaches `seguro`: an accepted limit, since Gemini always diarizes
+   in this flow.
 5. Output per claim: class, score, runner-up score, speaker label, first and last second.
 
 Thresholds are constants in that file; the plan's tests pin them with real citas from the staging test material.
