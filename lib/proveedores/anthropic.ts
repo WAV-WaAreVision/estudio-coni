@@ -90,4 +90,5 @@ export {
   type RespuestaDeTraduccion,
   traducirEtiquetas,
 } from "./anthropic/traduccion"
+export { type CambioDeTurno, PRIMER_HABLANTE, separarTurnos } from "./anthropic/turnos"
 export { MAXIMO_AUTORES_PARA_VOCES, proponerVoces } from "./anthropic/voces"

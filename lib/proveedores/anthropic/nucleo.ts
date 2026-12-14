@@ -25,6 +25,8 @@ export const MODELO_POR_TAREA = {
   escribirFicha: { modelo: "claude-opus-5-5", effort: "low" },
   // Who speaks in each voice (change 5b-2): the card's model, as the plan says.
   proponerVoces: { modelo: "claude-opus-5-5", effort: "low" },
+  // Where each speaker starts in a video's captions (change 5e): a long read that needs judgment, hence medium.
+  separarTurnos: { modelo: "claude-opus-5-5", effort: "medium" },
   clasificarIdea: { modelo: "claude-sonnet-5-5", effort: "low" },
   clasificarEnPilares: { modelo: "claude-sonnet-5-5", effort: "low" },
   // The one-off proposal of pillars per network (spec 2026-11-04, section 3): a person reviews every line of it.

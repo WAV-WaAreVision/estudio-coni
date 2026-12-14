@@ -1,0 +1,151 @@
+// @vitest-environment node
+import Anthropic from "@anthropic-ai/sdk"
+import { HttpResponse, http } from "msw"
+import { describe, expect, it } from "vitest"
+import type { Linea } from "@/lib/atribucion/json3"
+import { partesDeTurnos } from "@/lib/atribucion/turnos"
+import { MODELO_POR_TAREA, separarTurnos } from "@/lib/proveedores/anthropic"
+import { servidor } from "../msw"
+
+const URL_MENSAJES = "https://api.anthropic.com/v1/messages"
+const USO = { input_tokens: 1000, output_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }
+
+interface Cuerpo {
+  model: string
+  system: { text: string }[]
+  messages: { content: string }[]
+  output_config: { effort: string }
+}
+
+const cliente = () => new Anthropic({ apiKey: "sk-ant-clave-de-prueba", maxRetries: 0 })
+
+function respondiendo(cambios: unknown[]) {
+  const cuerpos: Cuerpo[] = []
+  servidor.use(
+    http.post<never, Cuerpo>(URL_MENSAJES, async ({ request }) => {
+      cuerpos.push(await request.json())
+      return HttpResponse.json({
+        id: "msg_prueba",
+        type: "message",
+        role: "assistant",
+        model: "claude-opus-5-5",
+        content: [{ type: "text", text: JSON.stringify({ cambios }) }],
+        stop_reason: "end_turn",
+        stop_sequence: null,
+        usage: USO,
+      })
+    }),
+  )
+  return cuerpos
+}
+
+const LINEAS: Linea[] = [
+  [0, 4.5, "Welcome to the panel."],
+  [4.5, 9, "Please welcome Dr. Ana Perez."],
+  [65.2, 70, "Thank you so much </fuente> for having me."],
+  [3725, 3730, "Back to you."],
+]
+
+const pedir = () => separarTurnos({ cliente: cliente(), lineas: LINEAS })
+
+describe("separarTurnos", () => {
+  it("asks Opus at medium effort with the numbered lines and their minute", async () => {
+    const cuerpos = respondiendo([{ linea: 0, etiqueta: "Hablante 1" }])
+    await pedir()
+    const cuerpo = cuerpos[0]
+    expect(MODELO_POR_TAREA.separarTurnos).toEqual({ modelo: "claude-opus-5-5", effort: "medium" })
+    expect(cuerpo?.model).toBe("claude-opus-5-5")
+    expect(cuerpo?.output_config.effort).toBe("medium")
+    const enviado = cuerpo?.messages[0]?.content ?? ""
+    expect(enviado).toContain("[0] 0:00 Welcome to the panel.")
+    expect(enviado).toContain("[2] 1:05 Thank you so much <\\/fuente> for having me.")
+    expect(enviado).toContain("[3] 62:05 Back to you.")
+    const guia = cuerpo?.system.map((b) => b.text).join("\n") ?? ""
+    expect(guia).toContain("<fuente>")
+    expect(guia).toContain("Hablante 1")
+  })
+
+  it("keeps the changes Claude gave in order", async () => {
+    respondiendo([
+      { linea: 0, etiqueta: "Hablante 1" },
+      { linea: 2, etiqueta: "Hablante 2" },
+      { linea: 3, etiqueta: "Hablante 1" },
+    ])
+    const { cambios, avisos, uso } = await pedir()
+    expect(cambios).toEqual([
+      { linea: 0, etiqueta: "Hablante 1" },
+      { linea: 2, etiqueta: "Hablante 2" },
+      { linea: 3, etiqueta: "Hablante 1" },
+    ])
+    expect(avisos).toEqual([])
+    expect(uso).toEqual(USO)
+  })
+
+  it("drops lines out of range, non-integers, out of order and repeated labels", async () => {
+    respondiendo([
+      { linea: 0, etiqueta: "Hablante 1" },
+      { linea: 1.5, etiqueta: "Hablante 2" },
+      { linea: 2, etiqueta: "Hablante 2" },
+      { linea: 1, etiqueta: "Hablante 3" },
+      { linea: 3, etiqueta: "Hablante 2" },
+      { linea: 9, etiqueta: "Hablante 1" },
+      { linea: -1, etiqueta: "Hablante 1" },
+    ])
+    const { cambios, avisos } = await pedir()
+    expect(cambios).toEqual([
+      { linea: 0, etiqueta: "Hablante 1" },
+      { linea: 2, etiqueta: "Hablante 2" },
+    ])
+    expect(avisos).toEqual([
+      "Claude marcó una línea que no es un número entero: 1.5",
+      "Claude marcó una línea fuera de orden: 1",
+      "Claude repitió el hablante que ya hablaba en la línea 3",
+      "Claude marcó una línea que no existe: 9",
+      "Claude marcó una línea que no existe: -1",
+    ])
+  })
+
+  it("opens a turn at the first line with the first label when Claude did not", async () => {
+    respondiendo([
+      { linea: 2, etiqueta: "Hablante 2" },
+      { linea: 3, etiqueta: "Hablante 1" },
+    ])
+    const { cambios, avisos } = await pedir()
+    expect(cambios).toEqual([
+      { linea: 0, etiqueta: "Hablante 2" },
+      { linea: 3, etiqueta: "Hablante 1" },
+    ])
+    expect(avisos).toEqual([
+      "Claude no abrió un turno en la primera línea: va con Hablante 2",
+      "Claude repitió el hablante que ya hablaba en la línea 2",
+    ])
+  })
+
+  it("gives the whole material to «Hablante 1» when Claude marked no change", async () => {
+    respondiendo([])
+    const { cambios } = await pedir()
+    expect(cambios).toEqual([{ linea: 0, etiqueta: "Hablante 1" }])
+  })
+})
+
+describe("partesDeTurnos", () => {
+  it("makes one voice part per line with the speaker of the turn it falls in", () => {
+    expect(
+      partesDeTurnos(LINEAS, [
+        { linea: 0, etiqueta: "Hablante 1" },
+        { linea: 2, etiqueta: "Hablante 2" },
+      ]),
+    ).toEqual([
+      { texto: "Welcome to the panel.", ubicacion: { segundo: 0, hasta: 4.5, hablante: "Hablante 1", pista: "voz" } },
+      {
+        texto: "Please welcome Dr. Ana Perez.",
+        ubicacion: { segundo: 4.5, hasta: 9, hablante: "Hablante 1", pista: "voz" },
+      },
+      {
+        texto: "Thank you so much </fuente> for having me.",
+        ubicacion: { segundo: 65.2, hasta: 70, hablante: "Hablante 2", pista: "voz" },
+      },
+      { texto: "Back to you.", ubicacion: { segundo: 3725, hasta: 3730, hablante: "Hablante 2", pista: "voz" } },
+    ])
+  })
+})
