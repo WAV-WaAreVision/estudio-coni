@@ -149,6 +149,27 @@ describe("probarAtribucion", () => {
     expect(claude.total).toBe(0)
   })
 
+  it("skips a material whose turns ran out of tokens, keeps what it cost, and goes on with the next", async () => {
+    const almacen = almacenEnMemoria()
+    const cortado = await simposio(almacen)
+    const siguiente = await simposio(almacen)
+    simularClaude({ turnos: TURNOS, voces: VOCES, turnosCortadosEn: 1 })
+    const informe = await probarAtribucion(await deps(almacen), {
+      materiales: [cortado.id, siguiente.id],
+      topeUsd: 5,
+      subtitulos,
+    })
+    expect(informe.omitidos).toEqual([{ materialId: cortado.id, motivo: expect.stringMatching(/sin espacio/) }])
+    expect(informe.materiales.map((m) => m.materialId)).toEqual([siguiente.id])
+    const gastos = await pool.query("select estado, real_usd from public.gastos where clave like $1", [
+      `material:${cortado.id}:turnos:%`,
+    ])
+    expect(gastos.rows).toEqual([{ estado: "confirmado", real_usd: expect.anything() }])
+    expect(Number(gastos.rows[0].real_usd)).toBeGreaterThan(0)
+    const procesado = informe.materiales[0]?.costoUsd ?? 0
+    expect(informe.costoUsd).toBeCloseTo(procesado + Number(gastos.rows[0].real_usd), 4)
+  })
+
   it("does not pay the turns nor the voices again on a rerun", async () => {
     const almacen = almacenEnMemoria()
     const { id } = await simposio(almacen)

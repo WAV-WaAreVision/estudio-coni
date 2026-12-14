@@ -226,6 +226,8 @@ export interface OpcionesClaude {
   voces?: Record<string, unknown>[]
   /** Where each speaker starts in the captions (change 5e); the whole material is «Hablante 1» when absent. */
   turnos?: { linea: number; etiqueta: string }[]
+  /** The n-th turns request (1-based) runs out of tokens, as a very long video could. */
+  turnosCortadosEn?: number
 }
 
 export interface LlamadasClaude {
@@ -327,6 +329,8 @@ export function simularClaude(opciones: OpcionesClaude = {}): LlamadasClaude {
       }
       if (texto.includes("Separa a quienes hablan en estos subtítulos")) {
         llamadas.turnos.push(texto)
+        if (llamadas.turnos.length === opciones.turnosCortadosEn)
+          return HttpResponse.json({ ...mensajeClaude({ cambios: [] }), stop_reason: "max_tokens" })
         return HttpResponse.json(mensajeClaude({ cambios: opciones.turnos ?? [{ linea: 0, etiqueta: "Hablante 1" }] }))
       }
       if (texto.includes("¿En qué idioma está este texto?")) {

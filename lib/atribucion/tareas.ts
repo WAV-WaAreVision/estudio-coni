@@ -22,7 +22,7 @@ import {
   proponerVocesDelMaterial,
   type VozPropuesta,
 } from "@/lib/ingesta/voces"
-import type { MarcasDeTurnos } from "@/lib/proveedores/anthropic"
+import { type MarcasDeTurnos, RespuestaCortada } from "@/lib/proveedores/anthropic"
 
 /** The 6 AI4MH Symposium 2026 materials in prod (2026-10-08). Staging passes its own ids. */
 export const MATERIALES_DEL_SIMPOSIO: readonly string[] = [
@@ -177,7 +177,20 @@ export async function probarAtribucion(
 
   for (const { material, lineas } of porProcesar) {
     const ctx: Contexto = { deps, material }
-    const t = await turnosDelMaterial(ctx, lineas)
+    let t: Awaited<ReturnType<typeof turnosDelMaterial>>
+    try {
+      t = await turnosDelMaterial(ctx, lineas)
+    } catch (error) {
+      // A cut answer would be cut again at the same place: the material keeps today's authors and the rest go on.
+      // pagar already confirmed what Claude billed for it.
+      if (!(error instanceof RespuestaCortada)) throw error
+      informe.omitidos.push({
+        materialId: material.id,
+        motivo: `${error.message} Sus subtítulos son demasiado largos para un solo pedido de turnos.`,
+      })
+      informe.costoUsd = redondear(informe.costoUsd + (await costoDesde(deps.db, material.id, inicio)))
+      continue
+    }
     if (t.limite) {
       informe.limite = true
       break
