@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { depsReales } from "@/lib/produccion/deps-reales"
+import { depsDeAtribucionGratis, depsReales } from "@/lib/produccion/deps-reales"
 
 const VARIABLES = [
   "SUPABASE_URL",
@@ -38,5 +38,18 @@ describe("depsReales", () => {
     process.env.SUPABASE_URL = "http://127.0.0.1:1"
     process.env.SUPABASE_SERVICE_ROLE_KEY = "clave-de-prueba"
     await expect(depsReales()).rejects.toThrow("R2_ACCOUNT_ID")
+  })
+})
+
+describe("depsDeAtribucionGratis", () => {
+  it("builds the database and the store without reading Coni's key or looking for ffmpeg", () => {
+    process.env.SUPABASE_URL = "http://127.0.0.1:1"
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "clave-de-prueba"
+    process.env.R2_ACCOUNT_ID = "cuenta"
+    process.env.R2_ACCESS_KEY_ID = "llave"
+    process.env.R2_SECRET_ACCESS_KEY = "secreto"
+    process.env.R2_BUCKET = "balde"
+    const deps = depsDeAtribucionGratis()
+    expect(Object.keys(deps).sort()).toEqual(["almacen", "db"])
   })
 })

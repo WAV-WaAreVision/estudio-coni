@@ -6,7 +6,7 @@ import {
   probarAtribucion,
   revertirAtribucion,
 } from "@/lib/atribucion/tareas"
-import { depsAtribucion, depsFalla } from "@/lib/produccion/deps-reales"
+import { depsAtribucion, depsDeAtribucionGratis, depsFalla } from "@/lib/produccion/deps-reales"
 import { alFallarDeTarea } from "@/lib/produccion/fallas"
 import { COLA_DE_MANTENIMIENTO } from "./mantenimiento"
 
@@ -39,7 +39,7 @@ export const aplicarAtribucionTask = schemaTask({
   schema: z.object({ materiales: Materiales }).prefault({}),
   ...CONFIGURACION_DE_ATRIBUCION,
   onFailure: alFallarDeTarea("aplicar-atribucion", depsFalla),
-  run: async (entrada, { ctx }) => aplicarAtribucion(await depsAtribucion(ctx.run.id), entrada),
+  run: async (entrada) => aplicarAtribucion(depsDeAtribucionGratis(), entrada),
 })
 
 export const revertirAtribucionTask = schemaTask({
@@ -47,5 +47,5 @@ export const revertirAtribucionTask = schemaTask({
   schema: z.object({ materiales: Materiales }).prefault({}),
   ...CONFIGURACION_DE_ATRIBUCION,
   onFailure: alFallarDeTarea("revertir-atribucion", depsFalla),
-  run: async (entrada, { ctx }) => revertirAtribucion(await depsAtribucion(ctx.run.id), entrada),
+  run: async (entrada) => revertirAtribucion(depsDeAtribucionGratis(), entrada),
 })
