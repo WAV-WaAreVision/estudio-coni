@@ -812,7 +812,8 @@ con el MCP). Sin entrada usan los 6 materiales del simposio.
 | `aplicar-atribucion` | `materiales`, `confirmar` (vacío por defecto) | Nada, no necesita llaves. Guarda las voces y escribe cada calce seguro. Con `confirmar`, las voces de la lista quedan confirmadas con ese nombre. |
 | `revertir-atribucion` | `materiales` | Nada, no necesita llaves. Deja las afirmaciones como estaban antes de aplicar. |
 
-Cómo se corre en producción:
+Cómo se corre en producción (antes, `db push` de la migración `20261214000100_atribucion_autores.sql`: sin ella
+`aplicar-atribucion` falla al guardar las voces):
 
 1. `probar-atribucion` en prod, con el OK de Federico (gasta plata). Devuelve por material `porVoz`, `muestras` y
    `noSeguras`.
@@ -822,7 +823,9 @@ Cómo se corre en producción:
    nombres, así que casi ninguna voz queda segura sola: Federico pasa en `confirmar` los nombres que aprobó al leer
    `porVoz` y `muestras`, uno por voz. Cada voz de la lista queda confirmada y sus ideas reciben ese autor (uno que ya
    existe con ese nombre o alias, o uno nuevo). Toda la lista se revisa antes de escribir nada; una etiqueta que no
-   existe, el público, Coni, un nombre vacío o con raya hacen fallar la tarea sin tocar la base. Ejemplo:
+   existe, el público, Coni, un nombre vacío o con raya, una voz que Coni ya confirmó en la app, un material sin
+   atribución registrada y un nombre que cae en un autor que no es persona (institución, cuenta, Coni) o que está
+   marcado para borrar hacen fallar la tarea sin tocar la base. Ejemplo:
 
    ```json
    {
@@ -834,13 +837,28 @@ Cómo se corre en producción:
    ```
 
    Se puede volver a correr con más nombres: lo ya confirmado (por lista o por Coni) no se pierde aunque la lista nueva
-   no lo traiga.
+   no lo traiga. Para corregir un nombre mal escrito, se vuelve a correr con la misma etiqueta y el nombre bueno: la voz
+   y sus ideas pasan al autor nuevo, y el autor del nombre malo se borra en el acto si lo creó la atribución y ya nada
+   lo usa (uno que ya existía o que Coni creó a mano nunca se borra).
+
+   La salida trae `confirmadas`, una fila por entrada de la lista: `autorId`, `autorNombre` (el nombre del autor que
+   recibió, que puede ser otro si el nombre calzó con un alias), `creado` (si esta corrida creó el autor) y `estado`
+   (debe decir `confirmada`). Después, revisar en la base que cada voz quedó con la persona correcta:
+
+   ```sql
+   select v.material_id, v.etiqueta, v.estado, v.nombre_propuesto, a.nombre as autor, a.tipo
+   from public.voces v left join public.autores a on a.id = v.autor_id
+   where v.material_id = any ('{d271ba38-3058-42a2-8877-b81af7747be0}'::uuid[])
+   order by v.material_id, v.orden;
+   ```
 4. Coni confirma en cada ficha las voces dudosas (Confirmar o Cambiar).
 5. `aplicar-atribucion` otra vez (gratis): las ideas de las voces ya confirmadas reciben su autor.
 
 Reglas que conviene recordar:
 
-- `revertir-atribucion` lo devuelve todo y se puede volver a `probar-atribucion` después.
+- `revertir-atribucion` lo devuelve todo y se puede volver a `probar-atribucion` después. Borra solo los autores que
+  creó la atribución (anotados en `atribucion_autores`, migración `20261214000100`) y que nada usa; un autor creado a
+  mano, aunque la lista lo haya usado, se queda.
 - `aplicar-atribucion` salta, con motivo en `omitidos`, los materiales sin atribución registrada (nunca se probó o se
   revirtió): corre `probar-atribucion` primero.
 - `probar-atribucion` rechaza un material que ya tiene voces, sin pagar nada: corre `revertir-atribucion` antes.

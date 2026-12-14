@@ -192,5 +192,12 @@ Federico approves the names himself after reading the report.
   voice may appear only once.
 - A voice confirmed in the base (by a list on an earlier `aplicar`, or by Coni in the app) stays confirmed with its
   author on a later `aplicar`, with or without the list. Nothing new is stored in R2.
-- `revertir-atribucion` undoes it like the rest: the claims go back, the voices go, and a person author created by a
-  confirmation goes when nothing else uses it.
+- Also refused up front: a voice Coni confirmed in the app (`confirmada_en` set), a material with confirmations but no
+  record or stored transcription, and a name that resolves to an author that is not a person or is marked for deletion
+  (`autor_de_nombre` reproduces how `guardar_voces` resolves a name). `aplicar` returns `confirmadas`, one row per entry
+  with the author it got, its name, whether this run created it and the voice's final estado.
+- `revertir-atribucion` undoes it like the rest: the claims go back and the voices go. Migration `20261214000100` makes
+  `aplicar` save voices through `guardar_voces_de_atribucion`, which records in `atribucion_autores` the person authors
+  created in its own transaction; only those are deleted, and only once nothing uses them
+  (`borrar_autores_sueltos_de_atribucion`, run by `revertir` and at the end of every `aplicar`, so the author of a name
+  a later list corrected goes right away). An author made by hand is never deleted.
