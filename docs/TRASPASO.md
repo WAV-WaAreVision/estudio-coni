@@ -809,7 +809,7 @@ con el MCP). Sin entrada usan los 6 materiales del simposio.
 | Tarea | Entrada | Qué paga |
 |---|---|---|
 | `probar-atribucion` | `materiales`, `topeUsd` (5 por defecto) | Solo Claude: los turnos y las voces, unos US$ 0,30 por hora de video en el peor caso más US$ 0,17 de voces por material (estimado de los 6: unos US$ 2,18; el real, menos). No necesita `GEMINI_API_KEY` ni `YOUTUBE_API_KEY`. No toca las afirmaciones. |
-| `aplicar-atribucion` | `materiales` | Nada, no necesita llaves. Guarda las voces y escribe cada calce seguro. |
+| `aplicar-atribucion` | `materiales`, `confirmar` (vacío por defecto) | Nada, no necesita llaves. Guarda las voces y escribe cada calce seguro. Con `confirmar`, las voces de la lista quedan confirmadas con ese nombre. |
 | `revertir-atribucion` | `materiales` | Nada, no necesita llaves. Deja las afirmaciones como estaban antes de aplicar. |
 
 Cómo se corre en producción:
@@ -818,7 +818,23 @@ Cómo se corre en producción:
    `noSeguras`.
 2. Federico revisa `porVoz` (cuántas ideas seguras y dudosas tiene cada voz), `muestras` (cita, voz y persona propuesta)
    y `noSeguras` (las dudosas y las sin calce, que conservan su autor y minuto de hoy).
-3. `aplicar-atribucion` en prod, con el OK de Federico. Escribe solo los calces seguros.
+3. `aplicar-atribucion` en prod, con el OK de Federico. Escribe solo los calces seguros. Los subtítulos deforman los
+   nombres, así que casi ninguna voz queda segura sola: Federico pasa en `confirmar` los nombres que aprobó al leer
+   `porVoz` y `muestras`, uno por voz. Cada voz de la lista queda confirmada y sus ideas reciben ese autor (uno que ya
+   existe con ese nombre o alias, o uno nuevo). Toda la lista se revisa antes de escribir nada; una etiqueta que no
+   existe, el público, Coni, un nombre vacío o con raya hacen fallar la tarea sin tocar la base. Ejemplo:
+
+   ```json
+   {
+     "materiales": ["d271ba38-3058-42a2-8877-b81af7747be0"],
+     "confirmar": [
+       { "materialId": "d271ba38-3058-42a2-8877-b81af7747be0", "etiqueta": "Hablante 2", "nombre": "Vaile Wright" }
+     ]
+   }
+   ```
+
+   Se puede volver a correr con más nombres: lo ya confirmado (por lista o por Coni) no se pierde aunque la lista nueva
+   no lo traiga.
 4. Coni confirma en cada ficha las voces dudosas (Confirmar o Cambiar).
 5. `aplicar-atribucion` otra vez (gratis): las ideas de las voces ya confirmadas reciben su autor.
 

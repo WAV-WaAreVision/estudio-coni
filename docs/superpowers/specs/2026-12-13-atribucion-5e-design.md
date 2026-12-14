@@ -175,3 +175,22 @@ Matching (`calce.ts`), the apply table (`decidir.ts`), the base (`atribuciones` 
   never applied.
 - **Captions are a snapshot.** If the owner edits or removes a video's captions, the committed file still holds what
   the citas were taken from, which is what the match needs.
+
+## Amendment: confirm voices by list
+
+The staging run showed that the captions garble names («Val Wright», «Brendan Stangland», «Dr. Adelli»), so
+`proponerVoces` leaves every named voice at certainty `media`, the voice stays `propuesta` and `aplicar` gives no author.
+Federico approves the names himself after reading the report.
+
+- `aplicar-atribucion` takes an optional `confirmar: { materialId, etiqueta, nombre }[]` (empty by default). Each entry
+  turns one voice stored by `probar` into `confirmada`, certainty `alta`, with that name (`nombre_de_claude` false,
+  `origen_del_nombre` null: the name was neither said with a phrase nor read on screen). Its author is an existing one
+  whose name or alias is that name, accents and case aside, or a new person author; `guardar_voces` resolves it as it
+  already did for proposed names.
+- The whole list is checked before anything is written: the material must be in `materiales` and have voices stored by
+  `probar`, the label must exist and not be the audience or Coni, the name must not be empty or carry an em dash, and a
+  voice may appear only once.
+- A voice confirmed in the base (by a list on an earlier `aplicar`, or by Coni in the app) stays confirmed with its
+  author on a later `aplicar`, with or without the list. Nothing new is stored in R2.
+- `revertir-atribucion` undoes it like the rest: the claims go back, the voices go, and a person author created by a
+  confirmation goes when nothing else uses it.
