@@ -104,3 +104,32 @@ describe("calzar", () => {
     expect(calzar("we want the model to recognize risk over time", partida).clase).toBe("dudoso")
   })
 })
+
+const TROZOS = [
+  "alpha bravo charlie",
+  "delta echo foxtrot",
+  "golf hotel india",
+  "juliet kilo lima",
+  "mike november oscar",
+  "papa quebec romeo",
+]
+const RELLENO = ["sierra", "tango", "uniform", "victor", "whiskey"]
+const conRelleno = TROZOS.map((t, i) => (i < RELLENO.length ? `${t} ${RELLENO[i]}` : t)).join(" ")
+
+describe("calzar, prefilter", () => {
+  it("finds the cita when the transcript has one extra word between every three", () => {
+    const palabras = palabrasDe([
+      tramo(`one two three four five six seven eight nine ten ${conRelleno} closing words`, 0, "speaker_1"),
+    ])
+    const c = calzar(TROZOS.join(" "), palabras)
+    expect(c.clase).not.toBe("sin_calce")
+    expect(c.puntaje).toBeGreaterThanOrEqual(0.8)
+  })
+
+  it("finds the transcript when the cita has one extra word between every three", () => {
+    const palabras = palabrasDe([
+      tramo(`one two three four five six seven eight nine ten ${TROZOS.join(" ")} closing words`, 0, "speaker_1"),
+    ])
+    expect(calzar(conRelleno, palabras).clase).not.toBe("sin_calce")
+  })
+})

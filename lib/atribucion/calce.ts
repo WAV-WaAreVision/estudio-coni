@@ -94,21 +94,37 @@ function alineados(cita: readonly string[], ventana: readonly string[]): number[
   return r
 }
 
-/** Window starts worth scoring: where a trigram of the cita appears, shifted back to where the cita would start. */
+/**
+ * Window starts worth scoring: where a trigram of the cita appears, shifted back to where the cita would start.
+ * A word inserted or lost moves the implied start of the trigrams after it, so a start counts every distinct
+ * trigram of the cita whose implied start lies within the window's slack of it.
+ */
 function comienzos(cita: readonly string[], palabras: readonly Palabra[], largo: number): number[] {
   if (cita.length < 3) return palabras.map((_, i) => i).filter((i) => palabras[i].palabra === cita[0])
   const enCita = new Map<string, number[]>()
   for (let k = 0; k + 2 < cita.length; k++) enCita.set(trigrama(cita, k), [...(enCita.get(trigrama(cita, k)) ?? []), k])
   const texto = palabras.map((p) => p.palabra)
-  const votos = new Map<number, number>()
-  const atras = Math.floor((largo - cita.length) / 2)
+  const aciertos: { implicito: number; k: number }[] = []
   for (let i = 0; i + 2 < texto.length; i++)
-    for (const k of enCita.get(trigrama(texto, i)) ?? []) {
-      const inicio = Math.max(0, i - k - atras)
-      votos.set(inicio, (votos.get(inicio) ?? 0) + 1)
-    }
+    for (const k of enCita.get(trigrama(texto, i)) ?? []) aciertos.push({ implicito: i - k, k })
+  aciertos.sort((a, b) => a.implicito - b.implicito)
+  const atras = Math.floor((largo - cita.length) / 2)
   const minimo = cita.length >= 6 ? 2 : 1
-  return [...votos].filter(([, v]) => v >= minimo).map(([i]) => i)
+  const enRango = new Map<number, number>()
+  const sumar = (k: number, d: number) => {
+    const n = (enRango.get(k) ?? 0) + d
+    if (n === 0) enRango.delete(k)
+    else enRango.set(k, n)
+  }
+  const inicios = new Set<number>()
+  let desde = 0
+  let hasta = 0
+  for (const { implicito } of aciertos) {
+    while (hasta < aciertos.length && aciertos[hasta].implicito <= implicito + atras) sumar(aciertos[hasta++].k, 1)
+    while (aciertos[desde].implicito < implicito - atras) sumar(aciertos[desde++].k, -1)
+    if (enRango.size >= minimo) inicios.add(Math.max(0, implicito - atras))
+  }
+  return [...inicios]
 }
 
 export function calzar(textoDeCita: string, palabras: readonly Palabra[]): Calce {
