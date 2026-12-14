@@ -90,6 +90,9 @@ export interface VozDelMaterial {
 /** The material's voices by the transcription's speaker id. */
 export type VocesDelMaterial = ReadonlyMap<string, VozDelMaterial>
 
+/** A voice Claude proposed and the rules settled, before guardar_voces writes it (change 5e keeps it in the store). */
+export type VozPropuesta = VozAsignada & { origenDelNombre: OrigenDelNombre | null; primerSegundo: number | null }
+
 type Db = Contexto["deps"]["db"]
 
 async function contextoDeVoces(ctx: Contexto) {
@@ -116,23 +119,16 @@ async function contextoDeVoces(ctx: Contexto) {
 }
 
 /**
- * Step before the claims, for a material with two or more speakers: Claude proposes who speaks in each voice (one paid
- * request, kept in the store with a fingerprint of the transcription, the event and the upload author, so a retry
- * does not pay again), the sure ones are settled and every voice is written. Null when the material has no voices.
+ * The paid half of the voice step: Claude's proposal (kept in the store with its fingerprint, so a retry does not pay
+ * again) settled by the rules. Writes nothing in the base. Null when the material has fewer than two speakers.
  */
-export async function vocesDelMaterial(
+export async function proponerVocesDelMaterial(
   ctx: Contexto,
   partes: readonly Parte[],
-  /** Change 5c: names and hints Gemini gave each speaker. */
   pistas: readonly PistaDeHablante[] = [],
-): Promise<Limite | { limite: false; voces: VocesDelMaterial | null }> {
+): Promise<Limite | { limite: false; voces: VozPropuesta[] | null }> {
+  if (!tieneVoces(partes)) return { limite: false, voces: null }
   const { deps, material } = ctx
-  if (!tieneVoces(partes)) {
-    // A reprocess that hears one speaker now: the old voices go, and every claim takes the material's author.
-    const { error } = await deps.db.from("voces").delete().eq("material_id", material.id)
-    if (error) throw falloDeBase("No pude borrar las voces anteriores del material", error)
-    return { limite: false, voces: null }
-  }
   const datos = await contextoDeVoces(ctx)
   const modelo = MODELO_POR_TAREA.proponerVoces.modelo
   // The author list stays out of the fingerprint: this very step adds authors, and a retry must not pay again for it.
@@ -184,13 +180,36 @@ export async function vocesDelMaterial(
     origenDelNombre: origenDelNombre(voz, pistas),
     primerSegundo: primeros.get(voz.etiqueta) ?? null,
   }))
-  return { limite: false, voces: await guardarVoces(deps.db, material.id, conOrigen) }
+  return { limite: false, voces: conOrigen }
 }
 
-async function guardarVoces(
+/**
+ * Step before the claims, for a material with two or more speakers: Claude proposes who speaks in each voice (one paid
+ * request, kept in the store with a fingerprint of the transcription, the event and the upload author, so a retry
+ * does not pay again), the sure ones are settled and every voice is written. Null when the material has no voices.
+ */
+export async function vocesDelMaterial(
+  ctx: Contexto,
+  partes: readonly Parte[],
+  /** Change 5c: names and hints Gemini gave each speaker. */
+  pistas: readonly PistaDeHablante[] = [],
+): Promise<Limite | { limite: false; voces: VocesDelMaterial | null }> {
+  const { deps, material } = ctx
+  if (!tieneVoces(partes)) {
+    // A reprocess that hears one speaker now: the old voices go, and every claim takes the material's author.
+    const { error } = await deps.db.from("voces").delete().eq("material_id", material.id)
+    if (error) throw falloDeBase("No pude borrar las voces anteriores del material", error)
+    return { limite: false, voces: null }
+  }
+  const propuestas = await proponerVocesDelMaterial(ctx, partes, pistas)
+  if (propuestas.limite) return LIMITE
+  return { limite: false, voces: propuestas.voces && (await guardarVoces(deps.db, material.id, propuestas.voces)) }
+}
+
+export async function guardarVoces(
   db: Db,
   materialId: string,
-  asignadas: readonly (VozAsignada & { origenDelNombre: OrigenDelNombre | null; primerSegundo: number | null })[],
+  asignadas: readonly VozPropuesta[],
 ): Promise<VocesDelMaterial> {
   const { data, error } = await db.rpc("guardar_voces", {
     p_material: materialId,
