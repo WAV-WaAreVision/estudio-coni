@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { lineasDeJson3, subtitulosDe } from "@/lib/atribucion/subtitulos"
+import { lineasDeJson3, registroDeSubtitulos, subtitulosDe } from "@/lib/atribucion/subtitulos"
 
 const JSON3 = {
   wireMagic: "pb3",
@@ -53,5 +53,12 @@ describe("subtitulosDe", () => {
 
   it("returns null for a video without captions", () => {
     expect(subtitulosDe("noExiste123")).toBeNull()
+  })
+})
+
+describe("registroDeSubtitulos", () => {
+  it("refuses two files for the same video instead of keeping one at random", () => {
+    const archivo = { idVideo: "abc", lineas: [[0, 1, "hola"]] }
+    expect(() => registroDeSubtitulos([archivo, { ...archivo }])).toThrow("abc")
   })
 })

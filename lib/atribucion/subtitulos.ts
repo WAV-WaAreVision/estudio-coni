@@ -17,15 +17,21 @@ const Archivo = z.object({
 /** The captions of the 6 symposium videos, committed by `scripts/subtitulos-5e.ts`. */
 const ARCHIVOS: readonly unknown[] = [DyoA290EGtY, ghP6VBE5crY, poqUajy_Dn0, _JNCRvPzL3U, _j7w2ctz2Y, plQq8i3weq4]
 
+/** The caption files by video id; two files for one video is a mistake when refreshing them, not a choice. */
+export function registroDeSubtitulos(archivos: readonly unknown[]): Map<string, Linea[]> {
+  const registro = new Map<string, Linea[]>()
+  for (const archivo of archivos) {
+    const { idVideo, lineas } = Archivo.parse(archivo)
+    if (registro.has(idVideo)) throw new Error(`Hay dos archivos de subtítulos para el video ${idVideo}.`)
+    registro.set(idVideo, lineas)
+  }
+  return registro
+}
+
 let registro: Map<string, Linea[]> | null = null
 
 /** A video's caption lines, or null when none were committed for it. */
 export function subtitulosDe(idVideo: string): Linea[] | null {
-  registro ??= new Map(
-    ARCHIVOS.map((archivo) => {
-      const { idVideo: id, lineas } = Archivo.parse(archivo)
-      return [id, lineas]
-    }),
-  )
+  registro ??= registroDeSubtitulos(ARCHIVOS)
   return registro.get(idVideo) ?? null
 }
