@@ -414,6 +414,37 @@ describe("voces", () => {
     })
   })
 
+  it("writes a voice name taken from the video description (#166)", async () => {
+    await como(comoPostgres, async (c) => {
+      const autor = await crearAutor(c, "Mesa")
+      const material = await crearMaterial(c, autor)
+      await asumir(c, comoServicio)
+      await c.query("select public.guardar_voces($1, $2::jsonb)", [
+        material,
+        JSON.stringify([
+          {
+            etiqueta: "Hablante 1",
+            rol: "expositor",
+            nombre_propuesto: "H. Andrew Schwartz",
+            frase: null,
+            frase_segundo: null,
+            certeza: "alta",
+            estado: "propuesta",
+            autor_id: null,
+            crear: null,
+            origen_del_nombre: "descripcion",
+            primer_segundo: 20,
+          },
+        ]),
+      ])
+      const { rows } = await c.query(
+        "select etiqueta, origen_del_nombre, primer_segundo from public.voces where material_id = $1",
+        [material],
+      )
+      expect(rows).toEqual([{ etiqueta: "Hablante 1", origen_del_nombre: "descripcion", primer_segundo: 20 }])
+    })
+  })
+
   it("moves voices to the destination when two authors merge", async () => {
     await como(comoConi, async (c) => {
       const { autor, otro, material, voz } = await sembrar(c)

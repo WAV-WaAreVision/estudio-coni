@@ -126,6 +126,13 @@ describe("VocesDelMaterial", () => {
     expect(within(fila("Marta Soto")).queryByRole("link")).toBeNull()
   })
 
+  it("says a name was taken from the video description (#166)", () => {
+    const leida = { ...ANA, frase: null, segundo: null, origenDelNombre: "descripcion" as const, primerSegundo: 30 }
+    render(<VocesDelMaterial voces={[leida]} autores={AUTORES} video="https://youtu.be/z2TSHNK8fY8" />)
+    expect(within(fila("Ana Pérez")).getByText("Nombre tomado de la descripción del video")).toBeInTheDocument()
+    expect(within(fila("Ana Pérez")).queryByRole("link")).toBeNull()
+  })
+
   it("says only that the name was taken from the video without a YouTube video or a known second", () => {
     const leida = { ...ANA, frase: null, segundo: null, origenDelNombre: "pantalla" as const, primerSegundo: 1290 }
     const { unmount } = render(<VocesDelMaterial voces={[leida]} autores={AUTORES} video={null} />)

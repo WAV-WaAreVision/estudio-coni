@@ -227,4 +227,16 @@ describe("origenDelNombre", () => {
       origenDelNombre(asignada({ nombrePropuesto: "Brandon Smith", nombreDeClaude: true, frase: null }), PISTAS),
     ).toBeNull()
   })
+
+  it("is «descripcion» when, without a phrase, the name is written in the video description (#166)", () => {
+    const voz = asignada({ nombrePropuesto: "H. Andrew Schwartz", nombreDeClaude: true, frase: null })
+    expect(origenDelNombre(voz, [], "Speakers: H. Andrew Schwartz, PhD")).toBe("descripcion")
+    expect(origenDelNombre(voz, [], "Speakers: Shannon Wiltsey Stirman")).toBeNull()
+    expect(origenDelNombre(voz, [])).toBeNull()
+  })
+
+  it("prefers «dicho» over the description", () => {
+    const voz = asignada({ nombrePropuesto: "Ana Pérez", nombreDeClaude: true, frase: "I am Ana." })
+    expect(origenDelNombre(voz, [], "Ana Pérez")).toBe("dicho")
+  })
 })

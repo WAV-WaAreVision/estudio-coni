@@ -161,6 +161,9 @@ function FilaDeVoz({
       {voz.origenDelNombre === "pantalla" && voz.nombre === voz.nombrePropuesto ? (
         <TomadoDelVideo video={video} segundo={voz.primerSegundo} />
       ) : null}
+      {voz.origenDelNombre === "descripcion" && voz.nombre === voz.nombrePropuesto ? (
+        <p className="text-meta text-apagado">Nombre tomado de la descripción del video</p>
+      ) : null}
       {voz.ideasDescartadas && voz.rol !== "publico" ? (
         <p className="text-meta text-apagado">Sus ideas no se guardaron. Reprocesa el material para recuperarlas.</p>
       ) : null}

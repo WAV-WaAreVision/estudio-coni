@@ -113,7 +113,7 @@ export function primerosSegundos(partes: readonly Parte[]): Map<string, number> 
   return primeros
 }
 
-export type OrigenDelNombre = "dicho" | "pantalla"
+export type OrigenDelNombre = "dicho" | "pantalla" | "descripcion"
 
 const palabras = (nombre: string) =>
   ` ${nombre
@@ -130,12 +130,14 @@ const mismaPersona = (a: string, b: string) => {
 }
 
 /**
- * Where a voice's proposed name came from (change 5c): «dicho» when it comes with the phrase that introduced the voice,
- * «pantalla» when Gemini read it on screen, for this voice or for no voice; null for a placeholder or any other name.
+ * Where a voice's proposed name came from: «dicho» when it comes with the phrase that introduced the voice (5c),
+ * «pantalla» when Gemini read it on screen, for this voice or for no voice (5c), «descripcion» when it is written in
+ * the video's description (#166); null for a placeholder or any other name.
  */
 export function origenDelNombre(
   voz: Pick<VozAsignada, "etiqueta" | "nombrePropuesto" | "nombreDeClaude" | "frase">,
   pistas: readonly PistaDeHablante[],
+  descripcion: string | null = null,
 ): OrigenDelNombre | null {
   if (!voz.nombreDeClaude) return null
   if (voz.frase !== null) return "dicho"
@@ -145,7 +147,8 @@ export function origenDelNombre(
       (p.etiqueta === null || p.etiqueta === voz.etiqueta) &&
       mismaPersona(p.nombre, voz.nombrePropuesto),
   )
-  return leido ? "pantalla" : null
+  if (leido) return "pantalla"
+  return descripcion !== null && mismaPersona(descripcion, voz.nombrePropuesto) ? "descripcion" : null
 }
 
 /** A voice as the material detail shows it (5b-2): the author's name once it has one, else the proposed name. */
