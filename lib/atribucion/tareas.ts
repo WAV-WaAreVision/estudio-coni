@@ -84,6 +84,29 @@ async function citas(db: Db, materialId: string) {
   return data
 }
 
+/** registrar_atribucion refuses a material with voices: checked before paying, not after. */
+async function tieneVoces(db: Db, materialId: string): Promise<boolean> {
+  const { count, error } = await db
+    .from("voces")
+    .select("id", { count: "exact", head: true })
+    .eq("material_id", materialId)
+  if (error) throw falloDeBase("No pude leer las voces del material", error)
+  return (count ?? 0) > 0
+}
+
+/** Of the claims aplicar changed, those the database gave an author through their voice. */
+async function conAutorDeVoz(db: Db, ids: readonly string[]): Promise<number> {
+  if (ids.length === 0) return 0
+  const { data, error } = await db
+    .from("afirmaciones")
+    .select("id")
+    .in("id", [...ids])
+    .not("voz_id", "is", null)
+    .not("autor_id", "is", null)
+  if (error) throw falloDeBase("No pude leer las afirmaciones aplicadas", error)
+  return data.length
+}
+
 async function costoDesde(db: Db, materialId: string, desde: string): Promise<number> {
   const { data, error } = await db
     .from("gastos")
@@ -115,6 +138,10 @@ export async function probarAtribucion(
   let estimado = 0
   for (const id of entrada.materiales) {
     const material = await leerMaterial(deps.db, id)
+    if (await tieneVoces(deps.db, id))
+      throw new Error(
+        `El material ${id} ya tiene voces (¿se aplicó?): corre revertir-atribucion antes de probar de nuevo. No se pagó nada.`,
+      )
     const idVideo = material.origen_url ? idDeVideo(material.origen_url) : null
     if (!idVideo) {
       informe.omitidos.push({ materialId: id, motivo: "No es un video de YouTube." })
@@ -219,8 +246,6 @@ export async function aplicarAtribucion(
           afirmacion_id: f.afirmacion_id,
           ubicacion: d.ubicacion,
           voz_id: d.tipo === "autor" ? d.vozId : null,
-          autor_id: d.tipo === "autor" ? d.autorId : null,
-          tipo: d.tipo,
         },
       ]
     })
@@ -229,11 +254,9 @@ export async function aplicarAtribucion(
       p_decisiones: decisiones,
     })
     if (e2) throw falloDeBase("No pude aplicar la atribución", e2)
-    const tipoDe = new Map(decisiones.map((d) => [d.afirmacion_id, d.tipo]))
-    for (const afirmacion of cambiadas) {
-      if (tipoDe.get(afirmacion) === "autor") r.conAutor += 1
-      else r.soloMinuto += 1
-    }
+    const conAutor = await conAutorDeVoz(deps.db, cambiadas)
+    r.conAutor += conAutor
+    r.soloMinuto += cambiadas.length - conAutor
     if (voces) await contarAfirmacionesDeVoces(deps.db, id)
   }
   return r

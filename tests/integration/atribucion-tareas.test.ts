@@ -123,6 +123,20 @@ describe("aplicarAtribucion and revertirAtribucion", () => {
     expect(await estado(id)).toEqual(antes)
   })
 
+  it("refuses a new test run on an applied material before paying, until it is reverted", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    const { gemini } = simularVideo()
+    const d = await deps(almacen, LLAVES)
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5 })
+    await aplicarAtribucion(d, { materiales: [id] })
+    const pagadas = gemini.ventanas.length
+    await expect(probarAtribucion(d, { materiales: [id], topeUsd: 5 })).rejects.toThrow(/revertir/)
+    expect(gemini.ventanas).toHaveLength(pagadas)
+    await revertirAtribucion(d, { materiales: [id] })
+    await expect(revertirAtribucion(d, { materiales: [id] })).resolves.toEqual({ revertidas: 0, voces: 0, autores: 0 })
+  })
+
   it("leaves a signed piece's backing snapshot untouched", async () => {
     const almacen = almacenEnMemoria()
     const { id } = await simposio(almacen)
