@@ -336,6 +336,90 @@ export type Database = {
         }
         Relationships: []
       }
+      atribuciones: {
+        Row: {
+          afirmacion_id: string
+          aplicada_en: string | null
+          autor_anterior: string | null
+          clase: string
+          creada_en: string
+          etiqueta: string | null
+          hasta: number | null
+          material_id: string
+          puntaje: number
+          segundo: number | null
+          segundo_puntaje: number
+          ubicacion_anterior: Json
+          voz_anterior: string | null
+        }
+        Insert: {
+          afirmacion_id: string
+          aplicada_en?: string | null
+          autor_anterior?: string | null
+          clase: string
+          creada_en?: string
+          etiqueta?: string | null
+          hasta?: number | null
+          material_id: string
+          puntaje: number
+          segundo?: number | null
+          segundo_puntaje: number
+          ubicacion_anterior: Json
+          voz_anterior?: string | null
+        }
+        Update: {
+          afirmacion_id?: string
+          aplicada_en?: string | null
+          autor_anterior?: string | null
+          clase?: string
+          creada_en?: string
+          etiqueta?: string | null
+          hasta?: number | null
+          material_id?: string
+          puntaje?: number
+          segundo?: number | null
+          segundo_puntaje?: number
+          ubicacion_anterior?: Json
+          voz_anterior?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "atribuciones_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: true
+            referencedRelation: "afirmaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "atribuciones_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: true
+            referencedRelation: "biblioteca_de_ganchos"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "atribuciones_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: true
+            referencedRelation: "pilares_provisorios"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "atribuciones_material_id_fkey"
+            columns: ["material_id"]
+            isOneToOne: false
+            referencedRelation: "materiales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "atribuciones_material_id_fkey"
+            columns: ["material_id"]
+            isOneToOne: false
+            referencedRelation: "materiales_visibles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       autores: {
         Row: {
           alias: string[]
@@ -4105,6 +4189,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      aplicar_atribucion: {
+        Args: { p_decisiones: Json; p_material: string }
+        Returns: number
+      }
       aplicar_lote_de_pilares: {
         Args: { p_filas: Json; p_lote: string }
         Returns: Json
@@ -5264,6 +5352,10 @@ export type Database = {
         Args: { p_a: string; p_b: string }
         Returns: undefined
       }
+      registrar_atribucion: {
+        Args: { p_filas: Json; p_material: string }
+        Returns: undefined
+      }
       registrar_clic: {
         Args: { p_dia: string; p_enlace: string; p_visitante: string }
         Returns: boolean
@@ -5355,6 +5447,14 @@ export type Database = {
         Returns: Json
       }
       restaurar_ideas: { Args: { p_ids: string[] }; Returns: string[] }
+      revertir_atribucion: {
+        Args: { p_materiales: string[] }
+        Returns: {
+          autores: number
+          revertidas: number
+          voces: number
+        }[]
+      }
       revertir_prueba_de_modelo: { Args: { p_prueba: string }; Returns: Json }
       revertir_traduccion: {
         Args: { p_desde: string }
