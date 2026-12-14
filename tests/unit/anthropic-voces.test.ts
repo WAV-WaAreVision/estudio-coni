@@ -217,6 +217,25 @@ describe("proponerVoces holds a sure name to the recording", () => {
     expect(voces[1]).toMatchObject({ autorExistente: ANA, certeza: "alta" })
   })
 
+  it("keeps «alta» for a name said in an English introduction past the host's first minutes (5e captions)", async () => {
+    const partes = [
+      voz(0, 200, "speaker_0", "Good afternoon and thank you all for being here today."),
+      voz(300, 310, "speaker_0", "Next, please welcome Ana Perez to the stage."),
+      voz(310, 400, "speaker_1", "It is great to be here."),
+      voz(400, 410, "speaker_0", "I'd like to introduce our last speaker."),
+      voz(410, 420, "speaker_2", "My name is Rosa Diaz."),
+    ]
+    respondiendo([
+      respuesta("speaker_0", { rol: "moderador" }),
+      respuesta("speaker_1", { nombre: "Ana Perez", certeza: "alta" }),
+      respuesta("speaker_2", { nombre: "Rosa Diaz", certeza: "alta" }),
+    ])
+    const { voces, avisos } = await pedir(partes)
+    expect(voces[1]).toMatchObject({ nombre: "Ana Perez", certeza: "alta" })
+    expect(voces[2]).toMatchObject({ nombre: "Rosa Diaz", certeza: "alta" })
+    expect(avisos).toEqual([])
+  })
+
   it("lowers an invented name to «media» and says so", async () => {
     respondiendo([
       respuesta("speaker_0", { rol: "moderador" }),

@@ -17,8 +17,9 @@ export const MAXIMO_AUTORES_PARA_VOCES = 300
 const ROLES = ["expositor", "moderador", "publico", "coni"] as const satisfies readonly RolDeVoz[]
 const CERTEZAS = ["alta", "media", "baja"] as const satisfies readonly Certeza[]
 
+// English cues too: change 5e reads YouTube's English captions, where the host's hand-offs are the only names said.
 const PISTAS_DE_PRESENTACION =
-  /le damos la palabra|bienvenid|presento|presenta a|gracias,|con nosotros|mi nombre es|\bsoy /i
+  /le damos la palabra|bienvenid|presento|presenta a|gracias,|con nosotros|mi nombre es|\bsoy |welcome|introduc|my name is|thank you,|join(?:ing)? us|(?:turn|hand) (?:it )?over to/i
 
 const GUIA_DE_VOCES = `Eres quien identifica las voces de una grabación para Coni del Rosario (Constanza del Rosario), Psicóloga-Coach PUC de Chile. La transcripción separa a quienes hablan con una etiqueta (speaker_0, speaker_1, ...), pero no dice quiénes son.
 
