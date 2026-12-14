@@ -1,10 +1,11 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest"
 import type { Linea } from "@/lib/atribucion/json3"
 import { aplicarAtribucion, probarAtribucion, revertirAtribucion } from "@/lib/atribucion/tareas"
-import { estimarTurnos, turnosDelMaterial } from "@/lib/atribucion/turnos"
+import { estimarTurnos, huellaDeTurnos, turnosDelMaterial } from "@/lib/atribucion/turnos"
 import { redondear } from "@/lib/ingesta/gasto-material"
 import { estimarVoces } from "@/lib/ingesta/voces"
 import type { AlmacenEnMemoria } from "@/lib/proveedores/almacen"
+import { GUIA_DE_TURNOS, MODELO_POR_TAREA, pedidoDeTurnos } from "@/lib/proveedores/anthropic"
 import { pool } from "./db"
 import { ENLACE, ID } from "./gemini-comun"
 import { almacenEnMemoria, crearMaterial, deps, limpiar, simularClaude } from "./procesar-comun"
@@ -176,7 +177,14 @@ describe("turnosDelMaterial", () => {
         { texto: "Thank you.", ubicacion: { segundo: 5, hasta: 9, hablante: "Hablante 2", pista: "voz" } },
       ],
     })
-    expect(almacen.claves()).toContain(`materiales/${id}/atribucion/turnos.json`)
+    const guardado = almacen.obtener(`materiales/${id}/atribucion/turnos.json`)
+    expect(JSON.parse(new TextDecoder().decode(guardado?.datos)).datos.huella).toBe(
+      huellaDeTurnos({
+        modelo: MODELO_POR_TAREA.separarTurnos.modelo,
+        guia: GUIA_DE_TURNOS,
+        pedido: pedidoDeTurnos(lineas),
+      }),
+    )
     const gastos = await pool.query("select paso, proveedor, estado from public.gastos where clave like $1", [
       `material:${id}:%`,
     ])

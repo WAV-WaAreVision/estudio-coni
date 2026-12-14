@@ -41,6 +41,11 @@ export function partesDeTurnos(lineas: readonly Linea[], cambios: readonly Cambi
   })
 }
 
+/** Everything Claude reads: a new model, guide or request template pays again instead of reusing old turns. */
+export function huellaDeTurnos(entrada: { modelo: string; guia: string; pedido: string }): string {
+  return createHash("sha256").update([entrada.modelo, entrada.guia, entrada.pedido].join("\0")).digest("hex")
+}
+
 const Turnos = z.object({
   huella: z.string(),
   cambios: z.array(z.object({ linea: z.number(), etiqueta: z.string() })),
@@ -56,9 +61,7 @@ export async function turnosDelMaterial(
 ): Promise<Limite | { limite: false; partes: Parte[] }> {
   const { deps, material } = ctx
   const modelo = MODELO_POR_TAREA.separarTurnos.modelo
-  const huella = createHash("sha256")
-    .update([modelo, JSON.stringify(lineas)].join("\0"))
-    .digest("hex")
+  const huella = huellaDeTurnos({ modelo, guia: GUIA_DE_TURNOS, pedido: pedidoDeTurnos(lineas) })
   const archivo = `materiales/${material.id}/atribucion/turnos.json`
   const previo = await pagadoAntes(ctx, archivo, Turnos)
   let cambios = previo?.huella === huella ? previo.cambios : null
