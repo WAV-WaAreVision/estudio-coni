@@ -35,9 +35,19 @@ export const probarAtribucionTask = schemaTask({
   run: async (entrada, { ctx }) => probarAtribucion(await depsAtribucion(ctx.run.id), entrada),
 })
 
+/** `confirmar`: names Federico approves after reading probar's report, one per voice (see docs/TRASPASO.md, 5e). */
+export const EntradaDeAplicar = z
+  .object({
+    materiales: Materiales,
+    confirmar: z
+      .array(z.object({ materialId: z.uuid(), etiqueta: z.string().min(1), nombre: z.string().min(1) }))
+      .default([]),
+  })
+  .prefault({})
+
 export const aplicarAtribucionTask = schemaTask({
   id: "aplicar-atribucion",
-  schema: z.object({ materiales: Materiales }).prefault({}),
+  schema: EntradaDeAplicar,
   ...CONFIGURACION_DE_ATRIBUCION,
   onFailure: alFallarDeTarea("aplicar-atribucion", depsFalla),
   run: async (entrada) => aplicarAtribucion(depsDeAtribucionGratis(), entrada),
