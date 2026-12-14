@@ -133,3 +133,20 @@ describe("calzar, prefilter", () => {
     expect(calzar(conRelleno, palabras).clase).not.toBe("sin_calce")
   })
 })
+
+describe("calzar, edges", () => {
+  const FRASE = "to quantify the language in a way that was not possible before"
+
+  it("starts at the speaker's segment when a lone leading word only matches the previous segment", () => {
+    const palabras = palabrasDe([
+      tramo("thanks for having me and", 0, "speaker_0"),
+      tramo(`so yes ${FRASE}`, 10, "speaker_1"),
+    ])
+    expect(calzar(`and ${FRASE}`, palabras)).toMatchObject({ clase: "seguro", etiqueta: "speaker_1", segundo: 10 })
+  })
+
+  it("ends at the speaker's segment when a lone trailing word only matches the next segment", () => {
+    const palabras = palabrasDe([tramo(FRASE, 10, "speaker_1"), tramo("yes indeed the next question", 20, "speaker_0")])
+    expect(calzar(`${FRASE} the`, palabras)).toMatchObject({ clase: "seguro", etiqueta: "speaker_1", hasta: 19 })
+  })
+})

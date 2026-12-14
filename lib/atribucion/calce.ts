@@ -127,6 +127,19 @@ function comienzos(cita: readonly string[], palabras: readonly Palabra[], largo:
   return [...inicios]
 }
 
+/**
+ * The matched indices from the first to the last that sit next to another match. The LCS happily takes a lone
+ * «and» or «the» from the window's slack, which belongs to the neighbouring segment and maybe another speaker;
+ * it still counts for the score, but not for where the cita is or who said it.
+ */
+function nucleo(indices: readonly number[]): readonly number[] {
+  const enRacha = (n: number) => indices[n - 1] === indices[n] - 1 || indices[n + 1] === indices[n] + 1
+  const desde = indices.findIndex((_, n) => enRacha(n))
+  if (desde === -1) return indices
+  const hasta = indices.findLastIndex((_, n) => enRacha(n))
+  return indices.slice(desde, hasta + 1)
+}
+
 export function calzar(textoDeCita: string, palabras: readonly Palabra[]): Calce {
   const cita = normalizar(textoDeCita)
   if (cita.length === 0) return SIN_CALCE
@@ -144,12 +157,13 @@ export function calzar(textoDeCita: string, palabras: readonly Palabra[]): Calce
   const mejor = puntuados[0]
   const otro = puntuados.find((p) => Math.abs(p.inicio - mejor.inicio) >= largo)
   const segundoPuntaje = otro?.puntaje ?? 0
-  const primero = palabras[mejor.indices[0]]
-  const ultimo = palabras[mejor.indices[mejor.indices.length - 1]]
+  const centro = nucleo(mejor.indices)
+  const primero = palabras[centro[0]]
+  const ultimo = palabras[centro[centro.length - 1]]
   const porHablante = new Map<string | null, number>()
-  for (const i of mejor.indices) porHablante.set(palabras[i].hablante, (porHablante.get(palabras[i].hablante) ?? 0) + 1)
+  for (const i of centro) porHablante.set(palabras[i].hablante, (porHablante.get(palabras[i].hablante) ?? 0) + 1)
   const [etiqueta, cuantas] = [...porHablante].sort((a, b) => b[1] - a[1])[0]
-  const unaVoz = etiqueta !== null && cuantas / mejor.indices.length >= MAYORIA_DE_HABLANTE
+  const unaVoz = etiqueta !== null && cuantas / centro.length >= MAYORIA_DE_HABLANTE
   const redondo = (x: number) => Number(x.toFixed(3))
   const base = {
     puntaje: redondo(mejor.puntaje),
