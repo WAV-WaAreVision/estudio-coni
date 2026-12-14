@@ -129,20 +129,31 @@ describe("separarTurnos", () => {
     ])
   })
 
-  it("opens a turn at the first line with the first label when Claude did not", async () => {
+  it("opens the first line with «Hablante 1» when Claude started later with another speaker", async () => {
     respondiendo([
       { linea: 2, etiqueta: "Hablante 2" },
       { linea: 3, etiqueta: "Hablante 1" },
     ])
     const { cambios, avisos } = await pedir()
     expect(cambios).toEqual([
-      { linea: 0, etiqueta: "Hablante 2" },
+      { linea: 0, etiqueta: "Hablante 1" },
+      { linea: 2, etiqueta: "Hablante 2" },
       { linea: 3, etiqueta: "Hablante 1" },
     ])
-    expect(avisos).toEqual([
-      "Claude no abrió un turno en la primera línea: va con Hablante 2",
-      "Claude repitió el hablante que ya hablaba en la línea 2",
+    expect(avisos).toEqual(["Claude no abrió un turno en la primera línea: va con Hablante 1"])
+  })
+
+  it("moves Claude's first turn to the first line when it is already «Hablante 1»", async () => {
+    respondiendo([
+      { linea: 2, etiqueta: "Hablante 1" },
+      { linea: 3, etiqueta: "Hablante 2" },
     ])
+    const { cambios, avisos } = await pedir()
+    expect(cambios).toEqual([
+      { linea: 0, etiqueta: "Hablante 1" },
+      { linea: 3, etiqueta: "Hablante 2" },
+    ])
+    expect(avisos).toEqual(["Claude no abrió un turno en la primera línea: va con Hablante 1"])
   })
 
   it("gives the whole material to «Hablante 1» when Claude marked no change", async () => {

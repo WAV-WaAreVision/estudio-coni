@@ -87,8 +87,9 @@ export async function separarTurnos(entrada: {
       continue
     }
     if (!anterior && linea !== 0) {
-      avisos.push(`Claude no abrió un turno en la primera línea: va con ${etiqueta}`)
-      cambios.push({ linea: 0, etiqueta })
+      avisos.push(`Claude no abrió un turno en la primera línea: va con ${PRIMER_HABLANTE}`)
+      cambios.push({ linea: 0, etiqueta: PRIMER_HABLANTE })
+      if (etiqueta === PRIMER_HABLANTE) continue
     }
     if (cambios.at(-1)?.etiqueta === etiqueta) {
       avisos.push(`Claude repitió el hablante que ya hablaba en la línea ${linea}`)
