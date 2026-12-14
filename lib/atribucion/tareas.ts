@@ -294,6 +294,42 @@ async function vocesConfirmadas(
   return porMaterial
 }
 
+type VozConfirmadaEnLaBase = {
+  nombre_propuesto: string
+  nombre_de_claude: boolean
+  certeza: string
+  autor_id: string | null
+  origen_del_nombre: string | null
+}
+
+/** The voices of a material already confirmed in the base, by a list on an earlier aplicar or by Coni. */
+async function vocesYaConfirmadas(db: Db, materialId: string): Promise<Map<string, VozConfirmadaEnLaBase>> {
+  const { data, error } = await db
+    .from("voces")
+    .select("etiqueta, nombre_propuesto, nombre_de_claude, certeza, autor_id, origen_del_nombre")
+    .eq("material_id", materialId)
+    .eq("estado", "confirmada")
+  if (error) throw falloDeBase("No pude leer las voces confirmadas del material", error)
+  return new Map(data.map(({ etiqueta, ...voz }) => [etiqueta, voz]))
+}
+
+/**
+ * guardar_voces rewrites a voice from the stored proposal unless Coni confirmed it in the app, so a name confirmed by
+ * list on an earlier aplicar would fall back to «propuesta» and its claims would lose their author: it is sent as is.
+ */
+function conLoConfirmado(voz: VozPropuesta, enLaBase: VozConfirmadaEnLaBase | undefined): VozPropuesta {
+  if (!enLaBase || enLaBase.autor_id === null) return voz
+  return {
+    ...voz,
+    estado: "confirmada",
+    certeza: VozPropuestaGuardada.shape.certeza.parse(enLaBase.certeza),
+    nombrePropuesto: enLaBase.nombre_propuesto,
+    nombreDeClaude: enLaBase.nombre_de_claude,
+    autor: { id: enLaBase.autor_id },
+    origenDelNombre: VozPropuestaGuardada.shape.origenDelNombre.parse(enLaBase.origen_del_nombre),
+  }
+}
+
 /** `aplicar-atribucion`: free. Saves the voices and writes each safe match; a rerun only writes what changed. */
 export async function aplicarAtribucion(
   deps: Pick<DepsProcesar, "db" | "almacen">,
@@ -319,7 +355,10 @@ export async function aplicarAtribucion(
       continue
     }
     const delMaterial = confirmadas.get(id)
-    const propuestas = guardado.voces?.map((v) => delMaterial?.get(v.etiqueta) ?? v) ?? null
+    const yaConfirmadas = await vocesYaConfirmadas(deps.db, id)
+    const propuestas =
+      guardado.voces?.map((v) => delMaterial?.get(v.etiqueta) ?? conLoConfirmado(v, yaConfirmadas.get(v.etiqueta))) ??
+      null
     const voces = propuestas ? await guardarVoces(deps.db, id, propuestas) : null
     const decisiones = data.flatMap((f) => {
       const d = decidir(

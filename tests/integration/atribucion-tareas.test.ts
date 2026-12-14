@@ -387,6 +387,45 @@ describe("aplicarAtribucion with names confirmed by list", () => {
     expect(await autoresLlamados("Carolyn Test")).toBe(0)
   })
 
+  it("keeps a name confirmed by list on a later aplicar without the list", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    simularVideo()
+    const d = await deps(almacen)
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5, subtitulos })
+    await aplicarAtribucion(d, {
+      materiales: [id],
+      confirmar: [{ materialId: id, etiqueta: "Hablante 1", nombre: "Carolyn Test" }],
+    })
+    const tras = await estado(id)
+    expect(await aplicarAtribucion(d, { materiales: [id] })).toMatchObject({ conAutor: 0, soloMinuto: 0 })
+    expect(await voz(id, "Hablante 1")).toMatchObject({ estado: "confirmada", autor: "Carolyn Test" })
+    expect(await estado(id)).toEqual(tras)
+    await revertirAtribucion(d, { materiales: [id] })
+  })
+
+  it("keeps a voice Coni confirmed in the app on a later aplicar", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    simularVideo()
+    const d = await deps(almacen)
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5, subtitulos })
+    await aplicarAtribucion(d, { materiales: [id] })
+    const {
+      rows: [autor],
+    } = await pool.query<{ id: string }>(
+      "insert into public.autores (nombre, tipo) values ('Carolyn Test', 'persona') returning id",
+    )
+    await pool.query(
+      `update public.voces set estado = 'confirmada', autor_id = $2, confirmada_en = now()
+       where material_id = $1 and etiqueta = 'Hablante 1'`,
+      [id, autor.id],
+    )
+    expect(await aplicarAtribucion(d, { materiales: [id] })).toMatchObject({ conAutor: 1 })
+    expect(await voz(id, "Hablante 1")).toMatchObject({ estado: "confirmada", autor: "Carolyn Test" })
+    await revertirAtribucion(d, { materiales: [id] })
+  })
+
   it("gives a confirmed name the existing author with that name or alias, whatever its accents and case", async () => {
     const almacen = almacenEnMemoria()
     const { id } = await simposio(almacen)
