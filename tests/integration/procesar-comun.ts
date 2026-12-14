@@ -224,6 +224,8 @@ export interface OpcionesClaude {
   extraDeAfirmacion?: Record<string, unknown> | ((fuente: string) => Record<string, unknown>)
   /** What Claude says about each voice (change 5b-2); every speaker as a doubtful expositor when absent. */
   voces?: Record<string, unknown>[]
+  /** Where each speaker starts in the captions (change 5e); the whole material is «Hablante 1» when absent. */
+  turnos?: { linea: number; etiqueta: string }[]
 }
 
 export interface LlamadasClaude {
@@ -234,6 +236,8 @@ export interface LlamadasClaude {
   adaptaciones: string[]
   /** The request of each voice step (change 5b-2). */
   voces: string[]
+  /** The request of each turns step (change 5e). */
+  turnos: string[]
   idiomas: number
   total: number
 }
@@ -245,6 +249,7 @@ export function simularClaude(opciones: OpcionesClaude = {}): LlamadasClaude {
     visiones: [],
     adaptaciones: [],
     voces: [],
+    turnos: [],
     idiomas: 0,
     total: 0,
   }
@@ -319,6 +324,10 @@ export function simularClaude(opciones: OpcionesClaude = {}): LlamadasClaude {
             autor_existente: null,
           }))
         return HttpResponse.json(mensajeClaude({ voces }))
+      }
+      if (texto.includes("Separa a quienes hablan en estos subtítulos")) {
+        llamadas.turnos.push(texto)
+        return HttpResponse.json(mensajeClaude({ cambios: opciones.turnos ?? [{ linea: 0, etiqueta: "Hablante 1" }] }))
       }
       if (texto.includes("¿En qué idioma está este texto?")) {
         llamadas.idiomas += 1

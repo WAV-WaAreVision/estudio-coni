@@ -33,7 +33,7 @@ const minuto = (segundo: number) => {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`
 }
 
-function pedidoDeTurnos(lineas: readonly Linea[]): string {
+export function pedidoDeTurnos(lineas: readonly Linea[]): string {
   const texto = lineas.map(([segundo, , t], n) => `[${n}] ${minuto(segundo)} ${t}`).join("\n")
   return `Separa a quienes hablan en estos subtítulos.
 

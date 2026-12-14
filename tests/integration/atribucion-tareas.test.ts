@@ -1,5 +1,6 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest"
 import { aplicarAtribucion, probarAtribucion, revertirAtribucion } from "@/lib/atribucion/tareas"
+import { turnosDelMaterial } from "@/lib/atribucion/turnos"
 import { redondear } from "@/lib/ingesta/gasto-material"
 import { estimarVoces } from "@/lib/ingesta/voces"
 import type { AlmacenEnMemoria } from "@/lib/proveedores/almacen"
@@ -108,6 +109,43 @@ describe("probarAtribucion", () => {
       `El estimado (US$ ${esperado}) supera el tope de US$ 0.01. No se pagó nada.`,
     )
     expect(gemini.ventanas).toHaveLength(0)
+  })
+})
+
+describe("turnosDelMaterial", () => {
+  it("pays Claude once for the speakers' turns and reuses them on a second call with the same lines", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    const claude = simularClaude({
+      turnos: [
+        { linea: 0, etiqueta: "Hablante 1" },
+        { linea: 1, etiqueta: "Hablante 2" },
+      ],
+    })
+    const d = await deps(almacen)
+    const {
+      rows: [material],
+    } = await pool.query("select * from public.materiales where id = $1", [id])
+    const lineas: [number, number, string][] = [
+      [0, 5, "Welcome."],
+      [5, 9, "Thank you."],
+    ]
+    const primera = await turnosDelMaterial({ deps: d, material }, lineas)
+    const segunda = await turnosDelMaterial({ deps: d, material }, lineas)
+    expect(claude.turnos).toHaveLength(1)
+    expect(primera).toEqual(segunda)
+    expect(primera).toEqual({
+      limite: false,
+      partes: [
+        { texto: "Welcome.", ubicacion: { segundo: 0, hasta: 5, hablante: "Hablante 1", pista: "voz" } },
+        { texto: "Thank you.", ubicacion: { segundo: 5, hasta: 9, hablante: "Hablante 2", pista: "voz" } },
+      ],
+    })
+    expect(almacen.claves()).toContain(`materiales/${id}/atribucion/turnos.json`)
+    const gastos = await pool.query("select paso, proveedor, estado from public.gastos where clave like $1", [
+      `material:${id}:%`,
+    ])
+    expect(gastos.rows).toEqual([{ paso: "turnos", proveedor: "anthropic", estado: "confirmado" }])
   })
 })
 
