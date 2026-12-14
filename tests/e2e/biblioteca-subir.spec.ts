@@ -110,15 +110,16 @@ test("Coni uploads a PDF from the Biblioteca: it goes straight to the store and 
 
 test("a YouTube link keeps a pasted transcript with the address and starts the run", async ({ page }) => {
   const titulo = "Carga mental en video"
-  const url = "https://www.youtube.com/watch?v=abc123"
+  const url = "https://www.youtube.com/watch?v=z2TSHNK8fY8"
+  const transcripcion = "0:00\nHoy hablamos\n0:04\nde la carga mental."
   await page.goto("/biblioteca/subir")
   await page.getByLabel("Pega un enlace o elige un archivo").fill(url)
   await expect(page.getByText("Tipo: Video de YouTube")).toBeVisible()
-  await expect(page.getByText(/Si el video es privado o no se puede leer, pega la transcripción\./)).toBeVisible()
+  await expect(page.getByText(/Cópiala con las marcas de tiempo \(0:00\)/)).toBeVisible()
   await expect(page.getByText(/Mostrar transcripción/)).toBeVisible()
   await completar(page, titulo, "Referente")
 
-  await page.getByLabel("Transcripción del video").fill("Hoy hablamos de la carga mental.")
+  await page.getByLabel("Transcripción del video").fill(transcripcion)
   await subir(page)
 
   await expect(page).toHaveURL(/\/biblioteca\?subido=1$/)
@@ -126,7 +127,7 @@ test("a YouTube link keeps a pasted transcript with the address and starts the r
   expect(material).toMatchObject({
     tipo: "link",
     origen_url: url,
-    texto_pegado: "Hoy hablamos de la carga mental.",
+    texto_pegado: transcripcion,
     archivo_clave: null,
   })
   expect(disparosDeMateriales()).toEqual([
@@ -134,7 +135,7 @@ test("a YouTube link keeps a pasted transcript with the address and starts the r
   ])
 })
 
-test("a YouTube link goes without a transcript, for Gemini to watch (5c)", async ({ page }) => {
+test("a YouTube link without its transcript is refused before uploading (#166)", async ({ page }) => {
   const titulo = "Carga mental sin transcripción"
   const url = "https://youtu.be/z2TSHNK8fY8"
   await page.goto("/biblioteca/subir")
@@ -144,12 +145,9 @@ test("a YouTube link goes without a transcript, for Gemini to watch (5c)", async
 
   await subir(page)
 
-  await expect(page).toHaveURL(/\/biblioteca\?subido=1$/)
-  const material = await unicoCon(titulo)
-  expect(material).toMatchObject({ tipo: "link", origen_url: url, texto_pegado: null, archivo_clave: null })
-  expect(disparosDeMateriales()).toEqual([
-    { tarea: "procesar-material", materialId: material.id, clave: `procesar-material:${material.id}` },
-  ])
+  await expect(alerta(page, "Falta la transcripción del video.")).toBeVisible()
+  await expect(page).toHaveURL(/\/biblioteca\/subir$/)
+  expect(disparosDeMateriales()).toEqual([])
 })
 
 test("three images keep the order she gives them, in the database and in the store", async ({ page }) => {

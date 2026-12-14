@@ -131,12 +131,15 @@ describe("crearMaterial", () => {
     })
   })
 
-  it("stores a YouTube link with its pasted transcript, and without one for Gemini (5c)", async () => {
+  it("stores a YouTube link with its pasted transcript, and refuses one without it (#166)", async () => {
     const youtube = "https://www.youtube.com/watch?v=z2TSHNK8fY8"
-    const creado = await crearOk(coni, { tipo: "link", url: youtube, textoPegado: "Hola a todos", archivos: [] })
-    expect(await fila(creado.materialId)).toMatchObject({ origen_url: youtube, texto_pegado: "Hola a todos" })
-    const sinTranscripcion = await crearOk(coni, { tipo: "link", url: youtube, archivos: [] })
-    expect(await fila(sinTranscripcion.materialId)).toMatchObject({ origen_url: youtube, texto_pegado: null })
+    const transcripcion = "0:00\nHola\n0:05\na todos"
+    const creado = await crearOk(coni, { tipo: "link", url: youtube, textoPegado: transcripcion, archivos: [] })
+    expect(await fila(creado.materialId)).toMatchObject({ origen_url: youtube, texto_pegado: transcripcion })
+    expect(await crearMaterial(deps(coni), { ...base(), tipo: "link", url: youtube, archivos: [] })).toEqual({
+      ok: false,
+      error: "Falta la transcripción del video.",
+    })
   })
 
   it("stores a post as its pasted text, with an optional video", async () => {
