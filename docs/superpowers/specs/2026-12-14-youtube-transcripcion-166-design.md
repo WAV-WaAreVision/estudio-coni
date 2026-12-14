@@ -33,6 +33,10 @@ format. The plan tests the real pasted transcripts of the 6 materials.
 ### 1. Upload form (`lib/dominio/biblioteca/subir.ts`, `formulario-de-subida.tsx`, `youtube.ts`)
 
 - A `link` to YouTube requires `textoPegado`: «Falta la transcripción del video.» (schema, so client and server agree).
+- **The transcript must carry its clocks** (Federico, 2026-12-14): at least two timed lines, read with the same parser
+  the processing uses. Otherwise: «Copia la transcripción con las marcas de tiempo (0:00) para que cada idea quede con
+  su minuto y su orador.» Reason: 5 of the 6 transcripts pasted in prod have no clocks, and without clocks there is
+  neither minute nor speaker.
 - A YouTube link must carry a video id (today only when there is no transcript): «No reconozco ese enlace de YouTube.»
   The id is what reads the description.
 - `PASOS_DE_YOUTUBE` becomes: «Abre el video, toca «…más» y luego «Mostrar transcripción», cópiala y pégala aquí.»
@@ -48,8 +52,8 @@ format. The plan tests the real pasted transcripts of the 6 materials.
      a warning in the log: the speakers are then named only from what was said, as 5e did.
   2. **Lines.** The pasted transcript becomes caption lines `[segundo, hasta, texto]` with the subtitle parser that
      `partesDeTranscripcionDeYoutube` already uses (`hasta` = next line's second; the last line's own second). Text
-     before the first clock stays a part without minute and without speaker. A transcript without clocks keeps
-     today's single part: no lines, no turns, no voices.
+     before the first clock stays a part without minute and without speaker. A transcript without clocks (only one
+     uploaded before this change could have one) keeps today's single part: no lines, no turns, no voices.
   3. **Turns.** `turnosDelMaterial` (5e: Claude `separarTurnos`, paid through `pagar`, kept in
      `materiales/<id>/atribucion/turnos.json` with its fingerprint) on those lines. One speaker only (Claude marks no
      change) means no voices, as today.
@@ -59,8 +63,8 @@ format. The plan tests the real pasted transcripts of the 6 materials.
   5. **Extraction** = `{ titulo, partes, descripcion }`. `titulo` is the video's title (today null on this path).
      `descripcion` is a new optional field of `Extraccion` (title, channel, description text), stored with the
      original parts so a retry does not ask YouTube again; extractions stored before this change lack it.
-- The cost estimate written right after the extraction (`anotarEstimado`) adds the turns step (`estimarTurnos`) for a
-  YouTube transcript with clocks. The turns step is paid inside the extraction, before that estimate, like Scribe.
+- The turns step is paid inside the extraction, like Scribe; the estimate written after the extraction
+  (`anotarEstimado`) stays what the rest costs, and already counts the voices step for two or more speakers.
 
 ### 3. Voices (`lib/ingesta/voces.ts`, `lib/proveedores/anthropic/voces.ts`)
 
@@ -82,11 +86,17 @@ format. The plan tests the real pasted transcripts of the 6 materials.
 
 ### 4. Gemini removed
 
-Delete `lib/proveedores/gemini.ts`, `lib/ingesta/gemini.ts`, `extraerConGemini`, `estimarAntesDeGemini`,
-`SEGUNDOS_MAXIMOS_DE_VIDEO` / `MOTIVO_VIDEO_LARGO`, the Gemini provider check in `lib/proveedores/chequeos.ts`, its
-class in `lib/produccion/reintentos.ts`, `llaveGemini` in the deps, and their tests. `GEMINI_API_KEY` is then unused in
-Trigger and Vercel: Federico removes it when he wants. The `pistas` plumbing (`PistaDeHablante`, «pantalla») stays:
-transcriptions stored by 5c in staging still read, and video files (Scribe) are untouched.
+The transcription goes: `lib/ingesta/gemini.ts`, `lib/ingesta/gemini-tramos.ts`, `extraerConGemini`,
+`estimarAntesDeGemini`, `SEGUNDOS_MAXIMOS_DE_VIDEO` / `MOTIVO_VIDEO_LARGO`, `leerVideo` and its Gemini-only reasons,
+everything in `lib/proveedores/gemini.ts` except `probarGemini`, the Gemini class in `lib/produccion/reintentos.ts`, the
+`RechazoDeVideoDeGemini` notice in `procesarMaterial`, `llaveGemini` in `DepsProcesar`, and their tests.
+
+What stays, dormant (found while planning: «google» is a provider across spend, pauses and budget, with database
+checks and staging spend rows): the provider «google» in `gastos`, pauses, the budget screen and the provider check
+(`probarGemini`, read only when a «google» pause exists, which nothing opens any more), `minutos_faltantes` (null for
+every new material), and the `pistas` plumbing (`PistaDeHablante`, «pantalla»), so 5c transcriptions stored in staging
+still read. Removing the provider entirely is a later cleanup with its own migration; `GEMINI_API_KEY` stays until
+then.
 
 ### What does not change
 
@@ -109,8 +119,10 @@ Audio and video files (Scribe). Other links. 5e's manual tasks.
   configuration failure → goes on, names only from speech; no transcript → not processable, no `gastos` row; Gemini
   never imported (the module is gone).
 - `test:db`: the new `origen_del_nombre` value through `guardar_voces`.
-- Real data, before prod: reprocess copies of the 6 symposium materials in staging from their real pasted transcripts
-  (copied from prod `texto_pegado`), and score against the 189 prod authors with the probe's metric. Pass: at least
+- Real data, before prod: 5 of the 6 prod transcripts have no clocks, so the check builds each video's transcript in
+  the desktop «Mostrar transcripción» format (`0:000 segundos…`, as the Opening's real paste) from the committed
+  captions, creates the 6 materials in staging with it, processes them and scores against the 189 prod authors with
+  the probe's metric. Pass: at least
   185/189 right, no voice confirmed with a wrong person, no degree in a name.
 
 ## Rollout
