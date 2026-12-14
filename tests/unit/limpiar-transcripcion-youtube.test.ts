@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import {
+  estrofasDeLineas,
   limpiarTranscripcionDeYoutube,
+  lineasDeTranscripcionDeYoutube,
   partesDeTranscripcionDeYoutube,
 } from "@/lib/ingesta/limpiar-transcripcion-youtube"
 
@@ -173,5 +175,62 @@ describe("partesDeTranscripcionDeYoutube", () => {
 
   it("returns nothing when only noise remains", () => {
     expect(partesDeTranscripcionDeYoutube("0:000 segundos[music]\n\n")).toEqual([])
+  })
+})
+
+describe("lineasDeTranscripcionDeYoutube", () => {
+  it("reads the desktop format, each line ending where the next starts", () => {
+    const texto = "0:000 segundosSo, good morning.\n0:1212 segundosLove the enthusiasm.\n0:2020 segundosThanks."
+    expect(lineasDeTranscripcionDeYoutube(texto)).toEqual({
+      inicio: "",
+      lineas: [
+        [0, 12, "So, good morning."],
+        [12, 20, "Love the enthusiasm."],
+        [20, 20, "Thanks."],
+      ],
+    })
+  })
+
+  it("keeps text before the first clock apart and drops empty subtitles", () => {
+    const texto = "Intro sin reloj\n0:05\nHola\n0:09\n[Música]\n0:12\nChao"
+    expect(lineasDeTranscripcionDeYoutube(texto)).toEqual({
+      inicio: "Intro sin reloj",
+      lineas: [
+        [5, 12, "Hola"],
+        [12, 12, "Chao"],
+      ],
+    })
+  })
+
+  it("gives no lines for a transcript without clocks", () => {
+    expect(lineasDeTranscripcionDeYoutube("Texto corrido\nsin marcas").lineas).toEqual([])
+  })
+})
+
+describe("estrofasDeLineas", () => {
+  const lineas: [number, number, string][] = [
+    [0, 4, "Welcome everyone"],
+    [4, 8, "to the panel."],
+    [8, 12, "Thank you, I study"],
+    [12, 16, "depression."],
+  ]
+
+  it("groups lines into stanzas that close at a sentence end", () => {
+    expect(estrofasDeLineas(lineas)).toEqual([
+      { texto: "Welcome everyone to the panel.", ubicacion: { segundo: 0, hasta: 8, pista: "voz" } },
+      { texto: "Thank you, I study depression.", ubicacion: { segundo: 8, pista: "voz" } },
+    ])
+  })
+
+  it("also closes a stanza where the speaker changes, and each stanza carries its speaker", () => {
+    const hablantes = ["Hablante 1", "Hablante 1", "Hablante 2", "Hablante 2"]
+    const sinPunto: [number, number, string][] = lineas.map(([s, h, t]) => [s, h, t.replace(".", "")])
+    expect(estrofasDeLineas(sinPunto, hablantes)).toEqual([
+      {
+        texto: "Welcome everyone to the panel",
+        ubicacion: { segundo: 0, hasta: 8, hablante: "Hablante 1", pista: "voz" },
+      },
+      { texto: "Thank you, I study depression", ubicacion: { segundo: 8, hablante: "Hablante 2", pista: "voz" } },
+    ])
   })
 })

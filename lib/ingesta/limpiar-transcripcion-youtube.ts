@@ -1,3 +1,4 @@
+import type { Linea } from "@/lib/atribucion/json3"
 import { finDeOracion } from "@/lib/dominio/oraciones"
 import type { Parte } from "@/lib/ingesta/partes"
 
@@ -85,40 +86,57 @@ function subtitulos(texto: string): { antesDelPrimerReloj: string[]; lista: Subt
 }
 
 /**
+ * The caption lines of a transcript copied from YouTube's "Mostrar transcripción" (issue #166): one per clock, cleaned,
+ * ending at the next line's clock (the last at its own). Empty subtitles (only a sound label) are dropped. The text
+ * before the first clock comes apart: it has no minute.
+ */
+export function lineasDeTranscripcionDeYoutube(texto: string): { inicio: string; lineas: Linea[] } {
+  const { antesDelPrimerReloj, lista } = subtitulos(texto)
+  const dichos = lista.map((s) => ({ segundo: s.segundo, texto: limpio(s.lineas) })).filter((d) => d.texto !== "")
+  const lineas = dichos.map((d, i): Linea => [d.segundo, dichos[i + 1]?.segundo ?? d.segundo, d.texto])
+  return { inicio: limpio(antesDelPrimerReloj), lineas }
+}
+
+/**
+ * Stanzas like Scribe's segments: one closes at a sentence end, before a clock 30 seconds or more after its first,
+ * and (with speakers) where the speaker changes; it ends at the next stanza's clock. Each stanza carries its speaker.
+ */
+export function estrofasDeLineas(lineas: readonly Linea[], hablantes?: readonly (string | null)[]): Parte[] {
+  const estrofas: { segundo: number; texto: string; hablante: string | null }[] = []
+  let abierta: { segundo: number; dichos: string[]; hablante: string | null } | null = null
+  const cerrar = () => {
+    if (abierta)
+      estrofas.push({ segundo: abierta.segundo, texto: abierta.dichos.join(" "), hablante: abierta.hablante })
+    abierta = null
+  }
+  lineas.forEach(([segundo, , dicho], i) => {
+    const hablante = hablantes?.[i] ?? null
+    if (abierta !== null && (segundo - abierta.segundo >= ESTROFA_MAXIMA_SEGUNDOS || hablante !== abierta.hablante))
+      cerrar()
+    if (abierta === null) abierta = { segundo, dichos: [], hablante }
+    abierta.dichos.push(dicho)
+    if (finDeOracion(ultimaPalabra(dicho))) cerrar()
+  })
+  cerrar()
+  return estrofas.map((estrofa, i): Parte => {
+    const siguiente = estrofas[i + 1]?.segundo
+    const hasta = siguiente !== undefined && siguiente > estrofa.segundo ? { hasta: siguiente } : {}
+    const quien = estrofa.hablante === null ? {} : { hablante: estrofa.hablante }
+    return { texto: estrofa.texto, ubicacion: { segundo: estrofa.segundo, ...hasta, ...quien, pista: "voz" } }
+  })
+}
+
+/**
  * The parts of a transcript copied from YouTube's "Mostrar transcripción", so every claim keeps its minute (change
- * 5a). Subtitle lines are grouped into stanzas like Scribe's segments: a stanza closes at a sentence end, or before a
- * clock 30 seconds or more after its first; it ends at the next stanza's clock. Text before the first clock is a part
- * without minute; without any clock it is the cleaned text as one part, exactly as before.
+ * 5a): the stanzas of its lines. Text before the first clock is a part without minute; without any clock it is the
+ * cleaned text as one part, exactly as before.
  */
 export function partesDeTranscripcionDeYoutube(texto: string): Parte[] {
-  const { antesDelPrimerReloj, lista } = subtitulos(texto)
-  if (lista.length === 0) {
+  const { inicio, lineas } = lineasDeTranscripcionDeYoutube(texto)
+  if (lineas.length === 0) {
     const todo = limpiarTranscripcionDeYoutube(texto)
     return todo === "" ? [] : [{ texto: todo, ubicacion: { pagina: null } }]
   }
-  const estrofas: { segundo: number; texto: string }[] = []
-  let abierta: { segundo: number; dichos: string[] } | null = null
-  const cerrar = () => {
-    if (abierta) estrofas.push({ segundo: abierta.segundo, texto: abierta.dichos.join(" ") })
-    abierta = null
-  }
-  for (const subtitulo of lista) {
-    const dicho = limpio(subtitulo.lineas)
-    if (dicho === "") continue
-    if (abierta !== null && subtitulo.segundo - abierta.segundo >= ESTROFA_MAXIMA_SEGUNDOS) cerrar()
-    if (abierta === null) abierta = { segundo: subtitulo.segundo, dichos: [] }
-    abierta.dichos.push(dicho)
-    if (finDeOracion(ultimaPalabra(dicho))) cerrar()
-  }
-  cerrar()
-  const inicio = limpio(antesDelPrimerReloj)
   const sinMinuto: Parte[] = inicio === "" ? [] : [{ texto: inicio, ubicacion: { pagina: null } }]
-  return [
-    ...sinMinuto,
-    ...estrofas.map((estrofa, i): Parte => {
-      const siguiente = estrofas[i + 1]?.segundo
-      const hasta = siguiente !== undefined && siguiente > estrofa.segundo ? { hasta: siguiente } : {}
-      return { texto: estrofa.texto, ubicacion: { segundo: estrofa.segundo, ...hasta, pista: "voz" } }
-    }),
-  ]
+  return [...sinMinuto, ...estrofasDeLineas(lineas)]
 }
