@@ -31,6 +31,24 @@ describe("normalizar", () => {
   it("drops uh-huh written with a hyphen", () => {
     expect(normalizar("uh-huh right")).toEqual(["right"])
   })
+
+  it("splits words joined by hyphens, dashes or slashes, as auto-captions write them apart", () => {
+    expect(normalizar("self-harm and well\u2010being \u2013 risk\u2014now and/or")).toEqual([
+      "self",
+      "harm",
+      "and",
+      "well",
+      "being",
+      "risk",
+      "now",
+      "and",
+      "or",
+    ])
+  })
+
+  it("drops uh-huh and mm-hmm however they are written", () => {
+    expect(normalizar("Uh-huh, uh huh, mm-hmm, mhm right")).toEqual(["right"])
+  })
 })
 
 describe("palabrasDe", () => {

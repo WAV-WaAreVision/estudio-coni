@@ -1,7 +1,11 @@
 import type { Parte } from "@/lib/ingesta/partes"
 
 /** Fillers the auto-caption keeps and Gemini drops (or the other way round): they never count for a match. */
-const MULETILLAS = new Set(["uh", "um", "uhhuh", "mm", "er", "ah"])
+const MULETILLAS = new Set(["uh", "um", "uhhuh", "mm", "mmhmm", "mhm", "er", "ah"])
+/** Two-word fillers, glued into one so they are dropped whole whether written with a hyphen or a space. */
+const MULETILLAS_DOBLES = /\b(uh|mm)[\s\-\u2010\u2013\u2014]+(huh|hmm)\b/gu
+/** Auto-captions have no hyphens: «self-harm» must stay two words, not become «selfharm». */
+const SEPARADORES = /[-\u2010\u2013\u2014/]/gu
 
 export interface Palabra {
   palabra: string
@@ -27,6 +31,8 @@ export function normalizar(texto: string): string[] {
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
     .toLowerCase()
+    .replace(MULETILLAS_DOBLES, "$1$2")
+    .replace(SEPARADORES, " ")
     .replace(/[^\p{L}\p{N}\s]/gu, "")
     .split(/\s+/)
     .filter((p) => p !== "" && !MULETILLAS.has(p))
