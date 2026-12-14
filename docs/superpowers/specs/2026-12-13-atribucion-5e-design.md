@@ -71,8 +71,11 @@ Input of all three: the list of material ids (the 6, fixed in a constant, overri
 1. **`probar-atribucion`** (paid). Per material: Gemini transcription and Claude's voice proposal, reusing 5c's paid
    steps and their storage files; voices are **proposed, not saved** (`guardar_voces` waits for `aplicar`). Then
    matches every claim and writes one row per claim to `atribuciones` (below) with `aplicada_en` null. Returns the
-   report: per-person summary (voice, name, origin, confirmed or not, claims by class), the 189 rows, 20 random safe
-   rows with their YouTube minute link, and real cost. Writes nothing in `afirmaciones`, `voces` or `autores`.
+   report, per material: per-person summary (voice, name, origin, confirmed or not, claims by class); every doubtful
+   and unmatched claim (id, class, score, quote cut at 200 characters, minute link when placed); 20 safe samples
+   chosen by a hash of the claim id (a rerun shows the same ones), each with quote, speaker, proposed person, voice
+   state and YouTube minute link; and real cost. The full rows stay in `atribuciones`. Writes nothing in
+   `afirmaciones`, `voces` or `autores`.
    Refuses to start if the estimate is above an input `tope_usd` (default 5).
 2. **`aplicar-atribucion`** (free). Saves each material's voices (`guardar_voces`, which creates the named authors as
    5c does), then applies the table above in one transaction per material, storing the claim's previous `voz_id`,

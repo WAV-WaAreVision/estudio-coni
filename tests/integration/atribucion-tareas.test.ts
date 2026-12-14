@@ -76,7 +76,7 @@ describe("probarAtribucion", () => {
     simularVideo()
     const antes = await estado(id)
     const informe = await probarAtribucion(await deps(almacen, LLAVES), { materiales: [id], topeUsd: 5 })
-    expect(informe.materiales[0]).toMatchObject({ materialId: id, afirmaciones: 3 })
+    expect(informe.materiales[0]).toMatchObject({ materialId: id, afirmaciones: 3, noSeguras: [] })
     const filas = await pool.query("select clase from public.atribuciones where material_id = $1", [id])
     expect(filas.rows.map((r) => r.clase)).toEqual(["seguro", "seguro", "seguro"])
     expect(await estado(id)).toEqual(antes)

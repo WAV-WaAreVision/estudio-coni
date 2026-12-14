@@ -100,3 +100,35 @@ export function muestras(
       ]
     })
 }
+
+export interface NoSegura {
+  afirmacionId: string
+  clase: Exclude<Clase, "seguro">
+  puntaje: number
+  cita: string
+  enlace: string | null
+}
+
+/** Every claim aplicar leaves as it is: doubtful first, best score first, so the near misses lead. */
+export function noSeguras(filas: readonly FilaDelInforme[], url: string): NoSegura[] {
+  return filas
+    .flatMap((f) =>
+      f.clase === "seguro"
+        ? []
+        : [
+            {
+              afirmacionId: f.afirmacionId,
+              clase: f.clase,
+              puntaje: f.puntaje,
+              cita: extracto(f.cita),
+              enlace: f.segundo === null ? null : enlaceAlSegundo(url, f.segundo),
+            },
+          ],
+    )
+    .sort(
+      (a, b) =>
+        Number(a.clase === "sin_calce") - Number(b.clase === "sin_calce") ||
+        b.puntaje - a.puntaje ||
+        a.afirmacionId.localeCompare(b.afirmacionId),
+    )
+}

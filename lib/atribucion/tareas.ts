@@ -1,7 +1,14 @@
 import { z } from "zod"
 import { calzar, palabrasDe } from "@/lib/atribucion/calce"
 import { decidir } from "@/lib/atribucion/decidir"
-import { type LineaDeVoz, type Muestra, muestras, resumenPorVoz } from "@/lib/atribucion/informe"
+import {
+  type LineaDeVoz,
+  type Muestra,
+  muestras,
+  type NoSegura,
+  noSeguras,
+  resumenPorVoz,
+} from "@/lib/atribucion/informe"
 import { idDeVideo } from "@/lib/dominio/biblioteca/youtube"
 import { type Contexto, falloDeBase, guardarJson, leerJson, redondear } from "@/lib/ingesta/gasto-material"
 import { transcribirConGemini } from "@/lib/ingesta/gemini"
@@ -59,6 +66,8 @@ export interface InformeDeMaterial {
   afirmaciones: number
   porVoz: LineaDeVoz[]
   muestras: Muestra[]
+  /** The doubtful and unmatched claims: they keep today's author and minute. */
+  noSeguras: NoSegura[]
   costoUsd: number
 }
 
@@ -207,6 +216,7 @@ export async function probarAtribucion(
       afirmaciones: filas.length,
       porVoz: resumenPorVoz(vocesDelInforme, filas),
       muestras: muestras(filas, vocesDelInforme, material.origen_url ?? "", MUESTRAS),
+      noSeguras: noSeguras(filas, material.origen_url ?? ""),
       costoUsd,
     })
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { muestras, resumenPorVoz } from "@/lib/atribucion/informe"
+import { muestras, noSeguras, resumenPorVoz } from "@/lib/atribucion/informe"
 
 const fila = (id: string, clase: "seguro" | "dudoso" | "sin_calce", etiqueta: string | null, segundo = 10) => ({
   afirmacionId: id,
@@ -84,5 +84,33 @@ describe("muestras", () => {
     expect(m.cita.endsWith("…")).toBe(true)
     expect(larga.cita.startsWith(m.cita.slice(0, -1))).toBe(true)
     expect(m).toMatchObject({ etiqueta: "speaker_9", nombrePropuesto: null, estadoDeVoz: null })
+  })
+})
+
+describe("noSeguras", () => {
+  it("lists every doubtful and unmatched claim, doubtful first and best score first, with a minute link when placed", () => {
+    const filas = [
+      fila("a", "seguro", "speaker_1", 10),
+      { ...fila("b", "dudoso", "speaker_1", 20), puntaje: 0.6 },
+      { ...fila("c", "sin_calce", null), puntaje: 0.2, segundo: null },
+      { ...fila("d", "dudoso", "speaker_1", 40), puntaje: 0.7 },
+    ]
+    expect(noSeguras(filas, "https://youtu.be/DyoA290EGtY")).toEqual([
+      {
+        afirmacionId: "d",
+        clase: "dudoso",
+        puntaje: 0.7,
+        cita: "cita de d",
+        enlace: "https://www.youtube.com/watch?v=DyoA290EGtY&t=40s",
+      },
+      {
+        afirmacionId: "b",
+        clase: "dudoso",
+        puntaje: 0.6,
+        cita: "cita de b",
+        enlace: "https://www.youtube.com/watch?v=DyoA290EGtY&t=20s",
+      },
+      { afirmacionId: "c", clase: "sin_calce", puntaje: 0.2, cita: "cita de c", enlace: null },
+    ])
   })
 })
