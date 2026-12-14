@@ -137,6 +137,44 @@ describe("aplicarAtribucion and revertirAtribucion", () => {
     await expect(revertirAtribucion(d, { materiales: [id] })).resolves.toEqual({ revertidas: 0, voces: 0, autores: 0 })
   })
 
+  it("skips a reverted material on a later apply: no voices, no new authors, claims as before the test run", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    simularVideo()
+    const d = await deps(almacen, LLAVES)
+    const antes = await estado(id)
+    const autores = async () => (await pool.query("select count(*)::int as n from public.autores")).rows[0].n
+    const autoresAntes = await autores()
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5 })
+    await aplicarAtribucion(d, { materiales: [id] })
+    await revertirAtribucion(d, { materiales: [id] })
+    const r = await aplicarAtribucion(d, { materiales: [id] })
+    expect(r).toMatchObject({ conAutor: 0, soloMinuto: 0 })
+    expect(r.omitidos).toEqual([{ materialId: id, motivo: expect.stringMatching(/probar-atribucion/) }])
+    const voces = await pool.query("select count(*)::int as n from public.voces where material_id = $1", [id])
+    expect(voces.rows[0].n).toBe(0)
+    expect(await autores()).toBe(autoresAntes)
+    expect(await estado(id)).toEqual(antes)
+  })
+
+  it("keeps no transcription for aplicar when recording the matches fails", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    simularVideo()
+    const d = await deps(almacen, LLAVES)
+    const db = new Proxy(d.db, {
+      get(blanco, propiedad, receptor) {
+        if (propiedad !== "rpc") return Reflect.get(blanco, propiedad, receptor)
+        return (funcion: string, argumentos: unknown) =>
+          funcion === "registrar_atribucion"
+            ? Promise.resolve({ data: null, error: { message: "caída simulada" } })
+            : Reflect.apply(blanco.rpc, blanco, [funcion, argumentos])
+      },
+    })
+    await expect(probarAtribucion({ ...d, db }, { materiales: [id], topeUsd: 5 })).rejects.toThrow(/registrar/)
+    expect(almacen.claves().filter((c) => c.endsWith("/atribucion/transcripcion.json"))).toEqual([])
+  })
+
   it("leaves a signed piece's backing snapshot untouched", async () => {
     const almacen = almacenEnMemoria()
     const { id } = await simposio(almacen)

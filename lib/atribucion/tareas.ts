@@ -172,7 +172,6 @@ export async function probarAtribucion(
       informe.limite = true
       break
     }
-    await guardarJson(deps.almacen, clave(material.id), { partes: t.partes, pistas: t.pistas, voces: v.voces })
     const palabras = palabrasDe(t.partes)
     const filas = (await citas(deps.db, material.id)).map((a) => ({ afirmacionId: a.id, ...calzar(a.cita, palabras) }))
     const { error } = await deps.db.rpc("registrar_atribucion", {
@@ -188,6 +187,8 @@ export async function probarAtribucion(
       })),
     })
     if (error) throw falloDeBase("No pude registrar la atribución", error)
+    // Only after the rows exist: aplicar reads them first, so a transcription without rows never saves voices.
+    await guardarJson(deps.almacen, clave(material.id), { partes: t.partes, pistas: t.pistas, voces: v.voces })
     const costoUsd = await costoDesde(deps.db, material.id, inicio)
     informe.costoUsd = redondear(informe.costoUsd + costoUsd)
     informe.materiales.push({
@@ -214,20 +215,26 @@ export async function probarAtribucion(
 export async function aplicarAtribucion(
   deps: Pick<DepsProcesar, "db" | "almacen">,
   entrada: { materiales: readonly string[] },
-): Promise<{ conAutor: number; soloMinuto: number; omitidos: string[] }> {
-  const r = { conAutor: 0, soloMinuto: 0, omitidos: [] as string[] }
+): Promise<{ conAutor: number; soloMinuto: number; omitidos: InformeDeAtribucion["omitidos"] }> {
+  const r = { conAutor: 0, soloMinuto: 0, omitidos: [] as InformeDeAtribucion["omitidos"] }
   for (const id of entrada.materiales) {
-    const guardado = await leerJson(deps.almacen, clave(id), Guardado)
-    if (!guardado) {
-      r.omitidos.push(id)
-      continue
-    }
-    const voces = guardado.voces ? await guardarVoces(deps.db, id, guardado.voces) : null
+    // The rows first: without them (reverted, or probar stopped before recording) saving voices would leave voices
+    // and authors that revertir skips and that make probar refuse.
     const { data, error } = await deps.db
       .from("atribuciones")
       .select("afirmacion_id, clase, puntaje, segundo_puntaje, etiqueta, segundo, hasta")
       .eq("material_id", id)
     if (error) throw falloDeBase("No pude leer la atribución", error)
+    if (data.length === 0) {
+      r.omitidos.push({ materialId: id, motivo: "No tiene atribución registrada: corre probar-atribucion primero." })
+      continue
+    }
+    const guardado = await leerJson(deps.almacen, clave(id), Guardado)
+    if (!guardado) {
+      r.omitidos.push({ materialId: id, motivo: "Falta la transcripción de probar-atribucion: córrelo de nuevo." })
+      continue
+    }
+    const voces = guardado.voces ? await guardarVoces(deps.db, id, guardado.voces) : null
     const decisiones = data.flatMap((f) => {
       const d = decidir(
         {
