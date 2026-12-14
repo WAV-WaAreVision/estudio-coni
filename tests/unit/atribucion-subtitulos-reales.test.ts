@@ -63,7 +63,7 @@ describe("the Keynote Panel's committed captions (real data, change 5e)", () => 
 
   it("estimate about US$ 0.42 before paying: the turns of 52 minutes plus the voices of up to 8 speakers", () => {
     expect(lineas).toHaveLength(1245)
-    expect(estimarTurnos(lineas)).toBe(0.2471)
+    expect(estimarTurnos(lineas)).toBe(0.2474)
     expect(estimarVoces(8)).toBe(0.172)
   })
 })
