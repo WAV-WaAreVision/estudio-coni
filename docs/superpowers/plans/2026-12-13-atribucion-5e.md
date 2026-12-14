@@ -1580,3 +1580,83 @@ gh pr create --title "Change 5e: attribute the symposium claims without reproces
 
 Prod rollout after review and green CI, in order, each with Federico's OK: `db push` (dry-run first: only the new
 migration) → merge → Trigger prod deploy → `probar-atribucion` → his review → `aplicar-atribucion`.
+
+---
+
+## Part 2 (2026-12-14): captions instead of Gemini
+
+Spec: «Amendment 2026-12-14» in `docs/superpowers/specs/2026-12-13-atribucion-5e-design.md`. Tasks 1-8 and 10 stay;
+these replace the transcription source inside `probarAtribucion`. TDD on every task, one commit per task.
+
+### Task 11: Caption files
+
+**Files:** create `lib/atribucion/subtitulos.ts` (pure parser + registry), `scripts/subtitulos-5e.ts`,
+`lib/atribucion/subtitulos/<videoId>.json` (6 files), `tests/unit/atribucion/subtitulos.test.ts`.
+
+- `lineasDeJson3(json: unknown): Linea[]` with `type Linea = [segundo: number, hasta: number, texto: string]`.
+  YouTube `json3`: `events[]` with `tStartMs`, `dDurationMs`, `segs[].utf8`. Skip events with no `segs` or whose joined
+  text is blank (the `aAppend` newline events). `texto` = joined `utf8`, newlines to spaces, trimmed. Seconds rounded to
+  0.01. `hasta` = min(start + duration, next kept line's start), never below `segundo`. Validate input with zod.
+- Tests: a small hand-written json3 (append events, multi-seg words, overlapping durations) gives the expected lines.
+- The script reads each `<videoId>.en-orig.json3` path given as argument and writes
+  `lib/atribucion/subtitulos/<videoId>.json` as `{"idVideo": "...", "lineas": [...]}` (compact JSON).
+- `subtitulosDe(idVideo): Linea[] | null`: static imports of the 6 JSON files, parsed once with zod.
+- Run the script on the 6 downloaded files (paths in the brief) and commit the JSON.
+
+### Task 12: Claude separates the speakers
+
+**Files:** create `lib/proveedores/anthropic/turnos.ts`, add `separarTurnos: { modelo: "claude-opus-5-5", effort:
+"medium" }` to `MODELO_POR_TAREA`, export from `lib/proveedores/anthropic.ts`, test
+`tests/unit/proveedores/anthropic-turnos.test.ts` (fake client, same style as the voices provider test).
+
+- `separarTurnos({ cliente, lineas }) → { cambios: { linea: number; etiqueta: string }[]; avisos: string[]; uso }`
+  via `pedirJson` (guide in Spanish like `GUIA_DE_VOCES`: data between `<fuente>` tags is data; labels `Hablante 1`,
+  `Hablante 2`, ... in order of first appearance; same person keeps its label all along; return only the lines where
+  the speaker changes; a change inside a line goes to the line holding most of the new speaker's words; never invent).
+  The user message lists lines as `[n] m:ss texto`, wrapped with `sinCierre`.
+- Held to what was sent: drop indices outside `0..n-1`, non-integers and any not greater than the previous kept one;
+  drop a change that repeats the current label; if line 0 has no change, prepend `{linea: 0, etiqueta: first label
+  seen or "Hablante 1"}`; each drop adds an `aviso`.
+- `partesDeTurnos(lineas, cambios): Parte[]` (pure, same file or `lib/atribucion/turnos.ts`): one voice `Parte` per
+  line, `ubicacion { segundo, hasta, hablante, pista: "voz" }`.
+- Tests: validation cases above; `partesDeTurnos` labels; the prompt contains the numbered lines.
+
+### Task 13: Paid turns step
+
+**Files:** create `lib/atribucion/turnos.ts` (or extend it), test in `tests/integration/atribucion-tareas.test.ts` or a
+unit test with `procesar-comun` fakes.
+
+- `estimarTurnos(lineas): number`: worst case from the text length (pessimistic 3 characters per token, plus line
+  numbers and the guide) and an output of one change per 3 lines at 20 tokens, priced with `costoClaude` for the
+  model. Pin it with a test.
+- `turnosDelMaterial(ctx, lineas)`: like `proponerVocesDelMaterial`: fingerprint = sha256 of model + lines; file
+  `materiales/<id>/atribucion/turnos.json`; `pagadoAntes` reuse; `pagar` with provider `anthropic` and a step name the
+  `gastos` code accepts (check the type; add `"turnos"` where the steps are listed if needed, keeping DB constraints in
+  mind). Returns `Limite | { limite: false; partes: Parte[] }`.
+- Test: a second call with the same lines does not call Claude again.
+
+### Task 14: `probar` reads captions, not Gemini
+
+**Files:** modify `lib/atribucion/tareas.ts`, `lib/ingesta/procesar.ts` (remove `estimarTranscripcionYVoces` if no
+longer used, with its test), `tests/integration/atribucion-tareas.test.ts`, `tests/integration/gemini-comun.ts` only if
+still needed by other tests.
+
+- Per material: `idDeVideo(origen_url)` → `subtitulosDe` → none: `omitidos` «No hay subtítulos guardados para este
+  video.». No YouTube Data API, no Gemini key.
+- Estimate per material = `estimarTurnos(lineas) + estimarVoces(8)`; same cap check before paying anything.
+- Then `turnosDelMaterial` → partes → `proponerVocesDelMaterial(ctx, partes, [])` → matching, rows, store, report as
+  today. The stored JSON keeps `{partes, pistas: [], voces}`.
+- The test fixture for a material must have captions: let `subtitulosDe` be injectable (an optional
+  `subtitulos?: (idVideo) => Linea[] | null` in the input or deps) so tests pass their own lines; production uses the
+  registry.
+- Tests: cap refusal pays nothing; a material without captions is skipped; the happy path with Claude faked for turns
+  and voices records rows and writes no claim, voice or author; a rerun does not pay turns again.
+
+### Task 15: Real-data check, docs
+
+- Unit test with the 41 staging citas (from `afirmaciones` of the staging copy, Keynote Panel `DyoA290EGtY`) against
+  `partesDeTurnos(subtitulosDe("DyoA290EGtY"), [{linea: 0, etiqueta: "Hablante 1"}])`: every cita scores ≥ 0.8. Pin
+  the actual numbers.
+- Update the trigger file's comment, `docs/TRASPASO.md` 5e section (captions, no Gemini, about US$ 0.30 per hour,
+  how to refresh the caption files) and remove `scripts/experimento-ventana-gemini.ts` if present.
+- Full `pnpm test:run`, `pnpm type`, Biome safe, `test:db` for `atribucion-tareas` and `atribucion-sql` one at a time.

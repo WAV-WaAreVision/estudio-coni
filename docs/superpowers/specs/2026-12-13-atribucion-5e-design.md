@@ -127,3 +127,51 @@ author, pasted transcript and event; `confirmar_voz` and `reprocesar_material`.
 - **A video over 4 h** is rejected by 5c; `probar` reports it and that material keeps today's author.
 - **Claims from the opening/closing remarks with one speaker** get no voices (`tieneVoces` false): they keep the
   account author and only gain the minute.
+
+## Amendment 2026-12-14: YouTube captions instead of Gemini
+
+Approved by Federico on 2026-12-14 («Si, rediseña 5e con subtítulos y abre el issue»).
+
+### Why
+
+The staging round trip matched 27 of 41 claims, and 14 found no place. Gemini **condenses** the speech: about 100 words
+per minute against roughly 145 in the real talk, in an even grid of ~30 s segments, with timestamps that drift minutes
+between overlapping windows. A 5-minute window gave the same 103 words per minute, so window length is not the cause
+(issue #166). YouTube's automatic captions of the same video have 8,089 words against Gemini's 5,321, and **all 41
+citas are in them**. That is expected: Coni pasted YouTube's transcript, so the citas *are* caption text.
+
+### What changes
+
+- **Text and minute come from the captions.** The English automatic captions (`en-orig`) of the 6 videos are fetched
+  once from Federico's machine with `yt-dlp` (YouTube rate-limits and often blocks datacenter IPs, so Trigger does not
+  fetch them). `scripts/subtitulos-5e.ts` turns each `json3` file into a compact file committed under
+  `lib/atribucion/subtitulos/<videoId>.json`: one line per caption event, `[segundo, hasta, texto]`. About 300 KB for
+  the 6 videos. The task finds a material's captions by the video id of its `origen_url`, so the staging copy uses the
+  same file as prod.
+- **Speakers come from Claude reading the captions.** The captions have no speakers. A new paid request,
+  `separarTurnos` (Opus 5.5, effort medium), reads the numbered caption lines with their minute and returns the lines
+  where a new speaker starts, with a stable label per person (`Hablante 1`, `Hablante 2`, ...). The answer is held to
+  what was sent: lines out of range or out of order are dropped, and the first line always opens a turn. Each caption
+  line becomes a voice `Parte` with its speaker. It is paid through `pagar` / `pagadoAntes` with a fingerprint, stored
+  at `materiales/<id>/atribucion/turnos.json`, so a rerun does not pay again.
+- **Voices as before.** Those parts go to the existing `proponerVocesDelMaterial` (5b-2's Claude request), with no
+  Gemini hints. Without on-screen names, a name is «dicho» only when it was spoken (introductions), which is how
+  panels work; a voice with no spoken name stays `propuesta` and its claims keep today's author.
+- **Gemini and the YouTube Data API leave the flow.** `probar` needs neither key. A material without a captions file
+  is skipped with a reason, and keeps today's author.
+- **Estimate:** the turns request from the captions' length plus the voices request for up to 8 speakers. About
+  US$ 0.30 per hour of video, against US$ 1.64 with Gemini.
+
+### What stays
+
+Matching (`calce.ts`), the apply table (`decidir.ts`), the base (`atribuciones` and its three functions), the report,
+`aplicar` and `revertir`. The matching rules were written for the auto-caption already (fillers, stutters, hyphens).
+
+### New risk
+
+- **Claude splits or merges speakers from text alone.** A panel's turns are marked by the host's hand-offs, which the
+  captions keep; a speaker change inside one caption line goes to that line's majority. The per-person summary and
+  Federico's samples show a bad split before `aplicar`, and a claim whose words fall across two speakers is `dudoso`,
+  never applied.
+- **Captions are a snapshot.** If the owner edits or removes a video's captions, the committed file still holds what
+  the citas were taken from, which is what the match needs.
