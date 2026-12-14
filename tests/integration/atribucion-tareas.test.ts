@@ -1,12 +1,12 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest"
+import type { Linea } from "@/lib/atribucion/json3"
 import { aplicarAtribucion, probarAtribucion, revertirAtribucion } from "@/lib/atribucion/tareas"
-import { turnosDelMaterial } from "@/lib/atribucion/turnos"
+import { estimarTurnos, turnosDelMaterial } from "@/lib/atribucion/turnos"
 import { redondear } from "@/lib/ingesta/gasto-material"
 import { estimarVoces } from "@/lib/ingesta/voces"
 import type { AlmacenEnMemoria } from "@/lib/proveedores/almacen"
-import { estimarGemini } from "@/lib/proveedores/gemini"
 import { pool } from "./db"
-import { ENLACE, LLAVES, simularGemini, simularYoutube, turnos, type Ventana } from "./gemini-comun"
+import { ENLACE, ID } from "./gemini-comun"
 import { almacenEnMemoria, crearMaterial, deps, limpiar, simularClaude } from "./procesar-comun"
 
 afterEach(async () => {
@@ -20,9 +20,25 @@ const unicas = (inicio: number) =>
   ["alfa", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa"]
     .map((w) => `${w}${inicio}`)
     .join(" ")
-const conTextoUnico = (v: Ventana) => turnos(v).map((s) => ({ ...s, texto: `${unicas(s.inicio)}.` }))
 
-/** Hablante 2 (on screen as Marlynn Wei) is named and sure; Hablante 1 is the unnamed moderator. */
+/** The video's captions: one line every 30 s, each with its own words; the host introduces Marlynn Wei at second 0. */
+const LINEAS: Linea[] = [0, 30, 60, 90, 120].map((inicio) => [
+  inicio,
+  inicio + 30,
+  inicio === 0 ? `${unicas(0)}. Please welcome Marlynn Wei.` : `${unicas(inicio)}.`,
+])
+const subtitulos = (idVideo: string) => (idVideo === ID ? LINEAS : null)
+
+/** Hablante 1 hosts and opens every other line; Hablante 2 speaks at 30 s and 90 s. */
+const TURNOS = [
+  { linea: 0, etiqueta: "Hablante 1" },
+  { linea: 1, etiqueta: "Hablante 2" },
+  { linea: 2, etiqueta: "Hablante 1" },
+  { linea: 3, etiqueta: "Hablante 2" },
+  { linea: 4, etiqueta: "Hablante 1" },
+]
+
+/** Hablante 2 is introduced by name, so it is sure; Hablante 1 is the unnamed moderator. */
 const VOCES = [
   {
     etiqueta: "Hablante 1",
@@ -37,8 +53,8 @@ const VOCES = [
     etiqueta: "Hablante 2",
     rol: "expositor",
     nombre: "Marlynn Wei",
-    frase: null,
-    frase_segundo: null,
+    frase: "Please welcome Marlynn Wei.",
+    frase_segundo: 0,
     certeza: "alta",
     autor_existente: null,
   },
@@ -68,47 +84,66 @@ const estado = (id: string) =>
     ])
     .then((r) => r.rows)
 
-function simularVideo() {
-  simularYoutube({ segundos: 2340 })
-  return { gemini: simularGemini(conTextoUnico), claude: simularClaude({ voces: VOCES }) }
-}
+const simularVideo = () => simularClaude({ turnos: TURNOS, voces: VOCES })
 
 describe("probarAtribucion", () => {
-  it("pays Gemini and Claude, records one row per claim and writes no claim, voice nor author", async () => {
+  it("pays the turns and the voices, records one row per claim and writes no claim, voice nor author", async () => {
     const almacen = almacenEnMemoria()
     const { id } = await simposio(almacen)
-    simularVideo()
+    const claude = simularVideo()
     const antes = await estado(id)
-    const informe = await probarAtribucion(await deps(almacen, LLAVES), { materiales: [id], topeUsd: 5 })
+    const informe = await probarAtribucion(await deps(almacen), { materiales: [id], topeUsd: 5, subtitulos })
     expect(informe.materiales[0]).toMatchObject({ materialId: id, afirmaciones: 3, noSeguras: [] })
-    const filas = await pool.query("select clase from public.atribuciones where material_id = $1", [id])
-    expect(filas.rows.map((r) => r.clase)).toEqual(["seguro", "seguro", "seguro"])
+    expect(informe.omitidos).toEqual([])
+    expect([claude.turnos.length, claude.voces.length]).toEqual([1, 1])
+    const filas = await pool.query(
+      "select clase, etiqueta, segundo from public.atribuciones where material_id = $1 order by segundo",
+      [id],
+    )
+    expect(filas.rows).toEqual([
+      { clase: "seguro", etiqueta: "Hablante 2", segundo: 30 },
+      { clase: "seguro", etiqueta: "Hablante 1", segundo: 60 },
+      { clase: "seguro", etiqueta: "Hablante 2", segundo: 90 },
+    ])
     expect(await estado(id)).toEqual(antes)
     const voces = await pool.query("select count(*)::int as n from public.voces where material_id = $1", [id])
     expect(voces.rows[0].n).toBe(0)
   })
 
-  it("refuses before paying when the estimate is above the cap", async () => {
+  it("refuses before paying when the turns and up to 8 voices are estimated above the cap", async () => {
     const almacen = almacenEnMemoria()
     const { id } = await simposio(almacen)
-    simularYoutube({ segundos: 3 * 3600 })
-    const gemini = simularGemini(conTextoUnico)
-    await expect(probarAtribucion(await deps(almacen, LLAVES), { materiales: [id], topeUsd: 0.01 })).rejects.toThrow(
-      /tope/,
-    )
-    expect(gemini.ventanas).toHaveLength(0)
+    const claude = simularVideo()
+    const esperado = redondear(estimarTurnos(LINEAS) + estimarVoces(8))
+    await expect(
+      probarAtribucion(await deps(almacen), { materiales: [id], topeUsd: 0.0001, subtitulos }),
+    ).rejects.toThrow(`El estimado (US$ ${esperado}) supera el tope de US$ 0.0001. No se pagó nada.`)
+    expect(claude.total).toBe(0)
   })
 
-  it("estimates only the Gemini transcription and the voices, not the claim extraction it never pays", async () => {
+  it("skips a video without saved captions and pays nothing for it", async () => {
     const almacen = almacenEnMemoria()
     const { id } = await simposio(almacen)
-    simularYoutube({ segundos: 3600 })
-    const gemini = simularGemini(conTextoUnico)
-    const esperado = redondear(estimarGemini(3600, new Date()) + estimarVoces(2))
-    await expect(probarAtribucion(await deps(almacen, LLAVES), { materiales: [id], topeUsd: 0.01 })).rejects.toThrow(
-      `El estimado (US$ ${esperado}) supera el tope de US$ 0.01. No se pagó nada.`,
-    )
-    expect(gemini.ventanas).toHaveLength(0)
+    const claude = simularVideo()
+    const informe = await probarAtribucion(await deps(almacen), {
+      materiales: [id],
+      topeUsd: 5,
+      subtitulos: () => null,
+    })
+    expect(informe.omitidos).toEqual([{ materialId: id, motivo: "No hay subtítulos guardados para este video." }])
+    expect(informe.materiales).toEqual([])
+    expect(claude.total).toBe(0)
+  })
+
+  it("does not pay the turns nor the voices again on a rerun", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    const claude = simularVideo()
+    const d = await deps(almacen)
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5, subtitulos })
+    const informe = await probarAtribucion(d, { materiales: [id], topeUsd: 5, subtitulos })
+    expect(claude.total).toBe(2)
+    expect(informe.materiales[0]).toMatchObject({ afirmaciones: 3, costoUsd: expect.any(Number) })
   })
 })
 
@@ -154,9 +189,9 @@ describe("aplicarAtribucion and revertirAtribucion", () => {
     const almacen = almacenEnMemoria()
     const { id, autor } = await simposio(almacen)
     simularVideo()
-    const d = await deps(almacen, LLAVES)
+    const d = await deps(almacen)
     const antes = await estado(id)
-    await probarAtribucion(d, { materiales: [id], topeUsd: 5 })
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5, subtitulos })
     expect(await aplicarAtribucion(d, { materiales: [id] })).toMatchObject({ conAutor: 2, soloMinuto: 1 })
     const tras = await pool.query<{ nombre: string; segundo: number }>(
       `select a.nombre, (f.ubicacion ->> 'segundo')::int as segundo
@@ -179,13 +214,13 @@ describe("aplicarAtribucion and revertirAtribucion", () => {
   it("refuses a new test run on an applied material before paying, until it is reverted", async () => {
     const almacen = almacenEnMemoria()
     const { id } = await simposio(almacen)
-    const { gemini } = simularVideo()
-    const d = await deps(almacen, LLAVES)
-    await probarAtribucion(d, { materiales: [id], topeUsd: 5 })
+    const claude = simularVideo()
+    const d = await deps(almacen)
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5, subtitulos })
     await aplicarAtribucion(d, { materiales: [id] })
-    const pagadas = gemini.ventanas.length
-    await expect(probarAtribucion(d, { materiales: [id], topeUsd: 5 })).rejects.toThrow(/revertir/)
-    expect(gemini.ventanas).toHaveLength(pagadas)
+    const pagadas = claude.total
+    await expect(probarAtribucion(d, { materiales: [id], topeUsd: 5, subtitulos })).rejects.toThrow(/revertir/)
+    expect(claude.total).toBe(pagadas)
     await revertirAtribucion(d, { materiales: [id] })
     await expect(revertirAtribucion(d, { materiales: [id] })).resolves.toEqual({ revertidas: 0, voces: 0, autores: 0 })
   })
@@ -194,11 +229,11 @@ describe("aplicarAtribucion and revertirAtribucion", () => {
     const almacen = almacenEnMemoria()
     const { id } = await simposio(almacen)
     simularVideo()
-    const d = await deps(almacen, LLAVES)
+    const d = await deps(almacen)
     const antes = await estado(id)
     const autores = async () => (await pool.query("select count(*)::int as n from public.autores")).rows[0].n
     const autoresAntes = await autores()
-    await probarAtribucion(d, { materiales: [id], topeUsd: 5 })
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5, subtitulos })
     await aplicarAtribucion(d, { materiales: [id] })
     await revertirAtribucion(d, { materiales: [id] })
     const r = await aplicarAtribucion(d, { materiales: [id] })
@@ -214,7 +249,7 @@ describe("aplicarAtribucion and revertirAtribucion", () => {
     const almacen = almacenEnMemoria()
     const { id } = await simposio(almacen)
     simularVideo()
-    const d = await deps(almacen, LLAVES)
+    const d = await deps(almacen)
     const db = new Proxy(d.db, {
       get(blanco, propiedad, receptor) {
         if (propiedad !== "rpc") return Reflect.get(blanco, propiedad, receptor)
@@ -224,7 +259,9 @@ describe("aplicarAtribucion and revertirAtribucion", () => {
             : Reflect.apply(blanco.rpc, blanco, [funcion, argumentos])
       },
     })
-    await expect(probarAtribucion({ ...d, db }, { materiales: [id], topeUsd: 5 })).rejects.toThrow(/registrar/)
+    await expect(probarAtribucion({ ...d, db }, { materiales: [id], topeUsd: 5, subtitulos })).rejects.toThrow(
+      /registrar/,
+    )
     expect(almacen.claves().filter((c) => c.endsWith("/atribucion/transcripcion.json"))).toEqual([])
   })
 
@@ -232,7 +269,7 @@ describe("aplicarAtribucion and revertirAtribucion", () => {
     const almacen = almacenEnMemoria()
     const { id } = await simposio(almacen)
     simularVideo()
-    const d = await deps(almacen, LLAVES)
+    const d = await deps(almacen)
     const [primera] = await estado(id)
     const respaldo = {
       teoria: { id: crypto.randomUUID(), titulo: "T", tesis: "T", porQue: "T" },
@@ -254,7 +291,7 @@ describe("aplicarAtribucion and revertirAtribucion", () => {
       "insert into public.piezas (titulo, respaldo) values ('Firmada 5e', $1::jsonb) returning id",
       [JSON.stringify(respaldo)],
     )
-    await probarAtribucion(d, { materiales: [id], topeUsd: 5 })
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5, subtitulos })
     await aplicarAtribucion(d, { materiales: [id] })
     const { rows } = await pool.query("select respaldo from public.piezas where id = $1", [pieza.id])
     expect(rows[0].respaldo).toEqual(respaldo)

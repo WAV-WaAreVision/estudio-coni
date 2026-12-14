@@ -367,14 +367,6 @@ export function estimarAntesDeGemini(segundos: number, rol: string, fecha: Date)
   return redondear(estimarGemini(segundos, fecha) + estimarCostoRestante(supuestas, rol))
 }
 
-/**
- * Change 5e: what `probar-atribucion` pays for a YouTube video before anything is paid: only Gemini and the voices,
- * under the same assumptions as `estimarAntesDeGemini`; it never extracts claims. Over-estimates, like the reservations.
- */
-export function estimarTranscripcionYVoces(segundos: number, fecha: Date): number {
-  return redondear(estimarGemini(segundos, fecha) + estimarVoces(HABLANTES_SUPUESTOS))
-}
-
 function exigirLlave(leer: (() => string | undefined) | undefined, nombre: string): string {
   const llave = leer?.()
   if (!llave) throw new FallaDeConfiguracion(`Falta ${nombre} en este ambiente de Trigger.dev.`)

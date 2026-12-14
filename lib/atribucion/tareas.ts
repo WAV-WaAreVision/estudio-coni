@@ -9,18 +9,19 @@ import {
   noSeguras,
   resumenPorVoz,
 } from "@/lib/atribucion/informe"
+import { type Linea, subtitulosDe } from "@/lib/atribucion/subtitulos"
+import { estimarTurnos, turnosDelMaterial } from "@/lib/atribucion/turnos"
 import { idDeVideo } from "@/lib/dominio/biblioteca/youtube"
 import { type Contexto, falloDeBase, guardarJson, leerJson, redondear } from "@/lib/ingesta/gasto-material"
-import { transcribirConGemini } from "@/lib/ingesta/gemini"
 import { Parte, PistaDeHablante } from "@/lib/ingesta/partes"
-import { type DepsProcesar, estimarTranscripcionYVoces } from "@/lib/ingesta/procesar"
+import type { DepsProcesar } from "@/lib/ingesta/procesar"
 import {
   contarAfirmacionesDeVoces,
+  estimarVoces,
   guardarVoces,
   proponerVocesDelMaterial,
   type VozPropuesta,
 } from "@/lib/ingesta/voces"
-import { leerVideo } from "@/lib/proveedores/youtube"
 
 /** The 6 AI4MH Symposium 2026 materials in prod (2026-10-08). Staging passes its own ids. */
 export const MATERIALES_DEL_SIMPOSIO: readonly string[] = [
@@ -32,8 +33,9 @@ export const MATERIALES_DEL_SIMPOSIO: readonly string[] = [
   "48f64a9c-20d9-4778-89a3-8e1f1aaf1a4d", // Closing Remarks - AI4MH Symposium 2026
 ]
 
-const SEGUNDOS_MAXIMOS = 4 * 3600
 const MUESTRAS = 20
+/** A panel rarely has more speakers than this; the estimate prices the voices request for that many. */
+const HABLANTES_ESTIMADOS = 8
 
 const clave = (id: string) => `materiales/${id}/atribucion/transcripcion.json`
 
@@ -127,23 +129,24 @@ async function costoDesde(db: Db, materialId: string, desde: string): Promise<nu
   return redondear(data.reduce((s, g) => s + Number(g.real_usd ?? 0), 0))
 }
 
-function exigir(leer: (() => string | undefined) | undefined, nombre: string): string {
-  const llave = leer?.()
-  if (!llave) throw new Error(`Falta ${nombre} en este ambiente de Trigger.dev.`)
-  return llave
-}
-
-/** `probar-atribucion`: pays Gemini and the voices, records the match of every claim, writes nothing on the claims. */
+/**
+ * `probar-atribucion`: reads the committed YouTube captions, pays the speakers' turns and the voices, records the match
+ * of every claim and writes nothing on the claims.
+ */
 export async function probarAtribucion(
   deps: DepsProcesar,
-  entrada: { materiales: readonly string[]; topeUsd: number },
+  entrada: {
+    materiales: readonly string[]
+    topeUsd: number
+    /** Where a video's captions come from; the committed files when absent. */
+    subtitulos?: (idVideo: string) => Linea[] | null
+  },
 ): Promise<InformeDeAtribucion> {
   const inicio = deps.ahora()
-  const llaveYoutube = exigir(deps.llaveYoutube, "YOUTUBE_API_KEY")
-  const llaveGemini = exigir(deps.llaveGemini, "GEMINI_API_KEY")
+  const subtitulos = entrada.subtitulos ?? subtitulosDe
   const informe: InformeDeAtribucion = { materiales: [], omitidos: [], limite: false, costoUsd: 0 }
 
-  const porProcesar: { material: Awaited<ReturnType<typeof leerMaterial>>; idVideo: string; segundos: number }[] = []
+  const porProcesar: { material: Awaited<ReturnType<typeof leerMaterial>>; lineas: Linea[] }[] = []
   let estimado = 0
   for (const id of entrada.materiales) {
     const material = await leerMaterial(deps.db, id)
@@ -156,27 +159,27 @@ export async function probarAtribucion(
       informe.omitidos.push({ materialId: id, motivo: "No es un video de YouTube." })
       continue
     }
-    const video = await leerVideo({ llave: llaveYoutube }, idVideo)
-    if (video.segundos > SEGUNDOS_MAXIMOS) {
-      informe.omitidos.push({ materialId: id, motivo: "El video dura más de 4 horas." })
+    const lineas = subtitulos(idVideo)
+    if (!lineas) {
+      informe.omitidos.push({ materialId: id, motivo: "No hay subtítulos guardados para este video." })
       continue
     }
-    estimado += estimarTranscripcionYVoces(video.segundos, new Date(deps.ahora()))
-    porProcesar.push({ material, idVideo, segundos: video.segundos })
+    estimado += estimarTurnos(lineas) + estimarVoces(HABLANTES_ESTIMADOS)
+    porProcesar.push({ material, lineas })
   }
   if (estimado > entrada.topeUsd)
     throw new Error(
       `El estimado (US$ ${redondear(estimado)}) supera el tope de US$ ${entrada.topeUsd}. No se pagó nada.`,
     )
 
-  for (const { material, idVideo, segundos } of porProcesar) {
+  for (const { material, lineas } of porProcesar) {
     const ctx: Contexto = { deps, material }
-    const t = await transcribirConGemini(ctx, { llave: llaveGemini, idVideo, segundos })
+    const t = await turnosDelMaterial(ctx, lineas)
     if (t.limite) {
       informe.limite = true
       break
     }
-    const v = await proponerVocesDelMaterial(ctx, t.partes, t.pistas)
+    const v = await proponerVocesDelMaterial(ctx, t.partes, [])
     if (v.limite) {
       informe.limite = true
       break
@@ -207,7 +210,7 @@ export async function probarAtribucion(
     })
     if (error) throw falloDeBase("No pude registrar la atribución", error)
     // Only after the rows exist: aplicar reads them first, so a transcription without rows never saves voices.
-    await guardarJson(deps.almacen, clave(material.id), { partes: t.partes, pistas: t.pistas, voces: v.voces })
+    await guardarJson(deps.almacen, clave(material.id), { partes: t.partes, pistas: [], voces: v.voces })
     const costoUsd = await costoDesde(deps.db, material.id, inicio)
     informe.costoUsd = redondear(informe.costoUsd + costoUsd)
     informe.materiales.push({
