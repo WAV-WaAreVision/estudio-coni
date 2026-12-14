@@ -100,6 +100,9 @@ describe("proponerVoces", () => {
     expect(guia).toContain("El público nunca recibe nombre")
     expect(guia).toContain("Constanza del Rosario")
     expect(guia).toContain('"alta" solo')
+    expect(guia).toContain("speaker_0 o Hablante 1")
+    expect(guia).toContain("en inglés")
+    expect(guia).toContain("please welcome")
     expect(cuerpos[0]?.system.every((bloque) => bloque.cache_control === undefined)).toBe(true)
   })
 
