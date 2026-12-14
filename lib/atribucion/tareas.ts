@@ -243,12 +243,64 @@ export async function probarAtribucion(
   return informe
 }
 
+/** A name Federico approves for one voice after reading probar's report (captions garble names, so few come sure). */
+export interface Confirmacion {
+  materialId: string
+  etiqueta: string
+  nombre: string
+}
+
+/**
+ * The confirmations as voices, checked against what probar stored, all before aplicar writes anything. The author is
+ * resolved by guardar_voces: an existing author with that name or alias (accents and case aside), or a new one.
+ */
+async function vocesConfirmadas(
+  almacen: DepsProcesar["almacen"],
+  materiales: readonly string[],
+  confirmar: readonly Confirmacion[],
+): Promise<Map<string, Map<string, VozPropuesta>>> {
+  const porMaterial = new Map<string, Map<string, VozPropuesta>>()
+  for (const c of confirmar) {
+    if (!materiales.includes(c.materialId))
+      throw new Error(`La confirmación de ${c.etiqueta} es del material ${c.materialId}, que no está en materiales.`)
+    const guardado = await leerJson(almacen, clave(c.materialId), Guardado)
+    if (!guardado?.voces)
+      throw new Error(
+        `El material ${c.materialId} no tiene voces guardadas por probar-atribucion: córrelo antes de confirmar.`,
+      )
+    const voz = guardado.voces.find((v) => v.etiqueta === c.etiqueta)
+    if (!voz) throw new Error(`El material ${c.materialId} no tiene la voz ${c.etiqueta}.`)
+    if (voz.rol === "publico" || voz.rol === "coni")
+      throw new Error(`La voz ${c.etiqueta} del material ${c.materialId} es del público o de Coni: no lleva nombre.`)
+    const nombre = c.nombre.trim()
+    if (nombre === "") throw new Error(`La voz ${c.etiqueta} del material ${c.materialId} tiene un nombre vacío.`)
+    if (nombre.includes("\u2014"))
+      throw new Error(`El nombre de la voz ${c.etiqueta} del material ${c.materialId} lleva una raya: «${nombre}».`)
+    const delMaterial = porMaterial.get(c.materialId) ?? new Map<string, VozPropuesta>()
+    if (delMaterial.has(c.etiqueta))
+      throw new Error(`La voz ${c.etiqueta} del material ${c.materialId} viene dos veces en confirmar.`)
+    // origenDelNombre null: the name came from Federico, neither said with a phrase nor read on screen.
+    delMaterial.set(c.etiqueta, {
+      ...voz,
+      estado: "confirmada",
+      certeza: "alta",
+      nombrePropuesto: nombre,
+      nombreDeClaude: false,
+      autor: { crear: nombre },
+      origenDelNombre: null,
+    })
+    porMaterial.set(c.materialId, delMaterial)
+  }
+  return porMaterial
+}
+
 /** `aplicar-atribucion`: free. Saves the voices and writes each safe match; a rerun only writes what changed. */
 export async function aplicarAtribucion(
   deps: Pick<DepsProcesar, "db" | "almacen">,
-  entrada: { materiales: readonly string[] },
+  entrada: { materiales: readonly string[]; confirmar?: readonly Confirmacion[] },
 ): Promise<{ conAutor: number; soloMinuto: number; omitidos: InformeDeAtribucion["omitidos"] }> {
   const r = { conAutor: 0, soloMinuto: 0, omitidos: [] as InformeDeAtribucion["omitidos"] }
+  const confirmadas = await vocesConfirmadas(deps.almacen, entrada.materiales, entrada.confirmar ?? [])
   for (const id of entrada.materiales) {
     // The rows first: without them (reverted, or probar stopped before recording) saving voices would leave voices
     // and authors that revertir skips and that make probar refuse.
@@ -266,7 +318,9 @@ export async function aplicarAtribucion(
       r.omitidos.push({ materialId: id, motivo: "Falta la transcripción de probar-atribucion: córrelo de nuevo." })
       continue
     }
-    const voces = guardado.voces ? await guardarVoces(deps.db, id, guardado.voces) : null
+    const delMaterial = confirmadas.get(id)
+    const propuestas = guardado.voces?.map((v) => delMaterial?.get(v.etiqueta) ?? v) ?? null
+    const voces = propuestas ? await guardarVoces(deps.db, id, propuestas) : null
     const decisiones = data.flatMap((f) => {
       const d = decidir(
         {

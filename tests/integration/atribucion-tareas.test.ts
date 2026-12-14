@@ -12,7 +12,7 @@ import { almacenEnMemoria, crearMaterial, deps, limpiar, simularClaude } from ".
 
 afterEach(async () => {
   await limpiar()
-  await pool.query("delete from public.autores where nombre = 'Marlynn Wei'")
+  await pool.query("delete from public.autores where nombre in ('Marlynn Wei', 'Carolyn Test', 'Carolyn Pérez')")
 })
 afterAll(() => pool.end())
 
@@ -339,5 +339,100 @@ describe("aplicarAtribucion and revertirAtribucion", () => {
     const { rows } = await pool.query("select respaldo from public.piezas where id = $1", [pieza.id])
     expect(rows[0].respaldo).toEqual(respaldo)
     await pool.query("delete from public.piezas where id = $1", [pieza.id])
+  })
+})
+
+describe("aplicarAtribucion with names confirmed by list", () => {
+  const voz = (id: string, etiqueta: string) =>
+    pool
+      .query(
+        `select v.estado, v.certeza, v.nombre_propuesto, v.nombre_de_claude, v.origen_del_nombre, a.nombre as autor
+         from public.voces v left join public.autores a on a.id = v.autor_id
+         where v.material_id = $1 and v.etiqueta = $2`,
+        [id, etiqueta],
+      )
+      .then((r) => r.rows[0])
+  const autoresLlamados = (nombre: string) =>
+    pool.query("select id from public.autores where nombre = $1", [nombre]).then((r) => r.rows.length)
+
+  it("confirms an unnamed voice on a rerun, gives its claims the new author, and revertir undoes it all", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    simularVideo()
+    const d = await deps(almacen)
+    const antes = await estado(id)
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5, subtitulos })
+    expect(await aplicarAtribucion(d, { materiales: [id] })).toMatchObject({ conAutor: 2, soloMinuto: 1 })
+    expect(await voz(id, "Hablante 1")).toMatchObject({ estado: "propuesta", autor: null })
+
+    const confirmar = [{ materialId: id, etiqueta: "Hablante 1", nombre: "  Carolyn Test " }]
+    expect(await aplicarAtribucion(d, { materiales: [id], confirmar })).toMatchObject({ conAutor: 1, soloMinuto: 0 })
+    expect(await voz(id, "Hablante 1")).toEqual({
+      estado: "confirmada",
+      certeza: "alta",
+      nombre_propuesto: "Carolyn Test",
+      nombre_de_claude: false,
+      origen_del_nombre: null,
+      autor: "Carolyn Test",
+    })
+    const conAutor = await pool.query<{ nombre: string }>(
+      `select a.nombre from public.afirmaciones f join public.autores a on a.id = f.autor_id
+       where f.material_id = $1 order by f.texto`,
+      [id],
+    )
+    expect(conAutor.rows.map((r) => r.nombre)).toEqual(["Marlynn Wei", "Carolyn Test", "Marlynn Wei"])
+
+    await revertirAtribucion(d, { materiales: [id] })
+    expect(await estado(id)).toEqual(antes)
+    expect(await autoresLlamados("Carolyn Test")).toBe(0)
+  })
+
+  it("gives a confirmed name the existing author with that name or alias, whatever its accents and case", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    simularVideo()
+    const d = await deps(almacen)
+    await pool.query("insert into public.autores (nombre, tipo, alias) values ('Carolyn Pérez', 'persona', $1)", [
+      ["Dra. Carolyn"],
+    ])
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5, subtitulos })
+    await aplicarAtribucion(d, {
+      materiales: [id],
+      confirmar: [{ materialId: id, etiqueta: "Hablante 1", nombre: "dra. CAROLYN" }],
+    })
+    expect(await voz(id, "Hablante 1")).toMatchObject({ estado: "confirmada", autor: "Carolyn Pérez" })
+    expect(await autoresLlamados("dra. CAROLYN")).toBe(0)
+  })
+
+  it("refuses a wrong list before writing anything, for every material", async () => {
+    const almacen = almacenEnMemoria()
+    const { id } = await simposio(almacen)
+    const sinProbar = await simposio(almacen)
+    simularClaude({ turnos: TURNOS, voces: [{ ...VOCES[0], rol: "publico" }, VOCES[1]] })
+    const d = await deps(almacen)
+    await probarAtribucion(d, { materiales: [id], topeUsd: 5, subtitulos })
+    const bien = { materialId: id, etiqueta: "Hablante 2", nombre: "Marlynn Wei" }
+    const casos: [Record<string, string>, RegExp][] = [
+      [{ ...bien, etiqueta: "Hablante 9" }, /no tiene la voz Hablante 9/],
+      [{ ...bien, etiqueta: "Hablante 1" }, /público/],
+      [{ ...bien, nombre: "   " }, /nombre vacío/],
+      [{ ...bien, nombre: "Marlynn \u2014 Wei" }, /raya/],
+      [{ ...bien, materialId: sinProbar.id }, /no está en materiales/],
+    ]
+    for (const [malo, error] of casos)
+      await expect(aplicarAtribucion(d, { materiales: [id], confirmar: [bien, malo as typeof bien] })).rejects.toThrow(
+        error,
+      )
+    await expect(
+      aplicarAtribucion(d, {
+        materiales: [id, sinProbar.id],
+        confirmar: [bien, { ...bien, materialId: sinProbar.id }],
+      }),
+    ).rejects.toThrow(/probar-atribucion/)
+    await expect(
+      aplicarAtribucion(d, { materiales: [id], confirmar: [bien, { ...bien, nombre: "Otra" }] }),
+    ).rejects.toThrow(/dos veces/)
+    const voces = await pool.query("select count(*)::int as n from public.voces where material_id = $1", [id])
+    expect(voces.rows[0].n).toBe(0)
   })
 })
