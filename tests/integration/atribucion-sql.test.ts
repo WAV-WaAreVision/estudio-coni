@@ -8,6 +8,9 @@ afterAll(() => pool.end())
 const REGISTRAR = "select public.registrar_atribucion($1::uuid, $2::jsonb)"
 const APLICAR = "select count(*)::int as aplicadas from public.aplicar_atribucion($1::uuid, $2::jsonb)"
 const REVERTIR = "select revertidas, voces, autores from public.revertir_atribucion($1::uuid[])"
+const GUARDAR = "select etiqueta, autor_id, estado from public.guardar_voces_de_atribucion($1::uuid, $2::jsonb)"
+const BORRAR_SUELTOS = "select public.borrar_autores_sueltos_de_atribucion() as n"
+const AUTOR_DE_NOMBRE = "select id, nombre, tipo, borrado from public.autor_de_nombre($1)"
 
 async function uno(c: pg.PoolClient, sql: string, params: unknown[] = []): Promise<string> {
   const { rows } = await c.query<{ id: string }>(sql, params)
@@ -72,6 +75,10 @@ const persona = (c: pg.PoolClient, nombre: string, creado = "now()") =>
     `${nombre} ${randomUUID().slice(0, 8)}`,
   ])
 
+/** What guardar_voces_de_atribucion leaves for an author it created. */
+const registrarAutor = (c: pg.PoolClient, autor: string, material: string) =>
+  c.query("insert into public.atribucion_autores (autor_id, material_id) values ($1, $2)", [autor, material])
+
 const contar = (c: pg.PoolClient, sql: string, params: unknown[]) =>
   c.query<{ n: number }>(sql, params).then((r) => r.rows[0]?.n)
 
@@ -119,6 +126,7 @@ describe("atribuciones", () => {
       await c.query(REGISTRAR, [e.material, JSON.stringify([fila(e.a, "seguro"), fila(e.b, "seguro")])])
       const antes = [await leer(c, e.a), await leer(c, e.b)]
       const v = await voz(c, e.material, { autor: e.persona })
+      await registrarAutor(c, e.persona, e.material)
       const decisiones = [
         { afirmacion_id: e.a, ubicacion: UBICACION, voz_id: v },
         { afirmacion_id: e.b, ubicacion: UBICACION, voz_id: null },
@@ -254,10 +262,10 @@ describe("atribuciones", () => {
     })
   })
 
-  it("a revert keeps an author that existed before the record or that something else uses", async () => {
+  it("a revert deletes only the authors 5e recorded and nothing uses, never one made by hand", async () => {
     await como(comoPostgres, async (c) => {
       const e = await sembrar(c)
-      const viejo = await persona(c, "Viejo", "now() - interval '1 day'")
+      const aMano = await persona(c, "A mano")
       const usado = await persona(c, "Usado")
       await uno(
         c,
@@ -267,14 +275,100 @@ describe("atribuciones", () => {
       )
       await c.query(REGISTRAR, [e.material, JSON.stringify([fila(e.a, "seguro")])])
       await voz(c, e.material, { etiqueta: "speaker_1", autor: e.persona })
-      await voz(c, e.material, { etiqueta: "speaker_2", autor: viejo })
+      await voz(c, e.material, { etiqueta: "speaker_2", autor: aMano })
       await voz(c, e.material, { etiqueta: "speaker_3", autor: usado })
+      await registrarAutor(c, e.persona, e.material)
+      await registrarAutor(c, usado, e.material)
       expect((await c.query(REVERTIR, [[e.material]])).rows[0]).toEqual({ revertidas: 0, voces: 3, autores: 1 })
       expect(
         await contar(c, "select count(*)::int as n from public.autores where id = any($1::uuid[])", [
-          [e.persona, viejo, usado],
+          [e.persona, aMano, usado],
         ]),
       ).toBe(2)
+      // Still recorded: once the other material lets it go, a later clean-up deletes it.
+      expect(
+        await contar(c, "select count(*)::int as n from public.atribucion_autores where autor_id = $1", [usado]),
+      ).toBe(1)
+    })
+  })
+
+  it("guardar_voces_de_atribucion records the authors it created, not those that existed", async () => {
+    await como(comoPostgres, async (c) => {
+      const e = await sembrar(c)
+      const previo = await persona(c, "Previo", "now() - interval '1 minute'")
+      const { rows: previos } = await c.query("select nombre from public.autores where id = $1", [previo])
+      await c.query(REGISTRAR, [e.material, JSON.stringify([fila(e.a, "seguro")])])
+      const nuevo = `Nuevo ${randomUUID().slice(0, 8)}`
+      const vozCon = (etiqueta: string, crear: string) => ({
+        etiqueta,
+        rol: "expositor",
+        nombre_propuesto: crear,
+        nombre_de_claude: false,
+        certeza: "alta",
+        estado: "confirmada",
+        autor_id: null,
+        crear,
+      })
+      const { rows } = await c.query(GUARDAR, [
+        e.material,
+        JSON.stringify([vozCon("speaker_1", nuevo), vozCon("speaker_2", previos[0].nombre)]),
+      ])
+      expect(rows.map((r) => [r.etiqueta, r.estado])).toEqual([
+        ["speaker_1", "confirmada"],
+        ["speaker_2", "confirmada"],
+      ])
+      const { rows: registrados } = await c.query(
+        "select au.nombre from public.atribucion_autores r join public.autores au on au.id = r.autor_id where r.material_id = $1",
+        [e.material],
+      )
+      expect(registrados).toEqual([{ nombre: nuevo }])
+    })
+  })
+
+  it("guardar_voces_de_atribucion refuses a material 5e never recorded", async () => {
+    await como(comoPostgres, async (c) => {
+      const e = await sembrar(c)
+      const error = await fallaCon(c, GUARDAR, [e.material, "[]"])
+      expect(error.message).toBe("material_sin_atribucion")
+    })
+  })
+
+  it("borrar_autores_sueltos_de_atribucion deletes the recorded authors nothing uses", async () => {
+    await como(comoPostgres, async (c) => {
+      const e = await sembrar(c)
+      const suelto = await persona(c, "Suelto")
+      await registrarAutor(c, suelto, e.material)
+      await registrarAutor(c, e.persona, e.material)
+      await voz(c, e.material, { autor: e.persona })
+      expect((await c.query(BORRAR_SUELTOS)).rows[0].n).toBe(1)
+      expect(
+        await contar(c, "select count(*)::int as n from public.autores where id = any($1::uuid[])", [
+          [suelto, e.persona],
+        ]),
+      ).toBe(1)
+    })
+  })
+
+  it("autor_de_nombre finds an author as guardar_voces would, and says when the name is taken by a deleted one", async () => {
+    await como(comoPostgres, async (c) => {
+      const s = randomUUID().slice(0, 8)
+      const id = await uno(
+        c,
+        "insert into public.autores (nombre, tipo, alias) values ($1, 'institucion', $2) returning id",
+        [`Clínica ${s}`, [`La Clínica ${s}`]],
+      )
+      expect((await c.query(AUTOR_DE_NOMBRE, [`  la CLINICA ${s} `])).rows).toEqual([
+        { id, nombre: `Clínica ${s}`, tipo: "institucion", borrado: false },
+      ])
+      const borrado = await uno(
+        c,
+        "insert into public.autores (nombre, tipo, borrar_desde) values ($1, 'persona', now()) returning id",
+        [`Borrada ${s}`],
+      )
+      expect((await c.query(AUTOR_DE_NOMBRE, [`Borrada ${s}`])).rows).toEqual([
+        { id: borrado, nombre: `Borrada ${s}`, tipo: "persona", borrado: true },
+      ])
+      expect((await c.query(AUTOR_DE_NOMBRE, [`Nadie ${s}`])).rows).toEqual([])
     })
   })
 
@@ -288,10 +382,14 @@ describe("atribuciones", () => {
       ).toBe(1)
       await asumir(c, comoConi)
       expect(await contar(c, "select count(*)::int as n from public.atribuciones", [])).toBe(0)
+      expect(await contar(c, "select count(*)::int as n from public.atribucion_autores", [])).toBe(0)
       for (const [sql, params] of [
         [REGISTRAR, [e.material, "[]"]],
         [APLICAR, [e.material, "[]"]],
         [REVERTIR, [[e.material]]],
+        [GUARDAR, [e.material, "[]"]],
+        [BORRAR_SUELTOS, []],
+        [AUTOR_DE_NOMBRE, ["x"]],
       ] as const) {
         const error = await fallaCon(c, sql, [...params])
         expect(error.code).toBe("42501")

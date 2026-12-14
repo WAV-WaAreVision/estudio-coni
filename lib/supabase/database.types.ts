@@ -336,6 +336,60 @@ export type Database = {
         }
         Relationships: []
       }
+      atribucion_autores: {
+        Row: {
+          autor_id: string
+          creado_en: string
+          material_id: string
+        }
+        Insert: {
+          autor_id: string
+          creado_en?: string
+          material_id: string
+        }
+        Update: {
+          autor_id?: string
+          creado_en?: string
+          material_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "atribucion_autores_autor_id_fkey"
+            columns: ["autor_id"]
+            isOneToOne: true
+            referencedRelation: "autores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "atribucion_autores_autor_id_fkey"
+            columns: ["autor_id"]
+            isOneToOne: true
+            referencedRelation: "autores_visibles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "atribucion_autores_autor_id_fkey"
+            columns: ["autor_id"]
+            isOneToOne: true
+            referencedRelation: "biblioteca_de_ganchos"
+            referencedColumns: ["autor_id"]
+          },
+          {
+            foreignKeyName: "atribucion_autores_material_id_fkey"
+            columns: ["material_id"]
+            isOneToOne: false
+            referencedRelation: "materiales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "atribucion_autores_material_id_fkey"
+            columns: ["material_id"]
+            isOneToOne: false
+            referencedRelation: "materiales_visibles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       atribuciones: {
         Row: {
           afirmacion_id: string
@@ -4217,7 +4271,17 @@ export type Database = {
         Returns: number
       }
       asignar_temas_provisorios: { Args: { p_umbral: number }; Returns: Json }
+      autor_de_nombre: {
+        Args: { p_nombre: string }
+        Returns: {
+          borrado: boolean
+          id: string
+          nombre: string
+          tipo: string
+        }[]
+      }
       borrar_autor: { Args: { p_id: string }; Returns: undefined }
+      borrar_autores_sueltos_de_atribucion: { Args: never; Returns: number }
       borrar_lo_marcado: { Args: { p_antes: string }; Returns: string[] }
       cambiar_diseno_de_carrusel: {
         Args: {
@@ -4943,6 +5007,17 @@ export type Database = {
         Returns: undefined
       }
       guardar_voces: {
+        Args: { p_material: string; p_voces: Json }
+        Returns: {
+          autor_id: string
+          de_coni: boolean
+          estado: string
+          etiqueta: string
+          rol: string
+          voz_id: string
+        }[]
+      }
+      guardar_voces_de_atribucion: {
         Args: { p_material: string; p_voces: Json }
         Returns: {
           autor_id: string
