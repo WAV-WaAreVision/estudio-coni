@@ -6,6 +6,8 @@ import { enlaceAlSegundo } from "@/lib/dominio/biblioteca/youtube"
 export interface FilaDelInforme {
   afirmacionId: string
   clase: Clase
+  puntaje: number
+  cita: string
   etiqueta: string | null
   segundo: number | null
 }
@@ -52,12 +54,30 @@ export function resumenPorVoz(voces: readonly VozDelInforme[], filas: readonly F
   ]
 }
 
+const LARGO_DE_EXTRACTO = 200
+
+/** The quote as the report shows it: whole up to 200 characters, else cut there with an ellipsis. */
+export function extracto(cita: string): string {
+  return cita.length <= LARGO_DE_EXTRACTO ? cita : `${cita.slice(0, LARGO_DE_EXTRACTO).trimEnd()}…`
+}
+
+export interface Muestra {
+  afirmacionId: string
+  segundo: number
+  enlace: string
+  cita: string
+  etiqueta: string | null
+  nombrePropuesto: string | null
+  estadoDeVoz: VozDelInforme["estado"] | null
+}
+
 /** Safe rows for Federico to listen to: chosen by a hash of the claim id, so a rerun shows the same ones. */
 export function muestras(
   filas: readonly FilaDelInforme[],
+  voces: readonly VozDelInforme[],
   url: string,
   cuantas: number,
-): { afirmacionId: string; segundo: number; enlace: string }[] {
+): Muestra[] {
   const orden = (id: string) => createHash("sha256").update(id).digest("hex")
   return filas
     .filter((f): f is FilaDelInforme & { segundo: number } => f.clase === "seguro" && f.segundo !== null)
@@ -65,6 +85,18 @@ export function muestras(
     .slice(0, cuantas)
     .flatMap((f) => {
       const enlace = enlaceAlSegundo(url, f.segundo)
-      return enlace ? [{ afirmacionId: f.afirmacionId, segundo: f.segundo, enlace }] : []
+      if (!enlace) return []
+      const voz = voces.find((v) => v.etiqueta === f.etiqueta)
+      return [
+        {
+          afirmacionId: f.afirmacionId,
+          segundo: f.segundo,
+          enlace,
+          cita: extracto(f.cita),
+          etiqueta: f.etiqueta,
+          nombrePropuesto: voz?.nombrePropuesto ?? null,
+          estadoDeVoz: voz?.estado ?? null,
+        },
+      ]
     })
 }

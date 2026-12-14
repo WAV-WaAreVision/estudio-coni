@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { calzar, palabrasDe } from "@/lib/atribucion/calce"
 import { decidir } from "@/lib/atribucion/decidir"
-import { type LineaDeVoz, muestras, resumenPorVoz } from "@/lib/atribucion/informe"
+import { type LineaDeVoz, type Muestra, muestras, resumenPorVoz } from "@/lib/atribucion/informe"
 import { idDeVideo } from "@/lib/dominio/biblioteca/youtube"
 import { type Contexto, falloDeBase, guardarJson, leerJson, redondear } from "@/lib/ingesta/gasto-material"
 import { transcribirConGemini } from "@/lib/ingesta/gemini"
@@ -58,7 +58,7 @@ export interface InformeDeMaterial {
   titulo: string | null
   afirmaciones: number
   porVoz: LineaDeVoz[]
-  muestras: ReturnType<typeof muestras>
+  muestras: Muestra[]
   costoUsd: number
 }
 
@@ -173,7 +173,17 @@ export async function probarAtribucion(
       break
     }
     const palabras = palabrasDe(t.partes)
-    const filas = (await citas(deps.db, material.id)).map((a) => ({ afirmacionId: a.id, ...calzar(a.cita, palabras) }))
+    const filas = (await citas(deps.db, material.id)).map((a) => ({
+      afirmacionId: a.id,
+      cita: a.cita,
+      ...calzar(a.cita, palabras),
+    }))
+    const vocesDelInforme = (v.voces ?? []).map((voz) => ({
+      etiqueta: voz.etiqueta,
+      nombrePropuesto: voz.nombrePropuesto,
+      estado: voz.estado,
+      origenDelNombre: voz.origenDelNombre,
+    }))
     const { error } = await deps.db.rpc("registrar_atribucion", {
       p_material: material.id,
       p_filas: filas.map((f) => ({
@@ -195,16 +205,8 @@ export async function probarAtribucion(
       materialId: material.id,
       titulo: material.titulo,
       afirmaciones: filas.length,
-      porVoz: resumenPorVoz(
-        (v.voces ?? []).map((voz) => ({
-          etiqueta: voz.etiqueta,
-          nombrePropuesto: voz.nombrePropuesto,
-          estado: voz.estado,
-          origenDelNombre: voz.origenDelNombre,
-        })),
-        filas,
-      ),
-      muestras: muestras(filas, material.origen_url ?? "", MUESTRAS),
+      porVoz: resumenPorVoz(vocesDelInforme, filas),
+      muestras: muestras(filas, vocesDelInforme, material.origen_url ?? "", MUESTRAS),
       costoUsd,
     })
   }
