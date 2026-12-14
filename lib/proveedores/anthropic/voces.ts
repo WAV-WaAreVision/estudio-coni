@@ -11,6 +11,8 @@ export const MAXIMO_CARACTERES_DE_INICIO = 1_500
 /** Introductions past the start, per speaker, and the length of each. */
 const MAXIMO_PRESENTACIONES = 10
 const MAXIMO_CARACTERES_DE_PRESENTACION = 400
+/** Caption lines are a few words long: the name often comes on the host's next line or the one after. */
+const PARTES_QUE_SIGUEN_A_UNA_PRESENTACION = 2
 /** Authors listed for Claude to match; the caller sends them most recent first. */
 export const MAXIMO_AUTORES_PARA_VOCES = 300
 
@@ -91,6 +93,33 @@ function porcentajes(voz: readonly ParteDeVoz[]): Map<string, number> {
   )
 }
 
+const FIN_DE_ORACION = /[.!?…]["'»)]*\s*$/
+
+/**
+ * A stretch plus up to the next two of the same speaker while its sentence goes on: a transcription stretch usually
+ * ends its sentence and stays as it is, a caption line often does not.
+ */
+function conLoQueSigue(voz: readonly ParteDeVoz[], indice: number): string {
+  const textos: string[] = []
+  for (const parte of voz.slice(indice, indice + 1 + PARTES_QUE_SIGUEN_A_UNA_PRESENTACION)) {
+    if (parte.hablante !== voz[indice]?.hablante) break
+    textos.push(parte.texto)
+    if (FIN_DE_ORACION.test(parte.texto)) break
+  }
+  return textos.join(" ")
+}
+
+/** The text of each run of consecutive stretches by one speaker, joined with spaces. */
+function turnosDeVoz(voz: readonly ParteDeVoz[]): string[] {
+  const turnos: { hablante: string; textos: string[] }[] = []
+  for (const parte of voz) {
+    const ultimo = turnos.at(-1)
+    if (ultimo?.hablante === parte.hablante) ultimo.textos.push(parte.texto)
+    else turnos.push({ hablante: parte.hablante, textos: [parte.texto] })
+  }
+  return turnos.map((t) => t.textos.join(" "))
+}
+
 function datosDeHablantes(voz: readonly ParteDeVoz[]): DatosDeHablante[] {
   const tiempo = porcentajes(voz)
   const datos = new Map<string, DatosDeHablante & { primerSegundo: number }>()
@@ -115,7 +144,7 @@ function datosDeHablantes(voz: readonly ParteDeVoz[]): DatosDeHablante[] {
       const siguiente = voz.slice(indice + 1).find((otra) => otra.hablante !== parte.hablante)
       hablante.presentaciones.push({
         segundo: parte.segundo,
-        texto: parte.texto.slice(0, MAXIMO_CARACTERES_DE_PRESENTACION),
+        texto: conLoQueSigue(voz, indice).slice(0, MAXIMO_CARACTERES_DE_PRESENTACION),
         siguiente: siguiente?.hablante ?? null,
       })
     }
@@ -230,10 +259,13 @@ export async function proponerVoces(entrada: {
   return { voces, avisos, uso }
 }
 
-/** The phrase as the transcription writes it, or null when it is not literally in any voice stretch. */
+/**
+ * The phrase as the transcription writes it, or null when it is not literally in any voice stretch. Caption lines are
+ * short, so a phrase may also run over consecutive stretches of one speaker; never across two speakers.
+ */
 function fraseEnLaVoz(frase: string, voz: readonly ParteDeVoz[]): string | null {
-  for (const parte of voz) {
-    const fragmento = fragmentoTalCual(parte.texto, frase)
+  for (const texto of [...voz.map((parte) => parte.texto), ...turnosDeVoz(voz)]) {
+    const fragmento = fragmentoTalCual(texto, frase)
     if (fragmento !== null) return fragmento
   }
   return null

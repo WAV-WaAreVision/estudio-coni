@@ -236,6 +236,44 @@ describe("proponerVoces holds a sure name to the recording", () => {
     expect(avisos).toEqual([])
   })
 
+  it("reads an introduction on until the name when captions split it over the host's next lines (5e)", async () => {
+    const partes = [
+      voz(0, 200, "speaker_0", "Good afternoon and thanks for being here today."),
+      voz(300, 303, "speaker_0", "Our next speaker, please welcome"),
+      voz(303, 306, "speaker_0", "Dr. Ana"),
+      voz(306, 309, "speaker_0", "Perez from Stanford."),
+      voz(309, 312, "speaker_0", "This line is past the introduction."),
+      voz(312, 400, "speaker_1", "It is great to be here."),
+    ]
+    const cuerpos = respondiendo([
+      respuesta("speaker_0", { rol: "moderador" }),
+      respuesta("speaker_1", { nombre: "Ana Perez", certeza: "alta" }),
+    ])
+    const { voces, avisos } = await pedir(partes)
+    expect(cuerpos[0]?.messages[0]?.content).toContain(
+      '"texto":"Our next speaker, please welcome Dr. Ana Perez from Stanford.","siguiente":"speaker_1"',
+    )
+    expect(voces[1]).toMatchObject({ nombre: "Ana Perez", certeza: "alta" })
+    expect(avisos).toEqual([])
+  })
+
+  it("keeps a phrase that runs over consecutive lines of the same speaker, and not one across speakers", async () => {
+    const partes = [
+      voz(0, 3, "speaker_0", "Our next speaker, please welcome"),
+      voz(3, 6, "speaker_0", "Dr. Ana Perez."),
+      voz(6, 9, "speaker_1", "Thank you so"),
+      voz(9, 12, "speaker_2", "much for this."),
+    ]
+    respondiendo([
+      respuesta("speaker_0", { rol: "moderador" }),
+      respuesta("speaker_1", { frase: "please welcome Dr. Ana Perez", frase_segundo: 0 }),
+      respuesta("speaker_2", { frase: "Thank you so much", frase_segundo: 6 }),
+    ])
+    const { voces } = await pedir(partes)
+    expect(voces[1]).toMatchObject({ frase: "please welcome Dr. Ana Perez", fraseSegundo: 0 })
+    expect(voces[2]).toMatchObject({ frase: null, fraseSegundo: null })
+  })
+
   it("lowers an invented name to «media» and says so", async () => {
     respondiendo([
       respuesta("speaker_0", { rol: "moderador" }),
