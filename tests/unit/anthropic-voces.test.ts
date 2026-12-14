@@ -100,6 +100,9 @@ describe("proponerVoces", () => {
     expect(guia).toContain("El público nunca recibe nombre")
     expect(guia).toContain("Constanza del Rosario")
     expect(guia).toContain('"alta" solo')
+    expect(guia).toContain("speaker_0 o Hablante 1")
+    expect(guia).toContain("en inglés")
+    expect(guia).toContain("please welcome")
     expect(cuerpos[0]?.system.every((bloque) => bloque.cache_control === undefined)).toBe(true)
   })
 
@@ -215,6 +218,83 @@ describe("proponerVoces holds a sure name to the recording", () => {
     respondiendo([respuesta("speaker_0"), respuesta("speaker_1", { autor_existente: ANA, certeza: "alta" })])
     const { voces } = await pedir(partes)
     expect(voces[1]).toMatchObject({ autorExistente: ANA, certeza: "alta" })
+  })
+
+  it("keeps «alta» for a name said in an English introduction past the host's first minutes (5e captions)", async () => {
+    const partes = [
+      voz(0, 200, "speaker_0", "Good afternoon and thank you all for being here today."),
+      voz(300, 310, "speaker_0", "Next, please welcome Ana Perez to the stage."),
+      voz(310, 400, "speaker_1", "It is great to be here."),
+      voz(400, 410, "speaker_0", "I'd like to introduce our last speaker."),
+      voz(410, 420, "speaker_2", "My name is Rosa Diaz."),
+    ]
+    respondiendo([
+      respuesta("speaker_0", { rol: "moderador" }),
+      respuesta("speaker_1", { nombre: "Ana Perez", certeza: "alta" }),
+      respuesta("speaker_2", { nombre: "Rosa Diaz", certeza: "alta" }),
+    ])
+    const { voces, avisos } = await pedir(partes)
+    expect(voces[1]).toMatchObject({ nombre: "Ana Perez", certeza: "alta" })
+    expect(voces[2]).toMatchObject({ nombre: "Rosa Diaz", certeza: "alta" })
+    expect(avisos).toEqual([])
+  })
+
+  it("reads an introduction on until the name when captions split it over the host's next lines (5e)", async () => {
+    const partes = [
+      voz(0, 200, "speaker_0", "Good afternoon and thanks for being here today."),
+      voz(300, 303, "speaker_0", "Our next speaker, please welcome"),
+      voz(303, 306, "speaker_0", "Dr. Ana"),
+      voz(306, 309, "speaker_0", "Perez from Stanford."),
+      voz(309, 312, "speaker_0", "This line is past the introduction."),
+      voz(312, 400, "speaker_1", "It is great to be here."),
+    ]
+    const cuerpos = respondiendo([
+      respuesta("speaker_0", { rol: "moderador" }),
+      respuesta("speaker_1", { nombre: "Ana Perez", certeza: "alta" }),
+    ])
+    const { voces, avisos } = await pedir(partes)
+    expect(cuerpos[0]?.messages[0]?.content).toContain(
+      '"texto":"Our next speaker, please welcome Dr. Ana Perez from Stanford.","siguiente":"speaker_1"',
+    )
+    expect(voces[1]).toMatchObject({ nombre: "Ana Perez", certeza: "alta" })
+    expect(avisos).toEqual([])
+  })
+
+  it("keeps a phrase that runs over consecutive lines of the same speaker, and not one across speakers", async () => {
+    const partes = [
+      voz(0, 3, "speaker_0", "Our next speaker, please welcome"),
+      voz(3, 6, "speaker_0", "Dr. Ana Perez."),
+      voz(6, 9, "speaker_1", "Thank you so"),
+      voz(9, 12, "speaker_2", "much for this."),
+    ]
+    respondiendo([
+      respuesta("speaker_0", { rol: "moderador" }),
+      respuesta("speaker_1", { frase: "please welcome Dr. Ana Perez", frase_segundo: 0 }),
+      respuesta("speaker_2", { frase: "Thank you so much", frase_segundo: 6 }),
+    ])
+    const { voces } = await pedir(partes)
+    expect(voces[1]).toMatchObject({ frase: "please welcome Dr. Ana Perez", fraseSegundo: 0 })
+    expect(voces[2]).toMatchObject({ frase: null, fraseSegundo: null })
+  })
+
+  it("takes only real English hand-offs as introductions, not a polite «you're welcome» or a past «introduced»", async () => {
+    const frases = [
+      "Please welcome our first panelist.",
+      "Welcome to the stage our keynote.",
+      "Join me in welcoming the panel.",
+      "I'm introducing someone special.",
+      "Let me introduce our moderator.",
+      "You're welcome.",
+      "The welcome application is open.",
+      "She introduced herself earlier.",
+      "It reintroduces the old idea.",
+      "Thank you, everyone.",
+    ]
+    const cuerpos = respondiendo([respuesta("speaker_0")])
+    await pedir(frases.map((texto, n) => voz(n * 10, n * 10 + 10, "speaker_0", texto)))
+    const enviado = cuerpos[0]?.messages[0]?.content ?? ""
+    const datos = JSON.parse(enviado.split("<fuente>\n")[1]?.split("\n</fuente>")[0] ?? "{}")
+    expect(datos.voces[0].presentaciones.map((p: { texto: string }) => p.texto)).toEqual(frases.slice(0, 5))
   })
 
   it("lowers an invented name to «media» and says so", async () => {

@@ -16,7 +16,7 @@ Nota para retomar Conidolly en una sesión nueva. Leer entera antes de tocar nad
 | App | **https://conidolly.vercel.app** (Vercel Hobby, equipo `federico-1787s-projects`, proyecto `estudio-coni`). **Cada merge a `main` se publica solo en producción** (Vercel conectado al repo; los PR generan vistas previas que usan staging, rama de Supabase `omvvgywjyuoqjjfpbpsy` con datos de prueba: ver `docs/staging.md`). Por eso una migración se aplica con `supabase db push` **antes** del merge que la usa. Deploy a mano, si hace falta: `vercel deploy --prod --yes` desde la raíz con `main` limpia (CLI 65 o más nueva). |
 | Ingesta | **https://conidolly-ingesta.vercel.app** (proyecto Vercel `conidolly-ingesta`, mismo equipo; deploy igual, a mano). |
 | Base | Supabase `estudio-coni`, ref `mvfytttfxmzzjajecsch`, sa-east-1. Migraciones aplicadas hasta **`20261208000800`** (las `20261208000600` a `800` son las sugerencias del Taller, 21b; las `20261208000100` a `500`, el Taller de combinaciones, 21a; la `20261113000100` es la guía v5 con el cierre «Soy Constanza del Rosario.», A8, 10-11-2026; las `20261112000100` a `500` son las fusiones con registro y deshacer, #22; la `20261111000200`: el modelo de vectores y los umbrales pasan a ser datos, `calibraciones_de_parecido`, con prueba, aplicar y revertir, #19, 09-11-2026; la `20261110000200` borra `recordatorios_linkedin`, #125; la `20261110000100` es el importador del Excel de LinkedIn, #124). `supabase/pendientes/20261003000350_borrar_vinculos.sql` sigue sin aplicar (a propósito). |
-| Tareas | Trigger.dev org WAV, proyecto **`proj_spcwrflbtedwehbvsmhv`** (estudio-coni), versión **`20261209.1`** (desde la `20261209.1`, del 09-12-2026, un reintento desde el subtitulado ya no reserva otra vez el video de HeyGen y confirma la reserva abierta de un intento anterior, #144; desde la `20261208.4`, del 08-12-2026, la producción, el carrusel y el acortado sueltan la reserva de la ronda sin cobro ante toda falla que no sea un rechazo, un tiempo agotado se anota como posible cobro y el barrido de 24 h ya no deja la marca de rechazo, #153; desde la `20261208.3`, lo que Claude cobra por una respuesta inservible en la producción, el carrusel, el acortado y la lectura de imágenes queda anotado, y las tareas no reintentan una respuesta cobrada, #151; desde la `20261208.2`, todo paso pagado con Claude anota lo cobrado por una respuesta inservible, #147; desde la `20261208.1`, del 08-12-2026, la tarea `taller-combinar` del Taller, 21a; 21b no cambió Trigger; desde la `20261110.2`, del 10-11-2026, las instrucciones a Claude ya no dicen «sexóloga» y el guion cierra con «Soy Constanza del Rosario.», A8; desde la `20261110.1`, la fusión nocturna pide tres veredictos (mismo, parte de, distintos), aplica sola las claras y deja las delicadas como propuesta para Coni, #22; desde la `20261109.2`, del 09-11-2026, los temas, la fusión y el motor leen sus umbrales de la calibración vigente, todo vector sale con el modelo vigente, y hay tres tareas manuales: `probar-modelo-de-huellas`, `aplicar-modelo-de-huellas` y `revertir-modelo-de-huellas`; desde la `20261109.1`, del 09-11-2026, el mantenimiento nocturno ya no le manda a WAV el correo semanal de los números de LinkedIn: Coni sube el Excel e Inicio se lo recuerda (#124); desde la `20261108.4`, del 08-11-2026, `metricas-diarias` le manda a WAV un correo cada mañana mientras Métricas diga que ningún reel tiene números (#111); desde la `20261108.3`, del 08-11-2026, `mantenimiento-frecuente` suma el paso `corridas_muertas` después de `abandonados`, que devuelve con motivo «Toca Reintentar» los materiales en `procesando` cuya corrida lleva más de 2 h (#114); desde la `20261108.2`, del 08-11-2026, ninguna `*_BASE_URL` ni `R2_ENDPOINT` se acepta dentro de Trigger (#112); desde la `20261108.1`, del 08-11-2026, `mantenimiento-frecuente` suma el paso `abandonados` después de `borrado`, que borra fila y carpeta de R2 de los materiales que llevan más de 6 h en cola sin confirmar (#63); desde la `20261107.3`, del 07-11-2026, las tareas abren una pausa de proveedor ante un error de pago, saldo o llave de ElevenLabs, HeyGen, Claude o Voyage, y `mantenimiento-frecuente` parte con el paso `pausas`, que chequea cada pausa abierta y la cierra; desde la `20261107.2`, del 07-11-2026, `motor-manual` corre la semana que validó «Proponer ahora» en vez de recalcularla al arrancar; desde la `20261107.1`, del 07-11-2026, `procesar-material` ya no se detiene a confirmar el costo: anota el estimado de todo material y sigue, y lo frena solo el límite duro; desde la `20261106.1`, del 06-11-2026, `mantenimiento-frecuente` parte con el paso `borrado`, que borra de verdad lo marcado hace más de un minuto y sus carpetas de R2, y `procesar-material` se detiene ante un material marcado; con Chromium para `armar-carrusel`; desde el 01-11-2026 el mantenimiento nocturno corre `huella` antes de `respaldo` y el aviso de revisión anual; desde la `20261102.1` el motor y las fusiones respetan sus interruptores y las tareas entienden el límite duro). Deploy: `TRIGGER_PROJECT_REF=proj_spcwrflbtedwehbvsmhv pnpm dlx trigger.dev@4.6.4 deploy --env prod --skip-update-check` (antes `pnpm install`). |
+| Tareas | Trigger.dev org WAV, proyecto **`proj_spcwrflbtedwehbvsmhv`** (estudio-coni), versión **`20261213.1`** (desde la `20261213.1`, del 13-12-2026, la transcripción de YouTube con Gemini y los nombres en pantalla de 5c; desde la `20261209.1`, del 09-12-2026, un reintento desde el subtitulado ya no reserva otra vez el video de HeyGen y confirma la reserva abierta de un intento anterior, #144; desde la `20261208.4`, del 08-12-2026, la producción, el carrusel y el acortado sueltan la reserva de la ronda sin cobro ante toda falla que no sea un rechazo, un tiempo agotado se anota como posible cobro y el barrido de 24 h ya no deja la marca de rechazo, #153; desde la `20261208.3`, lo que Claude cobra por una respuesta inservible en la producción, el carrusel, el acortado y la lectura de imágenes queda anotado, y las tareas no reintentan una respuesta cobrada, #151; desde la `20261208.2`, todo paso pagado con Claude anota lo cobrado por una respuesta inservible, #147; desde la `20261208.1`, del 08-12-2026, la tarea `taller-combinar` del Taller, 21a; 21b no cambió Trigger; desde la `20261110.2`, del 10-11-2026, las instrucciones a Claude ya no dicen «sexóloga» y el guion cierra con «Soy Constanza del Rosario.», A8; desde la `20261110.1`, la fusión nocturna pide tres veredictos (mismo, parte de, distintos), aplica sola las claras y deja las delicadas como propuesta para Coni, #22; desde la `20261109.2`, del 09-11-2026, los temas, la fusión y el motor leen sus umbrales de la calibración vigente, todo vector sale con el modelo vigente, y hay tres tareas manuales: `probar-modelo-de-huellas`, `aplicar-modelo-de-huellas` y `revertir-modelo-de-huellas`; desde la `20261109.1`, del 09-11-2026, el mantenimiento nocturno ya no le manda a WAV el correo semanal de los números de LinkedIn: Coni sube el Excel e Inicio se lo recuerda (#124); desde la `20261108.4`, del 08-11-2026, `metricas-diarias` le manda a WAV un correo cada mañana mientras Métricas diga que ningún reel tiene números (#111); desde la `20261108.3`, del 08-11-2026, `mantenimiento-frecuente` suma el paso `corridas_muertas` después de `abandonados`, que devuelve con motivo «Toca Reintentar» los materiales en `procesando` cuya corrida lleva más de 2 h (#114); desde la `20261108.2`, del 08-11-2026, ninguna `*_BASE_URL` ni `R2_ENDPOINT` se acepta dentro de Trigger (#112); desde la `20261108.1`, del 08-11-2026, `mantenimiento-frecuente` suma el paso `abandonados` después de `borrado`, que borra fila y carpeta de R2 de los materiales que llevan más de 6 h en cola sin confirmar (#63); desde la `20261107.3`, del 07-11-2026, las tareas abren una pausa de proveedor ante un error de pago, saldo o llave de ElevenLabs, HeyGen, Claude o Voyage, y `mantenimiento-frecuente` parte con el paso `pausas`, que chequea cada pausa abierta y la cierra; desde la `20261107.2`, del 07-11-2026, `motor-manual` corre la semana que validó «Proponer ahora» en vez de recalcularla al arrancar; desde la `20261107.1`, del 07-11-2026, `procesar-material` ya no se detiene a confirmar el costo: anota el estimado de todo material y sigue, y lo frena solo el límite duro; desde la `20261106.1`, del 06-11-2026, `mantenimiento-frecuente` parte con el paso `borrado`, que borra de verdad lo marcado hace más de un minuto y sus carpetas de R2, y `procesar-material` se detiene ante un material marcado; con Chromium para `armar-carrusel`; desde el 01-11-2026 el mantenimiento nocturno corre `huella` antes de `respaldo` y el aviso de revisión anual; desde la `20261102.1` el motor y las fusiones respetan sus interruptores y las tareas entienden el límite duro). Deploy: `TRIGGER_PROJECT_REF=proj_spcwrflbtedwehbvsmhv pnpm dlx trigger.dev@4.6.4 deploy --env prod --skip-update-check` (antes `pnpm install`). |
 | Videos y archivos | Cloudflare R2, bucket privado `estudio-coni`, con CORS para la ingesta. |
 | Correo | Resend, remitente `Conidolly <avisos@wearevision.cl>`. |
 | Usuarios | `federico@wearevision.cl` = cuenta de **Coni** (para probar). `hola@wearevision.cl` = mantenedor. Al lanzar: la cuenta de Coni vuelve a `constanzadelrosario@gmail.com` y `CORREO_CONI` a ese correo. |
@@ -782,6 +782,89 @@ hablantes.
 - **Salida:** `supabase db push` (`20261211000100_gemini.sql`: `google` en gastos y pausas, `minutos_faltantes`), llaves
   en Trigger (Federico), deploy de Trigger, merge con deploy de Vercel. La prueba pagada con un video real va en staging
   después de que Federico cargue las llaves y dé el OK.
+
+## Cambio 5e (atribución de las 189 ideas del simposio)
+
+Quinta parte del cambio 5 (spec `docs/superpowers/specs/2026-12-13-atribucion-5e-design.md`): las 189 afirmaciones de
+los 6 materiales del AI4MH Symposium 2026 (procesadas antes de 5a con la transcripción pegada) reciben su voz, su autor
+y su minuto, calzando cada cita con los subtítulos automáticos de YouTube (enmienda del 14-12-2026: Gemini resumía el
+habla y dejaba 14 de 41 citas sin lugar; los subtítulos las tienen todas). Código: `lib/atribucion/` y
+`trigger/atribuir-simposio.ts`.
+
+Los subtítulos (`en-orig`) de los 6 videos están en el repo, en `lib/atribucion/subtitulos/<videoId>.json` (unos 310 KB):
+Trigger no los baja porque YouTube bloquea esas IPs. Para renovarlos, desde el computador de Federico:
+
+```
+yt-dlp --skip-download --write-auto-subs --sub-langs en-orig --sub-format json3 -o "%(id)s" <enlace>
+pnpm tsx scripts/subtitulos-5e.ts <videoId>.en-orig.json3 [...]
+```
+
+Un material cuyo video no tiene archivo de subtítulos se salta con motivo en `omitidos`. Claude (`separarTurnos`, Opus,
+esfuerzo medio) separa los turnos de quienes hablan (`Hablante 1`, `Hablante 2`, ...) y luego el pedido de voces de 5b-2
+los nombra; los dos se guardan con huella, así que repetir `probar-atribucion` no los vuelve a pagar.
+
+Tareas manuales (cola de mantenimiento, sin reintentos, 1 h; se lanzan desde el botón «Test» del panel de Trigger.dev o
+con el MCP). Sin entrada usan los 6 materiales del simposio.
+
+| Tarea | Entrada | Qué paga |
+|---|---|---|
+| `probar-atribucion` | `materiales`, `topeUsd` (5 por defecto) | Solo Claude: los turnos y las voces, unos US$ 0,30 por hora de video en el peor caso más US$ 0,17 de voces por material (estimado de los 6: unos US$ 2,18; el real, menos). No necesita `GEMINI_API_KEY` ni `YOUTUBE_API_KEY`. No toca las afirmaciones. |
+| `aplicar-atribucion` | `materiales`, `confirmar` (vacío por defecto) | Nada, no necesita llaves. Guarda las voces y escribe cada calce seguro. Con `confirmar`, las voces de la lista quedan confirmadas con ese nombre. |
+| `revertir-atribucion` | `materiales` | Nada, no necesita llaves. Deja las afirmaciones como estaban antes de aplicar. |
+
+Cómo se corre en producción (antes, `db push` de la migración `20261214000100_atribucion_autores.sql`: sin ella
+`aplicar-atribucion` falla al guardar las voces):
+
+1. `probar-atribucion` en prod, con el OK de Federico (gasta plata). Devuelve por material `porVoz`, `muestras` y
+   `noSeguras`.
+2. Federico revisa `porVoz` (cuántas ideas seguras y dudosas tiene cada voz), `muestras` (cita, voz y persona propuesta)
+   y `noSeguras` (las dudosas y las sin calce, que conservan su autor y minuto de hoy).
+3. `aplicar-atribucion` en prod, con el OK de Federico. Escribe solo los calces seguros. Los subtítulos deforman los
+   nombres, así que casi ninguna voz queda segura sola: Federico pasa en `confirmar` los nombres que aprobó al leer
+   `porVoz` y `muestras`, uno por voz. Cada voz de la lista queda confirmada y sus ideas reciben ese autor (uno que ya
+   existe con ese nombre o alias, o uno nuevo). Toda la lista se revisa antes de escribir nada; una etiqueta que no
+   existe, el público, Coni, un nombre vacío o con raya, una voz que Coni ya confirmó en la app, un material sin
+   atribución registrada y un nombre que cae en un autor que no es persona (institución, cuenta, Coni) o que está
+   marcado para borrar hacen fallar la tarea sin tocar la base. Ejemplo:
+
+   ```json
+   {
+     "materiales": ["d271ba38-3058-42a2-8877-b81af7747be0"],
+     "confirmar": [
+       { "materialId": "d271ba38-3058-42a2-8877-b81af7747be0", "etiqueta": "Hablante 2", "nombre": "Vaile Wright" }
+     ]
+   }
+   ```
+
+   Se puede volver a correr con más nombres: lo ya confirmado (por lista o por Coni) no se pierde aunque la lista nueva
+   no lo traiga. Para corregir un nombre mal escrito, se vuelve a correr con la misma etiqueta y el nombre bueno: la voz
+   y sus ideas pasan al autor nuevo, y el autor del nombre malo se borra en el acto si lo creó la atribución y ya nada
+   lo usa (uno que ya existía o que Coni creó a mano nunca se borra).
+
+   La salida trae `confirmadas`, una fila por entrada de la lista: `autorId`, `autorNombre` (el nombre del autor que
+   recibió, que puede ser otro si el nombre calzó con un alias), `creado` (si esta corrida creó el autor) y `estado`
+   (debe decir `confirmada`). Después, revisar en la base que cada voz quedó con la persona correcta:
+
+   ```sql
+   select v.material_id, v.etiqueta, v.estado, v.nombre_propuesto, a.nombre as autor, a.tipo
+   from public.voces v left join public.autores a on a.id = v.autor_id
+   where v.material_id = any ('{d271ba38-3058-42a2-8877-b81af7747be0}'::uuid[])
+   order by v.material_id, v.orden;
+   ```
+4. Coni confirma en cada ficha las voces dudosas (Confirmar o Cambiar).
+5. `aplicar-atribucion` otra vez (gratis): las ideas de las voces ya confirmadas reciben su autor.
+
+Reglas que conviene recordar:
+
+- `revertir-atribucion` lo devuelve todo y se puede volver a `probar-atribucion` después. Borra solo los autores que
+  creó la atribución (anotados en `atribucion_autores`, migración `20261214000100`) y que nada usa; un autor creado a
+  mano, aunque la lista lo haya usado, se queda.
+- `aplicar-atribucion` salta, con motivo en `omitidos`, los materiales sin atribución registrada (nunca se probó o se
+  revirtió): corre `probar-atribucion` primero.
+- `probar-atribucion` rechaza un material que ya tiene voces, sin pagar nada: corre `revertir-atribucion` antes.
+- Si `probar-atribucion` se repite tras una prueba parcial, puede pedir un `topeUsd` más alto: el estimado cuenta como
+  nuevo lo que ya estaba guardado, aunque ahora pague poco.
+- No se borra nada y las piezas ya firmadas no cambian.
 
 ## Siguiente
 

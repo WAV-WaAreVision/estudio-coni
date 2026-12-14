@@ -359,3 +359,15 @@ export async function depsProcesar(corrida: string, seguir: DepsProcesar["seguir
     seguir,
   }
 }
+
+/** Change 5e: the processing deps for `probar-atribucion`, the paid task; it never chains another run. */
+export async function depsAtribucion(corrida: string): Promise<DepsProcesar> {
+  return depsProcesar(corrida, async () => {
+    throw new Error("La atribución del simposio no encadena corridas: vuelve a correr probar-atribucion.")
+  })
+}
+
+/** Change 5e: `aplicar-atribucion` and `revertir-atribucion` pay nothing, so they need neither Coni's key nor ffmpeg. */
+export function depsDeAtribucionGratis(): Pick<DepsProcesar, "db" | "almacen"> {
+  return { db: clienteDeServicio(), almacen: almacenReal() }
+}

@@ -349,6 +349,7 @@ const esAnfitrionDe = (dominios: string[], anfitrion: string) =>
 /** Speech runs about 15 characters a second; the estimate before Gemini assumes two voices talking all along. */
 const CARACTERES_POR_SEGUNDO = 15
 const SEGUNDOS_POR_PARTE_SUPUESTA = 30
+const HABLANTES_SUPUESTOS = 2
 
 /**
  * Change 5c: what a YouTube video read by Gemini will cost before anything is paid: Gemini at the date's price plus the
@@ -360,7 +361,7 @@ export function estimarAntesDeGemini(segundos: number, rol: string, fecha: Date)
     const hasta = Math.min(segundo + SEGUNDOS_POR_PARTE_SUPUESTA, segundos)
     supuestas.push({
       texto: "x".repeat((hasta - segundo) * CARACTERES_POR_SEGUNDO),
-      ubicacion: { segundo, hasta, hablante: `Hablante ${(n % 2) + 1}`, pista: "voz" },
+      ubicacion: { segundo, hasta, hablante: `Hablante ${(n % HABLANTES_SUPUESTOS) + 1}`, pista: "voz" },
     })
   }
   return redondear(estimarGemini(segundos, fecha) + estimarCostoRestante(supuestas, rol))

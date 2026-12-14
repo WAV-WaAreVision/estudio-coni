@@ -336,6 +336,144 @@ export type Database = {
         }
         Relationships: []
       }
+      atribucion_autores: {
+        Row: {
+          autor_id: string
+          creado_en: string
+          material_id: string
+        }
+        Insert: {
+          autor_id: string
+          creado_en?: string
+          material_id: string
+        }
+        Update: {
+          autor_id?: string
+          creado_en?: string
+          material_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "atribucion_autores_autor_id_fkey"
+            columns: ["autor_id"]
+            isOneToOne: true
+            referencedRelation: "autores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "atribucion_autores_autor_id_fkey"
+            columns: ["autor_id"]
+            isOneToOne: true
+            referencedRelation: "autores_visibles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "atribucion_autores_autor_id_fkey"
+            columns: ["autor_id"]
+            isOneToOne: true
+            referencedRelation: "biblioteca_de_ganchos"
+            referencedColumns: ["autor_id"]
+          },
+          {
+            foreignKeyName: "atribucion_autores_material_id_fkey"
+            columns: ["material_id"]
+            isOneToOne: false
+            referencedRelation: "materiales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "atribucion_autores_material_id_fkey"
+            columns: ["material_id"]
+            isOneToOne: false
+            referencedRelation: "materiales_visibles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      atribuciones: {
+        Row: {
+          afirmacion_id: string
+          aplicada_en: string | null
+          autor_anterior: string | null
+          clase: string
+          creada_en: string
+          etiqueta: string | null
+          hasta: number | null
+          material_id: string
+          puntaje: number
+          segundo: number | null
+          segundo_puntaje: number
+          ubicacion_anterior: Json
+          voz_anterior: string | null
+        }
+        Insert: {
+          afirmacion_id: string
+          aplicada_en?: string | null
+          autor_anterior?: string | null
+          clase: string
+          creada_en?: string
+          etiqueta?: string | null
+          hasta?: number | null
+          material_id: string
+          puntaje: number
+          segundo?: number | null
+          segundo_puntaje: number
+          ubicacion_anterior: Json
+          voz_anterior?: string | null
+        }
+        Update: {
+          afirmacion_id?: string
+          aplicada_en?: string | null
+          autor_anterior?: string | null
+          clase?: string
+          creada_en?: string
+          etiqueta?: string | null
+          hasta?: number | null
+          material_id?: string
+          puntaje?: number
+          segundo?: number | null
+          segundo_puntaje?: number
+          ubicacion_anterior?: Json
+          voz_anterior?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "atribuciones_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: true
+            referencedRelation: "afirmaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "atribuciones_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: true
+            referencedRelation: "biblioteca_de_ganchos"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "atribuciones_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: true
+            referencedRelation: "pilares_provisorios"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "atribuciones_material_id_fkey"
+            columns: ["material_id"]
+            isOneToOne: false
+            referencedRelation: "materiales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "atribuciones_material_id_fkey"
+            columns: ["material_id"]
+            isOneToOne: false
+            referencedRelation: "materiales_visibles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       autores: {
         Row: {
           alias: string[]
@@ -4105,6 +4243,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      aplicar_atribucion: {
+        Args: { p_decisiones: Json; p_material: string }
+        Returns: string[]
+      }
       aplicar_lote_de_pilares: {
         Args: { p_filas: Json; p_lote: string }
         Returns: Json
@@ -4129,7 +4271,17 @@ export type Database = {
         Returns: number
       }
       asignar_temas_provisorios: { Args: { p_umbral: number }; Returns: Json }
+      autor_de_nombre: {
+        Args: { p_nombre: string }
+        Returns: {
+          borrado: boolean
+          id: string
+          nombre: string
+          tipo: string
+        }[]
+      }
       borrar_autor: { Args: { p_id: string }; Returns: undefined }
+      borrar_autores_sueltos_de_atribucion: { Args: never; Returns: number }
       borrar_lo_marcado: { Args: { p_antes: string }; Returns: string[] }
       cambiar_diseno_de_carrusel: {
         Args: {
@@ -4865,6 +5017,17 @@ export type Database = {
           voz_id: string
         }[]
       }
+      guardar_voces_de_atribucion: {
+        Args: { p_material: string; p_voces: Json }
+        Returns: {
+          autor_id: string
+          de_coni: boolean
+          estado: string
+          etiqueta: string
+          rol: string
+          voz_id: string
+        }[]
+      }
       huella_de_asignaciones: { Args: never; Returns: string }
       importar_excel_linkedin: {
         Args: {
@@ -5264,6 +5427,10 @@ export type Database = {
         Args: { p_a: string; p_b: string }
         Returns: undefined
       }
+      registrar_atribucion: {
+        Args: { p_filas: Json; p_material: string }
+        Returns: undefined
+      }
       registrar_clic: {
         Args: { p_dia: string; p_enlace: string; p_visitante: string }
         Returns: boolean
@@ -5355,6 +5522,14 @@ export type Database = {
         Returns: Json
       }
       restaurar_ideas: { Args: { p_ids: string[] }; Returns: string[] }
+      revertir_atribucion: {
+        Args: { p_materiales: string[] }
+        Returns: {
+          autores: number
+          revertidas: number
+          voces: number
+        }[]
+      }
       revertir_prueba_de_modelo: { Args: { p_prueba: string }; Returns: Json }
       revertir_traduccion: {
         Args: { p_desde: string }
