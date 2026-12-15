@@ -54,8 +54,46 @@ describe("leerDescripcion", () => {
     const cuota = await leerDescripcion({ llave: LLAVE }, ID).catch((e: unknown) => e)
     expect(cuota).toBeInstanceOf(Error)
     expect(cuota).not.toBeInstanceOf(FallaDeConfiguracion)
+    expect(String((cuota as Error).message)).not.toContain(LLAVE)
     respondiendo(503, {})
     const caida = await leerDescripcion({ llave: LLAVE }, ID).catch((e: unknown) => e)
     expect(caida).not.toBeInstanceOf(FallaDeConfiguracion)
+  })
+
+  it("throws a configuration failure for an API the project has not enabled", async () => {
+    respondiendo(403, { error: { errors: [{ reason: "accessNotConfigured" }] } })
+    const error = await leerDescripcion({ llave: LLAVE }, ID).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(FallaDeConfiguracion)
+  })
+
+  it.each([429, 500])("throws a plain error (retried) for HTTP %i with a body that is not JSON", async (estado) => {
+    servidor.use(http.get(URL_VIDEOS, () => new HttpResponse("<html>Bad gateway</html>", { status: estado })))
+    const error = await leerDescripcion({ llave: LLAVE }, ID).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(Error)
+    expect(error).not.toBeInstanceOf(FallaDeConfiguracion)
+  })
+
+  it("throws a plain error (retried) for a dropped connection", async () => {
+    servidor.use(http.get(URL_VIDEOS, () => HttpResponse.error()))
+    const error = await leerDescripcion({ llave: LLAVE }, ID).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(Error)
+    expect(error).not.toBeInstanceOf(FallaDeConfiguracion)
+    expect((error as Error).message).toBe("No pude conectar con YouTube.")
+  })
+
+  it("throws a plain error (retried) for an unreadable body or an unexpected format", async () => {
+    servidor.use(
+      http.get(
+        URL_VIDEOS,
+        () => new HttpResponse("{no es json", { status: 200, headers: { "Content-Type": "application/json" } }),
+      ),
+    )
+    const ilegible = await leerDescripcion({ llave: LLAVE }, ID).catch((e: unknown) => e)
+    expect(ilegible).toBeInstanceOf(Error)
+    expect(ilegible).not.toBeInstanceOf(FallaDeConfiguracion)
+    respondiendo(200, { items: [{ id: ID }] })
+    const inesperado = await leerDescripcion({ llave: LLAVE }, ID).catch((e: unknown) => e)
+    expect(inesperado).toBeInstanceOf(Error)
+    expect(inesperado).not.toBeInstanceOf(FallaDeConfiguracion)
   })
 })
