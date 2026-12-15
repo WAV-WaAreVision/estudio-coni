@@ -700,6 +700,19 @@ Tercera parte del cambio 5: en una grabación con varias personas, cada idea que
 - **Salida:** `supabase db push` (tabla, columnas, vista y funciones), deploy de Trigger (paso nuevo) y merge con deploy
   de Vercel.
 
+## Ingesta: materiales largos en varias corridas
+
+Vale para todo material (nació en 5c y sigue igual sin Gemini). `procesar-material` dura a lo sumo 1800 s
+(`DURACION_DE_CORRIDA_MS`) y deja 5 min al final para los vectores, los temas y la base (`MARGEN_FINAL_MS`). Antes de
+cada paso pagado largo, `exigirTiempo` (`lib/ingesta/presupuesto-de-corrida.ts`) mira el peor caso del paso contado
+desde que la corrida tomó el material (`corrida_desde`): la voz más el primer tramo de afirmaciones (o la ficha), dos
+llamadas a Claude de 5 min (`LLAMADA_A_CLAUDE_MS`), empiezan solo hasta los 15 min; cada tramo siguiente, hasta los
+20 min. Si no alcanza, lanza `SigueEnOtraCorrida`: la corrida suelta el material (`corrida_id` nulo, la hora del traspaso
+en `corrida_desde`), lanza otra corrida de `procesar-material` (llave de idempotencia global por corrida, `ttl` de 1 h)
+y termina como `sigue`. La nueva reusa todo lo pagado desde el almacén. Si la corrida encadenada nunca arranca,
+`rescatarCorridasMuertas` (paso `corridas_muertas` de `mantenimiento-frecuente`) devuelve el material a las 2 h con
+«Toca Reintentar».
+
 ## Issue #166 (YouTube desde la transcripción pegada)
 
 Reemplaza la transcripción con Gemini del cambio 5c (spec `docs/superpowers/specs/2026-12-14-youtube-transcripcion-166-design.md`,
@@ -717,11 +730,16 @@ habla, así que un video entra solo desde la transcripción que Coni pega, con s
   relojes:
   1. **Descripción** (`leerDescripcion`, `lib/proveedores/youtube.ts`, YouTube Data API v3, gratis, una unidad de la
      cuota diaria por video): título, canal y descripción, recortados a 6000 caracteres. Es una ayuda, nunca una
-     puerta: sin `YOUTUBE_API_KEY`, con la llave rechazada o con un video que la API no devuelve (privado, borrado)
-     sigue sin descripción y deja un `console.warn`; una falla pasajera (red, 5xx, 429, cuota) se lanza y Trigger
-     reintenta.
+     puerta: sin `YOUTUBE_API_KEY`, con la llave rechazada, con la cuota agotada (un 403 de cuota,
+     `CuotaDeYoutubeAgotada`: vuelve recién a medianoche del Pacífico) o con un video que la API no devuelve (privado,
+     borrado) sigue sin descripción y deja un `console.warn`; una falla pasajera (red, 408, 429, 5xx) se lanza y
+     Trigger reintenta.
   2. **Turnos:** el paso pagado de 5e (`turnosDelMaterial`, `lib/atribucion/turnos.ts`; Claude `separarTurnos`,
-     `paso turnos`, guardado en `materiales/<id>/atribucion/turnos.json` con huella) sobre las líneas.
+     `paso turnos`, guardado en `materiales/<id>/atribucion/turnos.json` con huella) sobre las líneas. Antes de pagarlo
+     se anota su estimado (`estimarTurnos`) en `costo_estimado_usd`, así la Biblioteca muestra un número durante la
+     llamada y si el límite del mes lo frena ahí. Si Claude corta la respuesta por `max_tokens` (`RespuestaCortada`, ya
+     cobrada), se cortaría igual otra vez: el material sigue sin hablantes (un solo autor, sin voces), con sus minutos,
+     su título y su descripción, y queda un `console.warn`.
   3. **Estrofas con hablante** (`estrofasDeLineas`): se cierran al fin de una oración, a los 30 s o cuando cambia quien
      habla; cada una lleva `hablante`. El texto antes del primer reloj queda como parte sin minuto.
   4. La extracción guardada (`partes-original.json`) es `{ titulo, partes, descripcion }`: el título es el del video y
@@ -740,7 +758,8 @@ habla, así que un video entra solo desde la transcripción que Coni pega, con s
   `probarGemini`. Queda dormido: el proveedor «google» en gastos, pausas, presupuesto y el chequeo de pausas
   (`probarGemini`, que solo corre si hay una pausa «google» abierta, y ya nada la abre), `minutos_faltantes` (nulo en
   todo material nuevo) y las `pistas` y el origen «pantalla», para que las extracciones de 5c guardadas en staging se
-  sigan leyendo. Sacar el proveedor «google» del todo es una limpieza aparte con su migración; recién entonces se puede
+  sigan leyendo. El origen «pantalla» y su migración `20261211000200_voces_origen_del_nombre.sql` quedan dormidos: solo
+  los usó 5c en staging. Sacar el proveedor «google» del todo es una limpieza aparte con su migración; recién entonces se puede
   borrar `GEMINI_API_KEY` de Trigger.
 - **Salida:** `supabase db push` (`20261214000200`), deploy de Trigger y merge con deploy de Vercel, cada paso con el OK
   de Federico. Antes, la prueba con datos reales en staging (tarea 9 del plan).
