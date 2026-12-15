@@ -2,7 +2,8 @@ import { extname } from "node:path"
 import type Anthropic from "@anthropic-ai/sdk"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
-import { turnosDelMaterial } from "@/lib/atribucion/turnos"
+import type { Linea } from "@/lib/atribucion/json3"
+import { estimarTurnos, turnosDelMaterial } from "@/lib/atribucion/turnos"
 import { hablantesDistintos } from "@/lib/dominio/biblioteca/voces"
 import { idDeVideo } from "@/lib/dominio/biblioteca/youtube"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
@@ -54,11 +55,12 @@ import {
   escribirFicha,
   leerTextoEnImagenes,
   MODELO_POR_TAREA,
+  RespuestaCortada,
   type TextoLeido,
 } from "@/lib/proveedores/anthropic"
 import type { Notificador } from "@/lib/proveedores/avisos"
 import { estimarCostoTranscripcion, transcribir } from "@/lib/proveedores/elevenlabs"
-import { type DescripcionDeVideo, leerDescripcion } from "@/lib/proveedores/youtube"
+import { CuotaDeYoutubeAgotada, type DescripcionDeVideo, leerDescripcion } from "@/lib/proveedores/youtube"
 import type { Database } from "@/lib/supabase/database.types"
 
 type Db = SupabaseClient<Database>
@@ -362,7 +364,8 @@ function textoDeDescripcion(video: DescripcionDeVideo): string {
 
 /**
  * Issue #166: the description is a help, never a gate. A missing or refused key, or a video the API does not return,
- * goes on without it (the names then come only from speech); a transient failure is thrown and the run retries.
+ * goes on without it (the names then come only from speech), and so does a spent quota; a transient failure is thrown
+ * and the run retries.
  */
 async function descripcionDelVideo(ctx: Contexto, enlace: string): Promise<DescripcionDeVideo | null> {
   const id = idDeVideo(enlace)
@@ -378,9 +381,16 @@ async function descripcionDelVideo(ctx: Contexto, enlace: string): Promise<Descr
     if (!video) console.warn(`Material ${ctx.material.id}: YouTube no devolvió el video ${id}, sigo sin descripción.`)
     return video
   } catch (error) {
-    if (!(error instanceof FallaDeConfiguracion)) throw error
-    console.warn(`Material ${ctx.material.id}: YouTube rechazó la llave, sigo sin descripción. ${error.message}`)
-    return null
+    if (error instanceof FallaDeConfiguracion) {
+      console.warn(`Material ${ctx.material.id}: YouTube rechazó la llave, sigo sin descripción. ${error.message}`)
+      return null
+    }
+    // The quota comes back only at midnight Pacific time: waiting for it would hold the material for hours.
+    if (error instanceof CuotaDeYoutubeAgotada) {
+      console.warn(`Material ${ctx.material.id}: se agotó la cuota de YouTube, sigo sin descripción. ${error.message}`)
+      return null
+    }
+    throw error
   }
 }
 
@@ -397,16 +407,35 @@ async function extraerDeYoutube(ctx: Contexto, enlace: string): Promise<Limite |
     return { titulo: null, partes }
   }
   const video = await descripcionDelVideo(ctx, enlace)
-  const turnos = await turnosDelMaterial(ctx, lineas)
+  // Written before the turns are paid, so the Biblioteca shows a number during the call and when the limit stops it.
+  await actualizarMaterial(ctx.deps.db, ctx.material.id, { costo_estimado_usd: estimarTurnos(lineas) })
+  const turnos = await hablantesDeLasLineas(ctx, lineas)
   if (turnos.limite) return LIMITE
-  const hablantes = turnos.partes.map((p) =>
-    "hablante" in p.ubicacion && typeof p.ubicacion.hablante === "string" ? p.ubicacion.hablante : null,
-  )
   const sinMinuto: Parte[] = inicio === "" ? [] : [{ texto: inicio, ubicacion: { pagina: null } }]
   return {
     titulo: video?.titulo.trim() || null,
-    partes: [...sinMinuto, ...estrofasDeLineas(lineas, hablantes)],
+    partes: [...sinMinuto, ...estrofasDeLineas(lineas, turnos.hablantes ?? undefined)],
     ...(video ? { descripcion: textoDeDescripcion(video) } : {}),
+  }
+}
+
+/**
+ * Who speaks each caption line (5e's paid turns step). Null when Claude's answer was cut at max_tokens: it would be cut
+ * again at the same place, so the material goes on with one author and no voices (pagar already confirmed the cost).
+ */
+async function hablantesDeLasLineas(
+  ctx: Contexto,
+  lineas: readonly Linea[],
+): Promise<Limite | { limite: false; hablantes: (string | null)[] | null }> {
+  try {
+    const turnos = await turnosDelMaterial(ctx, lineas)
+    if (turnos.limite) return LIMITE
+    const hablantes = turnos.partes.map((p) => ("hablante" in p.ubicacion ? (p.ubicacion.hablante ?? null) : null))
+    return { limite: false, hablantes }
+  } catch (error) {
+    if (!(error instanceof RespuestaCortada)) throw error
+    console.warn(`Material ${ctx.material.id}: Claude cortó los turnos (${error.message}); sigo sin voces.`)
+    return { limite: false, hablantes: null }
   }
 }
 

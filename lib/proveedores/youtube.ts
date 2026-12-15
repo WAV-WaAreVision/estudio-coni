@@ -40,14 +40,25 @@ function razonDelError(cuerpo: string): string | null {
   return leido.success ? (leido.data.error.errors?.[0]?.reason ?? null) : null
 }
 
-// https://developers.google.com/youtube/v3/docs/errors: these 403s pass with time (the daily quota resets at midnight
+// https://developers.google.com/youtube/v3/docs/errors: these 403s are the quota (the daily one resets at midnight
 // Pacific time); any other 4xx is the key or the project, for WAV.
-const RAZONES_PASAJERAS = new Set(["quotaExceeded", "rateLimitExceeded", "dailyLimitExceeded", "userRateLimitExceeded"])
+const RAZONES_DE_CUOTA = new Set(["quotaExceeded", "rateLimitExceeded", "dailyLimitExceeded", "userRateLimitExceeded"])
+
+/**
+ * Issue #166: YouTube's quota is spent. Retrying within the run would not bring it back before midnight Pacific time,
+ * and the description is only a help, so the caller goes on without it.
+ */
+export class CuotaDeYoutubeAgotada extends Error {
+  constructor(mensaje: string) {
+    super(mensaje)
+    this.name = "CuotaDeYoutubeAgotada"
+  }
+}
 
 /**
  * Issue #166: the title, channel and description a video was published with, where the speakers' names are spelled
- * right. Null for a video the API does not return (private, deleted). `FallaDeConfiguracion` for a refused key; a plain
- * Error (retried) for quota, 429, 5xx or a dropped connection.
+ * right. Null for a video the API does not return (private, deleted). `FallaDeConfiguracion` for a refused key;
+ * `CuotaDeYoutubeAgotada` for a 403 about the quota; a plain Error (retried) for 408, 429, 5xx or a dropped connection.
  */
 export async function leerDescripcion(deps: { llave: string }, id: string): Promise<DescripcionDeVideo | null> {
   const url = new URL(URL_VIDEOS)
@@ -68,11 +79,10 @@ export async function leerDescripcion(deps: { llave: string }, id: string): Prom
     const cuerpo = sinLlave(await respuesta.text(), deps.llave)
     const mensaje = `YouTube respondió HTTP ${respuesta.status}: ${cuerpo.slice(0, 300) || "sin detalle"}`
     const razon = razonDelError(cuerpo)
-    const pasajero =
-      respuesta.status === 408 ||
-      respuesta.status === 429 ||
-      respuesta.status >= 500 ||
-      (razon !== null && RAZONES_PASAJERAS.has(razon))
+    if (respuesta.status === 403 && razon !== null && RAZONES_DE_CUOTA.has(razon)) {
+      throw new CuotaDeYoutubeAgotada(mensaje)
+    }
+    const pasajero = respuesta.status === 408 || respuesta.status === 429 || respuesta.status >= 500
     throw pasajero ? new Error(mensaje) : new FallaDeConfiguracion(mensaje)
   }
   let datos: unknown

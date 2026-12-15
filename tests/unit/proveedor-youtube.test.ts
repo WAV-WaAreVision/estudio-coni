@@ -2,7 +2,7 @@
 import { HttpResponse, http, type JsonBodyType } from "msw"
 import { describe, expect, it } from "vitest"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
-import { leerDescripcion } from "@/lib/proveedores/youtube"
+import { CuotaDeYoutubeAgotada, leerDescripcion } from "@/lib/proveedores/youtube"
 import { servidor } from "../msw"
 
 const URL_VIDEOS = "https://www.googleapis.com/youtube/v3/videos"
@@ -49,15 +49,23 @@ describe("leerDescripcion", () => {
     expect(String((error as Error).message)).not.toContain(LLAVE)
   })
 
-  it("throws a plain error (retried) for quota and server failures", async () => {
-    respondiendo(403, { error: { errors: [{ reason: "quotaExceeded" }] } })
-    const cuota = await leerDescripcion({ llave: LLAVE }, ID).catch((e: unknown) => e)
-    expect(cuota).toBeInstanceOf(Error)
-    expect(cuota).not.toBeInstanceOf(FallaDeConfiguracion)
-    expect(String((cuota as Error).message)).not.toContain(LLAVE)
+  it.each(["quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded"])(
+    "throws CuotaDeYoutubeAgotada for a 403 %s, without the key in the message",
+    async (razon) => {
+      respondiendo(403, { error: { errors: [{ reason: razon }], message: `quota ${LLAVE}` } })
+      const cuota = await leerDescripcion({ llave: LLAVE }, ID).catch((e: unknown) => e)
+      expect(cuota).toBeInstanceOf(CuotaDeYoutubeAgotada)
+      expect(cuota).not.toBeInstanceOf(FallaDeConfiguracion)
+      expect(String((cuota as Error).message)).not.toContain(LLAVE)
+    },
+  )
+
+  it("throws a plain error (retried) for a server failure", async () => {
     respondiendo(503, {})
     const caida = await leerDescripcion({ llave: LLAVE }, ID).catch((e: unknown) => e)
+    expect(caida).toBeInstanceOf(Error)
     expect(caida).not.toBeInstanceOf(FallaDeConfiguracion)
+    expect(caida).not.toBeInstanceOf(CuotaDeYoutubeAgotada)
   })
 
   it("throws a configuration failure for an API the project has not enabled", async () => {
