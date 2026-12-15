@@ -1,0 +1,133 @@
+import { afterAll, afterEach, describe, expect, it } from "vitest"
+import { procesarMaterial } from "@/lib/ingesta/procesar"
+import { pool } from "./db"
+import { almacenEnMemoria, crearMaterial, deps, gastos, limpiar, material, simularClaude } from "./procesar-comun"
+import { ENLACE, LLAVE_YOUTUBE, simularDescripcion, TRANSCRIPCION } from "./youtube-comun"
+
+afterEach(limpiar)
+afterAll(() => pool.end())
+
+const TURNOS = [
+  { linea: 0, etiqueta: "Hablante 1" },
+  { linea: 2, etiqueta: "Hablante 2" },
+]
+const VOCES = [
+  {
+    etiqueta: "Hablante 1",
+    rol: "moderador",
+    nombre: "Ana Pérez",
+    frase: null,
+    frase_segundo: null,
+    certeza: "alta",
+    autor_existente: null,
+  },
+  {
+    etiqueta: "Hablante 2",
+    rol: "expositor",
+    nombre: "Marlynn Wei, MD",
+    frase: null,
+    frase_segundo: null,
+    certeza: "alta",
+    autor_existente: null,
+  },
+]
+
+async function voces(id: string) {
+  const { rows } = await pool.query<{
+    etiqueta: string
+    nombre: string | null
+    estado: string
+    origen_del_nombre: string | null
+  }>(
+    `select v.etiqueta, a.nombre, v.estado, v.origen_del_nombre
+       from public.voces v left join public.autores a on a.id = v.autor_id
+      where v.material_id = $1 order by v.etiqueta`,
+    [id],
+  )
+  return rows
+}
+
+describe("YouTube link from its pasted transcript (#166)", () => {
+  it("splits turns, names the voices from the description and keeps the title", async () => {
+    const almacen = almacenEnMemoria()
+    const youtube = simularDescripcion()
+    const claude = simularClaude({ turnos: TURNOS, voces: VOCES })
+    const id = await crearMaterial(almacen, { tipo: "link", origen_url: ENLACE, texto_pegado: TRANSCRIPCION })
+
+    expect(await procesarMaterial(await deps(almacen, LLAVE_YOUTUBE), id)).toEqual({ resultado: "listo" })
+
+    expect(youtube.n).toBe(1)
+    expect(claude.turnos).toHaveLength(1)
+    expect(claude.voces[0]).toContain("Marlynn Wei, MD (psiquiatra)")
+    expect(await voces(id)).toEqual([
+      { etiqueta: "Hablante 1", nombre: "Ana Pérez", estado: "confirmada", origen_del_nombre: "descripcion" },
+      { etiqueta: "Hablante 2", nombre: "Marlynn Wei", estado: "confirmada", origen_del_nombre: "descripcion" },
+    ])
+    expect((await material(id)).titulo).toBe("Deseo en la pareja")
+    expect((await gastos(id)).map((g) => g.paso)).toEqual(expect.arrayContaining(["turnos", "voces"]))
+  })
+
+  it("goes on without the description when the key is refused, naming only from speech", async () => {
+    const almacen = almacenEnMemoria()
+    const youtube = simularDescripcion({ estado: 400, cuerpo: { error: { errors: [{ reason: "keyInvalid" }] } } })
+    const claude = simularClaude({ turnos: TURNOS })
+    const id = await crearMaterial(almacen, { tipo: "link", origen_url: ENLACE, texto_pegado: TRANSCRIPCION })
+
+    expect(await procesarMaterial(await deps(almacen, LLAVE_YOUTUBE), id)).toEqual({ resultado: "listo" })
+    expect(youtube.n).toBe(1)
+    expect(claude.voces).toHaveLength(1)
+    expect(claude.voces[0]).not.toContain("descripcionDelVideo")
+  })
+
+  it("goes on without the description when there is no key", async () => {
+    const almacen = almacenEnMemoria()
+    const youtube = simularDescripcion()
+    const claude = simularClaude({ turnos: TURNOS })
+    const id = await crearMaterial(almacen, { tipo: "link", origen_url: ENLACE, texto_pegado: TRANSCRIPCION })
+
+    expect(await procesarMaterial(await deps(almacen), id)).toEqual({ resultado: "listo" })
+    expect(youtube.n).toBe(0)
+    expect(claude.turnos).toHaveLength(1)
+  })
+
+  it("retries the run when YouTube is out of quota, without failing the material", async () => {
+    const almacen = almacenEnMemoria()
+    simularDescripcion({ estado: 403, cuerpo: { error: { errors: [{ reason: "quotaExceeded" }] } } })
+    const claude = simularClaude({ turnos: TURNOS })
+    const id = await crearMaterial(almacen, { tipo: "link", origen_url: ENLACE, texto_pegado: TRANSCRIPCION })
+
+    await expect(procesarMaterial(await deps(almacen, LLAVE_YOUTUBE), id)).rejects.toThrow(/HTTP 403/)
+    expect(claude.total).toBe(0)
+    expect((await material(id)).estado).toBe("procesando")
+  })
+
+  it("stops a YouTube link without a transcript before paying anything", async () => {
+    const almacen = almacenEnMemoria()
+    const youtube = simularDescripcion()
+    const claude = simularClaude()
+    const id = await crearMaterial(almacen, { tipo: "link", origen_url: ENLACE })
+    const motivo = "Este video llegó sin transcripción. Bórralo y súbelo de nuevo pegando la transcripción."
+
+    expect(await procesarMaterial(await deps(almacen, LLAVE_YOUTUBE), id)).toEqual({ resultado: "fallido", motivo })
+    expect(await material(id)).toMatchObject({ estado: "fallido", motivo_fallo: motivo })
+    expect(youtube.n).toBe(0)
+    expect(claude.total).toBe(0)
+    expect(await gastos(id)).toEqual([])
+  })
+
+  it("does not ask YouTube again on a retry: the description is kept with the extraction", async () => {
+    const almacen = almacenEnMemoria()
+    const youtube = simularDescripcion()
+    simularClaude({ turnos: TURNOS, voces: VOCES, afirmacionesFallanDesde: 1 })
+    const id = await crearMaterial(almacen, { tipo: "link", origen_url: ENLACE, texto_pegado: TRANSCRIPCION })
+    await expect(procesarMaterial(await deps(almacen, LLAVE_YOUTUBE), id)).rejects.toThrow()
+
+    const claude = simularClaude({ turnos: TURNOS, voces: VOCES })
+    await pool.query("update public.materiales set corrida_id = null where id = $1", [id])
+    expect(await procesarMaterial(await deps(almacen, LLAVE_YOUTUBE), id)).toEqual({ resultado: "listo" })
+    expect(youtube.n).toBe(1)
+    expect(claude.turnos).toHaveLength(0)
+    expect(claude.voces).toHaveLength(0)
+    expect((await voces(id)).map((v) => v.origen_del_nombre)).toEqual(["descripcion", "descripcion"])
+  })
+})

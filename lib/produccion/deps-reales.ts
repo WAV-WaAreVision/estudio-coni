@@ -351,7 +351,6 @@ export async function depsProcesar(corrida: string, seguir: DepsProcesar["seguir
       return llave
     },
     llaveVoyage: () => process.env.VOYAGE_API_KEY || undefined,
-    llaveGemini: () => process.env.GEMINI_API_KEY || undefined,
     llaveYoutube: () => process.env.YOUTUBE_API_KEY || undefined,
     ffmpeg,
     ahora: () => new Date().toISOString(),
