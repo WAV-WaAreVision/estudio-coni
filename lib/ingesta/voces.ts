@@ -126,13 +126,16 @@ export async function proponerVocesDelMaterial(
   ctx: Contexto,
   partes: readonly Parte[],
   pistas: readonly PistaDeHablante[] = [],
+  /** Issue #166: title, channel and description of a YouTube video. */
+  descripcion: string | null = null,
 ): Promise<Limite | { limite: false; voces: VozPropuesta[] | null }> {
   if (!tieneVoces(partes)) return { limite: false, voces: null }
   const { deps, material } = ctx
   const datos = await contextoDeVoces(ctx)
   const modelo = MODELO_POR_TAREA.proponerVoces.modelo
   // The author list stays out of the fingerprint: this very step adds authors, and a retry must not pay again for it.
-  // Gemini's hints join the fingerprint only when there are some, so fingerprints stored before 5c still match.
+  // Gemini's hints and the video description join the fingerprint only when there are some, so fingerprints stored
+  // before 5c and #166 still match.
   const huella = createHash("sha256")
     .update(
       [
@@ -141,6 +144,7 @@ export async function proponerVocesDelMaterial(
         datos.autor,
         JSON.stringify(partes),
         ...(pistas.length ? [JSON.stringify(pistas)] : []),
+        ...(descripcion ? [descripcion] : []),
       ].join("\0"),
     )
     .digest("hex")
@@ -161,6 +165,7 @@ export async function proponerVocesDelMaterial(
           autorDelMaterial: datos.autor,
           autores: datos.autores,
           pistas,
+          descripcion,
         })
         if (r.avisos.length > 0) console.warn(`Voces del material ${material.id}: ${JSON.stringify(r.avisos)}`)
         return { datos: { huella, voces: r.voces }, realUsd: costoClaude(r.uso, modelo) }
@@ -177,7 +182,7 @@ export async function proponerVocesDelMaterial(
   const primeros = primerosSegundos(partes)
   const conOrigen = asignadas.map((voz) => ({
     ...voz,
-    origenDelNombre: origenDelNombre(voz, pistas),
+    origenDelNombre: origenDelNombre(voz, pistas, descripcion),
     primerSegundo: primeros.get(voz.etiqueta) ?? null,
   }))
   return { limite: false, voces: conOrigen }
@@ -193,6 +198,8 @@ export async function vocesDelMaterial(
   partes: readonly Parte[],
   /** Change 5c: names and hints Gemini gave each speaker. */
   pistas: readonly PistaDeHablante[] = [],
+  /** Issue #166: title, channel and description of a YouTube video. */
+  descripcion: string | null = null,
 ): Promise<Limite | { limite: false; voces: VocesDelMaterial | null }> {
   const { deps, material } = ctx
   if (!tieneVoces(partes)) {
@@ -201,7 +208,7 @@ export async function vocesDelMaterial(
     if (error) throw falloDeBase("No pude borrar las voces anteriores del material", error)
     return { limite: false, voces: null }
   }
-  const propuestas = await proponerVocesDelMaterial(ctx, partes, pistas)
+  const propuestas = await proponerVocesDelMaterial(ctx, partes, pistas, descripcion)
   if (propuestas.limite) return LIMITE
   return { limite: false, voces: propuestas.voces && (await guardarVoces(deps.db, material.id, propuestas.voces)) }
 }

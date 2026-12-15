@@ -38,6 +38,8 @@ REGLAS
 - autor_existente: el id de la lista de autores cuando es la misma persona (por nombre o alias); si no está, null. Nunca escribas un id que no esté en la lista.
 - Si una voz trae "enVideo", es el nombre y la descripción que se leyeron en pantalla o se oyeron en el video para esa misma voz: ese nombre cuenta como dicho para esa voz.
 - "enPantallaSinVoz" son nombres y roles que se leyeron en pantalla (rótulos, tarjetas de título) sin saber de qué voz son. Úsalos para nombrar una voz cuyo rol o lo que dice calce con uno de ellos, pero con certeza "media": no cuentan como dichos para ninguna voz.
+- Si recibes "descripcionDelVideo" (título, canal y descripción que publicó quien subió el video), úsala para saber quiénes participan y con qué tema o rol. Cuando una voz calce con una persona de la descripción por lo que dice (su tema, su cargo, su institución) o por cómo la presentan, nómbrala con el nombre escrito exactamente como en la descripción, aunque la transcripción lo deforme. Con certeza "alta" solo si la persona está en la descripción y lo que dice esa voz o su presentación calza claramente con ella; si dudas entre dos personas, "media".
+- Escribe el nombre sin títulos ni grados (sin «Dr.», «Dra.», «Prof.», «PhD», «MD», «MA»), conservando la inicial del segundo nombre.
 - Responde con una entrada por cada etiqueta que recibiste, ni más ni menos.`
 
 const SalidaVoces = z.object({
@@ -158,6 +160,7 @@ function pedidoDeVoces(entrada: {
   autores: readonly { id: string; nombre: string; alias: readonly string[] }[]
   hablantes: readonly DatosDeHablante[]
   sinVoz: readonly { nombre: string; rol: string | null }[]
+  descripcion?: string | null
 }): string {
   const datos = {
     evento: entrada.evento,
@@ -165,6 +168,7 @@ function pedidoDeVoces(entrada: {
     autores: entrada.autores.slice(0, MAXIMO_AUTORES_PARA_VOCES),
     voces: entrada.hablantes,
     ...(entrada.sinVoz.length ? { enPantallaSinVoz: entrada.sinVoz } : {}),
+    ...(entrada.descripcion ? { descripcionDelVideo: entrada.descripcion } : {}),
   }
   return `Identifica las voces de este material.
 
@@ -186,6 +190,8 @@ export async function proponerVoces(entrada: {
   autores: readonly { id: string; nombre: string; alias: readonly string[] }[]
   /** Change 5c: names and hints Gemini gave each speaker; a name read for a voice counts as said for it. */
   pistas?: readonly PistaDeHablante[]
+  /** Issue #166: title, channel and description of a YouTube video, where names are spelled right. */
+  descripcion?: string | null
 }): Promise<{ voces: VozPropuesta[]; avisos: string[]; uso: UsoClaude }> {
   const voz = partesDeVoz(entrada.partes)
   const pistas = new Map<string, PistaDeHablante>()
@@ -219,14 +225,20 @@ export async function proponerVoces(entrada: {
       autorExistente = null
     }
     const frase = respuesta.frase === null ? null : fraseEnLaVoz(respuesta.frase, voz)
-    const nombre = respuesta.nombre === null ? null : sinRaya(respuesta.nombre) || null
+    const nombre = respuesta.nombre === null ? null : sinTitulos(sinRaya(respuesta.nombre)) || null
     let certeza = respuesta.certeza
     if (certeza === "alta" && respuesta.rol !== "publico") {
       const autor = entrada.autores.find((a) => a.id === autorExistente)
       const nombres = [nombre, autor?.nombre, ...(autor?.alias ?? [])].filter((n): n is string => Boolean(n))
       const inicio = hablantes.find((h) => h.etiqueta === respuesta.etiqueta)?.inicio ?? ""
       const enVideo = pistas.get(respuesta.etiqueta)?.nombre ?? ""
-      const pruebas = [frase ?? "", inicio, enVideo, ...hablantes.flatMap((h) => h.presentaciones.map((p) => p.texto))]
+      const pruebas = [
+        frase ?? "",
+        inicio,
+        enVideo,
+        entrada.descripcion ?? "",
+        ...hablantes.flatMap((h) => h.presentaciones.map((p) => p.texto)),
+      ]
       if (nombres.length > 0 && !nombres.some((n) => seDijo(n, pruebas))) {
         avisos.push(`Claude dio por seguro un nombre que no se dijo para ${respuesta.etiqueta}: ${nombres.join(", ")}`)
         certeza = "media"
@@ -281,10 +293,29 @@ const palabras = (texto: string) =>
     .trim()} `
 
 /**
- * A sure name has to have been said: in the voice's introduction phrase, in what that voice said first, or in an
- * introduction cue of the recording. Otherwise Claude guessed it, and the voice waits for Coni.
+ * A sure name has to have been said: in the voice's introduction phrase, in what that voice said first, in an
+ * introduction cue of the recording, or written in the video's description (#166). Otherwise Claude guessed it, and
+ * the voice waits for Coni.
  */
 function seDijo(nombre: string, textos: readonly string[]): boolean {
   const buscado = palabras(nombre)
   return buscado.trim() !== "" && textos.some((texto) => palabras(texto).includes(buscado))
+}
+
+// A title before the name, with or without its dot; the space after it keeps «Draper» or «Profeta» whole.
+const TITULO_DELANTE = /^(?:dra?|doctora?|prof(?:a|esora?)?|professora?)\.?\s+/i
+// Degrees and post-nominals as the symposium descriptions write them; only after a comma, so a surname is never cut.
+const GRADO =
+  /,\s*(?:ph\.?\s?d|m\.?\s?d|m\.?\s?a|m\.?\s?s|m\.?\s?sc|m\.?\s?phil|d\.?\s?phil|m\.?\s?p\.?\s?h|m\.?\s?b\.?\s?a|j\.?\s?d|psy\.?\s?d|msw|lmft|lcsw|rn|abpp|faap|facp)\.?\s*$/i
+// The affiliation a description puts after the name: «Ana Ruiz, MD (Stanford)».
+const AFILIACION_AL_FINAL = /\s*\([^()]*\)\s*$/
+
+/** Issue #166: a name as an author is named, without «Dr.» before or «, PhD (Stanford)» after; middle initials stay. */
+export function sinTitulos(nombre: string): string {
+  let limpio = nombre.trim()
+  for (let antes = ""; antes !== limpio; ) {
+    antes = limpio
+    limpio = limpio.replace(TITULO_DELANTE, "").replace(AFILIACION_AL_FINAL, "").replace(GRADO, "").trim()
+  }
+  return limpio
 }

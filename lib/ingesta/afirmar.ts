@@ -352,9 +352,11 @@ export async function afirmarMaterial(
   ctx: Contexto,
   partes: readonly Parte[],
   pistas: readonly PistaDeHablante[] = [],
+  /** Issue #166: title, channel and description of a YouTube video, for the voices step. */
+  descripcion: string | null = null,
 ): Promise<Limite | { limite: false; idioma: string | null }> {
   const { db } = ctx.deps
-  const voces = await vocesDelMaterial(ctx, partes, pistas)
+  const voces = await vocesDelMaterial(ctx, partes, pistas, descripcion)
   if (voces.limite) return LIMITE
   const tramos = aTramos(partes)
   const vocabulario = await leerVocabulario(db)

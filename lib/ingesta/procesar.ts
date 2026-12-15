@@ -2,6 +2,8 @@ import { extname } from "node:path"
 import type Anthropic from "@anthropic-ai/sdk"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
+import type { Linea } from "@/lib/atribucion/json3"
+import { estimarTurnos, turnosDelMaterial } from "@/lib/atribucion/turnos"
 import { hablantesDistintos } from "@/lib/dominio/biblioteca/voces"
 import { idDeVideo } from "@/lib/dominio/biblioteca/youtube"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
@@ -34,9 +36,12 @@ import {
   pagar,
   redondear,
 } from "@/lib/ingesta/gasto-material"
-import { transcribirConGemini } from "@/lib/ingesta/gemini"
 import { idiomaPorHeuristica } from "@/lib/ingesta/idioma"
-import { partesDeTranscripcionDeYoutube } from "@/lib/ingesta/limpiar-transcripcion-youtube"
+import {
+  estrofasDeLineas,
+  lineasDeTranscripcionDeYoutube,
+  partesDeTranscripcionDeYoutube,
+} from "@/lib/ingesta/limpiar-transcripcion-youtube"
 import { extraerAudio, imagenAJpeg, sondearMedio } from "@/lib/ingesta/medios"
 import { Parte, PistaDeHablante } from "@/lib/ingesta/partes"
 import { exigirTiempo, LLAMADA_A_CLAUDE_MS, SigueEnOtraCorrida } from "@/lib/ingesta/presupuesto-de-corrida"
@@ -50,12 +55,12 @@ import {
   escribirFicha,
   leerTextoEnImagenes,
   MODELO_POR_TAREA,
+  RespuestaCortada,
   type TextoLeido,
 } from "@/lib/proveedores/anthropic"
 import type { Notificador } from "@/lib/proveedores/avisos"
 import { estimarCostoTranscripcion, transcribir } from "@/lib/proveedores/elevenlabs"
-import { estimarGemini, RechazoDeVideoDeGemini } from "@/lib/proveedores/gemini"
-import { leerVideo, MOTIVO_ENLACE_NO_RECONOCIDO } from "@/lib/proveedores/youtube"
+import { CuotaDeYoutubeAgotada, type DescripcionDeVideo, leerDescripcion } from "@/lib/proveedores/youtube"
 import type { Database } from "@/lib/supabase/database.types"
 
 type Db = SupabaseClient<Database>
@@ -75,8 +80,7 @@ export interface DepsProcesar {
   llaveElevenlabs: () => Promise<string>
   /** The Voyage key (env `VOYAGE_API_KEY`); without it the claims are left without a vector and maintenance embeds them. */
   llaveVoyage?: () => string | undefined
-  /** Change 5c: env `GEMINI_API_KEY` and `YOUTUBE_API_KEY`, read only for a YouTube link without a pasted transcript. */
-  llaveGemini?: () => string | undefined
+  /** Issue #166: env `YOUTUBE_API_KEY`, read only to name the speakers of a YouTube video. */
   llaveYoutube?: () => string | undefined
   /** Any ffmpeg that runs (no libass needed); the first one found when absent. */
   ffmpeg?: string
@@ -101,8 +105,6 @@ export type ResultadoProcesar =
 
 /** The task's `maxDuration` (1800 s) plus a margin: a claim older than this belongs to a run that is gone. */
 export const VIGENCIA_DE_CORRIDA_SEGUNDOS = 1800 + 300
-const SEGUNDOS_MAXIMOS_DE_VIDEO = 4 * 3600
-export const MOTIVO_VIDEO_LARGO = "Este video dura más de 4 horas. Pega la transcripción o súbelo en partes."
 const MOTIVO_SIN_ACCESO = "El link pide iniciar sesión o no tiene texto: sube el texto o el archivo"
 const REDES_QUE_NO_SE_ABREN = ["instagram.com", "tiktok.com"]
 const ANFITRIONES_DE_YOUTUBE = ["youtube.com", "youtu.be", "youtube-nocookie.com"]
@@ -131,8 +133,10 @@ const Extraccion = z.object({
   idioma: z.string().optional(),
   titulo: z.string().nullable(),
   partes: z.array(Parte),
-  /** Change 5c: what Gemini said about each speaker, for the voices step. */
+  /** Change 5c: what Gemini said about each speaker, for the voices step (staging extractions only). */
   pistas: z.array(PistaDeHablante).optional(),
+  /** Issue #166: title, channel and description of a YouTube video, for the voices step. */
+  descripcion: z.string().optional(),
 })
 type Extraccion = z.infer<typeof Extraccion>
 
@@ -346,48 +350,93 @@ async function extraerDocumento(ctx: Contexto): Promise<Extraccion> {
 const esAnfitrionDe = (dominios: string[], anfitrion: string) =>
   dominios.some((d) => anfitrion === d || anfitrion.endsWith(`.${d}`))
 
-/** Speech runs about 15 characters a second; the estimate before Gemini assumes two voices talking all along. */
-const CARACTERES_POR_SEGUNDO = 15
-const SEGUNDOS_POR_PARTE_SUPUESTA = 30
-const HABLANTES_SUPUESTOS = 2
+export const MOTIVO_SIN_TRANSCRIPCION =
+  "Este video llegó sin transcripción. Bórralo y súbelo de nuevo pegando la transcripción."
+/** A description longer than this is cut: the names come first in every description seen. */
+const MAXIMO_CARACTERES_DE_DESCRIPCION = 6_000
+
+function textoDeDescripcion(video: DescripcionDeVideo): string {
+  return `Título: ${video.titulo}\nCanal: ${video.canal}\nDescripción:\n${video.descripcion}`.slice(
+    0,
+    MAXIMO_CARACTERES_DE_DESCRIPCION,
+  )
+}
 
 /**
- * Change 5c: what a YouTube video read by Gemini will cost before anything is paid: Gemini at the date's price plus the
- * card, or the claims and the voices, of a transcription as long as the video. Over-estimates, like the reservations.
+ * Issue #166: the description is a help, never a gate. A missing or refused key, or a video the API does not return,
+ * goes on without it (the names then come only from speech), and so does a spent quota; a transient failure is thrown
+ * and the run retries.
  */
-export function estimarAntesDeGemini(segundos: number, rol: string, fecha: Date): number {
-  const supuestas: Parte[] = []
-  for (let segundo = 0, n = 0; segundo < segundos; segundo += SEGUNDOS_POR_PARTE_SUPUESTA, n++) {
-    const hasta = Math.min(segundo + SEGUNDOS_POR_PARTE_SUPUESTA, segundos)
-    supuestas.push({
-      texto: "x".repeat((hasta - segundo) * CARACTERES_POR_SEGUNDO),
-      ubicacion: { segundo, hasta, hablante: `Hablante ${(n % HABLANTES_SUPUESTOS) + 1}`, pista: "voz" },
-    })
-  }
-  return redondear(estimarGemini(segundos, fecha) + estimarCostoRestante(supuestas, rol))
-}
-
-function exigirLlave(leer: (() => string | undefined) | undefined, nombre: string): string {
-  const llave = leer?.()
-  if (!llave) throw new FallaDeConfiguracion(`Falta ${nombre} en este ambiente de Trigger.dev.`)
-  return llave
-}
-
-/** Change 5c: a YouTube link without a pasted transcript. The Data API is read (free) before Gemini is paid. */
-async function extraerConGemini(ctx: Contexto, enlace: string): Promise<Limite | Extraccion> {
-  const { deps, material } = ctx
+async function descripcionDelVideo(ctx: Contexto, enlace: string): Promise<DescripcionDeVideo | null> {
   const id = idDeVideo(enlace)
-  if (!id) throw new MaterialNoProcesable(MOTIVO_ENLACE_NO_RECONOCIDO)
-  const llaveGemini = exigirLlave(deps.llaveGemini, "GEMINI_API_KEY")
-  const llaveYoutube = exigirLlave(deps.llaveYoutube, "YOUTUBE_API_KEY")
-  const video = await leerVideo({ llave: llaveYoutube }, id)
-  if (video.segundos > SEGUNDOS_MAXIMOS_DE_VIDEO) throw new MaterialNoProcesable(MOTIVO_VIDEO_LARGO)
-  await actualizarMaterial(deps.db, material.id, {
-    costo_estimado_usd: estimarAntesDeGemini(video.segundos, material.rol, new Date(deps.ahora())),
-  })
-  const r = await transcribirConGemini(ctx, { llave: llaveGemini, idVideo: id, segundos: video.segundos })
-  if (r.limite) return LIMITE
-  return { titulo: video.titulo.trim() || null, partes: r.partes, pistas: r.pistas }
+  const llave = ctx.deps.llaveYoutube?.()
+  if (!id || !llave) {
+    console.warn(
+      `Material ${ctx.material.id}: sin descripción de YouTube (${id ? "falta YOUTUBE_API_KEY" : "sin id"}).`,
+    )
+    return null
+  }
+  try {
+    const video = await leerDescripcion({ llave }, id)
+    if (!video) console.warn(`Material ${ctx.material.id}: YouTube no devolvió el video ${id}, sigo sin descripción.`)
+    return video
+  } catch (error) {
+    if (error instanceof FallaDeConfiguracion) {
+      console.warn(`Material ${ctx.material.id}: YouTube rechazó la llave, sigo sin descripción. ${error.message}`)
+      return null
+    }
+    // The quota comes back only at midnight Pacific time: waiting for it would hold the material for hours.
+    if (error instanceof CuotaDeYoutubeAgotada) {
+      console.warn(`Material ${ctx.material.id}: se agotó la cuota de YouTube, sigo sin descripción. ${error.message}`)
+      return null
+    }
+    throw error
+  }
+}
+
+/** Issue #166: a YouTube video from its pasted transcript: lines, the description, paid turns, stanzas with speaker. */
+async function extraerDeYoutube(ctx: Contexto, enlace: string): Promise<Limite | Extraccion> {
+  const texto = ctx.material.texto_pegado
+  if (!texto) throw new MaterialNoProcesable(MOTIVO_SIN_TRANSCRIPCION)
+  const { inicio, lineas } = lineasDeTranscripcionDeYoutube(texto)
+  if (lineas.length === 0) {
+    // Only a material uploaded before #166 can lack clocks: its single part, without turns or voices, as before.
+    const partes = partesDeTranscripcionDeYoutube(texto)
+    // Only clocks, cards or sound labels: nothing was said, as before 5a.
+    if (partes.length === 0) throw new SinTexto()
+    return { titulo: null, partes }
+  }
+  const video = await descripcionDelVideo(ctx, enlace)
+  // Written before the turns are paid, so the Biblioteca shows a number during the call and when the limit stops it.
+  await actualizarMaterial(ctx.deps.db, ctx.material.id, { costo_estimado_usd: estimarTurnos(lineas) })
+  const turnos = await hablantesDeLasLineas(ctx, lineas)
+  if (turnos.limite) return LIMITE
+  const sinMinuto: Parte[] = inicio === "" ? [] : [{ texto: inicio, ubicacion: { pagina: null } }]
+  return {
+    titulo: video?.titulo.trim() || null,
+    partes: [...sinMinuto, ...estrofasDeLineas(lineas, turnos.hablantes ?? undefined)],
+    ...(video ? { descripcion: textoDeDescripcion(video) } : {}),
+  }
+}
+
+/**
+ * Who speaks each caption line (5e's paid turns step). Null when Claude's answer was cut at max_tokens: it would be cut
+ * again at the same place, so the material goes on with one author and no voices (pagar already confirmed the cost).
+ */
+async function hablantesDeLasLineas(
+  ctx: Contexto,
+  lineas: readonly Linea[],
+): Promise<Limite | { limite: false; hablantes: (string | null)[] | null }> {
+  try {
+    const turnos = await turnosDelMaterial(ctx, lineas)
+    if (turnos.limite) return LIMITE
+    const hablantes = turnos.partes.map((p) => ("hablante" in p.ubicacion ? (p.ubicacion.hablante ?? null) : null))
+    return { limite: false, hablantes }
+  } catch (error) {
+    if (!(error instanceof RespuestaCortada)) throw error
+    console.warn(`Material ${ctx.material.id}: Claude cortó los turnos (${error.message}); sigo sin voces.`)
+    return { limite: false, hablantes: null }
+  }
 }
 
 async function extraerLink(ctx: Contexto): Promise<Limite | Extraccion> {
@@ -406,14 +455,8 @@ async function extraerLink(ctx: Contexto): Promise<Limite | Extraccion> {
     }
   })()
   if (esAnfitrionDe(ANFITRIONES_DE_YOUTUBE, anfitrion)) {
-    // Third-party video: it is never downloaded. A pasted transcript wins (5a); otherwise Gemini watches it (5c).
-    if (material.texto_pegado) {
-      const partes = partesDeTranscripcionDeYoutube(material.texto_pegado)
-      // Only clocks, cards or sound labels: nothing was said, as before 5a.
-      if (partes.length === 0) throw new SinTexto()
-      return { titulo: null, partes }
-    }
-    return extraerConGemini(ctx, material.origen_url)
+    // Third-party video: never downloaded; only its pasted transcript (#166).
+    return extraerDeYoutube(ctx, material.origen_url)
   }
   if (esAnfitrionDe(REDES_QUE_NO_SE_ABREN, anfitrion)) {
     throw new MaterialNoProcesable("Instagram y TikTok no dejan leer sus páginas: pega el texto o sube el archivo.")
@@ -643,7 +686,7 @@ async function afirmacionesDe(
   original: Extraccion,
   idiomaConocido: string | null,
 ): Promise<Limite | { limite: false }> {
-  const hechas = await afirmarMaterial(ctx, original.partes, original.pistas)
+  const hechas = await afirmarMaterial(ctx, original.partes, original.pistas, original.descripcion ?? null)
   if ("limite" in hechas && hechas.limite) return LIMITE
   const idioma = idiomaConocido ?? ("idioma" in hechas ? hechas.idioma : null)
   await actualizarMaterial(ctx.deps.db, ctx.material.id, {
@@ -688,7 +731,7 @@ async function procesar(ctx: Contexto): Promise<ResultadoProcesar> {
   const { deps, material } = ctx
   const original = await extraccionDe(ctx)
   if ("limite" in original) return detenidoPorLimite(ctx)
-  // A long extraction (Gemini windows, an hour of audio) may leave too little for what follows: the voices step and the
+  // A long extraction (an hour of audio, many images) may leave too little for what follows: the voices step and the
   // first chunk of claims (or the card) are two Claude calls; each further chunk checks again before paying.
   exigirTiempo(ctx, 2 * LLAMADA_A_CLAUDE_MS)
   await anotarEstimado(ctx, original)
@@ -740,10 +783,6 @@ export async function procesarMaterial(deps: DepsProcesar, materialId: string): 
     const motivo = motivoDefinitivo(error)
     if (motivo === null) throw error
     await marcarFallido(deps.db, materialId, motivo)
-    // Coni reads that Gemini could not read the video; WAV gets what the API said, to tell a video from a bug of ours.
-    if (error instanceof RechazoDeVideoDeGemini) {
-      await deps.avisos.aWav("Gemini rechazó un video", [`Material: ${materialId}`, error.detalle].join("\n"))
-    }
     return { resultado: "fallido", motivo }
   }
 }

@@ -1,5 +1,6 @@
 // Ported from Ingesta's lib/ingesta/modelo.ts (leerEntrada, change 29b). The server runs these rules again.
 import { z } from "zod"
+import { lineasDeTranscripcionDeYoutube } from "@/lib/ingesta/limpiar-transcripcion-youtube"
 import { ETIQUETA_DE_TIPO, ROLES, type Rol, TIPOS_DE_MATERIAL, type TipoDeMaterial } from "./modelo"
 import { esPodcast, esYoutube, idDeVideo } from "./youtube"
 
@@ -15,6 +16,8 @@ export const GUARDADO_SIN_INICIAR =
   "El material quedó guardado, pero no pude iniciar su procesamiento. Toca Reintentar en un rato."
 export const NO_ENCONTRE = "No encontré ese material."
 export const DEMASIADAS_IMAGENES = `Puedes subir hasta ${MAXIMO_DE_IMAGENES} imágenes.`
+const SIN_MARCAS_DE_TIEMPO =
+  "Copia la transcripción con las marcas de tiempo (0:00) para que cada idea quede con su minuto y su orador."
 
 type TipoConArchivo = "documento" | "audio" | "video" | "imagen"
 
@@ -146,9 +149,16 @@ const esquemaDeCreacion = esquemaBase.superRefine((entrada, contexto) => {
       if (!entrada.url?.trim()) contexto.addIssue({ code: "custom", path: ["url"], message: "Falta el link." })
       else if (!direccionWeb.safeParse(entrada.url.trim()).success) {
         contexto.addIssue({ code: "custom", path: ["url"], message: "Ese link no parece una dirección web válida." })
-      } else if (esYoutube(entrada.url.trim()) && !entrada.textoPegado?.trim() && !idDeVideo(entrada.url.trim())) {
-        // Without a pasted transcript Gemini needs the video's id (5c): fail here, not after the upload.
-        contexto.addIssue({ code: "custom", path: ["url"], message: "No reconozco ese enlace de YouTube." })
+      } else if (esYoutube(entrada.url.trim())) {
+        // Issue #166: a YouTube video enters only from its transcript with clocks, which give minute and speakers.
+        const transcripcion = entrada.textoPegado?.trim() ?? ""
+        if (!idDeVideo(entrada.url.trim())) {
+          contexto.addIssue({ code: "custom", path: ["url"], message: "No reconozco ese enlace de YouTube." })
+        } else if (transcripcion === "") {
+          contexto.addIssue({ code: "custom", path: ["textoPegado"], message: "Falta la transcripción del video." })
+        } else if (lineasDeTranscripcionDeYoutube(transcripcion).lineas.length < 2) {
+          contexto.addIssue({ code: "custom", path: ["textoPegado"], message: SIN_MARCAS_DE_TIEMPO })
+        }
       }
       if (entrada.archivos.length > 0) {
         contexto.addIssue({ code: "custom", path: ["archivos"], message: "Un link no lleva archivos." })
@@ -190,7 +200,7 @@ export type EntradaLeida = { ok: true; datos: DatosDeCreacion } | { ok: false; e
 /** Pasted text is kept for a post and for the transcript of a YouTube link; any other link is opened by the task. */
 function textoQueSeGuarda(datos: { tipo: TipoDeMaterial; url?: string; textoPegado?: string }): string | null {
   const guardaTexto = datos.tipo === "post" || (datos.tipo === "link" && esYoutube(datos.url ?? ""))
-  // An empty transcript is none: a YouTube link without one goes to Gemini (5c).
+  // An empty transcript is none (the schema already refused it for YouTube).
   return guardaTexto ? datos.textoPegado?.trim() || null : null
 }
 

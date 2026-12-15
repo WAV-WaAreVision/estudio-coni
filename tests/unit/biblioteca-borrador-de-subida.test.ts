@@ -77,11 +77,13 @@ describe("armarEntrada", () => {
   })
 
   it("sends a link pasted without its scheme as the https address, and the server takes it", () => {
-    const { entrada } = armarEntrada(borrador({ tipo: "link", texto: " youtu.be/abc ", transcripcion: "Hola" }))
-    expect(entrada).toMatchObject({ url: "https://youtu.be/abc", textoPegado: "Hola" })
+    // Issue #166: the server takes a YouTube link only with a video id and a transcript with clocks.
+    const transcripcion = "0:00\nHola\n0:05\na todos"
+    const { entrada } = armarEntrada(borrador({ tipo: "link", texto: " youtu.be/z2TSHNK8fY8 ", transcripcion }))
+    expect(entrada).toMatchObject({ url: "https://youtu.be/z2TSHNK8fY8", textoPegado: transcripcion })
     expect(leerEntrada(entrada)).toMatchObject({
       ok: true,
-      datos: { url: "https://youtu.be/abc", textoPegado: "Hola" },
+      datos: { url: "https://youtu.be/z2TSHNK8fY8", textoPegado: transcripcion },
     })
     const nota = armarEntrada(borrador({ tipo: "link", texto: "www.ejemplo.cl/nota" })).entrada
     expect(nota.url).toBe("https://www.ejemplo.cl/nota")

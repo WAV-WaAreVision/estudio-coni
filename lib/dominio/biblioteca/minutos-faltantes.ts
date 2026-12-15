@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-/** Change 5c: the stretches of a YouTube video Gemini did not transcribe, in seconds (`materiales.minutos_faltantes`). */
+/** Change 5c (dormant since #166): the stretches of a YouTube video Gemini did not transcribe, in seconds (`materiales.minutos_faltantes`). */
 export const MinutosFaltantes = z.array(z.object({ desde: z.number(), hasta: z.number() }))
 export type MinutosFaltantes = z.infer<typeof MinutosFaltantes>
 

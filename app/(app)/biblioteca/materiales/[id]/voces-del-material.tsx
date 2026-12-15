@@ -161,6 +161,9 @@ function FilaDeVoz({
       {voz.origenDelNombre === "pantalla" && voz.nombre === voz.nombrePropuesto ? (
         <TomadoDelVideo video={video} segundo={voz.primerSegundo} />
       ) : null}
+      {voz.origenDelNombre === "descripcion" && voz.nombre === voz.nombrePropuesto ? (
+        <p className="text-meta text-apagado">Nombre tomado de la descripción del video</p>
+      ) : null}
       {voz.ideasDescartadas && voz.rol !== "publico" ? (
         <p className="text-meta text-apagado">Sus ideas no se guardaron. Reprocesa el material para recuperarlas.</p>
       ) : null}
@@ -233,7 +236,7 @@ function FilaDeVoz({
 }
 
 /**
- * Federico: a name Gemini took from the video (on screen or an introduction it heard) may confirm a voice, so she sees
+ * Federico (5c, dormant since issue 166): a name Gemini took from the video (on screen or an introduction it heard) may confirm a voice, so she sees
  * where it came from and can listen to it. Gone once she chose another author: it no longer speaks of the name shown.
  */
 function TomadoDelVideo({ video, segundo }: { video: string | null; segundo: number | null }) {

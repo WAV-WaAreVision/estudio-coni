@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
 import type { Parte } from "@/lib/ingesta/partes"
 import { MODELO_POR_TAREA, proponerVoces } from "@/lib/proveedores/anthropic"
+import { sinTitulos } from "@/lib/proveedores/anthropic/voces"
 import { servidor } from "../msw"
 
 const URL_MENSAJES = "https://api.anthropic.com/v1/messages"
@@ -361,3 +362,132 @@ describe("proponerVoces with what Gemini read in the video (5c)", () => {
 function base() {
   return { cliente: cliente(), evento: null, autorDelMaterial: "Constanza del Rosario", autores: [] }
 }
+
+describe("proponerVoces with the video description (#166)", () => {
+  const partes = [
+    voz(0, 20, "Hablante 1", "Welcome to the panel. Our first speaker studies depression."),
+    voz(20, 60, "Hablante 2", "Thank you. Today I will talk about depression and language models."),
+  ]
+  const DESCRIPCION = "Título: Panel\nCanal: Stanford\nDescripción:\nSpeakers: H. Andrew Schwartz, PhD (Stony Brook)"
+
+  it("sends the description to Claude and keeps a name it holds as sure, without degrees", async () => {
+    const cuerpos = respondiendo([
+      {
+        etiqueta: "Hablante 1",
+        rol: "moderador",
+        nombre: null,
+        frase: null,
+        frase_segundo: null,
+        certeza: "baja",
+        autor_existente: null,
+      },
+      {
+        etiqueta: "Hablante 2",
+        rol: "expositor",
+        nombre: "H. Andrew Schwartz, PhD",
+        frase: null,
+        frase_segundo: null,
+        certeza: "alta",
+        autor_existente: null,
+      },
+    ])
+    const r = await proponerVoces({
+      cliente: cliente(),
+      partes,
+      evento: null,
+      autorDelMaterial: null,
+      autores: [],
+      descripcion: DESCRIPCION,
+    })
+    expect(cuerpos[0]?.messages[0]?.content).toContain("descripcionDelVideo")
+    expect(cuerpos[0]?.messages[0]?.content).toContain("Stony Brook")
+    expect(r.voces[1]).toMatchObject({ nombre: "H. Andrew Schwartz", certeza: "alta" })
+    expect(r.avisos).toEqual([])
+  })
+
+  it("lowers a sure name that is neither in the description nor said, even with a description", async () => {
+    respondiendo([
+      {
+        etiqueta: "Hablante 1",
+        rol: "moderador",
+        nombre: null,
+        frase: null,
+        frase_segundo: null,
+        certeza: "baja",
+        autor_existente: null,
+      },
+      {
+        etiqueta: "Hablante 2",
+        rol: "expositor",
+        nombre: "Ana Pérez",
+        frase: null,
+        frase_segundo: null,
+        certeza: "alta",
+        autor_existente: null,
+      },
+    ])
+    const r = await proponerVoces({
+      cliente: cliente(),
+      partes,
+      evento: null,
+      autorDelMaterial: null,
+      autores: [],
+      descripcion: DESCRIPCION,
+    })
+    expect(r.voces[1]).toMatchObject({ nombre: "Ana Pérez", certeza: "media" })
+  })
+
+  it("does not send the field without a description, and lowers a sure name nobody said or wrote", async () => {
+    const cuerpos = respondiendo([
+      {
+        etiqueta: "Hablante 1",
+        rol: "moderador",
+        nombre: null,
+        frase: null,
+        frase_segundo: null,
+        certeza: "baja",
+        autor_existente: null,
+      },
+      {
+        etiqueta: "Hablante 2",
+        rol: "expositor",
+        nombre: "Ana Pérez",
+        frase: null,
+        frase_segundo: null,
+        certeza: "alta",
+        autor_existente: null,
+      },
+    ])
+    const r = await proponerVoces({ cliente: cliente(), partes, evento: null, autorDelMaterial: null, autores: [] })
+    expect(cuerpos[0]?.messages[0]?.content).not.toContain("descripcionDelVideo")
+    expect(r.voces[1]?.certeza).toBe("media")
+  })
+})
+
+describe("sinTitulos", () => {
+  it.each([
+    ["Laura Roberts, MD, MA", "Laura Roberts"],
+    ["Kilian M. Pohl, PhD", "Kilian M. Pohl"],
+    ["Dr. Carolyn Rodriguez", "Carolyn Rodriguez"],
+    ["Dra. Ana Pérez", "Ana Pérez"],
+    ["Prof. Russ B. Altman", "Russ B. Altman"],
+    ["Jane P. Kim", "Jane P. Kim"],
+    ["Prof. Dr. Ana Ruiz", "Ana Ruiz"],
+    ["Professor Ana Ruiz", "Ana Ruiz"],
+    ["Professora Ana Ruiz", "Ana Ruiz"],
+    ["Doctor Ana Ruiz", "Ana Ruiz"],
+    ["Doctora. Ana Ruiz", "Ana Ruiz"],
+    ["Ana Ruiz, MSW", "Ana Ruiz"],
+    ["Ana Ruiz, LMFT", "Ana Ruiz"],
+    ["Ana Ruiz, MSc", "Ana Ruiz"],
+    ["Ana Ruiz, MPhil", "Ana Ruiz"],
+    ["Ana Ruiz, DPhil", "Ana Ruiz"],
+    ["Ana Ruiz, PhD, ABPP", "Ana Ruiz"],
+    ["Ana Ruiz, MD (Stanford)", "Ana Ruiz"],
+    ["Ana Ruiz (Stanford)", "Ana Ruiz"],
+    ["Draper Lee", "Draper Lee"],
+    ["Profeta Ruiz", "Profeta Ruiz"],
+  ])("%s → %s", (entrada, salida) => {
+    expect(sinTitulos(entrada)).toBe(salida)
+  })
+})

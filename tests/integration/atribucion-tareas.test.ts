@@ -7,8 +7,8 @@ import { estimarVoces } from "@/lib/ingesta/voces"
 import type { AlmacenEnMemoria } from "@/lib/proveedores/almacen"
 import { GUIA_DE_TURNOS, MODELO_POR_TAREA, pedidoDeTurnos } from "@/lib/proveedores/anthropic"
 import { pool } from "./db"
-import { ENLACE, ID } from "./gemini-comun"
 import { almacenEnMemoria, crearMaterial, deps, limpiar, simularClaude } from "./procesar-comun"
+import { ENLACE, ID } from "./youtube-comun"
 
 afterEach(async () => {
   await limpiar()

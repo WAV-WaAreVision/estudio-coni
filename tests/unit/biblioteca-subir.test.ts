@@ -90,32 +90,36 @@ describe("leerEntrada: link and post", () => {
     )
   })
 
-  it("takes a YouTube link without a transcript (5c) and keeps a pasted one with the address", () => {
+  const CON_RELOJES = "0:000 segundosHola a todos.\n0:055 segundosHoy hablamos de deseo."
+
+  it("asks for the transcript of a YouTube link and keeps it with the address (#166)", () => {
     const youtube = "https://www.youtube.com/watch?v=z2TSHNK8fY8"
-    expect(leerEntrada({ ...base, tipo: "link", url: youtube, archivos: [] })).toMatchObject({
+    expect(error({ ...base, tipo: "link", url: youtube, archivos: [] })).toBe("Falta la transcripción del video.")
+    expect(error({ ...base, tipo: "link", url: youtube, textoPegado: "   ", archivos: [] })).toBe(
+      "Falta la transcripción del video.",
+    )
+    expect(
+      leerEntrada({ ...base, tipo: "link", url: youtube, textoPegado: ` ${CON_RELOJES} `, archivos: [] }),
+    ).toMatchObject({
       ok: true,
-      datos: { url: youtube, textoPegado: null },
-    })
-    expect(leerEntrada({ ...base, tipo: "link", url: youtube, textoPegado: "   ", archivos: [] })).toMatchObject({
-      ok: true,
-      datos: { textoPegado: null },
-    })
-    expect(leerEntrada({ ...base, tipo: "link", url: youtube, textoPegado: " Hola ", archivos: [] })).toMatchObject({
-      ok: true,
-      datos: { url: youtube, textoPegado: "Hola" },
+      datos: { url: youtube, textoPegado: CON_RELOJES },
     })
   })
 
-  it("refuses a YouTube link without a video id unless its transcript is pasted (5c)", () => {
-    const sinId = "https://www.youtube.com/watch?v=abc123"
-    expect(error({ ...base, tipo: "link", url: sinId, archivos: [] })).toBe("No reconozco ese enlace de YouTube.")
+  it("refuses a transcript without clocks (#166)", () => {
+    const youtube = "https://www.youtube.com/watch?v=z2TSHNK8fY8"
+    expect(error({ ...base, tipo: "link", url: youtube, textoPegado: "Texto corrido\nsin marcas", archivos: [] })).toBe(
+      "Copia la transcripción con las marcas de tiempo (0:00) para que cada idea quede con su minuto y su orador.",
+    )
+    expect(error({ ...base, tipo: "link", url: youtube, textoPegado: "0:00\nHola a todos.", archivos: [] })).toBe(
+      "Copia la transcripción con las marcas de tiempo (0:00) para que cada idea quede con su minuto y su orador.",
+    )
+  })
+
+  it("refuses a YouTube link without a video id, even with its transcript (#166)", () => {
     expect(
-      error({ ...base, tipo: "link", url: "https://www.youtube.com/@canal", textoPegado: " ", archivos: [] }),
+      error({ ...base, tipo: "link", url: "https://www.youtube.com/@canal", textoPegado: CON_RELOJES, archivos: [] }),
     ).toBe("No reconozco ese enlace de YouTube.")
-    expect(leerEntrada({ ...base, tipo: "link", url: sinId, textoPegado: "Hola", archivos: [] })).toMatchObject({
-      ok: true,
-      datos: { url: sinId, textoPegado: "Hola" },
-    })
   })
 
   it("does not ask for text on other links and drops any it receives", () => {

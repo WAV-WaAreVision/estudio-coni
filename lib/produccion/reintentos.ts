@@ -1,7 +1,6 @@
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
 import { cobroDeFalla, RechazoDeClaude, RespuestaCortada } from "@/lib/proveedores/anthropic"
-import { RespuestaInservibleDeGemini } from "@/lib/proveedores/gemini"
 
 /**
  * What the task's `catchError` hook answers to Trigger.dev. A configuration problem, a provider pause (payment, quota
@@ -19,11 +18,11 @@ export function decisionDeReintento(error: unknown): { skipRetrying: true } | un
 }
 
 /**
- * The shared decision, plus any failure a provider billed (Claude's answer that breaks the schema, Gemini's answer that
- * cannot be used, change 5c): asking again would pay again for what is most likely the same answer, and the work can
- * be retried by hand. For the tasks whose retry repeats a paid call.
+ * The shared decision, plus any failure a provider billed (Claude's answer that breaks the schema): asking again would
+ * pay again for what is most likely the same answer, and the work can be retried by hand. For the tasks whose retry
+ * repeats a paid call.
  */
 export function decisionSinRepetirCobro(error: unknown): { skipRetrying: true } | undefined {
-  const cobrada = cobroDeFalla(error) !== null || error instanceof RespuestaInservibleDeGemini
+  const cobrada = cobroDeFalla(error) !== null
   return decisionDeReintento(error) ?? (cobrada ? { skipRetrying: true } : undefined)
 }

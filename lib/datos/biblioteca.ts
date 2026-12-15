@@ -220,9 +220,9 @@ function leerMinutosFaltantes(id: string, valor: unknown): MinutosFaltantes | nu
 
 const ROLES_DE_VOZ: readonly string[] = ["expositor", "moderador", "publico", "coni"] satisfies RolDeVoz[]
 const esRolDeVoz = (rol: string): rol is RolDeVoz => ROLES_DE_VOZ.includes(rol)
-// The column's check allows only these two.
+// The column's check allows only these three.
 const esOrigenDelNombre = (origen: string | null): origen is OrigenDelNombre =>
-  origen === "dicho" || origen === "pantalla"
+  origen === "dicho" || origen === "pantalla" || origen === "descripcion"
 
 /** A material has a handful of voices: one page, by first appearance. */
 async function leerVoces(db: Db, materialId: string): Promise<VozDelMaterial[]> {

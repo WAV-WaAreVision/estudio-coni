@@ -700,88 +700,76 @@ Tercera parte del cambio 5: en una grabación con varias personas, cada idea que
 - **Salida:** `supabase db push` (tabla, columnas, vista y funciones), deploy de Trigger (paso nuevo) y merge con deploy
   de Vercel.
 
-## Cambio 5c (YouTube con Gemini)
+## Ingesta: materiales largos en varias corridas
 
-Cuarta parte del cambio 5 (spec `docs/superpowers/specs/2026-12-09-gemini-5c-design.md`, plan
-`docs/superpowers/plans/2026-12-09-gemini-5c.md`): un link de YouTube sin transcripción pegada lo transcribe Gemini, con
-hablantes.
+Vale para todo material (nació en 5c y sigue igual sin Gemini). `procesar-material` dura a lo sumo 1800 s
+(`DURACION_DE_CORRIDA_MS`) y deja 5 min al final para los vectores, los temas y la base (`MARGEN_FINAL_MS`). Antes de
+cada paso pagado largo, `exigirTiempo` (`lib/ingesta/presupuesto-de-corrida.ts`) mira el peor caso del paso contado
+desde que la corrida tomó el material (`corrida_desde`): la voz más el primer tramo de afirmaciones (o la ficha), dos
+llamadas a Claude de 5 min (`LLAMADA_A_CLAUDE_MS`), empiezan solo hasta los 15 min; cada tramo siguiente, hasta los
+20 min. Si no alcanza, lanza `SigueEnOtraCorrida`: la corrida suelta el material (`corrida_id` nulo, la hora del traspaso
+en `corrida_desde`), lanza otra corrida de `procesar-material` (llave de idempotencia global por corrida, `ttl` de 1 h)
+y termina como `sigue`. La nueva reusa todo lo pagado desde el almacén. Si la corrida encadenada nunca arranca,
+`rescatarCorridasMuertas` (paso `corridas_muertas` de `mantenimiento-frecuente`) devuelve el material a las 2 h con
+«Toca Reintentar».
 
-- **Llaves (solo Trigger.dev, nunca en el repo ni en Vercel).** `GEMINI_API_KEY` (Google AI Studio, proyecto con
-  facturación) y `YOUTUBE_API_KEY` (Google Cloud, YouTube Data API v3 habilitada; gratis, 10.000 unidades al día y cada
-  video gasta 1). Federico las carga en **Production y Staging**:
-  - Panel: Trigger.dev → proyecto → Environment Variables → «Add new», elige el ambiente, pega el valor. Desde la
-    Terminal de macOS, nunca en la terminal de la app de Claude.
-  - O CLI desde la Terminal de macOS, en `~/Projects/estudio-coni`:
-    `npx trigger.dev@latest env set GEMINI_API_KEY --secret` con el ambiente elegido (revisa `env set --help`; el valor
-    queda en el historial de la shell si lo escribes en la línea, así que bórralo o usa el panel).
-  - Sin una de las dos, un link de YouTube sin transcripción falla para WAV (`FallaDeConfiguracion`: «Falta
-    GEMINI_API_KEY en este ambiente de Trigger.dev.») antes de pagar nada. La pausa de proveedor `google` usa
-    `GEMINI_API_KEY`.
-- **Antes de pagar:** Subir ya rechaza un link de YouTube sin id y sin transcripción pegada («No reconozco ese enlace de
-  YouTube.», en el campo del link). `lib/proveedores/youtube.ts` lee duración y visibilidad. Falla sin gasto si el video
-  no es público o no está procesado («Ese video no es público. Pega la transcripción.»; no listado cuenta como no
-  público), si está en vivo o si dura más de 4 horas («Este video dura más de 4 horas. Pega la transcripción o súbelo en
-  partes.»). No se revisa si se puede insertar. El estimado del material usa la duración real y el precio de la fecha
-  (`estimarAntesDeGemini`); `estimarGemini` es el peor caso de las reglas: cada ventana pagada dos veces (respuesta fuera
-  de la ventana) y huecos de hasta 25 % del video, con su margen, también dos veces.
-- **Ventanas:** 20 min con 1 min de solape, una llamada pagada por ventana (`proveedor google`, `paso transcripcion`),
-  guardada en `materiales/<id>/gemini/tramo-NNN.json` con huella (video, ventana, modelo, versión del pedido, voces
-  conocidas): un reintento nunca paga dos veces la misma ventana. Las ventanas se unen cortando cada solape por la mitad
-  (la anterior se queda con lo que empieza hasta 30 s antes de su fin, la siguiente con lo demás), así un turno cortado
-  por el borde de una ventana llega entero desde la otra. Cada ventana recibe, armado solo con las ventanas guardadas
-  (sin otra llamada), cada etiqueta ya usada con su nombre y pista, el primer y último segundo en que se oyó y una
-  muestra de lo que dijo; la regla es reusar una etiqueta solo si la voz es claramente esa persona y, si duda, abrir la
-  siguiente (separar a una persona en dos se corrige; juntar a dos no). Versión del pedido `5c-2`: las ventanas
-  guardadas con `5c-1` se piden de nuevo. Una respuesta con tiempos fuera de la ventana se pide otra vez (`tramo-NNN-2.json`); si vuelve
-  a fallar, el material falla. Cada ventana se cobra al precio del momento en que se paga.
-- **Videos largos (y cualquier material largo):** una corrida empieza un paso pagado solo si su peor caso termina 5 min
-  antes del límite de 1800 s, contado desde que tomó el material: una ventana de Gemini (espera 600 s) hasta los 15 min;
-  la voz y el primer tramo de afirmaciones (dos llamadas a Claude de 5 min) hasta los 15 min; cada tramo siguiente hasta
-  los 20 min. Si no alcanza, suelta el material (guarda la hora en `corrida_desde`), lanza otra corrida de
-  `procesar-material` (llave idempotente global por corrida, `ttl` 1 h) y termina como `sigue`. La nueva reusa lo pagado.
-  Si la corrida encadenada nunca arranca, `rescatarCorridasMuertas` la toma a las 2 h y ofrece Reintentar.
-- **Cobros de Gemini que fallan:** si Gemini respondió 200 y la respuesta no sirve (no es JSON, cortada por
-  MAX_TOKENS, segmentos inválidos, forma inesperada), la reserva se confirma con el costo real de `usageMetadata` y la
-  corrida no se reintenta sola (como el esquema de Claude): Coni reintenta a mano. Un timeout deja la reserva como
-  gastada (peor caso: pudo responder y cobrar después); una conexión rechazada la libera y se reintenta. Cada ventana
-  reserva el peor caso de un pedido (`estimarPedidoGemini`); `estimarGemini` (peor caso del video entero) es solo el
-  estimado que ve Coni.
-- **Cobertura:** un hueco de más de 90 s se pide de nuevo (30 s de margen a cada lado; si pasa de 20 min, en varias
-  ventanas de 20 min). Si los huecos ya pasan del 25 % del video, falla de inmediato sin volver a pedirlos. Lo que sigue
-  faltando queda en `materiales.minutos_faltantes` y el detalle dice «Faltan 3:20 min sin transcripción (41:30 a
-  44:50); puede ser silencio o música.»; más de 25 % faltante falla con «Gemini no pudo transcribir este video. Pega la
-  transcripción.».
-- **Precio por fecha:** `gemini-3.8-flash` a US$ 0,75 / 3,75 por millón de tokens hasta el 31-12-2026 (UTC), el doble
-  desde el 01-01-2027 (`precioGemini`). El pensamiento se cobra como salida.
-- **Voces:** los segmentos pasan a partes de voz (forma 5a) y siguen el paso 5b-2; Claude recibe el nombre y la pista de
-  Gemini por hablante (`enVideo`), y un nombre que Gemini leyó para esa voz cuenta como dicho. Cada ventana también
-  pide los nombres escritos en pantalla (rótulos, tarjetas de título, diapositivas) con su rol y, si Gemini está
-  seguro, la etiqueta de quien lo lleva: ese nombre nombra a esa voz si no tenía. Los demás van una vez, sin etiqueta,
-  como `enPantallaSinVoz`; Claude puede usarlos para una voz que calce, pero nunca cuentan como dichos («media»).
-  Federico (13-12): un nombre leído en pantalla para una voz sigue confirmándola solo, pero Coni ve de dónde salió. La
-  migración `20261211000200_voces_origen_del_nombre.sql` agrega a `voces` `origen_del_nombre` («dicho» o «pantalla») y
-  `primer_segundo`, que escribe solo `guardar_voces`. En el detalle, una voz «pantalla» dice «Nombre tomado del video ·
-  escúchala en el video (m:ss)», con un enlace al video de YouTube en el segundo en que se oye por primera vez (sin
-  YouTube o sin segundo, solo «Nombre tomado del video»). El texto es neutro porque el nombre que Gemini pone a un
-  segmento también puede venir de una presentación hablada. La línea solo aparece mientras el nombre que se muestra sea
-  el propuesto: si Coni eligió otro autor, desaparece.
-  Prueba pagada en staging (Keynote Panel, material 2d2bab0f, antes de este arreglo): el anfitrión, que solo abrió el
-  evento en la ventana 1, quedó con los turnos de la panelista Vaile Wright en la ventana 2 (5 personas, 4 etiquetas)
-  y los nombres de la tarjeta de título no llegaron al paso de voces. Límite que queda: Gemini aún puede reusar una
-  etiqueta para otra persona; esa mezcla 5b-2 no la ve, y Coni puede cambiar el autor de la voz.
-- **Respaldo:** pegar la transcripción sigue igual (5a, sin Data API ni Gemini). Subir ya no la exige para YouTube; la
-  ayuda dice «Si el video es privado o no se puede leer, pega la transcripción.».
-- **Rechazos de Gemini:** solo una razón de llave (401, `API_KEY_*`, un mensaje sobre la «API key») abre la pausa de
-  llave, y uno de facturación la de pago. Un 400 o 403 que no culpa a la llave (video con restricción de edad o región,
-  un argumento que no acepta, ubicación no soportada) falla solo ese material con «Gemini no pudo leer este video. Pega
-  la transcripción.» y manda a WAV la respuesta completa de la API. **Esta clasificación se confirma en la prueba pagada
-  de staging.**
-- **Campos de Gemini sin confirmar** (`thinkingLevel`, `responseSchema` frente a `responseJsonSchema`, dónde va
-  `mediaResolution`): un 400 INVALID_ARGUMENT llega al correo de WAV con el mensaje y los `fieldViolations` de la API
-  (y el material falla como rechazo del video), así la prueba pagada en staging dice qué campo corregir.
-- **Salida:** `supabase db push` (`20261211000100_gemini.sql`: `google` en gastos y pausas, `minutos_faltantes`), llaves
-  en Trigger (Federico), deploy de Trigger, merge con deploy de Vercel. La prueba pagada con un video real va en staging
-  después de que Federico cargue las llaves y dé el OK.
+## Issue #166 (YouTube desde la transcripción pegada)
+
+Reemplaza la transcripción con Gemini del cambio 5c (spec `docs/superpowers/specs/2026-12-14-youtube-transcripcion-166-design.md`,
+plan `docs/superpowers/plans/2026-12-14-youtube-transcripcion-166.md`). Trigger no llega a YouTube y Gemini resumía el
+habla, así que un video entra solo desde la transcripción que Coni pega, con sus marcas de tiempo.
+
+- **Subir.** Un link de YouTube exige un id de video («No reconozco ese enlace de YouTube.») y una transcripción con dos
+  o más líneas con reloj (`lineasDeTranscripcionDeYoutube`, `lib/ingesta/limpiar-transcripcion-youtube.ts`): sin ella,
+  «Falta la transcripción del video.»; sin relojes, «Copia la transcripción con las marcas de tiempo (0:00) para que
+  cada idea quede con su minuto y su orador.». La ayuda (`PASOS_DE_YOUTUBE`) dice cómo copiarla desde «Mostrar
+  transcripción».
+- **Extracción** (`extraerDeYoutube` en `lib/ingesta/procesar.ts`). Sin `texto_pegado` (solo un material de antes) falla
+  sin gastar: «Este video llegó sin transcripción. Bórralo y súbelo de nuevo pegando la transcripción.». Una
+  transcripción sin relojes (solo una subida antes de #166) sigue como antes: una sola parte, sin turnos ni voces. Con
+  relojes:
+  1. **Descripción** (`leerDescripcion`, `lib/proveedores/youtube.ts`, YouTube Data API v3, gratis, una unidad de la
+     cuota diaria por video): título, canal y descripción, recortados a 6000 caracteres. Es una ayuda, nunca una
+     puerta: sin `YOUTUBE_API_KEY`, con la llave rechazada, con la cuota agotada (un 403 de cuota,
+     `CuotaDeYoutubeAgotada`: vuelve recién a medianoche del Pacífico) o con un video que la API no devuelve (privado,
+     borrado) sigue sin descripción y deja un `console.warn`; una falla pasajera (red, 408, 429, 5xx) se lanza y
+     Trigger reintenta.
+  2. **Turnos:** el paso pagado de 5e (`turnosDelMaterial`, `lib/atribucion/turnos.ts`; Claude `separarTurnos`,
+     `paso turnos`, guardado en `materiales/<id>/atribucion/turnos.json` con huella) sobre las líneas. Antes de pagarlo
+     se anota su estimado (`estimarTurnos`) en `costo_estimado_usd`, así la Biblioteca muestra un número durante la
+     llamada y si el límite del mes lo frena ahí. Si Claude corta la respuesta por `max_tokens` (`RespuestaCortada`, ya
+     cobrada), se cortaría igual otra vez: el material sigue sin hablantes (un solo autor, sin voces), con sus minutos,
+     su título y su descripción, y queda un `console.warn`. Ese archivo es el mismo que usa la atribución de 5e con
+     los subtítulos automáticos (otra huella): reprocesar uno de los 6 videos de producción paga los turnos de nuevo y
+     pisa esa caché, y un `aplicar-atribucion` posterior también pagaría otra vez. No corrompe nada (la huella se
+     verifica), solo cuesta unos US$ 0,10 por video.
+  3. **Estrofas con hablante** (`estrofasDeLineas`): se cierran al fin de una oración, a los 30 s o cuando cambia quien
+     habla; cada una lleva `hablante`. El texto antes del primer reloj queda como parte sin minuto.
+  4. La extracción guardada (`partes-original.json`) es `{ titulo, partes, descripcion }`: el título es el del video y
+     la descripción queda guardada, así un reintento no vuelve a preguntarle a YouTube.
+- **Voces.** La descripción llega al pedido de voces como `descripcionDelVideo` y a la huella solo cuando existe (las
+  huellas guardadas antes siguen calzando). Claude nombra a cada voz con el nombre escrito como en la descripción, sin
+  grados ni títulos (`sinTitulos` los saca también en código: «PhD», «MD», «Dr.», «Prof.»...). Un nombre que está en la
+  descripción cuenta como dicho para la certeza alta. `origen_del_nombre` suma «descripcion» (migración
+  `20261214000200_voces_origen_descripcion.sql`) cuando la voz no tiene frase de presentación y su nombre, de dos
+  palabras o más, está en la descripción; el detalle dice «Nombre tomado de la descripción del video» mientras el
+  nombre sea el propuesto.
+- **Llaves.** Solo `YOUTUBE_API_KEY` en Trigger.dev (Production y Staging; Google Cloud con YouTube Data API v3
+  habilitada). Sin ella todo funciona, pero las voces se nombran solo por lo que se dijo.
+- **Gemini fuera.** Se fueron `lib/ingesta/gemini.ts`, `lib/ingesta/gemini-tramos.ts`, `extraerConGemini`,
+  `estimarAntesDeGemini`, el tope de 4 horas, `leerVideo`, `llaveGemini` y todo `lib/proveedores/gemini.ts` salvo
+  `probarGemini`. Queda dormido: el proveedor «google» en gastos, pausas, presupuesto y el chequeo de pausas
+  (`probarGemini`, que solo corre si hay una pausa «google» abierta, y ya nada la abre), `minutos_faltantes` (nulo en
+  todo material nuevo) y las `pistas` y el origen «pantalla», para que las extracciones de 5c guardadas en staging se
+  sigan leyendo. El origen «pantalla» y su migración `20261211000200_voces_origen_del_nombre.sql` quedan dormidos: solo
+  los usó 5c en staging. Sacar el proveedor «google» del todo es una limpieza aparte con su migración; recién entonces se puede
+  borrar `GEMINI_API_KEY` de Trigger.
+- **Salida:** `supabase db push` (`20261214000200`), deploy de Trigger y merge con deploy de Vercel, cada paso con el OK
+  de Federico. Antes, la prueba con datos reales en staging (tarea 9 del plan).
+
+Historia: el cambio 5c (spec `docs/superpowers/specs/2026-12-09-gemini-5c-design.md`) transcribía un link de YouTube sin
+transcripción con Gemini en ventanas de 20 min, con los nombres en pantalla como origen «pantalla». Llegó a producción
+con Trigger `20261213.1`, pero ningún material de producción lo usó (spec de #166); #166 lo reemplazó.
 
 ## Cambio 5e (atribución de las 189 ideas del simposio)
 

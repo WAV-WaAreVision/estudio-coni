@@ -36,9 +36,9 @@ describe("esYoutube", () => {
     expect(esYoutube(url)).toBe(false)
   })
 
-  it("says when to paste the transcript and still explains how to copy it (5c)", () => {
-    expect(PASOS_DE_YOUTUBE).toContain("Si el video es privado o no se puede leer, pega la transcripción.")
+  it("explains how to copy the transcript with its clocks (#166)", () => {
     expect(PASOS_DE_YOUTUBE).toContain("Mostrar transcripción")
+    expect(PASOS_DE_YOUTUBE).toContain("marcas de tiempo (0:00)")
   })
 })
 

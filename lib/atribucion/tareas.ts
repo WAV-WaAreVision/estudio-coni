@@ -52,7 +52,7 @@ const VozPropuestaGuardada = z.object({
   certeza: z.enum(["alta", "media", "baja"]),
   estado: z.enum(["propuesta", "confirmada"]),
   autor: z.union([z.object({ id: z.string() }), z.object({ crear: z.string() })]).nullable(),
-  origenDelNombre: z.enum(["dicho", "pantalla"]).nullable(),
+  origenDelNombre: z.enum(["dicho", "pantalla", "descripcion"]).nullable(),
   primerSegundo: z.number().nullable(),
 }) satisfies z.ZodType<VozPropuesta>
 
