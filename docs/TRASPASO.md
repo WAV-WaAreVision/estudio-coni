@@ -739,7 +739,10 @@ habla, así que un video entra solo desde la transcripción que Coni pega, con s
      se anota su estimado (`estimarTurnos`) en `costo_estimado_usd`, así la Biblioteca muestra un número durante la
      llamada y si el límite del mes lo frena ahí. Si Claude corta la respuesta por `max_tokens` (`RespuestaCortada`, ya
      cobrada), se cortaría igual otra vez: el material sigue sin hablantes (un solo autor, sin voces), con sus minutos,
-     su título y su descripción, y queda un `console.warn`.
+     su título y su descripción, y queda un `console.warn`. Ese archivo es el mismo que usa la atribución de 5e con
+     los subtítulos automáticos (otra huella): reprocesar uno de los 6 videos de producción paga los turnos de nuevo y
+     pisa esa caché, y un `aplicar-atribucion` posterior también pagaría otra vez. No corrompe nada (la huella se
+     verifica), solo cuesta unos US$ 0,10 por video.
   3. **Estrofas con hablante** (`estrofasDeLineas`): se cierran al fin de una oración, a los 30 s o cuando cambia quien
      habla; cada una lleva `hablante`. El texto antes del primer reloj queda como parte sin minuto.
   4. La extracción guardada (`partes-original.json`) es `{ titulo, partes, descripcion }`: el título es el del video y

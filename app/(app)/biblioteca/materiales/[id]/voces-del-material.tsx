@@ -236,7 +236,7 @@ function FilaDeVoz({
 }
 
 /**
- * Federico: a name Gemini took from the video (on screen or an introduction it heard) may confirm a voice, so she sees
+ * Federico (5c, dormant since #166): a name Gemini took from the video (on screen or an introduction it heard) may confirm a voice, so she sees
  * where it came from and can listen to it. Gone once she chose another author: it no longer speaks of the name shown.
  */
 function TomadoDelVideo({ video, segundo }: { video: string | null; segundo: number | null }) {
