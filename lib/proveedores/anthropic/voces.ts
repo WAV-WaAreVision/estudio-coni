@@ -302,17 +302,20 @@ function seDijo(nombre: string, textos: readonly string[]): boolean {
   return buscado.trim() !== "" && textos.some((texto) => palabras(texto).includes(buscado))
 }
 
-const TITULOS_DELANTE = /^(?:dra?|prof(?:a|esora?)?)\.?\s+/i
+// A title before the name, with or without its dot; the space after it keeps «Draper» or «Profeta» whole.
+const TITULO_DELANTE = /^(?:dra?|doctora?|prof(?:a|esora?)?|professora?)\.?\s+/i
 // Degrees and post-nominals as the symposium descriptions write them; only after a comma, so a surname is never cut.
 const GRADO =
-  /,\s*(?:ph\.?\s?d|m\.?\s?d|m\.?\s?a|m\.?\s?s|m\.?\s?p\.?\s?h|m\.?\s?b\.?\s?a|j\.?\s?d|psy\.?\s?d|lcsw|rn|faap|facp)\.?\s*$/i
+  /,\s*(?:ph\.?\s?d|m\.?\s?d|m\.?\s?a|m\.?\s?s|m\.?\s?sc|m\.?\s?phil|d\.?\s?phil|m\.?\s?p\.?\s?h|m\.?\s?b\.?\s?a|j\.?\s?d|psy\.?\s?d|msw|lmft|lcsw|rn|abpp|faap|facp)\.?\s*$/i
+// The affiliation a description puts after the name: «Ana Ruiz, MD (Stanford)».
+const AFILIACION_AL_FINAL = /\s*\([^()]*\)\s*$/
 
-/** Issue #166: a name as an author is named, without «Dr.» before or «, PhD» after; middle initials stay. */
+/** Issue #166: a name as an author is named, without «Dr.» before or «, PhD (Stanford)» after; middle initials stay. */
 export function sinTitulos(nombre: string): string {
-  let limpio = nombre.trim().replace(TITULOS_DELANTE, "")
+  let limpio = nombre.trim()
   for (let antes = ""; antes !== limpio; ) {
     antes = limpio
-    limpio = limpio.replace(GRADO, "").trim()
+    limpio = limpio.replace(TITULO_DELANTE, "").replace(AFILIACION_AL_FINAL, "").replace(GRADO, "").trim()
   }
   return limpio
 }

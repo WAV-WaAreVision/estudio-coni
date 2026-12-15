@@ -405,6 +405,38 @@ describe("proponerVoces with the video description (#166)", () => {
     expect(r.avisos).toEqual([])
   })
 
+  it("lowers a sure name that is neither in the description nor said, even with a description", async () => {
+    respondiendo([
+      {
+        etiqueta: "Hablante 1",
+        rol: "moderador",
+        nombre: null,
+        frase: null,
+        frase_segundo: null,
+        certeza: "baja",
+        autor_existente: null,
+      },
+      {
+        etiqueta: "Hablante 2",
+        rol: "expositor",
+        nombre: "Ana Pérez",
+        frase: null,
+        frase_segundo: null,
+        certeza: "alta",
+        autor_existente: null,
+      },
+    ])
+    const r = await proponerVoces({
+      cliente: cliente(),
+      partes,
+      evento: null,
+      autorDelMaterial: null,
+      autores: [],
+      descripcion: DESCRIPCION,
+    })
+    expect(r.voces[1]).toMatchObject({ nombre: "Ana Pérez", certeza: "media" })
+  })
+
   it("does not send the field without a description, and lowers a sure name nobody said or wrote", async () => {
     const cuerpos = respondiendo([
       {
@@ -440,6 +472,21 @@ describe("sinTitulos", () => {
     ["Dra. Ana Pérez", "Ana Pérez"],
     ["Prof. Russ B. Altman", "Russ B. Altman"],
     ["Jane P. Kim", "Jane P. Kim"],
+    ["Prof. Dr. Ana Ruiz", "Ana Ruiz"],
+    ["Professor Ana Ruiz", "Ana Ruiz"],
+    ["Professora Ana Ruiz", "Ana Ruiz"],
+    ["Doctor Ana Ruiz", "Ana Ruiz"],
+    ["Doctora. Ana Ruiz", "Ana Ruiz"],
+    ["Ana Ruiz, MSW", "Ana Ruiz"],
+    ["Ana Ruiz, LMFT", "Ana Ruiz"],
+    ["Ana Ruiz, MSc", "Ana Ruiz"],
+    ["Ana Ruiz, MPhil", "Ana Ruiz"],
+    ["Ana Ruiz, DPhil", "Ana Ruiz"],
+    ["Ana Ruiz, PhD, ABPP", "Ana Ruiz"],
+    ["Ana Ruiz, MD (Stanford)", "Ana Ruiz"],
+    ["Ana Ruiz (Stanford)", "Ana Ruiz"],
+    ["Draper Lee", "Draper Lee"],
+    ["Profeta Ruiz", "Profeta Ruiz"],
   ])("%s → %s", (entrada, salida) => {
     expect(sinTitulos(entrada)).toBe(salida)
   })
