@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { bloquearRedExterna, revisarConAxe, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, revisarConAxe, tocarYLlegar } from "./ayudas"
 import { BORRADOR_DE_INSTAGRAM, sembrarAutoresYTemas, sembrarBorradores } from "./biblioteca-escena"
 
 // Runs only in the `escritorio` project (1280 x 900).
@@ -17,9 +17,9 @@ test.beforeEach(async ({ page }) => {
 test("on the computer a pillar draft is approved from Borradores and opens Temas' table on it", async ({ page }) => {
   await page.goto("/biblioteca/temas?red=instagram")
   expect(await revisarConAxe(page, "temas con agregar en el computador")).toEqual([])
-  await tocarHastaLlegar(page, page.getByRole("link", { name: "Borradores · 2" }), /\/biblioteca\/temas\/borradores$/)
+  await tocarYLlegar(page, page.getByRole("link", { name: "Borradores · 2" }), /\/biblioteca\/temas\/borradores$/)
   expect(await revisarConAxe(page, "borradores en el computador")).toEqual([])
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     page.getByRole("article", { name: BORRADOR_DE_INSTAGRAM.nombre }).getByRole("link", { name: "Aprobar" }),
     new RegExp(`/borradores/${borradores.pilar}/aprobar$`),

@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { etiquetaDeEtapa } from "@/lib/dominio/biblioteca/borradores"
 import { pool } from "../integration/db"
-import { bloquearRedExterna, capturar, conLetraGrande, revisarConAxe, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, capturar, conLetraGrande, revisarConAxe, tocarYLlegar } from "./ayudas"
 import {
   BORRADOR_DE_INSTAGRAM,
   RED_EN_BORRADOR,
@@ -32,7 +32,7 @@ test("«+ Agregar pilar» guarda un borrador que no aparece en la lista hasta qu
   // A later stage of the scene's own, 400 days ahead: the test edits it whatever today's date is (decision 20).
   const etapaPropia = await sembrarEtapaDeLinkedin()
   await page.goto("/biblioteca/temas?red=linkedin")
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     pilaresDe(page, "LinkedIn").getByRole("link", { name: "Agregar pilar" }),
     /\/biblioteca\/temas\/pilar-nuevo\?red=linkedin$/,
@@ -48,10 +48,10 @@ test("«+ Agregar pilar» guarda un borrador que no aparece en la lista hasta qu
   await expect(page.getByText("Guardé el borrador. Apruébalo en Borradores cuando quieras.")).toBeVisible()
   await expect(page).toHaveURL(/\/biblioteca\/temas\?red=linkedin(?:&v=\d+)?$/)
   await expect(pilaresDe(page, "LinkedIn").getByRole("link", { name: NUEVO.corto })).toHaveCount(0)
-  await tocarHastaLlegar(page, page.getByRole("link", { name: "Borradores · 1" }), /\/biblioteca\/temas\/borradores$/)
+  await tocarYLlegar(page, page.getByRole("link", { name: "Borradores · 1" }), /\/biblioteca\/temas\/borradores$/)
 
   const tarjeta = page.getByRole("article", { name: NUEVO.nombre })
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     tarjeta.getByRole("link", { name: "Aprobar" }),
     new RegExp(`/biblioteca/temas/borradores/${UN_ID}/aprobar$`),
@@ -130,12 +130,12 @@ test("«+ Agregar pilar» guarda un borrador que no aparece en la lista hasta qu
 
 test("«+ Agregar red» saves a draft that waits for its connection and can never be approved", async ({ page }) => {
   await page.goto("/biblioteca/temas")
-  await tocarHastaLlegar(page, fila(page).getByRole("link", { name: "Agregar red" }), /\/biblioteca\/temas\/red-nueva$/)
+  await tocarYLlegar(page, fila(page).getByRole("link", { name: "Agregar red" }), /\/biblioteca\/temas\/red-nueva$/)
   await page.getByLabel("Nombre", { exact: true }).fill(RED_EN_BORRADOR)
   await page.getByLabel("Manual (opcional)").fill("Videos cortos para líderes jóvenes.")
   await page.getByRole("button", { name: "Guardar borrador" }).click()
   await expect(page.getByText("Guardé el borrador de la red. Queda en Borradores, esperando conexión.")).toBeVisible()
-  await tocarHastaLlegar(page, page.getByRole("link", { name: "Borradores · 1" }), /\/biblioteca\/temas\/borradores$/)
+  await tocarYLlegar(page, page.getByRole("link", { name: "Borradores · 1" }), /\/biblioteca\/temas\/borradores$/)
   const tarjeta = page.getByRole("article", { name: RED_EN_BORRADOR })
   await expect(tarjeta.getByText("Esperando conexión")).toBeVisible()
   await expect(tarjeta.getByRole("link", { name: "Aprobar" })).toHaveCount(0)
@@ -158,7 +158,7 @@ test("a draft is edited from Borradores, says a missing field, and once discarde
   const { pilar } = await sembrarBorradores()
   await page.goto("/biblioteca/temas/borradores")
   const tarjeta = page.getByRole("article", { name: BORRADOR_DE_INSTAGRAM.nombre })
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     tarjeta.getByRole("link", { name: "Editar" }),
     new RegExp(`/biblioteca/temas/borradores/${pilar}/editar$`),

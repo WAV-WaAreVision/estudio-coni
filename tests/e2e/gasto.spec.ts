@@ -7,7 +7,7 @@ import {
   capturar,
   limpiarPresupuesto,
   revisarConAxe,
-  tocarHastaLlegar,
+  tocarYLlegar,
 } from "./ayudas"
 
 async function gastado(usd: number) {
@@ -67,7 +67,7 @@ test("a spend made after the first load shows on the next screen she taps to, wi
   })
   await gastado(34)
   await abrirDesplegable(page, "Elegir ideas de la semana")
-  await tocarHastaLlegar(page, page.getByRole("link", { name: "Ver todas las ideas" }), /\/ideas$/)
+  await tocarYLlegar(page, page.getByRole("link", { name: "Ver todas las ideas" }), /\/ideas$/)
   await expect(indicador(page)).toHaveAccessibleName("Gasto del mes: Va en el 85% · US$ 34 de 40")
   expect(await page.evaluate(() => document.documentElement.dataset.sinRecarga)).toBe("1")
 })

@@ -10,7 +10,7 @@ import {
   disparosRegistrados,
   limpiarDisparos,
   registroDeServicios,
-  tocarHastaLlegar,
+  tocarYLlegar,
 } from "./ayudas"
 import { IDEA_DEL_MOTOR, lineaDeFuenteDe, sembrarEscena } from "./escena"
 
@@ -222,7 +222,7 @@ test.describe("ideas del motor", () => {
     ).toBeVisible()
     const subir = page.getByRole("link", { name: "Subir material" })
     await expect(subir).toHaveAttribute("href", "/biblioteca/subir")
-    await tocarHastaLlegar(page, subir, /\/biblioteca\/subir$/)
+    await tocarYLlegar(page, subir, /\/biblioteca\/subir$/)
   })
 })
 

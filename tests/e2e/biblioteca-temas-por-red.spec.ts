@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { pool } from "../integration/db"
-import { bloquearRedExterna, capturar, conLetraGrande, revisarConAxe, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, capturar, conLetraGrande, revisarConAxe, tocarYLlegar } from "./ayudas"
 import {
   CAPA,
   OTRO_TEMA,
@@ -51,7 +51,7 @@ test("Temas opens on the last network she used, LinkedIn the first time, and rem
   await expect(red(page, "Instagram")).not.toHaveAttribute("aria-current")
   await expect.poll(ultimaRed).toBe("linkedin")
 
-  await tocarHastaLlegar(page, red(page, "Instagram"), /\/biblioteca\/temas\?red=instagram(?:&v=\d+)?$/)
+  await tocarYLlegar(page, red(page, "Instagram"), /\/biblioteca\/temas\?red=instagram(?:&v=\d+)?$/)
   await expect.poll(ultimaRed).toBe("instagram")
   await page.goto("/biblioteca/temas")
   await expect(red(page, "Instagram")).toHaveAttribute("aria-current", "true")
@@ -71,7 +71,7 @@ test("each network opens its own pillars in order, Capa TDAH last and only outli
     "Mujeres líderes",
     "Agregar pilar",
   ])
-  await tocarHastaLlegar(page, red(page, "Instagram"), /\?red=instagram(?:&v=\d+)?$/)
+  await tocarYLlegar(page, red(page, "Instagram"), /\?red=instagram(?:&v=\d+)?$/)
   const deInstagram = pilaresDe(page, "Instagram").getByRole("link")
   await expect(deInstagram).toHaveText([
     "Todos los pilares",
@@ -87,10 +87,10 @@ test("each network opens its own pillars in order, Capa TDAH last and only outli
   expect(await conRelieve(deInstagram.nth(1))).toBe(true)
   await capturar(page, "temas-instagram")
 
-  await tocarHastaLlegar(page, deInstagram.last(), new RegExp(`\\?red=instagram&pilar=${UN_PILAR}(?:&v=\\d+)?$`))
+  await tocarYLlegar(page, deInstagram.last(), new RegExp(`\\?red=instagram&pilar=${UN_PILAR}(?:&v=\\d+)?$`))
   await expect(tarjetas(page)).toHaveCount(1)
   await expect(tarjetas(page).nth(0)).toContainText(OTRO_TEMA)
-  await tocarHastaLlegar(page, red(page, "Instagram"), /\?red=instagram(?:&v=\d+)?$/)
+  await tocarYLlegar(page, red(page, "Instagram"), /\?red=instagram(?:&v=\d+)?$/)
   await expect(tarjetas(page)).toHaveCount(3)
 })
 
@@ -98,7 +98,7 @@ test("a pillar with «Sin tratar» shows only that pillar's topics with nothing 
   page,
 }) => {
   await page.goto("/biblioteca/temas?red=linkedin")
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     pilaresDe(page, "LinkedIn").getByRole("link", { name: PILAR, exact: true }),
     new RegExp(`\\?red=linkedin&pilar=${UN_PILAR}(?:&v=\\d+)?$`),
@@ -107,7 +107,7 @@ test("a pillar with «Sin tratar» shows only that pillar's topics with nothing 
   await expect(tarjetas(page).nth(0)).toContainText(TEMA_PRINCIPAL)
   await expect(tarjetas(page).nth(0)).toContainText("Ya lo traté")
   // Carga mental went out on LinkedIn: under its pillar nothing is untreated, and the chip drops its zero.
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     fila(page).getByRole("link", { name: "Sin tratar", exact: true }),
     /&sin-tratar=1(?:&v=\d+)?$/,
@@ -119,8 +119,8 @@ test("a pillar with «Sin tratar» shows only that pillar's topics with nothing 
   )
 
   // The switch stays on across networks; the pillar does not.
-  await tocarHastaLlegar(page, red(page, "Instagram"), /\?red=instagram&sin-tratar=1(?:&v=\d+)?$/)
-  await tocarHastaLlegar(
+  await tocarYLlegar(page, red(page, "Instagram"), /\?red=instagram&sin-tratar=1(?:&v=\d+)?$/)
+  await tocarYLlegar(
     page,
     pilaresDe(page, "Instagram").getByRole("link", { name: PILAR_DE_INSTAGRAM, exact: true }),
     new RegExp(`\\?red=instagram&pilar=${UN_PILAR}&sin-tratar=1(?:&v=\\d+)?$`),
@@ -128,7 +128,7 @@ test("a pillar with «Sin tratar» shows only that pillar's topics with nothing 
   await expect(tarjetas(page)).toHaveCount(1)
   await expect(tarjetas(page).nth(0)).toContainText(TEMA_DE_UN_AUTOR)
   // One tap off.
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     fila(page).getByRole("link", { name: /^Sin tratar/ }),
     new RegExp(`\\?red=instagram&pilar=${UN_PILAR}(?:&v=\\d+)?$`),
@@ -154,7 +154,7 @@ test("under Más filtros «Ya los traté» clears «Sin tratar» and «Un solo a
 }) => {
   await page.goto("/biblioteca/temas?red=linkedin&sin-tratar=1")
   await page.getByText("Más filtros", { exact: true }).click()
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     page.getByRole("link", { name: "Ya los traté · 1" }),
     /\?red=linkedin&tratados=1(?:&v=\d+)?$/,
@@ -162,7 +162,7 @@ test("under Más filtros «Ya los traté» clears «Sin tratar» and «Un solo a
   await expect(tarjetas(page)).toHaveCount(1)
   await expect(fila(page).getByRole("link", { name: /^Sin tratar/ })).not.toHaveAttribute("aria-current")
   await expect(page.getByText("Más filtros · 1", { exact: true })).toBeVisible()
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     page.getByRole("link", { name: /^Un solo autor/ }),
     /\?red=linkedin&tratados=1&un-autor=1(?:&v=\d+)?$/,
@@ -250,7 +250,7 @@ test("on the phone the pillars slide along one line; a chosen or focused pillar 
   await capturar(page, "temas-linkedin")
 
   // Capa TDAH, last of Instagram's track, chosen from its address: the track opens on it.
-  await tocarHastaLlegar(page, red(page, "Instagram"), /\?red=instagram(?:&v=\d+)?$/)
+  await tocarYLlegar(page, red(page, "Instagram"), /\?red=instagram(?:&v=\d+)?$/)
   const capa = pilaresDe(page, "Instagram").getByRole("link", { name: CAPA, exact: true })
   const destino = await capa.getAttribute("href")
   await page.goto(destino ?? "")

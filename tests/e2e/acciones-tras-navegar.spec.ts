@@ -1,7 +1,7 @@
 // Regression for #71: every redirecting action runs from a page reached by a client navigation, where Next 16.2.6
 // dropped the redirect (6 of 24 runs; the button stayed pending). Next 16.4.5 fixed it upstream (vercel/next.js#95391).
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { bloquearRedExterna, entrarComo, irASeccion, leerCodigo, tocarHastaLlegar, vaciarBuzon } from "./ayudas"
+import { bloquearRedExterna, entrarComo, irASeccion, leerCodigo, tocarYLlegar, vaciarBuzon } from "./ayudas"
 import {
   AUTORA,
   CREDENCIAL,
@@ -49,7 +49,7 @@ test.describe("biblioteca", () => {
     const acciones = vigilarAcciones(page)
     await page.goto("/biblioteca")
     await irASeccion(page, "Autores", /\/biblioteca\/autores(?:[?&]v=\d+)?$/)
-    await tocarHastaLlegar(
+    await tocarYLlegar(
       page,
       page.getByRole("list", { name: "Autores" }).getByRole("link", { name: new RegExp(OTRA_AUTORA) }),
       new RegExp(`/biblioteca/autores/${escena.otraAutora}$`),
@@ -70,7 +70,7 @@ test.describe("biblioteca", () => {
     const acciones = vigilarAcciones(page)
     await page.goto("/biblioteca")
     await irASeccion(page, "Temas", /\/biblioteca\/temas(?:[?&]v=\d+)?$/)
-    await tocarHastaLlegar(
+    await tocarYLlegar(
       page,
       page.getByRole("list", { name: "Temas" }).getByRole("link", { name: new RegExp(TEMA_PRINCIPAL) }),
       new RegExp(`/biblioteca/temas/${escena.carga}$`),
@@ -87,7 +87,7 @@ test.describe("biblioteca", () => {
       throw new Error(`ACCION_NO_LLEGO[ocultar] url=${page.url()} respuestasDeAccion=${acciones.join(",")}`)
     }
 
-    await tocarHastaLlegar(
+    await tocarYLlegar(
       page,
       page.getByRole("heading", { name: AUTORA, level: 2 }).getByRole("link"),
       new RegExp(`/biblioteca/autores/${escena.autora}$`),
@@ -109,7 +109,7 @@ test.describe("biblioteca", () => {
     const acciones = vigilarAcciones(page)
     await page.goto("/biblioteca")
     await irASeccion(page, "Temas", /\/biblioteca\/temas(?:[?&]v=\d+)?$/)
-    await tocarHastaLlegar(
+    await tocarYLlegar(
       page,
       page.getByRole("list", { name: "Temas" }).getByRole("link", { name: new RegExp(OTRO_TEMA) }),
       new RegExp(`/biblioteca/temas/${escena.pausas}$`),
@@ -129,7 +129,7 @@ test("cerrar sesión from Ajustes reached by a link, then verificar código on /
   const page = await contexto.newPage()
   const acciones = vigilarAcciones(page)
   await page.goto("/")
-  await tocarHastaLlegar(page, page.getByRole("navigation").getByRole("link", { name: "Ajustes" }), /\/ajustes$/)
+  await tocarYLlegar(page, page.getByRole("navigation").getByRole("link", { name: "Ajustes" }), /\/ajustes$/)
   await page.getByRole("button", { name: "Cerrar sesión" }).click()
   const si = page.getByRole("button", { name: "Sí, cerrar sesión" })
   await si.click()

@@ -10,7 +10,7 @@ import {
   limpiarDisparos,
   menuDeSecciones,
   revisarConAxe,
-  tocarHastaLlegar,
+  tocarYLlegar,
 } from "./ayudas"
 import {
   AUTORA,
@@ -85,7 +85,7 @@ test("the quick filters change the list with one tap and live in the URL (4b)", 
   await expect(page).toHaveURL(/\/biblioteca\?estado=fallido(?:[?&]v=\d+)?$/)
   await expect(lista.getByRole("listitem")).toHaveCount(1)
 
-  await tocarHastaLlegar(page, filtros.getByRole("link", { name: "Todos" }), /\/biblioteca(?:[?&]v=\d+)?$/)
+  await tocarYLlegar(page, filtros.getByRole("link", { name: "Todos" }), /\/biblioteca(?:[?&]v=\d+)?$/)
   await expect(lista.getByRole("listitem")).toHaveCount(5)
 })
 

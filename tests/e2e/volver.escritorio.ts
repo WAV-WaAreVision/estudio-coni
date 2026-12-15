@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { vaciarPiezasEIdeas } from "../integration/siembra"
-import { bloquearRedExterna, configurarServicios, simularMedios, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, configurarServicios, simularMedios, tocarYLlegar } from "./ayudas"
 import { PIEZAS, sembrarEscena } from "./escena"
 
 test.beforeEach(async ({ page }) => {
@@ -15,7 +15,7 @@ test.afterAll(vaciarPiezasEIdeas)
 test("on a computer too, a piece opened from the calendar goes back to the calendar", async ({ page }) => {
   const { guion } = await sembrarEscena()
   await page.goto("/calendario?vista=agenda")
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     page.getByRole("link", { name: new RegExp(PIEZAS.guion.titulo) }).first(),
     new RegExp(`/guion/${guion}$`),

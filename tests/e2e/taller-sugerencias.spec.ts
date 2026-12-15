@@ -1,12 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { pool } from "../integration/db"
-import {
-  bloquearRedExterna,
-  desplazamientoAcumulado,
-  disparosDelTaller,
-  revisarConAxe,
-  tocarHastaLlegar,
-} from "./ayudas"
+import { bloquearRedExterna, desplazamientoAcumulado, disparosDelTaller, revisarConAxe, tocarYLlegar } from "./ayudas"
 import { limpiarEscenaDelTaller, sembrarEscenaDeSugerencias } from "./taller-escena"
 
 // Change 21b on the phone: «después de 10 combinaciones aparecen sugerencias con su razón», «No me interesa» removes
@@ -61,7 +55,7 @@ test("after 10 combinations Coni sees suggestions with their reason, dismisses o
   // A card's «Combinar» opens the Taller with both topics and what they share; nothing is paid yet.
   const tarjeta = page.getByRole("region", { name: SECCION }).getByRole("article").first()
   const [a = "", b = ""] = (await tarjeta.getByRole("heading", { level: 3 }).innerText()).split(" + ")
-  await tocarHastaLlegar(page, tarjeta.getByRole("link", { name: /^Combinar / }), /sugerencia=/)
+  await tocarYLlegar(page, tarjeta.getByRole("link", { name: /^Combinar / }), /sugerencia=/)
   const elegidos = page.getByRole("list", { name: "Temas elegidos" })
   await expect(elegidos).toContainText(a)
   await expect(elegidos).toContainText(b)

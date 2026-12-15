@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test"
-import { bloquearRedExterna, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, tocarYLlegar } from "./ayudas"
 import { type EscenaDeBiblioteca, sembrarBiblioteca } from "./biblioteca-escena"
 
 // Batch 7: the bar's «Biblioteca» opens the app's own Biblioteca and stays current inside it.
@@ -19,7 +19,7 @@ test("tapping «Biblioteca» lands on the Biblioteca with the tab current, and i
 }) => {
   await page.goto("/")
   await expect(pestana(page)).not.toHaveAttribute("aria-current")
-  await tocarHastaLlegar(page, pestana(page), /\/biblioteca$/)
+  await tocarYLlegar(page, pestana(page), /\/biblioteca$/)
   await expect(page.getByRole("heading", { name: "Biblioteca", level: 1 })).toBeVisible()
   await expect(pestana(page)).toHaveAttribute("aria-current", "page")
 

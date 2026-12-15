@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { pool } from "../integration/db"
-import { bloquearRedExterna, disparosDelTaller, revisarConAxe, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, disparosDelTaller, revisarConAxe, tocarYLlegar } from "./ayudas"
 import { escribirOpcionesComoLaTarea, limpiarEscenaDelTaller, sembrarEscenaDelTaller } from "./taller-escena"
 
 // Change 21a on the phone: Coni's acceptance pair, impostor + TDAH, from Temas to the bank. No real provider: the round's
@@ -17,10 +17,10 @@ test("Coni combines impostor and TDAH, saves two options and discards one with a
   const { afirmaciones } = await sembrarEscenaDelTaller()
 
   await page.goto("/biblioteca/temas")
-  await tocarHastaLlegar(page, page.getByRole("link", { name: "Combinar", exact: true }), /combinar=1/)
+  await tocarYLlegar(page, page.getByRole("link", { name: "Combinar", exact: true }), /combinar=1/)
   await page.getByRole("checkbox", { name: "Síndrome del impostor" }).check()
   await page.getByRole("checkbox", { name: "TDAH en adultas" }).check()
-  await tocarHastaLlegar(page, page.getByRole("link", { name: "Ver qué comparten" }), /\/biblioteca\/taller\?temas=/)
+  await tocarYLlegar(page, page.getByRole("link", { name: "Ver qué comparten" }), /\/biblioteca\/taller\?temas=/)
 
   await expect(page.getByRole("heading", { name: "Qué comparten" })).toBeVisible()
   await expect(page.getByText("Rinde mejor en Instagram")).toBeVisible()

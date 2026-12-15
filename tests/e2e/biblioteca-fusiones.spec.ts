@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
 import { pool } from "../integration/db"
-import { bloquearRedExterna, revisarConAxe, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, revisarConAxe, tocarYLlegar } from "./ayudas"
 import { FUSION_APLICADA, FUSION_PROPUESTA, sembrarAutoresYTemas, sembrarFusiones } from "./biblioteca-escena"
 
 // Spec 2026-11-09-fusiones-de-temas-design.md, «Done when» 1 to 4.
@@ -18,7 +18,7 @@ test("una fusión delicada espera a Coni: Inicio y Temas lo dicen y ella la deci
   await page.goto("/")
   await expect(page.getByText("Revisa una fusión de temas")).toBeVisible()
   await page.goto("/biblioteca/temas")
-  await tocarHastaLlegar(page, page.getByRole("link", { name: "Fusiones · 1" }), /\/biblioteca\/temas\/fusiones$/)
+  await tocarYLlegar(page, page.getByRole("link", { name: "Fusiones · 1" }), /\/biblioteca\/temas\/fusiones$/)
   expect(await revisarConAxe(page, "fusiones en el teléfono")).toEqual([])
   const tarjeta = page.getByRole("article", { name: `«${FUSION_PROPUESTA.perdedor}» y «${FUSION_PROPUESTA.ganador}»` })
   await expect(tarjeta.getByText(`Razón: ${FUSION_PROPUESTA.razon}`)).toBeVisible()
