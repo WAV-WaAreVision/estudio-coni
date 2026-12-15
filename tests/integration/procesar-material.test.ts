@@ -216,8 +216,8 @@ describe("link", () => {
 })
 
 describe("link de YouTube", () => {
-  // Change 5c: without a pasted transcript Gemini watches the video; an id it cannot read fails before anyone is called.
-  const NO_RECONOCIDO = "No reconozco ese enlace de YouTube."
+  // Issue #166: a video enters only from its pasted transcript; without one it fails before anyone is called.
+  const SIN_TRANSCRIPCION = "Este video llegó sin transcripción. Bórralo y súbelo de nuevo pegando la transcripción."
 
   it.each([
     "https://www.youtube.com/watch?v=abc123",
@@ -225,7 +225,7 @@ describe("link de YouTube", () => {
     "https://m.youtube.com/watch?v=abc123",
     "https://music.youtube.com/watch?v=abc123",
     "https://www.youtube-nocookie.com/embed/abc123",
-  ])("fails %s, whose video id is not one, without fetching or spending", async (url) => {
+  ])("fails %s without a pasted transcript, without fetching or spending", async (url) => {
     const almacen = almacenEnMemoria()
     const claude = simularClaude()
     const pedidos: string[] = []
@@ -241,8 +241,8 @@ describe("link de YouTube", () => {
       id,
     )
 
-    expect(resultado).toEqual({ resultado: "fallido", motivo: NO_RECONOCIDO })
-    expect(await material(id)).toMatchObject({ estado: "fallido", motivo_fallo: NO_RECONOCIDO })
+    expect(resultado).toEqual({ resultado: "fallido", motivo: SIN_TRANSCRIPCION })
+    expect(await material(id)).toMatchObject({ estado: "fallido", motivo_fallo: SIN_TRANSCRIPCION })
     expect(pedidos).toEqual([])
     expect(claude.total).toBe(0)
     expect(await gastos(id)).toEqual([])

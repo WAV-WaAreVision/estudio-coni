@@ -330,12 +330,14 @@ describe("FormularioDeSubida: the upload", () => {
 describe("FormularioDeSubida, drafts (28d)", () => {
   const ENTRADA = claveDeBorrador("subida-entrada", "nuevo")
   const TRANSCRIPCION = claveDeBorrador("subida-transcripcion", "nuevo")
-  const ENLACE = "https://youtu.be/abc123"
+  const ENLACE = "https://youtu.be/z2TSHNK8fY8"
+  // Issue #166: a YouTube video is accepted only with a transcript of two or more clocked lines.
+  const PEGADO = "0:00\nHola a todos.\n0:05\nGracias por venir."
   const entrada = () => screen.getByLabelText("Pega un enlace o elige un archivo")
 
   function llenarYoutube() {
     fireEvent.change(entrada(), { target: { value: ENLACE } })
-    fireEvent.change(screen.getByLabelText("Transcripción del video"), { target: { value: "Hola a todos." } })
+    fireEvent.change(screen.getByLabelText("Transcripción del video"), { target: { value: PEGADO } })
     fireEvent.change(screen.getByLabelText("Autor"), { target: { value: "Daniela" } })
     fireEvent.click(screen.getByRole("button", { name: "Daniela Ruiz, investigadora" }))
     fireEvent.click(screen.getByRole("radio", { name: "Estudio o libro" }))
@@ -345,7 +347,7 @@ describe("FormularioDeSubida, drafts (28d)", () => {
   it("brings back the link, then the transcription it needs, each on «Usarlo»", async () => {
     const primera = render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
     fireEvent.change(entrada(), { target: { value: ENLACE } })
-    fireEvent.change(screen.getByLabelText("Transcripción del video"), { target: { value: "Hola a todos." } })
+    fireEvent.change(screen.getByLabelText("Transcripción del video"), { target: { value: PEGADO } })
     primera.unmount()
 
     render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
@@ -354,7 +356,7 @@ describe("FormularioDeSubida, drafts (28d)", () => {
     expect(entrada()).toHaveValue(ENLACE)
     await screen.findByText(TEXTOS_DEL_BORRADOR.recuperado)
     fireEvent.click(screen.getByRole("button", { name: TEXTOS_DEL_BORRADOR.usar }))
-    expect(screen.getByLabelText("Transcripción del video")).toHaveValue("Hola a todos.")
+    expect(screen.getByLabelText("Transcripción del video")).toHaveValue(PEGADO)
   })
 
   it("clears both drafts once the material is saved", async () => {
@@ -396,12 +398,14 @@ describe("FormularioDeSubida, drafts (28d)", () => {
     llenarYoutube()
     subir()
     await waitFor(() => expect(confirmarMaterialAccion).toHaveBeenCalled())
-    fireEvent.change(screen.getByLabelText("Transcripción del video"), { target: { value: "Hola a todos y todas." } })
+    fireEvent.change(screen.getByLabelText("Transcripción del video"), {
+      target: { value: `${PEGADO}\n0:09\nY todas.` },
+    })
     await act(async () => soltar({ ok: true }))
     await waitFor(() => expect(push).toHaveBeenCalledWith("/biblioteca?subido=1"))
     expect(window.localStorage.getItem(ENTRADA)).toBeNull()
     expect(JSON.parse(window.localStorage.getItem(TRANSCRIPCION) ?? "null")).toMatchObject({
-      texto: "Hola a todos y todas.",
+      texto: `${PEGADO}\n0:09\nY todas.`,
       base: "",
     })
   })
