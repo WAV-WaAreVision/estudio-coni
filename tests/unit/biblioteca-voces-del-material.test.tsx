@@ -133,6 +133,21 @@ describe("VocesDelMaterial", () => {
     expect(within(fila("Ana Pérez")).queryByRole("link")).toBeNull()
   })
 
+  it("drops the description line once Coni chose another author than the proposed name (#166)", () => {
+    const cambiada = {
+      ...ANA,
+      nombre: "Marta Soto",
+      autorId: "a-2",
+      estado: "confirmada" as const,
+      frase: null,
+      segundo: null,
+      origenDelNombre: "descripcion" as const,
+      primerSegundo: 30,
+    }
+    render(<VocesDelMaterial voces={[cambiada]} autores={AUTORES} video="https://youtu.be/z2TSHNK8fY8" />)
+    expect(within(fila("Marta Soto")).queryByText("Nombre tomado de la descripción del video")).toBeNull()
+  })
+
   it("says only that the name was taken from the video without a YouTube video or a known second", () => {
     const leida = { ...ANA, frase: null, segundo: null, origenDelNombre: "pantalla" as const, primerSegundo: 1290 }
     const { unmount } = render(<VocesDelMaterial voces={[leida]} autores={AUTORES} video={null} />)

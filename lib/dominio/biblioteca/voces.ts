@@ -148,7 +148,9 @@ export function origenDelNombre(
       mismaPersona(p.nombre, voz.nombrePropuesto),
   )
   if (leido) return "pantalla"
-  return descripcion !== null && mismaPersona(descripcion, voz.nombrePropuesto) ? "descripcion" : null
+  // A single word («Laura», «Stanford») is no name to vouch for: it shows up in any description.
+  const nombreCompleto = palabras(voz.nombrePropuesto).trim().split(" ").length >= 2
+  return descripcion !== null && nombreCompleto && mismaPersona(descripcion, voz.nombrePropuesto) ? "descripcion" : null
 }
 
 /** A voice as the material detail shows it (5b-2): the author's name once it has one, else the proposed name. */

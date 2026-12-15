@@ -235,6 +235,13 @@ describe("origenDelNombre", () => {
     expect(origenDelNombre(voz, [])).toBeNull()
   })
 
+  it("is null for a single-word name, even if the word is in the description (#166)", () => {
+    for (const nombre of ["Laura", "Grace", "Will", "Stanford"]) {
+      const voz = asignada({ nombrePropuesto: nombre, nombreDeClaude: true, frase: null })
+      expect(origenDelNombre(voz, [], "Speakers: Laura Roberts, Grace Will (Stanford)")).toBeNull()
+    }
+  })
+
   it("prefers «dicho» over the description", () => {
     const voz = asignada({ nombrePropuesto: "Ana Pérez", nombreDeClaude: true, frase: "I am Ana." })
     expect(origenDelNombre(voz, [], "Ana Pérez")).toBe("dicho")
