@@ -39,7 +39,7 @@ format. The plan tests the real pasted transcripts of the 6 materials.
   neither minute nor speaker.
 - A YouTube link must carry a video id (today only when there is no transcript): «No reconozco ese enlace de YouTube.»
   The id is what reads the description.
-- `PASOS_DE_YOUTUBE` becomes: «Abre el video, toca «…más» y luego «Mostrar transcripción», cópiala y pégala aquí.»
+- `PASOS_DE_YOUTUBE` becomes: «Abre el video, toca «…más» y luego «Mostrar transcripción». Cópiala con las marcas de tiempo (0:00) y pégala aquí.»
 
 ### 2. Extraction of a YouTube link (`lib/ingesta/procesar.ts`, `extraerLink`)
 
