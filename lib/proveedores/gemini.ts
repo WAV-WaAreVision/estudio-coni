@@ -34,8 +34,8 @@ function leerError(cuerpo: string): { status: string | null; mensaje: string | n
 
 /**
  * https://ai.google.dev/gemini-api/docs/generate-content/api-errors: 402 is depleted prepay credit (quota); a 400
- * FAILED_PRECONDITION about billing is payment; 401, and with no video any other 400 or 403, is the key. 429, 408 and
- * 5xx pass with time; any other 4xx is for WAV.
+ * FAILED_PRECONDITION about billing is payment; 401 and any other 400 or 403 is the key. 429, 408 and 5xx pass with
+ * time; any other 4xx is for WAV.
  */
 function errorDeRespuesta(estado: number, cuerpoCrudo: string, llave: string): Error {
   const cuerpo = sinLlave(cuerpoCrudo, llave)
