@@ -111,6 +111,9 @@ describe("leerEntrada: link and post", () => {
     expect(error({ ...base, tipo: "link", url: youtube, textoPegado: "Texto corrido\nsin marcas", archivos: [] })).toBe(
       "Copia la transcripción con las marcas de tiempo (0:00) para que cada idea quede con su minuto y su orador.",
     )
+    expect(error({ ...base, tipo: "link", url: youtube, textoPegado: "0:00\nHola a todos.", archivos: [] })).toBe(
+      "Copia la transcripción con las marcas de tiempo (0:00) para que cada idea quede con su minuto y su orador.",
+    )
   })
 
   it("refuses a YouTube link without a video id, even with its transcript (#166)", () => {

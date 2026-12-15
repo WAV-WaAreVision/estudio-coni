@@ -202,6 +202,13 @@ describe("lineasDeTranscripcionDeYoutube", () => {
     })
   })
 
+  it("pins today's reading of a high clock at the very top: lower clocks after it open no line", () => {
+    expect(lineasDeTranscripcionDeYoutube("10:00\nCapitulo\n0:00\nHola\n0:05\nchao")).toEqual({
+      inicio: "",
+      lineas: [[600, 600, "Capitulo Hola chao"]],
+    })
+  })
+
   it("gives no lines for a transcript without clocks", () => {
     expect(lineasDeTranscripcionDeYoutube("Texto corrido\nsin marcas").lineas).toEqual([])
   })
@@ -219,6 +226,37 @@ describe("estrofasDeLineas", () => {
     expect(estrofasDeLineas(lineas)).toEqual([
       { texto: "Welcome everyone to the panel.", ubicacion: { segundo: 0, hasta: 8, pista: "voz" } },
       { texto: "Thank you, I study depression.", ubicacion: { segundo: 8, pista: "voz" } },
+    ])
+  })
+
+  it("gives no end to a stanza followed by another at the same second with another speaker", () => {
+    expect(
+      estrofasDeLineas(
+        [
+          [10, 10, "Hola"],
+          [10, 14, "Sí"],
+        ],
+        ["Hablante 1", "Hablante 2"],
+      ),
+    ).toEqual([
+      { texto: "Hola", ubicacion: { segundo: 10, hablante: "Hablante 1", pista: "voz" } },
+      { texto: "Sí", ubicacion: { segundo: 10, hablante: "Hablante 2", pista: "voz" } },
+    ])
+  })
+
+  it("closes once where a sentence ends as the speaker changes, and the next stanza starts clean", () => {
+    expect(
+      estrofasDeLineas(
+        [
+          [0, 4, "Gracias."],
+          [4, 8, "Bueno"],
+          [8, 12, "sigo"],
+        ],
+        ["Hablante 1", "Hablante 2", "Hablante 2"],
+      ),
+    ).toEqual([
+      { texto: "Gracias.", ubicacion: { segundo: 0, hasta: 4, hablante: "Hablante 1", pista: "voz" } },
+      { texto: "Bueno sigo", ubicacion: { segundo: 4, hablante: "Hablante 2", pista: "voz" } },
     ])
   })
 
