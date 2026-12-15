@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test"
 import { pool } from "../integration/db"
-import { bloquearRedExterna, revisarConAxe, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, revisarConAxe, tocarYLlegar } from "./ayudas"
 import {
   type EscenaDeAutoresYTemas,
   type EscenaDeEtiquetas,
@@ -133,8 +133,8 @@ test("badges open the claim from an author, a topic and a material; «Volver» c
   await expect(insignias).toContainText("Dato")
   await expect(insignias).toContainText("LinkedIn: Escepticismo")
   await expect(insignias).toContainText("Instagram: Curiosidad")
-  await tocarHastaLlegar(page, insignias, paginaDe(escena.nueva))
-  await tocarHastaLlegar(
+  await tocarYLlegar(page, insignias, paginaDe(escena.nueva))
+  await tocarYLlegar(
     page,
     page.getByRole("link", { name: "Autor", exact: true }),
     new RegExp(`/biblioteca/autores/${base.autora}(?:\\?v=\\d+)?$`),
@@ -154,7 +154,7 @@ test("badges open the claim from an author, a topic and a material; «Volver» c
   ).toHaveCount(3)
 
   await page.goto(`/biblioteca/ganchos/${escena.nueva}`)
-  await tocarHastaLlegar(page, page.getByRole("link", { name: "Ver la afirmación" }), paginaDe(escena.nueva))
+  await tocarYLlegar(page, page.getByRole("link", { name: "Ver la afirmación" }), paginaDe(escena.nueva))
   await expect(page.getByRole("link", { name: "Gancho", exact: true })).toBeVisible()
 })
 

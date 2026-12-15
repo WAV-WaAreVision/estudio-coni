@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { bloquearRedExterna, revisarConAxe, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, revisarConAxe, tocarYLlegar } from "./ayudas"
 import {
   type EscenaDeAutoresYTemas,
   PILAR,
@@ -32,7 +32,7 @@ test("on the computer, Cambiar pilares gives Instagram a pillar and the list fil
   ])
 
   await page.goto("/biblioteca/temas?red=instagram")
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     page
       .getByRole("list", { name: "Pilares de Instagram" })

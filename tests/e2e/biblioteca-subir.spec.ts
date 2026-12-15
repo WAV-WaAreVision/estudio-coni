@@ -10,7 +10,7 @@ import {
   entrarComo,
   limpiarDisparos,
   revisarConAxe,
-  tocarHastaLlegar,
+  tocarYLlegar,
 } from "./ayudas"
 import { AUTORA, CREDENCIAL, objetosDelAlmacen, sembrarBiblioteca, vaciarBiblioteca } from "./biblioteca-escena"
 import { BALDE_DE_PRUEBA, CORREO_DEL_MANTENEDOR, URL_DEL_ALMACEN } from "./entorno"
@@ -81,7 +81,7 @@ test("Coni uploads a PDF from the Biblioteca: it goes straight to the store and 
 }) => {
   const titulo = "Apego adulto en la consulta"
   await page.goto("/biblioteca")
-  await tocarHastaLlegar(page, page.getByRole("link", { name: "Subir", exact: true }), /\/biblioteca\/subir$/)
+  await tocarYLlegar(page, page.getByRole("link", { name: "Subir", exact: true }), /\/biblioteca\/subir$/)
   await expect(page.getByRole("heading", { name: "Subir material", level: 1 })).toBeVisible()
 
   await elegirArchivos(page, "Elegir archivo", [{ name: "apego.pdf", mimeType: "application/pdf", buffer: PDF }])
@@ -204,9 +204,9 @@ test("Volver a Biblioteca and Cancelar both go back to the list and leave nothin
   const { rows: antes } = await pool.query<{ n: number }>("select count(*)::int as n from public.materiales")
   await page.goto("/biblioteca/subir")
   await page.getByLabel("Pega un enlace o elige un archivo").fill("https://ejemplo.cl/nota")
-  await tocarHastaLlegar(page, page.getByRole("link", { name: "Volver a Biblioteca" }), /\/biblioteca$/)
+  await tocarYLlegar(page, page.getByRole("link", { name: "Volver a Biblioteca" }), /\/biblioteca$/)
   await page.goto("/biblioteca/subir")
-  await tocarHastaLlegar(page, page.getByRole("link", { name: "Cancelar" }), /\/biblioteca$/)
+  await tocarYLlegar(page, page.getByRole("link", { name: "Cancelar" }), /\/biblioteca$/)
   const { rows: despues } = await pool.query<{ n: number }>("select count(*)::int as n from public.materiales")
   expect(despues[0]?.n).toBe(antes[0]?.n)
 })
@@ -216,7 +216,7 @@ test("with nothing uploaded yet, the empty list offers Subir too", async ({ page
   await page.goto("/biblioteca")
   await expect(page.getByText("Aún no hay material en la Biblioteca.")).toBeVisible()
   await expect(page.getByRole("link", { name: "Subir", exact: true })).toHaveCount(2)
-  await tocarHastaLlegar(page, page.getByRole("link", { name: "Subir", exact: true }).last(), /\/biblioteca\/subir$/)
+  await tocarYLlegar(page, page.getByRole("link", { name: "Subir", exact: true }).last(), /\/biblioteca\/subir$/)
 })
 
 test("only Coni: without a session it asks to sign in, and the maintainer is refused Subir", async ({ browser }) => {

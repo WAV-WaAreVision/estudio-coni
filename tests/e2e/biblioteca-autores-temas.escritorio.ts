@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
 import { vaciarPiezasEIdeas } from "../integration/siembra"
-import { bloquearRedExterna, revisarConAxe, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, revisarConAxe, tocarYLlegar } from "./ayudas"
 import {
   AUTORA,
   type EscenaDeAutoresYTemas,
@@ -35,7 +35,7 @@ test("Autores is a table; a row opens its summary in the sticky side panel with 
   await expect(tabla.getByRole("columnheader")).toHaveText(["Autor", "Tipo", "Temas", "Materiales", "Ideas sacadas"])
   await expect(page.getByText(PISTA_DE_AUTORES)).toBeVisible()
 
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     tabla.getByRole("link", { name: AUTORA, exact: true }),
     new RegExp(`/biblioteca/autores\\?a=${escena.autora}(?:&v=\\d+)?$`),
@@ -73,7 +73,7 @@ test("Temas is a table that keeps its filters; a row opens the side panel, and c
   await expect(page.getByText(PISTA_DE_TEMAS)).toBeVisible()
 
   const fila = tabla.getByRole("link", { name: TEMA_DE_UN_AUTOR, exact: true })
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     fila,
     new RegExp(`/biblioteca/temas\\?red=linkedin&un-autor=1&t=${escena.deUnAutor}(?:&v=\\d+)?$`),
@@ -102,7 +102,7 @@ test("from Materiales, the table's topic and the panel's author lead to their pa
 
   await page.goto(`/biblioteca?m=${escena.listo}`)
   const panel = page.getByRole("region", { name: TITULO_LISTO })
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     panel.getByRole("link", { name: AUTORA, exact: true }),
     new RegExp(`/biblioteca/autores/${escena.autora}$`),

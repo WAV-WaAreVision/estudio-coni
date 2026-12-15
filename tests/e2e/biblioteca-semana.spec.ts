@@ -12,7 +12,7 @@ import {
   limpiarDisparos,
   menuDeSecciones,
   revisarConAxe,
-  tocarHastaLlegar,
+  tocarYLlegar,
 } from "./ayudas"
 import {
   MOTIVO_DE_FALLA,
@@ -94,7 +94,7 @@ test("Detalle para WAV opens on a theory with its score", async ({ page }) => {
 test("a theory's topic leads to the topic's page", async ({ page }) => {
   const escena = await sembrarSemana({ estado: "lista" })
   await page.goto("/biblioteca/semana")
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     page
       .getByRole("list", { name: `Temas de «${TEORIA_PRINCIPAL}»` })

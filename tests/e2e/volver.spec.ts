@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test"
 import { sembrarPieza, vaciarPiezasEIdeas } from "../integration/siembra"
-import { abrirDesplegable, bloquearRedExterna, configurarServicios, simularMedios, tocarHastaLlegar } from "./ayudas"
+import { abrirDesplegable, bloquearRedExterna, configurarServicios, simularMedios, tocarYLlegar } from "./ayudas"
 import { PIEZAS, sembrarCarruselDeEscena, sembrarEscena } from "./escena"
 
 test.beforeEach(async ({ page }) => {
@@ -26,7 +26,7 @@ async function rastroEs(page: Page, ruta: string, anterior: string | null): Prom
 test("a piece opened from the calendar goes back to the calendar", async ({ page }) => {
   const { guion } = await sembrarEscena()
   await page.goto("/calendario?vista=agenda")
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     page.getByRole("link", { name: new RegExp(PIEZAS.guion.titulo) }).first(),
     new RegExp(`/guion/${guion}$`),
@@ -42,7 +42,7 @@ test("the ideas bank opened from Inicio goes back to Inicio", async ({ page }) =
   await sembrarEscena()
   await page.goto("/")
   await abrirDesplegable(page, "Elegir ideas de la semana")
-  await tocarHastaLlegar(page, page.getByRole("link", { name: "Ver todas las ideas" }), /\/ideas$/)
+  await tocarYLlegar(page, page.getByRole("link", { name: "Ver todas las ideas" }), /\/ideas$/)
   const volver = volverDe(page, "Volver")
   await expect(volver).toHaveAttribute("href", "/")
   await volver.click()
@@ -68,7 +68,7 @@ test("a piece opened from a notice in Inicio goes to Inicio, though she navigate
 test("a piece reloaded, or opened directly, goes to Inicio", async ({ page }) => {
   const { guion } = await sembrarEscena()
   await page.goto("/calendario?vista=agenda")
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     page.getByRole("link", { name: new RegExp(PIEZAS.guion.titulo) }).first(),
     new RegExp(`/guion/${guion}$`),

@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
 import { pool } from "../integration/db"
-import { bloquearRedExterna, disparosDeMateriales, limpiarDisparos, revisarConAxe, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, disparosDeMateriales, limpiarDisparos, revisarConAxe, tocarYLlegar } from "./ayudas"
 import { AUTORA, CREDENCIAL, type EscenaDeBiblioteca, sembrarBiblioteca, TITULO_LISTO } from "./biblioteca-escena"
 
 // Runs only in the `escritorio` project (D15): a computer, 1280 x 900.
@@ -29,7 +29,7 @@ test("on a computer the column widens, and the table opens the side panel with ?
   await expect(tabla.getByRole("columnheader")).toHaveText(["Material", "Tipo", "Autor", "Tema", "Estado", "Subido"])
   await expect(page.getByText(PISTA)).toBeVisible()
 
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     tabla.getByRole("link", { name: TITULO_LISTO }),
     new RegExp(`/biblioteca\\?m=${escena.listo}(?:&v=\\d+)?$`),
@@ -48,7 +48,7 @@ test("on a computer the column widens, and the table opens the side panel with ?
   await expect(page.getByText(PISTA)).toBeVisible()
   await expect(page.getByRole("region", { name: TITULO_LISTO })).toHaveCount(0)
 
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     tabla.getByRole("link", { name: TITULO_LISTO }),
     new RegExp(`/biblioteca\\?m=${escena.listo}(?:&v=\\d+)?$`),
@@ -63,7 +63,7 @@ test("the panel closes with its own control, keeps the filter and gives the focu
 }) => {
   await page.goto("/biblioteca?estado=listo")
   const fila = page.getByRole("table", { name: "Materiales" }).getByRole("link", { name: TITULO_LISTO })
-  await tocarHastaLlegar(page, fila, new RegExp(`/biblioteca\\?estado=listo&m=${escena.listo}(?:&v=\\d+)?$`))
+  await tocarYLlegar(page, fila, new RegExp(`/biblioteca\\?estado=listo&m=${escena.listo}(?:&v=\\d+)?$`))
   await page.getByRole("link", { name: "Cerrar el panel" }).click()
   await expect(page).toHaveURL(/\/biblioteca\?estado=listo(?:[?&]v=\d+)?$/)
   await expect(page.getByText(PISTA)).toBeVisible()

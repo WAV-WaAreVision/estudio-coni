@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test"
-import { bloquearRedExterna, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, tocarYLlegar } from "./ayudas"
 import { type EscenaDeBiblioteca, sembrarBiblioteca } from "./biblioteca-escena"
 
 // Runs only in the `escritorio` project: on a computer the bar sits on top (batch 7).
@@ -16,7 +16,7 @@ const pestana = (page: Page) => barra(page).getByRole("link", { name: "Bibliotec
 
 test("on a computer the top bar's «Biblioteca» opens the Biblioteca and stays current inside", async ({ page }) => {
   await page.goto("/")
-  await tocarHastaLlegar(page, pestana(page), /\/biblioteca$/)
+  await tocarYLlegar(page, pestana(page), /\/biblioteca$/)
   await expect(pestana(page)).toHaveAttribute("aria-current", "page")
   const cajaDeLaBarra = await barra(page).boundingBox()
   const cajaDelTitulo = await page.getByRole("heading", { name: "Biblioteca", level: 1 }).boundingBox()

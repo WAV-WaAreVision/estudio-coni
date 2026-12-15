@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { pool } from "../integration/db"
-import { bloquearRedExterna, menuDeSecciones, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, menuDeSecciones, tocarYLlegar } from "./ayudas"
 import {
   AUTORA,
   CREDENCIAL,
@@ -44,7 +44,7 @@ test("Autores shows each author with kind, counts without zeros and top topics, 
   await expect(vacia).toContainText("Todavía no hay material de este autor. Súbelo desde Subir.")
   await expect(vacia.getByRole("link", { name: "Subir", exact: true })).toHaveAttribute("href", "/biblioteca/subir")
 
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     tarjetas.nth(0).getByRole("link", { name: new RegExp(AUTORA) }),
     new RegExp(`/biblioteca/autores/${escena.autora}$`),

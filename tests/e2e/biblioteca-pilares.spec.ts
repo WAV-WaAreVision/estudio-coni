@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test"
-import { bloquearRedExterna, conLetraGrande, revisarConAxe, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, conLetraGrande, revisarConAxe, tocarYLlegar } from "./ayudas"
 import {
   type EscenaDeAutoresYTemas,
   PILAR,
@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
 
 async function filtrarPorPilar(page: Page, nombre: string) {
   await page.goto("/biblioteca/temas?red=linkedin")
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     page.getByRole("list", { name: "Pilares de LinkedIn" }).getByRole("link", { name: nombre, exact: true }),
     /\?red=linkedin&pilar=[0-9a-f-]{36}(?:&v=\d+)?$/,

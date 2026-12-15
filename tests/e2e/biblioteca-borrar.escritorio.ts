@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test"
-import { bloquearRedExterna, revisarConAxe, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, revisarConAxe, tocarYLlegar } from "./ayudas"
 import { type EscenaDeBiblioteca, sembrarBiblioteca, TITULO_LISTO } from "./biblioteca-escena"
 
 // Runs only in the `escritorio` project (1280 x 900).
@@ -17,7 +17,7 @@ const tabla = (page: Page) => page.getByRole("table", { name: "Materiales" })
 const panel = (page: Page) => page.getByRole("region", { name: TITULO_LISTO })
 
 async function borrarDesdeElPanel(page: Page) {
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     tabla(page).getByRole("link", { name: TITULO_LISTO }),
     new RegExp(`/biblioteca\\?m=${escena.listo}(?:&v=\\d+)?$`),

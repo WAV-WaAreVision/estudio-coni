@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test"
 import { pool } from "../integration/db"
-import { bloquearRedExterna, irASeccion, revisarConAxe, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, irASeccion, revisarConAxe, tocarYLlegar } from "./ayudas"
 import {
   AUTORA,
   type EscenaDeGanchos,
@@ -39,7 +39,7 @@ test("Ganchos is the fifth section: newest first, an old hook as «Sin clasifica
   await expect(tarjetas(page).nth(2)).toContainText(`${GANCHO_LINKEDIN.tipo} · ${AUTORA}`)
   expect(await revisarConAxe(page, "ganchos en el celular")).toEqual([])
 
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     tarjetas(page).nth(2).getByRole("link"),
     new RegExp(`/biblioteca/ganchos/${ganchos.linkedin}(?:\\?v=\\d+)?$`),
@@ -64,7 +64,7 @@ test("filters by type in «Más filtros», and by network, then a pillar of that
   await page.getByRole("button", { name: "Filtrar" }).click()
   await expect(page).toHaveURL(direccion("tipo=escena"))
   await expect(tarjetas(page)).toHaveCount(1)
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     page.getByRole("link", { name: "Quitar estos filtros" }),
     /\/biblioteca\/ganchos(?:\?v=\d+)?$/,
@@ -72,20 +72,20 @@ test("filters by type in «Más filtros», and by network, then a pillar of that
   await expect(tarjetas(page)).toHaveCount(3)
 
   const red = page.getByRole("group", { name: "Red" })
-  await tocarHastaLlegar(page, red.getByRole("link", { name: "Sin red" }), direccion("red=sin_red"))
+  await tocarYLlegar(page, red.getByRole("link", { name: "Sin red" }), direccion("red=sin_red"))
   await expect(tarjetas(page)).toHaveCount(1)
   await expect(tarjetas(page).nth(0)).toContainText(GANCHO_ANTIGUO)
-  await tocarHastaLlegar(page, red.getByRole("link", { name: "LinkedIn" }), direccion("red=linkedin"))
+  await tocarYLlegar(page, red.getByRole("link", { name: "LinkedIn" }), direccion("red=linkedin"))
   await expect(tarjetas(page)).toHaveCount(1)
   const pilares = page.getByRole("group", { name: "Pilar de LinkedIn" })
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     pilares.getByRole("link", { name: PILAR_SECUNDARIO }),
     direccion("red=linkedin&pilar=[0-9a-f-]+"),
   )
   await expect(tarjetas(page)).toHaveCount(1)
   await expect(tarjetas(page).nth(0)).toContainText(GANCHO_LINKEDIN.frase)
-  await tocarHastaLlegar(page, red.getByRole("link", { name: "Instagram" }), direccion("red=instagram"))
+  await tocarYLlegar(page, red.getByRole("link", { name: "Instagram" }), direccion("red=instagram"))
   await expect(tarjetas(page)).toHaveCount(1)
   await expect(tarjetas(page).nth(0)).toContainText(GANCHO_INSTAGRAM.frase)
 })
@@ -93,12 +93,12 @@ test("filters by type in «Más filtros», and by network, then a pillar of that
 test("a card keeps the filters, and «Volver» brings them back", async ({ page }) => {
   await page.goto("/biblioteca/ganchos?red=linkedin")
   await expect(tarjetas(page)).toHaveCount(1)
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     tarjetas(page).nth(0).getByRole("link"),
     new RegExp(`/biblioteca/ganchos/${ganchos.linkedin}\\?red=linkedin(?:&v=\\d+)?$`),
   )
-  await tocarHastaLlegar(page, page.getByRole("link", { name: "Ganchos", exact: true }), direccion("red=linkedin"))
+  await tocarYLlegar(page, page.getByRole("link", { name: "Ganchos", exact: true }), direccion("red=linkedin"))
   await expect(tarjetas(page)).toHaveCount(1)
   await expect(tarjetas(page).nth(0)).toContainText(GANCHO_LINKEDIN.frase)
 })
@@ -118,7 +118,7 @@ test("marks and unmarks a favorite; a favorite goes first and «Solo favoritos»
   await page.goto("/biblioteca/ganchos")
   await expect(tarjetas(page).nth(0)).toContainText(GANCHO_LINKEDIN.frase)
   await expect(tarjetas(page).nth(0)).toContainText("Favorito")
-  await tocarHastaLlegar(page, page.getByRole("link", { name: "Solo favoritos" }), direccion("favoritos=1"))
+  await tocarYLlegar(page, page.getByRole("link", { name: "Solo favoritos" }), direccion("favoritos=1"))
   await expect(tarjetas(page)).toHaveCount(1)
 
   await page.goto(`/biblioteca/ganchos/${ganchos.linkedin}`)
@@ -139,7 +139,7 @@ test("«Mis tipos»: she picks her types, the filter shows up and keeps only tho
   await expect(page.getByText("Guardé tus tipos.")).toBeVisible()
   const { rows } = await pool.query<{ t: string[] }>("select tipos_de_gancho_preferidos as t from public.ajustes")
   expect(rows[0]?.t).toEqual(["escena", "verdad_incomoda"])
-  await tocarHastaLlegar(page, page.getByRole("link", { name: "Mis tipos" }), direccion("mis-tipos=1"))
+  await tocarYLlegar(page, page.getByRole("link", { name: "Mis tipos" }), direccion("mis-tipos=1"))
   await expect(tarjetas(page)).toHaveCount(2)
 })
 
@@ -154,10 +154,6 @@ test("says how hooks arrive when there are none, and offers to clear filters tha
   await sembrarGanchos()
   await page.goto("/biblioteca/ganchos?tipo=escena&red=sin_red")
   await expect(page.getByText("Ningún gancho coincide con esos filtros.")).toBeVisible()
-  await tocarHastaLlegar(
-    page,
-    page.getByRole("link", { name: "Quitar los filtros" }),
-    /\/biblioteca\/ganchos(?:\?v=\d+)?$/,
-  )
+  await tocarYLlegar(page, page.getByRole("link", { name: "Quitar los filtros" }), /\/biblioteca\/ganchos(?:\?v=\d+)?$/)
   await expect(tarjetas(page)).toHaveCount(3)
 })

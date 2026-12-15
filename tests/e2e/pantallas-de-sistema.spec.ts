@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { expect, test } from "@playwright/test"
 import { pool } from "../integration/db"
-import { alerta, bloquearRedExterna, configurarServicios, revisarConAxe, tocarHastaLlegar } from "./ayudas"
+import { alerta, bloquearRedExterna, configurarServicios, revisarConAxe, tocarYLlegar } from "./ayudas"
 
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
@@ -18,7 +18,7 @@ test("a piece that is not there shows the app's own page in Spanish, with the wa
   await expect(page.getByRole("heading", { level: 1, name: "No encontré esta página." })).toBeVisible()
   await expect(page.getByText("Puede que la pieza se haya descartado.")).toBeVisible()
   expect(await revisarConAxe(page, "no encontrada")).toEqual([])
-  await tocarHastaLlegar(page, page.getByRole("link", { name: "Ir a Inicio" }), /\/$/)
+  await tocarYLlegar(page, page.getByRole("link", { name: "Ir a Inicio" }), /\/$/)
 })
 
 test("an address that is not even a piece's shows the same page", async ({ page }) => {

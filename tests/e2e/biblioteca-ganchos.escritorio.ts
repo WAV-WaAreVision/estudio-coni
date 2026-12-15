@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { bloquearRedExterna, capturar, revisarConAxe, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, capturar, revisarConAxe, tocarYLlegar } from "./ayudas"
 import { type EscenaDeGanchos, GANCHO_LINKEDIN, sembrarAutoresYTemas, sembrarGanchos } from "./biblioteca-escena"
 import { cajaDe, sobraDeAncho } from "./medidas-de-escritorio"
 
@@ -24,7 +24,7 @@ test("Ganchos is a table; a row opens the hook in the sticky side panel with ?g,
   await expect(tabla.getByRole("columnheader")).toHaveText(["Frase exacta", "Tipo", "Autor", "Tema", "Favorito"])
   await expect(page.getByText(PISTA)).toBeVisible()
 
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     tabla.getByRole("link", { name: `«${GANCHO_LINKEDIN.frase}»` }),
     new RegExp(`/biblioteca/ganchos\\?g=${ganchos.linkedin}(?:&v=\\d+)?$`),

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { bloquearRedExterna, revisarConAxe, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, revisarConAxe, tocarYLlegar } from "./ayudas"
 import { type EscenaDeAutoresYTemas, sembrarAutoresYTemas, TEMA_PRINCIPAL } from "./biblioteca-escena"
 
 // Runs only in the `escritorio` project (1280 x 900).
@@ -20,7 +20,7 @@ test("on the computer the row filters the table, the badge follows the network a
   await expect(tabla.getByRole("row", { name: new RegExp(TEMA_PRINCIPAL) })).not.toContainText("Ya lo traté")
   expect(await revisarConAxe(page, "temas en instagram en el computador")).toEqual([])
 
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     tabla.getByRole("link", { name: TEMA_PRINCIPAL, exact: true }),
     new RegExp(`/biblioteca/temas\\?red=instagram&sin-tratar=1&t=${escena.carga}(?:&v=\\d+)?$`),

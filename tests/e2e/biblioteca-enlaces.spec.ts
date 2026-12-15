@@ -7,7 +7,7 @@ import {
   irASeccion,
   menuDeSecciones,
   revisarConAxe,
-  tocarHastaLlegar,
+  tocarYLlegar,
 } from "./ayudas"
 import { AUTORA, type EscenaDeAutoresYTemas, sembrarAutoresYTemas, TEMA_PRINCIPAL } from "./biblioteca-escena"
 import { CORREO_DEL_MANTENEDOR } from "./entorno"
@@ -24,7 +24,7 @@ test.beforeEach(async ({ page }) => {
 
 test("a material's detail links each of its topics to the topic's page (D9)", async ({ page }) => {
   await page.goto(`/biblioteca/materiales/${escena.listo}`)
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     page.getByRole("list", { name: "Temas" }).getByRole("link", { name: TEMA_PRINCIPAL, exact: true }),
     new RegExp(`/biblioteca/temas/${escena.carga}$`),

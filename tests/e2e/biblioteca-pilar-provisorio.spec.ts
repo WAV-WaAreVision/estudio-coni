@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test"
-import { bloquearRedExterna, revisarConAxe, tocarHastaLlegar } from "./ayudas"
+import { bloquearRedExterna, revisarConAxe, tocarYLlegar } from "./ayudas"
 import {
   GANCHO_ANTIGUO,
   GANCHO_PROVISORIO,
@@ -35,14 +35,14 @@ test("filters the hooks by a network and pillar only a provisional hook has; «S
   await expect(tarjetas(page).filter({ hasText: GANCHO_PROVISORIO })).toContainText(`Pilar provisorio: ${PILARES}`)
 
   const red = page.getByRole("group", { name: "Red" })
-  await tocarHastaLlegar(page, red.getByRole("link", { name: "Sin red" }), direccion("red=sin_red"))
+  await tocarYLlegar(page, red.getByRole("link", { name: "Sin red" }), direccion("red=sin_red"))
   await expect(tarjetas(page)).toHaveCount(1)
   await expect(tarjetas(page).nth(0)).toContainText(GANCHO_ANTIGUO)
 
-  await tocarHastaLlegar(page, red.getByRole("link", { name: "Instagram" }), direccion("red=instagram"))
+  await tocarYLlegar(page, red.getByRole("link", { name: "Instagram" }), direccion("red=instagram"))
   await expect(tarjetas(page)).toHaveCount(2)
   const pilares = page.getByRole("group", { name: "Pilar de Instagram" })
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     pilares.getByRole("link", { name: PILAR_PROVISORIO_INSTAGRAM }),
     direccion("red=instagram&pilar=[0-9a-f-]+"),
@@ -60,7 +60,7 @@ test("the hook's page marks its pillars provisional, and the claim's page reads 
   await expect(definicion(page, "Pilar en LinkedIn")).toHaveText(`${PILAR_PROVISORIO_LINKEDIN} (provisorio)`)
   await expect(definicion(page, "Pilar en Instagram")).toHaveText(`${PILAR_PROVISORIO_INSTAGRAM} (provisorio)`)
 
-  await tocarHastaLlegar(
+  await tocarYLlegar(
     page,
     page.getByRole("link", { name: "Ver la afirmación" }),
     new RegExp(`/biblioteca/afirmaciones/${provisoria}(?:\\?.*)?$`),
