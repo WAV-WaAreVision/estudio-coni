@@ -159,8 +159,11 @@ describe("leerRevisionDeEtiquetas and contarParaRevisarEnInicio", () => {
 // Last on purpose: it drops the hand-written batch above. `voces_de_la_semana` never builds the batch, so a reader
 // that asked for the voices before (or alongside) `lote_de_la_semana` would see none on her first read of a week.
 describe("the first read of a new week (change 5d-3)", () => {
-  it("builds the batch before reading the voices, so a waiting voice shows on that very read", async () => {
-    const nueva = await sembrarVoz(material, {
+  let nueva = ""
+
+  // Seeded once for the block, so each test also runs alone (`-t`).
+  beforeAll(async () => {
+    nueva = await sembrarVoz(material, {
       etiqueta: "speaker_2",
       orden: 2,
       rol: "expositor",
@@ -168,6 +171,9 @@ describe("the first read of a new week (change 5d-3)", () => {
       // Far above any voice the shared local database may hold, so it is among the batch's five.
       afirmaciones: 100000,
     })
+  })
+
+  it("builds the batch before reading the voices, so a waiting voice shows on that very read", async () => {
     await pool.query(`delete from public.lotes_de_etiquetas where semana = ${SEMANA}`)
 
     const revision = await leerRevisionDeEtiquetas(coni)
