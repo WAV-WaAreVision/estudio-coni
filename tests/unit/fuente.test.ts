@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
-import { conLineaDeFuente, DE_CONI, fuentesCitadas, lineaDeFuente } from "@/lib/dominio/fuente"
+import { conLineaDeFuente, DE_CONI, describirFuente, fuentesCitadas, lineaDeFuente } from "@/lib/dominio/fuente"
 import { AVISO_AVATAR, LINEAS_AYUDA } from "@/lib/dominio/revision"
 
 const de = (autor: string, titulo: string | null = null, anio: number | null = null) => ({
@@ -8,6 +8,13 @@ const de = (autor: string, titulo: string | null = null, anio: number | null = n
   fuente: { autor, titulo, anio },
 })
 const deConi = { deConi: true, fuente: { autor: "Constanza del Rosario", titulo: "Notas", anio: 2026 } }
+const SIMPOSIO = { nombre: "AI for Mental Health Symposium", anio: 2026 }
+const enEvento = (
+  autor: string,
+  esPersona: boolean,
+  evento: { nombre: string; anio: number | null } = SIMPOSIO,
+  anio: number | null = 2026,
+) => ({ deConi: false, esPersona, fuente: { autor, titulo: `${autor} - AI4MH Symposium 2026`, anio, evento } })
 
 describe("lineaDeFuente", () => {
   it.each([
@@ -40,9 +47,75 @@ describe("lineaDeFuente", () => {
   })
 })
 
+describe("lineaDeFuente with an event (change 5d-2)", () => {
+  it.each([
+    [
+      "one speaker",
+      [enEvento("Kilian M. Pohl", true)],
+      "Fuente: Kilian M. Pohl, en el AI for Mental Health Symposium (2026)",
+    ],
+    [
+      "the same speaker twice counts once",
+      [enEvento("Kilian M. Pohl", true), enEvento("Kilian M. Pohl", true)],
+      "Fuente: Kilian M. Pohl, en el AI for Mental Health Symposium (2026)",
+    ],
+    [
+      "two speakers",
+      [enEvento("Kilian M. Pohl", true), enEvento("Jane P. Kim", true)],
+      "Fuente: Kilian M. Pohl y Jane P. Kim, en el AI for Mental Health Symposium (2026)",
+    ],
+    [
+      "three speakers",
+      [enEvento("Kilian M. Pohl", true), enEvento("Jane P. Kim", true), enEvento("Nils Hagen", true)],
+      "Fuente: Kilian M. Pohl, Jane P. Kim y 1 más, en el AI for Mental Health Symposium (2026)",
+    ],
+    [
+      "only the institution",
+      [enEvento("Stanford AI for Mental Health", false)],
+      "Fuente: AI for Mental Health Symposium (2026)",
+    ],
+    [
+      "a person and the institution name the person only",
+      [enEvento("Stanford AI for Mental Health", false), enEvento("Kilian M. Pohl", true)],
+      "Fuente: Kilian M. Pohl, en el AI for Mental Health Symposium (2026)",
+    ],
+    [
+      "the material's year when the event has none",
+      [enEvento("Ana Pérez", true, { nombre: "Simposio X", anio: null }, 2025)],
+      "Fuente: Ana Pérez, en el Simposio X (2025)",
+    ],
+    [
+      "no year at all, no parentheses",
+      [enEvento("Ana Pérez", true, { nombre: "Simposio X", anio: null }, null)],
+      "Fuente: Ana Pérez, en el Simposio X",
+    ],
+    [
+      "an event and a work",
+      [enEvento("Kilian M. Pohl", true), de("OMS", "Informe", 2025)],
+      "Fuentes: Kilian M. Pohl, en el AI for Mental Health Symposium (2026); OMS · Informe (2025)",
+    ],
+    [
+      "three groups",
+      [enEvento("Kilian M. Pohl", true), de("OMS", "Informe", 2025), de("APA", "Guía")],
+      "Fuentes: Kilian M. Pohl, en el AI for Mental Health Symposium (2026); OMS · Informe (2025) y 1 más",
+    ],
+  ])("%s", (_caso, apoyos, esperada) => {
+    expect(lineaDeFuente(apoyos)).toBe(esperada)
+  })
+})
+
 describe("fuentesCitadas", () => {
   it("cites the first two third-party sources, in order", () => {
-    expect(fuentesCitadas([deConi, de("A", "1"), de("B", "2"), de("C", "3")]).map((f) => f.autor)).toEqual(["A", "B"])
+    expect(fuentesCitadas([deConi, de("A", "1"), de("B", "2"), de("C", "3")]).map(describirFuente)).toEqual([
+      "A · 1",
+      "B · 2",
+    ])
+  })
+
+  it("gives the writer an event's speakers as one source, as the line names them", () => {
+    expect(
+      fuentesCitadas([enEvento("Kilian M. Pohl", true), enEvento("Jane P. Kim", true)]).map(describirFuente),
+    ).toEqual(["Kilian M. Pohl y Jane P. Kim, en el AI for Mental Health Symposium (2026)"])
   })
 })
 

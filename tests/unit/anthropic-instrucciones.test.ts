@@ -210,9 +210,9 @@ describe("instrucciones de Claude (caracterización byte a byte)", () => {
     expect(pedidos).toMatchInlineSnapshot(`
       [
         {
-          "cuerpo": "91a413cf3d70b5997a3cea3d1795e7afd48af940b2c2cadd2ae8a8235b009ca3",
+          "cuerpo": "cade46a1e52c6b74412832180213fd0b8985705d50caae3ad911675631287eb5",
           "sistema": "298f1b58ddcfc01539f86d568bf1ee6da23eaefe893f701d25559db076eaa6ad",
-          "usuario": "11abc45108f7bf79353a37d413957552b34e2e1f484ecaed5a874a8b202d13be",
+          "usuario": "5b5e1a370d74cdc1701cb177e9f557ea094d1e600043f0da14f729193c79d796",
         },
       ]
     `)
@@ -294,9 +294,9 @@ describe("instrucciones de Claude (caracterización byte a byte)", () => {
       {
         "completo": [
           {
-            "cuerpo": "92467c512933f65e8b5bde6a25dd8f48759abea0b2ed31d0ce03ce9c85ae2941",
+            "cuerpo": "91bd637b3bea6c49f6ef46be06c9e92c6906d3c3a7cddd79f3618e06a57958aa",
             "sistema": "298f1b58ddcfc01539f86d568bf1ee6da23eaefe893f701d25559db076eaa6ad",
-            "usuario": "f4d250713e8cb993ee12942fc360b198911f04ce35d098e8ebf41d198f5b52c6",
+            "usuario": "820158af6401831c7663d3819ebb354d8df1a2abd38d2bccb7bf1105a145e310",
           },
         ],
         "simple": [

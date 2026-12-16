@@ -1,4 +1,4 @@
-import { type Fuente, fuentesCitadas } from "@/lib/dominio/fuente"
+import { esEventoCitado, type Fuente, fuentesCitadas } from "@/lib/dominio/fuente"
 
 /** One claim behind the theory of an engine idea, as the piece stores it. */
 export interface AfirmacionDeRespaldo {
@@ -52,7 +52,10 @@ export function huellaDeRespaldo(respaldo: Respaldo | null): string {
   const afirmaciones = [...respaldo.afirmaciones].sort(porId).map((a) => {
     const base = [a.id, a.texto, a.cita, a.aporte, a.autor, a.deConi, a.esPersona]
     // Only when present, so a backing stored before sources hashes exactly as before (amendment 12).
-    return a.fuente === undefined ? base : [...base, a.fuente.autor, a.fuente.titulo, a.fuente.anio]
+    if (a.fuente === undefined) return base
+    const conFuente = [...base, a.fuente.autor, a.fuente.titulo, a.fuente.anio]
+    // The same for the event (5d-2): every piece signed without one keeps its hash.
+    return a.fuente.evento === undefined ? conFuente : [...conFuente, a.fuente.evento.nombre, a.fuente.evento.anio]
   })
   return JSON.stringify([teoria.id, teoria.titulo, teoria.tesis, teoria.porQue, afirmaciones])
 }
@@ -71,8 +74,11 @@ export function ajenoDelRespaldo(respaldo: Respaldo | null): {
     citas: ajenas.map((a) => a.cita),
     autores: [...new Set(ajenas.map((a) => a.autor))],
     personas: [...new Set(ajenas.filter((a) => a.esPersona).map((a) => a.autor))],
-    citadas: citadas.map((f) => f.autor),
-    titulosCitados: [...new Set(citadas.flatMap((f) => (f.titulo === null ? [] : [f.titulo])))],
+    // An event names its person speakers and the event itself; a work, its author and title.
+    citadas: citadas.flatMap((f) => (esEventoCitado(f) ? f.personas : [f.autor])),
+    titulosCitados: [
+      ...new Set(citadas.flatMap((f) => (esEventoCitado(f) ? [f.nombre] : f.titulo === null ? [] : [f.titulo]))),
+    ],
   }
 }
 

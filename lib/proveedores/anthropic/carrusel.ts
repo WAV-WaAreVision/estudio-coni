@@ -8,7 +8,7 @@ import {
   MINIMO_DE_IDEAS_DEL_CARRUSEL,
   type TextoDeCarrusel,
 } from "@/lib/dominio/carrusel"
-import type { Fuente } from "@/lib/dominio/fuente"
+import type { FuenteCitada } from "@/lib/dominio/fuente"
 import { type Alerta, type Hallazgo, LARGO_DE_LAMINA, LINEAS_AYUDA } from "@/lib/dominio/revision"
 import { sinCierre } from "@/lib/ingesta/texto-seguro"
 import { marcarCobro, modeloQueCobra, pedirJson, type UsoClaude } from "./nucleo"
@@ -60,7 +60,7 @@ ${sinCierre(JSON.stringify(cambio.anterior))}
 function pedidoDeCarrusel(entrada: {
   idea: IdeaParaGuion
   respaldo: RespaldoParaGuion | null
-  fuentes: readonly Fuente[]
+  fuentes: readonly FuenteCitada[]
   requiereLineasAyuda: boolean
   cambio: CambioDeCarrusel | null
   correcciones: readonly Hallazgo[]
@@ -115,7 +115,7 @@ export async function escribirCarrusel(entrada: {
   idea: IdeaParaGuion
   respaldo: RespaldoParaGuion | null
   /** The sources the post may cite once; empty when there is none. */
-  fuentes: readonly Fuente[]
+  fuentes: readonly FuenteCitada[]
   requiereLineasAyuda: boolean
   cambio: CambioDeCarrusel | null
   correcciones?: readonly Hallazgo[]
