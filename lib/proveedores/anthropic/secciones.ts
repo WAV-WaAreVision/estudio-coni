@@ -55,7 +55,7 @@ ${sinCierre(JSON.stringify(respaldo))}
 export function seccionDeFuentes(fuentes: readonly FuenteCitada[]): string {
   return `FUENTES QUE PUEDES CITAR EN LINKEDIN
 ${fuentes.map((f) => `- ${describirFuente(f)}`).join("\n")}
-- En el texto para LinkedIn cita la fuente una vez, dentro del texto y con naturalidad: autor y obra, y el año si viene. Solo estas; ninguna otra persona, cuenta, libro ni estudio.
+- En el texto para LinkedIn cita la fuente una vez, dentro del texto y con naturalidad, tal como aparece en esta lista: quién, qué obra o qué evento, y el año si viene. No inventes el título de una charla ni de una obra. Solo estas; ninguna otra persona, cuenta, libro ni estudio.
 - En el guion y en el texto de publicación no nombres a nadie. No escribas la línea de fuente en el texto de publicación: la agrega la app.`
 }
 

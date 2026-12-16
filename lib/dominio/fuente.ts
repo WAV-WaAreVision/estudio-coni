@@ -55,7 +55,7 @@ export function fuentesAjenas(apoyos: readonly ApoyoConFuente[]): FuenteCitada[]
     }
     const clave = claveDeEvento(fuente.evento)
     const visto = vistas.get(clave)
-    // The event's year, else the material's (never guessed).
+    // The event's year, else the material's (never guessed): the first claim's material year, on purpose.
     const grupo: EventoCitado =
       visto !== undefined && esEventoCitado(visto)
         ? visto

@@ -869,6 +869,15 @@ describe("escribirGuion: pilar y fuentes", () => {
     )
   })
 
+  it("tells LinkedIn to cite each source as listed and never invent a talk title (5d-2)", async () => {
+    const pedidos = respondiendo(() => HttpResponse.json(conTexto(guionOk)))
+    await escribir({ respaldo: RESPALDO, fuentes: [{ autor: "Stanford", titulo: "AI for Mental Health", anio: 2026 }] })
+    const usuario = textoDelPedido(pedidos[0])
+    expect(usuario).toContain("tal como aparece en esta lista")
+    expect(usuario).toContain("No inventes el título de una charla ni de una obra")
+    expect(usuario).not.toContain("autor y obra")
+  })
+
   it("keeps the old rule when there is nothing to cite", async () => {
     const pedidos = respondiendo(() => HttpResponse.json(conTexto(guionOk)))
     await escribir({ respaldo: RESPALDO, fuentes: [] })
