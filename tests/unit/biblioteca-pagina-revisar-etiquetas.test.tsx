@@ -49,6 +49,7 @@ import { VocesDeLaSemana } from "@/app/(app)/biblioteca/etiquetas/revisar/voces-
 import {
   type ItemDeLote,
   type TarjetaDeEtiqueta,
+  TEXTOS_DE_REVISION,
   tarjetaDeItem,
   vozDeLaSemana,
 } from "@/lib/dominio/biblioteca/lote-de-etiquetas"
@@ -265,6 +266,25 @@ describe("the week's voices (change 5d-3)", () => {
     })
     const arbol = elementos(await RevisarEtiquetas())
     expect(arbol.filter((e) => e.type === "h2")).toEqual([])
+  })
+
+  it("shows the load error, logged and without the voices or the tags, when the authors cannot be read", async () => {
+    const registro = vi.spyOn(console, "error").mockImplementation(() => {})
+    const falla = new Error("autores caidos")
+    biblioteca.listarAutores.mockRejectedValueOnce(falla)
+    const items = [item({ posicion: 2 })]
+    datos.leerRevisionDeEtiquetas.mockResolvedValueOnce({
+      estado: "lista",
+      items,
+      tarjetas: items.map(tarjeta),
+      voces: [VOZ_DEL_LOTE],
+    })
+    const arbol = elementos(await RevisarEtiquetas())
+    expect(textos(arbol)).toContain(TEXTOS_DE_REVISION.error)
+    expect(arbol.filter((e) => e.type === TarjetaDeEtiquetaDudosa)).toEqual([])
+    expect(arbol.filter((e) => e.type === VocesDeLaSemana).flatMap((e) => e.props.voces as unknown[])).toEqual([])
+    expect(registro).toHaveBeenCalledWith(expect.any(String), falla)
+    registro.mockRestore()
   })
 
   it("reads no authors when there is no voice", async () => {

@@ -1,8 +1,11 @@
+import type { SupabaseClient } from "@supabase/supabase-js"
 import { Volver } from "@/components/ui/volver"
 import { listarAutores } from "@/lib/datos/biblioteca"
-import { leerRevisionDeEtiquetas } from "@/lib/datos/lote-de-etiquetas"
+import { leerRevisionDeEtiquetas, type RevisionDeEtiquetas } from "@/lib/datos/lote-de-etiquetas"
+import type { AutorDeLista } from "@/lib/dominio/biblioteca/autores"
 import { progresoDeLote, TEXTOS_DE_REVISION } from "@/lib/dominio/biblioteca/lote-de-etiquetas"
 import { exigirConi } from "@/lib/sesion/coni"
+import type { Database } from "@/lib/supabase/database.types"
 import { TarjetaDeEtiquetaDudosa } from "./tarjeta-de-etiqueta"
 import { VocesDeLaSemana } from "./voces-de-la-semana"
 
@@ -11,14 +14,29 @@ import { VocesDeLaSemana } from "./voces-de-la-semana"
  * 1024 px (the Biblioteca uses the width on a computer), one on a phone and a tablet. Coni only, like every
  * Biblioteca page (Ajustes a la spec, 1).
  */
+/**
+ * The batch and, when it has a voice, the authors «Cambiar» picks among. Authors that cannot be read fail the page
+ * like the batch does: a voice card without them could not be changed.
+ */
+async function leerLote(
+  db: SupabaseClient<Database>,
+): Promise<{ revision: RevisionDeEtiquetas; autores: AutorDeLista[] }> {
+  const revision = await leerRevisionDeEtiquetas(db)
+  if (revision.estado !== "lista" || revision.voces.length === 0) return { revision, autores: [] }
+  try {
+    return { revision, autores: await listarAutores(db) }
+  } catch (error) {
+    console.error("No pude cargar los autores para las voces por revisar", error)
+    return { revision: { estado: "error" }, autores: [] }
+  }
+}
+
 export default async function RevisarEtiquetas() {
   const { db } = await exigirConi()
-  const revision = await leerRevisionDeEtiquetas(db)
+  const { revision, autores } = await leerLote(db)
   const items = revision.estado === "lista" ? revision.items : []
   const tarjetas = revision.estado === "lista" ? revision.tarjetas : []
   const voces = revision.estado === "lista" ? revision.voces : []
-  // «Cambiar» on a voice picks among the authors; nothing to read without a voice.
-  const autores = voces.length > 0 ? await listarAutores(db) : []
   const aviso =
     revision.estado === "error"
       ? TEXTOS_DE_REVISION.error
