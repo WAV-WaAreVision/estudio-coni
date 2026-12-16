@@ -19,7 +19,7 @@ for (const ancho of [375, 768, 1024, 1280]) {
 
     test(`the batch fits ${ancho} px, takes two columns from 1024, passes axe and is captured`, async ({ page }) => {
       await page.goto("/biblioteca/etiquetas/revisar")
-      await expect(page.getByRole("heading", { level: 1, name: "Etiquetas para revisar" })).toBeVisible()
+      await expect(page.getByRole("heading", { level: 1, name: "Para revisar esta semana" })).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
       expect(await sobraDeAncho(page), `lote a ${ancho}`).toBeLessThanOrEqual(0)
       const tarjetas = page.getByRole("article")

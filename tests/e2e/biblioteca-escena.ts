@@ -824,6 +824,13 @@ export async function sinEtiquetasDudosas(opciones: { salvo?: string } = {}): Pr
   )
 }
 
+/** No voice waits for her (change 5d-3): every proposed voice taken as the audience, as postgres. */
+export async function sinVocesPorConfirmar(): Promise<void> {
+  await pool.query(
+    "update public.voces set rol = 'publico', autor_id = null, estado = 'confirmada', confirmada_en = now() where estado = 'propuesta'",
+  )
+}
+
 /**
  * The week's batch of three, built on the first visit: (1) IDEA_DE_CONI's tipo in sin_clasificar (an old claim: only
  * «Cambiar»), (2) GANCHO_INSTAGRAM's hook type of medium certainty, (3) GANCHO_LINKEDIN's LinkedIn emotion of low
