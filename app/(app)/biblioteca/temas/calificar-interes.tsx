@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useRef, useState, useTransition } from "react"
 import { Chip } from "@/components/chip"
 import { Aviso } from "@/components/ui/aviso"
-import { ERROR_SESION_VENCIDA } from "@/lib/acciones/resultado"
+import { ERROR_GENERICO, ERROR_SESION_VENCIDA, type Resultado } from "@/lib/acciones/resultado"
 import { ZONA_DE_LA_BIBLIOTECA } from "@/lib/dominio/biblioteca/fechas"
 import {
   anuncioDeInteres,
@@ -80,8 +80,16 @@ export function CalificarInteres({ temaId, red, calificacion, conFecha = false }
     setAviso(null)
     setAnuncio(anuncioDeInteres(red, nuevo.nivel))
     empezar(async () => {
-      const resultado = await calificarTemaAccion({ temaId, red, nivel })
-      pendientes.current -= 1
+      let resultado: Resultado
+      try {
+        resultado = await calificarTemaAccion({ temaId, red, nivel })
+      } catch (fallo) {
+        // A rejected action (the network, the server) must roll the mark back, not freeze it or break the screen.
+        console.error("No pude guardar la calificación", fallo)
+        resultado = { ok: false, error: ERROR_GENERICO }
+      } finally {
+        pendientes.current -= 1
+      }
       if (resultado.ok && esta > vezConfirmada.current) {
         vezConfirmada.current = esta
         confirmado.current = nuevo
@@ -134,6 +142,7 @@ export function CalificarInteres({ temaId, red, calificacion, conFecha = false }
         <Aviso
           mensaje={aviso.texto}
           alCerrar={cerrarAviso}
+          enfocarDeshacer={deshacer !== undefined}
           alDeshacer={deshacer ? () => guardar(deshacer) : undefined}
         />
       ) : null}

@@ -90,6 +90,27 @@ describe("CalificarInteres", () => {
     expect(boton("Medio")).toHaveAttribute("aria-pressed", "false")
   })
 
+  it("goes back and says it could not save when the action itself fails, logging the failure", async () => {
+    const consola = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const fallo = new Error("sin red")
+    calificar.mockRejectedValueOnce(fallo)
+    render(
+      <CalificarInteres
+        temaId={TEMA}
+        red="linkedin"
+        calificacion={{ nivel: "bajo", creadaEn: "2026-12-16T15:00:00Z" }}
+      />,
+    )
+    await tocar("Alto")
+    expect(await screen.findByText(NO_PUDE_GUARDAR_LA_CALIFICACION)).toBeInTheDocument()
+    expect(boton("Bajo")).toHaveAttribute("aria-pressed", "true")
+    expect(boton("Alto")).toHaveAttribute("aria-pressed", "false")
+    expect(consola).toHaveBeenCalledWith("No pude guardar la calificación", fallo)
+    expect(screen.queryByRole("button", { name: "Deshacer" })).not.toBeInTheDocument()
+    expect(document.activeElement).toBe(document.body)
+    consola.mockRestore()
+  })
+
   it("says the topic is gone when it was merged meanwhile", async () => {
     calificar.mockResolvedValueOnce({ ok: false, error: TEMA_NO_DISPONIBLE })
     render(<CalificarInteres temaId={TEMA} red="linkedin" calificacion={null} />)
@@ -110,6 +131,7 @@ describe("CalificarInteres", () => {
     expect(calificar).toHaveBeenLastCalledWith({ temaId: TEMA, red: "linkedin", nivel: "sin" })
     expect(boton("Alto")).toHaveAttribute("aria-pressed", "false")
     expect(await screen.findByText(QUITASTE_TU_CALIFICACION)).toBeInTheDocument()
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: "Deshacer" })).toHaveFocus())
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Deshacer" }))
     })
