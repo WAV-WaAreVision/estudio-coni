@@ -626,7 +626,15 @@ Spec `docs/superpowers/specs/2026-12-16-escuchar-fuente-lote-5d-design.md`, plan
   viaja en `fuente.evento` del respaldo congelado y entra al hash solo si existe: las piezas firmadas antes no cambian.
   Fuente creada en producción el 16-12: «AI for Mental Health Symposium» (Stanford Medicine, 2026), asignada a los 6
   materiales AI4MH.
-- **5d-3 lote semanal único**: pendiente.
+- **5d-3 lote semanal único** (PR #174, 16-12-2026, migración `20261216000200_lote_unico.sql`, sin Trigger). El lote
+  del lunes toma primero hasta 5 voces propuestas (`estado = 'propuesta'`, sin `rol = 'publico'`, material visible; por
+  número de ideas y luego la más antigua) en `lote_de_voces_items`, y las etiquetas dudosas llenan los cupos que quedan.
+  `llenar_lote_de_etiquetas` pasó a plpgsql con la misma firma; `voces_de_la_semana()` lee las voces pero no arma el
+  lote, así que siempre se lee después de `lote_de_la_semana` (`leerTarjetas` en `lib/datos/lote-de-etiquetas.ts`).
+  La página `/biblioteca/etiquetas/revisar` se llama «Para revisar esta semana»: «Quién habla» primero (material y
+  «Escuchar» en la frase, o en el primer segundo si el nombre se leyó en pantalla), después «Etiquetas». Inicio muestra
+  una línea, «Tienes N cosas para revisar», con «Revisar». El lote ya armado el 14-12 quedó sin voces; el del 21-12 trae
+  5 de las 6 voces propuestas. Con esto el cambio 5 queda completo y #20 cerrado.
 
 ## Cambio 5a (transcripción con hablantes, issue #20)
 
