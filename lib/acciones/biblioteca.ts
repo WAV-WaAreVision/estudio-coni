@@ -415,6 +415,40 @@ export function pedirTextoOriginal(
   })
 }
 
+export const FRAGMENTO_NO_DISPONIBLE = "Este fragmento ya no está disponible"
+/** Long enough to listen to a fragment and tap it again; the row asks again after that. */
+const SEGUNDOS_DE_FRAGMENTO = 600
+
+/**
+ * Change 5d-1: a ten-minute link to the file of an uploaded audio or video, to hear one claim before signing. Its own
+ * read rather than `exigirMaterialVisible`, so every way of not having the file (deleted, no file, R2 missing it or
+ * down) answers the one sentence the row shows.
+ */
+export function urlDelFragmento(
+  deps: { db: DepsBiblioteca["db"]; almacen: Pick<Almacen, "urlFirmada"> },
+  materialId: string,
+): Promise<Resultado<{ url: string }>> {
+  return aResultado("urlDelFragmento", async () => {
+    await exigirConi(deps.db)
+    const { data, error } = await deps.db
+      .from("materiales")
+      .select("tipo, archivo_clave")
+      .eq("id", materialId)
+      .is("borrar_desde", null)
+      .maybeSingle()
+    if (error) throw new Error(`No pude leer el material ${materialId}: ${error.message}`, { cause: error })
+    if (!data || (data.tipo !== "audio" && data.tipo !== "video") || data.archivo_clave === null) {
+      throw new Falla(FRAGMENTO_NO_DISPONIBLE)
+    }
+    try {
+      return { url: await deps.almacen.urlFirmada(data.archivo_clave, SEGUNDOS_DE_FRAGMENTO) }
+    } catch (fallo) {
+      console.error(`No pude firmar el fragmento del material ${materialId}`, fallo)
+      throw new Falla(FRAGMENTO_NO_DISPONIBLE)
+    }
+  })
+}
+
 /** Uploading a material (batch 2). Its id is new and a UUID: its files' keys live in its own folder. */
 export interface DepsSubir {
   /** Coni's client: row level security applies, and `es_coni` is checked again here. */

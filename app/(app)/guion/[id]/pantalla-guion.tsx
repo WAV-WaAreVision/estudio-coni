@@ -8,6 +8,7 @@ import { AYUDA_DE_MARCAS_EN_LECTURA } from "@/components/ayuda-de-marcas"
 import { DeslizarParaAprobar } from "@/components/deslizar-para-aprobar"
 import { EditorDeGuion, type GuionGuardado } from "@/components/editor-de-guion"
 import { type AvatarParaElegir, ElegirAvatar, TEXTO_SIN_AVATARES } from "@/components/elegir-avatar"
+import { EscucharAntesDeFirmar } from "@/components/escuchar"
 import { EstadoDeFirma } from "@/components/estado-de-firma"
 import { GuionEnLectura } from "@/components/guion-en-lectura"
 import { LineaDeFuente } from "@/components/linea-de-fuente"
@@ -34,6 +35,7 @@ import { separarParaConi, TEXTO_ALGO_FALLO } from "@/lib/diseno/para-coni"
 import { resaltarFrases } from "@/lib/diseno/resaltado"
 import { cifraDeRevision } from "@/lib/diseno/revision"
 import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
+import type { Momento } from "@/lib/dominio/escuchar"
 import { etiquetasDe } from "@/lib/dominio/etiquetas"
 import { etiquetaDePilar, type PilarVisible } from "@/lib/dominio/pilares"
 import type { Hallazgo } from "@/lib/dominio/revision"
@@ -66,6 +68,8 @@ export interface DatosDeGuion {
   textoLinkedin: string | null
   /** The backing's source line; null without one. */
   fuente: string | null
+  /** Where each claim of the backing is said (5d-1); empty without a backing. */
+  momentos: Momento[]
   revision: Hallazgo[]
   /** Whether there is a version Claude wrote to go back to. */
   tieneVersionDeClaude: boolean
@@ -305,6 +309,7 @@ function PuertaUno({ datos, angulo, elecciones }: { datos: DatosDeGuion; angulo?
           <Panel>
             <GuionEnLectura guion={datos.guion} frases={frases} idDeRevision={idDeRevision} />
             {datos.fuente ? <LineaDeFuente texto={datos.fuente} className="mt-4 border-t border-hilo pt-4" /> : null}
+            <EscucharAntesDeFirmar momentos={datos.momentos} className="mt-4 border-t border-hilo pt-4" />
           </Panel>
           {revision.length === 0 ? (
             <p className="text-meta text-apagado">{TEXTO_SIN_OBSERVACIONES}</p>

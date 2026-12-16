@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import * as accionesDeBiblioteca from "@/lib/acciones/biblioteca"
 import {
   asignarFuente,
@@ -14,6 +14,7 @@ import {
   pedirTextoOriginal,
   reintentarMaterial,
   reprocesarMaterial,
+  urlDelFragmento,
 } from "@/lib/acciones/biblioteca"
 import { claveProcesarMaterial } from "@/lib/acciones/disparos"
 import { almacenEnMemoria } from "@/lib/proveedores/almacen"
@@ -444,6 +445,52 @@ describe("pedirTextoOriginal", () => {
     const huerfano = randomUUID()
     await almacen.subir(`materiales/${huerfano}/texto-original.txt`, new TextEncoder().encode("hola"), "text/plain")
     expect(await pedirTextoOriginal(deps(coni), huerfano)).toEqual({ ok: false, error: "No encontré ese material." })
+  })
+})
+
+describe("urlDelFragmento", () => {
+  const NO_DISPONIBLE = { ok: false, error: "Este fragmento ya no está disponible" }
+
+  async function conArchivo(tipo: "audio" | "video", extension: string): Promise<{ id: string; clave: string }> {
+    const id = await material({ tipo })
+    const clave = `materiales/${id}/original.${extension}`
+    await pool.query("update public.materiales set archivo_clave = $2 where id = $1", [id, clave])
+    return { id, clave }
+  }
+
+  it("signs the file of an audio or a video for ten minutes", async () => {
+    for (const [tipo, extension, mime] of [
+      ["audio", "mp3", "audio/mpeg"],
+      ["video", "mp4", "video/mp4"],
+    ] as const) {
+      const { id, clave } = await conArchivo(tipo, extension)
+      await almacen.subir(clave, new Uint8Array([1]), mime)
+      expect(await urlDelFragmento({ db: coni, almacen }, id)).toEqual({
+        ok: true,
+        url: `https://almacen.test/${clave}?expira=600`,
+      })
+    }
+  })
+
+  it("says the fragment is gone: missing object, deleted material, material without a file, no material", async () => {
+    const sinObjeto = await conArchivo("audio", "mp3")
+    const borrado = await conArchivo("audio", "mp3")
+    await almacen.subir(borrado.clave, new Uint8Array([1]), "audio/mpeg")
+    await pool.query("update public.materiales set borrar_desde = now() where id = $1", [borrado.id])
+    const documento = await material()
+    const registro = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    for (const id of [sinObjeto.id, borrado.id, documento, randomUUID()]) {
+      expect(await urlDelFragmento({ db: coni, almacen }, id)).toEqual(NO_DISPONIBLE)
+    }
+    expect(registro).toHaveBeenCalledWith(`No pude firmar el fragmento del material ${sinObjeto.id}`, expect.any(Error))
+    registro.mockRestore()
+  })
+
+  it("signs nothing for WAV", async () => {
+    const { id, clave } = await conArchivo("audio", "mp3")
+    await almacen.subir(clave, new Uint8Array([1]), "audio/mpeg")
+    expect(await urlDelFragmento({ db: wav, almacen }, id)).toEqual({ ok: false, error: SOLO_CONI })
   })
 })
 

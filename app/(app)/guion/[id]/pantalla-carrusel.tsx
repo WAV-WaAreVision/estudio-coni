@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation"
 import { type ReactNode, useId, useRef, useState } from "react"
 import { BorradorRecuperado } from "@/components/borrador-recuperado"
 import { DeslizarParaAprobar } from "@/components/deslizar-para-aprobar"
+import { EscucharAntesDeFirmar } from "@/components/escuchar"
 import { EstadoDeFirma } from "@/components/estado-de-firma"
 import { CABECERA_EN_COLUMNAS, COLUMNAS_DE_PUERTA, FIRMA_EN_COLUMNA } from "@/components/puerta-en-columnas"
 import { Seccion } from "@/components/seccion"
@@ -21,6 +22,7 @@ import { useFirma } from "@/components/use-firma"
 import { useRedibujar } from "@/components/use-redibujar"
 import { type Lamina, MAXIMO_DEL_PEDIDO, TEXTO_SIN_CAMBIOS_DE_TEXTO } from "@/lib/dominio/carrusel"
 import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
+import type { Momento } from "@/lib/dominio/escuchar"
 import { etiquetaDePilar, type PilarVisible } from "@/lib/dominio/pilares"
 import type { Hallazgo } from "@/lib/dominio/revision"
 import { cn } from "@/lib/utils"
@@ -51,6 +53,8 @@ export interface DatosDeCarrusel {
   cambiosQuedan: number
   /** Why the change she asked for is not here (TEXTO_CAMBIO_NO_HECHO), or null. */
   explicacion: string | null
+  /** Where each claim of the backing is said (5d-1); empty without a backing. */
+  momentos: Momento[]
 }
 
 const claveDe = (hallazgo: Hallazgo) => `${hallazgo.regla}|${hallazgo.frase ?? ""}|${hallazgo.mensaje}`
@@ -127,6 +131,8 @@ export function PantallaCarrusel({ datos, angulo }: { datos: DatosDeCarrusel; an
           <Seccion titulo={TEXTO_REVISA_LAMINAS} id="laminas" cifra={`${datos.laminas.length} láminas`}>
             <LaminasEnLectura laminas={datos.laminas} />
           </Seccion>
+          {/* A carousel bakes its source into the slides: the block follows them (spec 5d-1, plan note). */}
+          <EscucharAntesDeFirmar momentos={datos.momentos} className="mt-8" />
 
           <Seccion titulo={TEXTO_REVISA_POST} id="texto-del-post">
             <Panel>

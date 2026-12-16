@@ -28,6 +28,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ROUTER,
 }))
+vi.mock("@/app/(app)/biblioteca/acciones", () => ({ urlDelFragmentoAccion: vi.fn() }))
 vi.mock("@/app/(app)/acciones-avisar", () => ({ avisarAFedericoAccion: vi.fn() }))
 vi.mock("@/app/(app)/piezas/acciones", () => ({
   aprobarGuionAccion,
@@ -81,6 +82,7 @@ function datos(sobre: Partial<DatosDeGuion> = {}, grabacion: Partial<DatosDeGrab
     texto: "Video hecho con mi avatar digital.",
     textoLinkedin: null,
     fuente: null,
+    momentos: [],
     revision: [],
     tieneVersionDeClaude: false,
     salida: null,
@@ -156,6 +158,30 @@ describe("PantallaGuion: el orden de v6", () => {
     const fuente = within(lectura).getByText("Fuente: OMS · Informe (2025)")
     const guion = within(lectura).getByText("Hola, soy Coni. Soy Coni del Rosario.", { selector: "span" })
     expect(guion.compareDocumentPosition(fuente) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it("offers «Escuchar antes de firmar» under the source line, one row per moment", () => {
+    const momento = {
+      afirmacionId: "a1",
+      autor: "Kilian M. Pohl",
+      desde: 621,
+      hasta: null,
+      origen: { tipo: "youtube" as const, enlace: "https://youtu.be/z2TSHNK8fY8" },
+    }
+    render(<PantallaGuion datos={datos({ fuente: "Fuente: OMS · Informe (2025)", momentos: [momento] })} />)
+    const lectura = screen.getByRole("region", { name: "2. Revisa el guion" })
+    const fuente = within(lectura).getByText("Fuente: OMS · Informe (2025)")
+    const bloque = within(lectura).getByRole("region", { name: "Escuchar antes de firmar" })
+    expect(within(bloque).getByRole("link", { name: "▶ Kilian M. Pohl · 10:21" })).toHaveAttribute(
+      "href",
+      "https://www.youtube.com/watch?v=z2TSHNK8fY8&t=621s",
+    )
+    expect(fuente.compareDocumentPosition(bloque) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it("shows no «Escuchar» block without moments", () => {
+    render(<PantallaGuion datos={datos({ fuente: "Fuente: OMS · Informe (2025)" })} />)
+    expect(screen.queryByRole("region", { name: "Escuchar antes de firmar" })).toBeNull()
   })
 
   it("names the pillar by its short name at gate 1 and keeps format and length whole in the meta row", () => {

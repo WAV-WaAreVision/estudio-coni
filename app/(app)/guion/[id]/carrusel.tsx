@@ -11,7 +11,9 @@ import { LineaDeEstado } from "@/components/ui/linea-de-estado"
 import { urlParaVer } from "@/lib/acciones/medios"
 import { contarCambiosDeTexto, leerCarruselVigente, leerVersion, leerVersionVigente } from "@/lib/datos/carrusel"
 import { leerSiguientePorFirmar } from "@/lib/datos/inicio"
+import { leerMomentosParaLaPuerta } from "@/lib/datos/momentos"
 import { type FilaDePieza, leerPublicaciones, leerVencimientoLinkedin } from "@/lib/datos/repositorio"
+import { leerRespaldo } from "@/lib/datos/respaldo"
 import { leerRevision } from "@/lib/datos/revision"
 import { cambiosQuedan } from "@/lib/dominio/carrusel"
 import { costoDeAccion, textoDePrecio } from "@/lib/dominio/costo-de-accion"
@@ -106,9 +108,10 @@ export async function VistaDeCarrusel({
       )
     }
     case "guion_por_aprobar": {
-      const [carrusel, cambios] = await Promise.all([
+      const [carrusel, cambios, momentos] = await Promise.all([
         leerCarruselVigente(db, fila.id),
         contarCambiosDeTexto(db, fila.id),
+        leerMomentosParaLaPuerta(db, leerRespaldo(fila.respaldo)),
       ])
       if (!carrusel) throw new Error(`La pieza ${fila.id} está por aprobar sin carrusel.`)
       return (
@@ -126,6 +129,7 @@ export async function VistaDeCarrusel({
             revision: leerRevision(fila.revision),
             cambiosQuedan: cambiosQuedan(cambios),
             explicacion: fila.explicacion,
+            momentos,
           }}
         />
       )
