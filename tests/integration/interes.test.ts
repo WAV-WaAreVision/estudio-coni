@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { calificarTema } from "@/lib/acciones/interes"
+import { ERROR_GENERICO } from "@/lib/acciones/resultado"
 import { leerInteres } from "@/lib/datos/interes"
 import { TEMA_NO_DISPONIBLE } from "@/lib/dominio/interes"
 import type { Database } from "@/lib/supabase/database.types"
@@ -62,8 +63,14 @@ describe("calificarTema", () => {
   it("refuses WAV's session with the generic error, logged", async () => {
     const a = await tema("Interés A", vec({ 0: 1 }))
     const wav = await clienteDelMantenedor()
-    const resultado = await calificarTema({ db: wav }, { temaId: a, red: "linkedin", nivel: "alto" })
-    expect(resultado.ok).toBe(false)
+    const consola = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const resultado = await calificarTema({ db: wav }, { temaId: a, red: "linkedin", nivel: "alto" })
+      expect(resultado).toEqual({ ok: false, error: ERROR_GENERICO })
+      expect(consola).toHaveBeenCalledWith("La acción calificarTema falló", expect.any(Error))
+    } finally {
+      consola.mockRestore()
+    }
     expect((await leerInteres(coni, { tema: a })).size).toBe(0)
   })
 })
