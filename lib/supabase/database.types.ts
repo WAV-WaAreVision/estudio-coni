@@ -3246,6 +3246,58 @@ export type Database = {
         }
         Relationships: []
       }
+      tema_calificaciones: {
+        Row: {
+          creada_en: string
+          fusion_id: string | null
+          id: string
+          nivel: string
+          origen: string
+          red: string
+          tema_id: string
+        }
+        Insert: {
+          creada_en?: string
+          fusion_id?: string | null
+          id?: string
+          nivel: string
+          origen: string
+          red: string
+          tema_id: string
+        }
+        Update: {
+          creada_en?: string
+          fusion_id?: string | null
+          id?: string
+          nivel?: string
+          origen?: string
+          red?: string
+          tema_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tema_calificaciones_fusion_id_fkey"
+            columns: ["fusion_id"]
+            isOneToOne: false
+            referencedRelation: "fusiones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tema_calificaciones_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
+            referencedRelation: "temas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tema_calificaciones_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
+            referencedRelation: "temas_resumen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tema_pilares: {
         Row: {
           creado_en: string
@@ -4210,6 +4262,31 @@ export type Database = {
         }
         Relationships: []
       }
+      tema_interes_vigente: {
+        Row: {
+          creada_en: string | null
+          id: string | null
+          nivel: string | null
+          red: string | null
+          tema_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tema_calificaciones_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
+            referencedRelation: "temas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tema_calificaciones_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
+            referencedRelation: "temas_resumen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       temas_resumen: {
         Row: {
           actualizado_en: string | null
@@ -4316,6 +4393,28 @@ export type Database = {
       borrar_autor: { Args: { p_id: string }; Returns: undefined }
       borrar_autores_sueltos_de_atribucion: { Args: never; Returns: number }
       borrar_lo_marcado: { Args: { p_antes: string }; Returns: string[] }
+      calificacion_actual: {
+        Args: { p_red: string; p_tema: string }
+        Returns: {
+          creada_en: string
+          fusion_id: string | null
+          id: string
+          nivel: string
+          origen: string
+          red: string
+          tema_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "tema_calificaciones"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      calificar_tema: {
+        Args: { p_nivel: string; p_red: string; p_tema: string }
+        Returns: undefined
+      }
       cambiar_diseno_de_carrusel: {
         Args: {
           p_diseno: Json
