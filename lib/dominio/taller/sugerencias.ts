@@ -1,6 +1,6 @@
 import { type ComunCrudo, redSugerida } from "./comun"
 import { clave, habituales, type Perfil, porCodigo } from "./perfil"
-import { NOMBRE_DE_RED, type RedDelTaller } from "./seleccion"
+import { NOMBRE_DE_RED, REDES_DEL_TALLER, type RedDelTaller } from "./seleccion"
 
 /** Coni's own combinations before the Taller suggests pairs (spec, «después de unas 10 combinaciones mías»). */
 export const COMBINACIONES_PARA_SUGERIR = 10
@@ -31,11 +31,14 @@ export function razonDeSugerencia(e: {
   red: RedDelTaller | null
   /** Change 13: the pair's network performs above her average. False until it exists. */
   rindeFuerte: boolean
+  /** Change 3a: both topics rated «alto» in the pair's network. */
+  losDosTeInteresan?: boolean
 }): string {
   const pregunta = `¿Probaste ${e.nuevo[0]} con ${e.nuevo[1]}?`
   const extra: string[] = []
   if (e.autores > 0) extra.push(`comparten ${e.autores} ${e.autores === 1 ? "persona citada" : "personas citadas"}`)
   if (e.red) extra.push(`en ${NOMBRE_DE_RED[e.red]} ${e.rindeFuerte ? "rinde fuerte" : "calzan bien"}`)
+  if (e.losDosTeInteresan) extra.push("los dos te interesan mucho")
   const completa = [
     ...(e.habitual ? [`Combinas seguido ${e.habitual[0]} con ${e.habitual[1]}.`] : []),
     pregunta,
@@ -52,6 +55,8 @@ export function razonDeExploracion(a: string, b: string): string {
 export const SUGERENCIAS_POR_PUNTAJE = 3
 /** Shared authors stop adding to the score at three. */
 const AUTORES_PARA_EL_MAXIMO = 3
+/** Federico, 16-12-2026 (change 3a, decision 1): Coni asked for interest at 25 to 30%. */
+export const PESOS_DE_SUGERENCIA = { interes: 0.3, cercania: 0.3, habito: 0.25, autores: 0.15 } as const
 
 /** A row of `taller_pares` (migration 20261208000700). */
 export interface ParPosible {
@@ -65,10 +70,26 @@ export interface TemaParaSugerir {
   nombre: string
   /** Pillars per network, layers out (change 15): where the reason's network comes from. */
   pilares: ComunCrudo["pilares"]
-  /** Change 3 (`valorDeInteres`, -1 to 1): null until it exists. */
-  interes: number | null
-  /** Change 3's «territorio nuevo» mark: null until it exists. */
+  /** Change 3a, per network (`valorDeInteres`, -1 to 1): null where she has not rated it. */
+  interes: Record<RedDelTaller, number | null>
+  /** Change 3b's «territorio nuevo» mark: null until it exists. */
   territorioNuevo: boolean | null
+}
+
+/** The mean interest of the pair's rated topics in `red`; null when neither is rated there. */
+function interesEnRed(temas: readonly (TemaParaSugerir | undefined)[], red: RedDelTaller): number | null {
+  const valores = temas.map((t) => t?.interes[red]).filter((x): x is number => typeof x === "number")
+  return valores.length === 0 ? null : valores.reduce((s, x) => s + x, 0) / valores.length
+}
+
+/** The pair's interest in its suggested network; with none (a tie), the higher of the two networks. */
+export function interesDelPar(
+  temas: readonly (TemaParaSugerir | undefined)[],
+  red: RedDelTaller | null,
+): number | null {
+  if (red) return interesEnRed(temas, red)
+  const porRed = REDES_DEL_TALLER.map((r) => interesEnRed(temas, r)).filter((x): x is number => x !== null)
+  return porRed.length === 0 ? null : Math.max(...porRed)
 }
 
 /** What `guardar_sugerencias` stores; `temas` sorted. */
@@ -100,16 +121,25 @@ export function sugerir(e: {
     return temas.has(p.a) && temas.has(p.b) && !e.descartadas.has(k) && !usadoOMalo
   })
 
+  // Once per pair: the score and the reason use the same network.
+  const redes = new Map(
+    libres.map((p) => [
+      clave(p.a, p.b),
+      redSugerida([...(temas.get(p.a)?.pilares ?? []), ...(temas.get(p.b)?.pilares ?? [])]),
+    ]),
+  )
+  const redDe = (p: ParPosible): RedDelTaller | null => redes.get(clave(p.a, p.b)) ?? null
   const calcularPuntaje = (p: ParPosible): number => {
-    const intereses = [temas.get(p.a)?.interes, temas.get(p.b)?.interes].filter(
-      (x): x is number => typeof x === "number",
-    )
+    const interes = interesDelPar([temas.get(p.a), temas.get(p.b)], redDe(p))
     // A part without data does not invent an average: its weight is spread over the parts that have one.
     const partes: [number, number | null][] = [
-      [0.4, intereses.length === 0 ? null : (intereses.reduce((s, x) => s + x, 0) / intereses.length + 1) / 2],
-      [0.3, perfil.prefiereCercanos === null ? null : perfil.prefiereCercanos ? p.puente : 1 - p.puente],
-      [0.2, Number(habitual.has(p.a) || habitual.has(p.b))],
-      [0.1, Math.min(1, p.autoresComunes / AUTORES_PARA_EL_MAXIMO)],
+      [PESOS_DE_SUGERENCIA.interes, interes === null ? null : (interes + 1) / 2],
+      [
+        PESOS_DE_SUGERENCIA.cercania,
+        perfil.prefiereCercanos === null ? null : perfil.prefiereCercanos ? p.puente : 1 - p.puente,
+      ],
+      [PESOS_DE_SUGERENCIA.habito, Number(habitual.has(p.a) || habitual.has(p.b))],
+      [PESOS_DE_SUGERENCIA.autores, Math.min(1, p.autoresComunes / AUTORES_PARA_EL_MAXIMO)],
     ]
     const con = partes.filter((x): x is [number, number] => x[1] !== null)
     return con.reduce((s, [peso, valor]) => s + peso * valor, 0) / con.reduce((s, [peso]) => s + peso, 0)
@@ -132,7 +162,8 @@ export function sugerir(e: {
   const crear = (p: ParPosible, esExploracion: boolean): Sugerencia => {
     const ancla = habitual.has(p.a) ? p.a : habitual.has(p.b) ? p.b : null
     const otro = ancla === p.a ? p.b : ancla === p.b ? p.a : p.b
-    const red = redSugerida([...(temas.get(p.a)?.pilares ?? []), ...(temas.get(p.b)?.pilares ?? [])])
+    const red = redDe(p)
+    const losDosTeInteresan = red !== null && temas.get(p.a)?.interes[red] === 1 && temas.get(p.b)?.interes[red] === 1
     return {
       temas: p.a < p.b ? [p.a, p.b] : [p.b, p.a],
       razon: esExploracion
@@ -144,6 +175,7 @@ export function sugerir(e: {
             red,
             // Change 13 fills `rinde`: above 1 means above her average. Null today, so «calzan bien».
             rindeFuerte: red !== null && (perfil.rinde[red] ?? 0) > 1,
+            losDosTeInteresan,
           }),
       exploracion: esExploracion,
       origen: "aprendizaje",
