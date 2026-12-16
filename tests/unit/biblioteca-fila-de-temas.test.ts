@@ -153,7 +153,7 @@ describe("the switches over the topics of the network and pillar", () => {
     [{ unAutor: true }, ["solo", "solo-tratado"]],
     [{ sinTratar: true, unAutor: true }, ["solo"]],
   ] as const)("%j keeps %j", (interruptores, ids) => {
-    expect(filtrarTemas(TEMAS, { red: "linkedin", ...interruptores }).map((t) => t.id)).toEqual(ids)
+    expect(filtrarTemas(TEMAS, { red: "linkedin", ...interruptores }, new Map()).map((t) => t.id)).toEqual(ids)
   })
 
   it("counts each switch over the list it gets, whatever is on", () => {

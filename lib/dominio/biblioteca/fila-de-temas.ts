@@ -166,7 +166,7 @@ export function conPilar(filtros: FiltrosDeTemas, pilar: string | undefined): Fi
 export function filtrarTemas(
   temas: readonly TemaResumido[],
   filtros: FiltrosDeTemas,
-  niveles: ReadonlyMap<string, NivelDeInteres> = new Map(),
+  niveles: ReadonlyMap<string, NivelDeInteres>,
 ): TemaResumido[] {
   return temas.filter(
     (tema) =>
