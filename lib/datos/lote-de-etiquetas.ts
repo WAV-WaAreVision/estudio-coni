@@ -7,9 +7,12 @@ import {
   pendientesDeLote,
   type TarjetaDeEtiqueta,
   tarjetaDeItem,
+  type VozDeLaSemana,
+  vozDeLaSemana,
 } from "@/lib/dominio/biblioteca/lote-de-etiquetas"
 import type { Database } from "@/lib/supabase/database.types"
 import { leerAfirmacion } from "./afirmaciones"
+import { leerVocesConMaterial } from "./biblioteca"
 import { leerCatalogoDeEtiquetas } from "./vocabulario"
 
 type Db = SupabaseClient<Database>
@@ -43,18 +46,40 @@ export async function leerLoteDeLaSemana(db: Db): Promise<ItemDeLote[]> {
     }))
 }
 
+const FilaDeVozDelLote = z.object({ posicion: z.number().int(), voz_id: z.string(), hecha: z.boolean() })
+
+/**
+ * The week's voices (spec 5d-3), in order. `voces_de_la_semana` never builds the batch: call this only after
+ * `leerLoteDeLaSemana` answered, which builds it on the week's first read.
+ */
+export async function leerVocesDeLaSemana(db: Db): Promise<VozDeLaSemana[]> {
+  const { data, error } = await db.rpc("voces_de_la_semana")
+  if (error) throw new Error(`No pude leer las voces de la semana: ${error.message}`, { cause: error })
+  const filas = z.array(FilaDeVozDelLote).parse(data)
+  if (filas.length === 0) return []
+  const voces = await leerVocesConMaterial(
+    db,
+    filas.map((fila) => fila.voz_id),
+  )
+  return filas.flatMap((fila) => {
+    const leida = voces.get(fila.voz_id)
+    return leida ? [vozDeLaSemana(fila, leida)] : []
+  })
+}
+
 /** Inicio opens even when this read fails (as the merges line): the failure is logged and counts 0. */
-export async function contarEtiquetasParaInicio(db: Db): Promise<number> {
+export async function contarParaRevisarEnInicio(db: Db): Promise<number> {
   try {
-    return pendientesDeLote((await leerTarjetas(db)).tarjetas)
+    const { tarjetas, voces } = await leerTarjetas(db)
+    return pendientesDeLote(tarjetas, voces)
   } catch (error) {
-    console.error("No pude contar las etiquetas para revisar para Inicio", error)
+    console.error("No pude contar lo que hay para revisar para Inicio", error)
     return 0
   }
 }
 
 export type RevisionDeEtiquetas =
-  | { estado: "lista"; items: ItemDeLote[]; tarjetas: TarjetaDeEtiqueta[] }
+  | { estado: "lista"; items: ItemDeLote[]; tarjetas: TarjetaDeEtiqueta[]; voces: VozDeLaSemana[] }
   | { estado: "error" }
 
 /** The batch with one card per item; a failure is logged and the page says it in her words. */
@@ -67,9 +92,13 @@ export async function leerRevisionDeEtiquetas(db: Db): Promise<RevisionDeEtiquet
   }
 }
 
-async function leerTarjetas(db: Db): Promise<{ items: ItemDeLote[]; tarjetas: TarjetaDeEtiqueta[] }> {
+async function leerTarjetas(
+  db: Db,
+): Promise<{ items: ItemDeLote[]; tarjetas: TarjetaDeEtiqueta[]; voces: VozDeLaSemana[] }> {
+  // In sequence, never in one Promise.all: the tags' read builds the week's batch, voices included.
   const items = await leerLoteDeLaSemana(db)
-  if (items.length === 0) return { items, tarjetas: [] }
+  const voces = await leerVocesDeLaSemana(db)
+  if (items.length === 0) return { items, tarjetas: [], voces }
   const ids = [...new Set(items.map((item) => item.afirmacionId))]
   const [afirmaciones, catalogo] = await Promise.all([
     Promise.all(ids.map((id) => leerAfirmacion(db, id))),
@@ -82,5 +111,5 @@ async function leerTarjetas(db: Db): Promise<{ items: ItemDeLote[]; tarjetas: Ta
     const tarjeta = tarjetaDeItem(item, porId.get(item.afirmacionId) ?? null, catalogo)
     return tarjeta ? [tarjeta] : []
   })
-  return { items, tarjetas }
+  return { items, tarjetas, voces }
 }

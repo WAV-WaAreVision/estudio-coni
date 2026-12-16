@@ -6,7 +6,12 @@ const { esConi, datos } = vi.hoisted(() => ({
   esConi: { valor: false },
   datos: {
     leerRevisionDeEtiquetas: vi.fn(
-      async (..._: unknown[]): Promise<RevisionDeEtiquetas> => ({ estado: "lista", items: [], tarjetas: [] }),
+      async (..._: unknown[]): Promise<RevisionDeEtiquetas> => ({
+        estado: "lista",
+        items: [],
+        tarjetas: [],
+        voces: [],
+      }),
     ),
   },
 }))
@@ -106,7 +111,7 @@ describe("the review page", () => {
       item({ posicion: 2, campo: "tipo_de_gancho", red: "todas", marcaId: null, motivo: "gancho", hecha: true }),
     ]
     const tarjetas = items.map(tarjeta)
-    datos.leerRevisionDeEtiquetas.mockResolvedValueOnce({ estado: "lista", items, tarjetas })
+    datos.leerRevisionDeEtiquetas.mockResolvedValueOnce({ estado: "lista", items, tarjetas, voces: [] })
     const arbol = elementos(await RevisarEtiquetas())
     expect(textos(arbol)).toContain("1 de 2")
     expect(textos(arbol)).not.toContain("Listo por esta semana. El próximo lote llega el lunes.")
@@ -115,7 +120,12 @@ describe("the review page", () => {
 
   it("says the week is done when every card is", async () => {
     const items = [item({ hecha: true })]
-    datos.leerRevisionDeEtiquetas.mockResolvedValueOnce({ estado: "lista", items, tarjetas: items.map(tarjeta) })
+    datos.leerRevisionDeEtiquetas.mockResolvedValueOnce({
+      estado: "lista",
+      items,
+      tarjetas: items.map(tarjeta),
+      voces: [],
+    })
     const arbol = elementos(await RevisarEtiquetas())
     expect(textos(arbol)).toContain("1 de 1")
     expect(textos(arbol)).toContain("Listo por esta semana. El próximo lote llega el lunes.")
@@ -126,6 +136,7 @@ describe("the review page", () => {
     const items = [item(), item({ posicion: 2, afirmacionId: "otra", hecha: true })]
     datos.leerRevisionDeEtiquetas.mockResolvedValueOnce({
       estado: "lista",
+      voces: [],
       items,
       tarjetas: [tarjeta(items[0] ?? item())],
     })
@@ -138,6 +149,7 @@ describe("the review page", () => {
   it("says the week is done, with no counter, when every item is done and none has a card", async () => {
     datos.leerRevisionDeEtiquetas.mockResolvedValueOnce({
       estado: "lista",
+      voces: [],
       items: [item({ hecha: true })],
       tarjetas: [],
     })

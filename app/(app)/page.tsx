@@ -18,7 +18,7 @@ import { leerConsultas } from "@/lib/datos/consultas"
 import { contarPropuestasParaInicio } from "@/lib/datos/fusiones"
 import { leerIndicadorDeGasto } from "@/lib/datos/indicador-de-gasto"
 import { leerDatosDeInicio } from "@/lib/datos/inicio"
-import { contarEtiquetasParaInicio } from "@/lib/datos/lote-de-etiquetas"
+import { contarParaRevisarEnInicio } from "@/lib/datos/lote-de-etiquetas"
 import { contarLinkedinSinNumeros } from "@/lib/datos/metricas-linkedin"
 import { leerPilares } from "@/lib/datos/pilares"
 import { piezaTrabajando } from "@/lib/dominio/estados"
@@ -53,12 +53,12 @@ export default async function Inicio() {
   const { db } = await exigirConi()
   const ahora = Date.now()
   // Reading the batch is what builds it on Coni's first visit of the week (spec 6c-2).
-  const [datos, pilares, linkedinSinNumeros, fusionesPorDecidir, etiquetasPorRevisar, indicador] = await Promise.all([
+  const [datos, pilares, linkedinSinNumeros, fusionesPorDecidir, cosasPorRevisar, indicador] = await Promise.all([
     leerDatosDeInicio(db, ahora),
     leerPilares(db),
     contarLinkedinSinNumeros(db, ahora),
     contarPropuestasParaInicio(db),
-    contarEtiquetasParaInicio(db),
+    contarParaRevisarEnInicio(db),
     leerIndicadorDeGasto(),
   ])
   const inicio = construirInicio({
@@ -68,7 +68,7 @@ export default async function Inicio() {
     pausas: datos.pausas,
     linkedinSinNumeros,
     fusionesPorDecidir,
-    cosasPorRevisar: etiquetasPorRevisar,
+    cosasPorRevisar,
   })
   const ideas = sugerirIdeas({ banco: datos.banco, recientes: datos.recientes, cuantas: IDEAS_DE_LA_SEMANA })
   const ganchos = new Map(datos.banco.map((idea) => [idea.id, idea.gancho]))
