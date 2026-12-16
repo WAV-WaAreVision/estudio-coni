@@ -10,11 +10,6 @@ import { TarjetaDeEtiquetaDudosa } from "./tarjeta-de-etiqueta"
 import { VocesDeLaSemana } from "./voces-de-la-semana"
 
 /**
- * Spec 6c-2 and 5d-3: the week's batch, five at most, voices first and then the doubtful tags. Two columns from
- * 1024 px (the Biblioteca uses the width on a computer), one on a phone and a tablet. Coni only, like every
- * Biblioteca page (Ajustes a la spec, 1).
- */
-/**
  * The batch and, when it has a voice, the authors «Cambiar» picks among. Authors that cannot be read fail the page
  * like the batch does: a voice card without them could not be changed.
  */
@@ -31,6 +26,11 @@ async function leerLote(
   }
 }
 
+/**
+ * Spec 6c-2 and 5d-3: the week's batch, five at most, voices first and then the doubtful tags. Two columns from
+ * 1024 px (the Biblioteca uses the width on a computer), one on a phone and a tablet. Coni only, like every
+ * Biblioteca page (Ajustes a la spec, 1).
+ */
 export default async function RevisarEtiquetas() {
   const { db } = await exigirConi()
   const { revision, autores } = await leerLote(db)
