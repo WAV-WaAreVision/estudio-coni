@@ -190,6 +190,24 @@ export async function sembrarIdeaDelMotor(extra: {
   return id
 }
 
+/** Puts every material behind an engine idea's claims in one event (change 5d-2), as `asignar_fuente` would. */
+export async function sembrarEventoDeIdea(ideaId: string, nombre: string, anio: number | null): Promise<void> {
+  const { rows } = await pool.query<{ id: string }>(
+    "insert into public.fuentes (nombre, anio) values ($1, $2) returning id",
+    [nombre, anio],
+  )
+  const fuente = rows[0]?.id
+  if (!fuente) throw new Error(`No se creó el evento ${nombre}`)
+  await pool.query(
+    `update public.materiales m set fuente_id = $2
+      where m.id in (select f.material_id from public.ideas i
+                       join public.teoria_afirmaciones ta on ta.teoria_id = i.teoria_id
+                       join public.afirmaciones f on f.id = ta.afirmacion_id
+                      where i.id = $1)`,
+    [ideaId, fuente],
+  )
+}
+
 export async function sembrarCorrida(
   semana: string,
   estado: "corriendo" | "lista" | "fallida" = "lista",

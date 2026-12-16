@@ -1,9 +1,12 @@
+import { randomUUID } from "node:crypto"
 import { afterAll, describe, expect, it } from "vitest"
 import { CONI, como, comoPostgres, comoServicio, fallaCon, pool } from "./db"
-import { sembrarIdeaDelMotor, vaciarMotor } from "./siembra"
+import { sembrarEventoDeIdea, sembrarIdeaDelMotor, vaciarMotor } from "./siembra"
 
 afterAll(async () => {
   await vaciarMotor()
+  // After the materials: an event a material still points to cannot go (on delete restrict).
+  await pool.query("delete from public.fuentes where nombre like 'Simposio Siembra%'")
   await pool.end()
 })
 
@@ -23,6 +26,32 @@ describe("materiales.anio", () => {
 })
 
 describe("respaldo_de_idea con fuente", () => {
+  it("adds the event of the claim's material when it has one (change 5d-2)", async () => {
+    const nombre = `Simposio Siembra ${randomUUID().slice(0, 8)}`
+    const idea = await sembrarIdeaDelMotor({
+      gancho: "Con evento",
+      semana: "2026-10-12",
+      pilar: "ia-salud-mental",
+      teoria: {
+        titulo: "T",
+        tesis: "Te",
+        nivel: "alto",
+        respaldo: [{ autor: "Siembra Ponente", cita: "c1", titulo: "Panel 1", anio: 2026 }],
+      },
+    })
+    await sembrarEventoDeIdea(idea, nombre, 2025)
+    const fuentes = await como(comoServicio, async (c) => {
+      const { rows } = await c.query<{ r: { afirmaciones: { fuente: unknown }[] } }>(
+        "select public.respaldo_de_idea($1, 12) as r",
+        [idea],
+      )
+      return rows[0]?.r.afirmaciones.map((a) => a.fuente)
+    })
+    expect(fuentes).toEqual([
+      { autor: "Siembra Ponente", titulo: "Panel 1", anio: 2026, evento: { nombre, anio: 2025 } },
+    ])
+  })
+
   it("adds per claim the author, the material's title and year", async () => {
     const idea = await sembrarIdeaDelMotor({
       gancho: "Una de cada cuatro personas ya usa IA para su salud mental.",
