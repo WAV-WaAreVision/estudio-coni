@@ -68,7 +68,7 @@ export default async function Inicio() {
     pausas: datos.pausas,
     linkedinSinNumeros,
     fusionesPorDecidir,
-    etiquetasPorRevisar,
+    cosasPorRevisar: etiquetasPorRevisar,
   })
   const ideas = sugerirIdeas({ banco: datos.banco, recientes: datos.recientes, cuantas: IDEAS_DE_LA_SEMANA })
   const ganchos = new Map(datos.banco.map((idea) => [idea.id, idea.gancho]))

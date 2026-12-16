@@ -1,4 +1,4 @@
-import { lineaDeEtiquetasPorRevisar, RUTA_DE_REVISION_DE_ETIQUETAS } from "@/lib/dominio/biblioteca/lote-de-etiquetas"
+import { lineaDeCosasPorRevisar, RUTA_DE_REVISION_DE_ETIQUETAS } from "@/lib/dominio/biblioteca/lote-de-etiquetas"
 import { canonicos, type Destino, nombreDeDestinos } from "@/lib/dominio/destinos"
 import type { Estado, TipoDePieza } from "@/lib/dominio/estados"
 import { estimarSegundos } from "@/lib/dominio/estimaciones"
@@ -353,8 +353,8 @@ export function construirInicio(entrada: {
   linkedinSinNumeros?: number
   /** Merge proposals waiting for her (spec 2026-11-09, issue 22). */
   fusionesPorDecidir?: number
-  /** Pending items of the week's batch of doubtful tags (spec 6c-2). */
-  etiquetasPorRevisar?: number
+  /** Pending items of the week's batch: voices and doubtful tags (specs 6c-2 and 5d-3). */
+  cosasPorRevisar?: number
 }): Inicio {
   const {
     piezas,
@@ -363,7 +363,7 @@ export function construirInicio(entrada: {
     pausas = [],
     linkedinSinNumeros = 0,
     fusionesPorDecidir = 0,
-    etiquetasPorRevisar = 0,
+    cosasPorRevisar = 0,
   } = entrada
   const lineasDePausa = pausas.flatMap((pausa) => {
     const linea = lineaDePausaDeInicio(pausa.proveedor, pausa.motivo)
@@ -398,15 +398,15 @@ export function construirInicio(entrada: {
           },
         ]
       : []),
-    ...(etiquetasPorRevisar > 0
+    ...(cosasPorRevisar > 0
       ? [
           {
-            titulo: lineaDeEtiquetasPorRevisar(etiquetasPorRevisar),
+            titulo: lineaDeCosasPorRevisar(cosasPorRevisar),
             detalle:
-              etiquetasPorRevisar === 1
+              cosasPorRevisar === 1
                 ? "Claude no estaba segura de esta. Confírmala o cámbiala."
                 : "Claude no estaba segura de estas. Confírmalas o cámbialas.",
-            accion: { etiqueta: "Revisar etiquetas", href: RUTA_DE_REVISION_DE_ETIQUETAS },
+            accion: { etiqueta: "Revisar", href: RUTA_DE_REVISION_DE_ETIQUETAS },
           },
         ]
       : []),
