@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: redibujar }),
 }))
+vi.mock("@/app/(app)/biblioteca/acciones", () => ({ urlDelFragmentoAccion: vi.fn() }))
 vi.mock("@/app/(app)/piezas/acciones", () => ({
   firmarCarruselAccion: firmar,
   pedirCambioDeCarruselAccion: pedir,
@@ -28,6 +29,7 @@ const DATOS: DatosDeCarrusel = {
   revision: [],
   cambiosQuedan: 3,
   explicacion: null,
+  momentos: [],
 }
 const AVISO = {
   regla: "largo_lamina" as const,
@@ -68,6 +70,21 @@ describe("PantallaCarrusel", () => {
         "Firmas las láminas y el texto. Todavía no se publica nada. Si una lámina no cabe, acortarla cuesta cerca de US$ 0,20.",
       ),
     ).toBeInTheDocument()
+  })
+
+  it("offers «Escuchar antes de firmar» after the slides when the backing has moments", () => {
+    const momento = {
+      afirmacionId: "a1",
+      autor: "Kilian M. Pohl",
+      desde: 621,
+      hasta: null,
+      origen: { tipo: "youtube" as const, enlace: "https://youtu.be/z2TSHNK8fY8" },
+    }
+    render(<PantallaCarrusel datos={{ ...DATOS, momentos: [momento] }} />)
+    const laminas = screen.getByRole("region", { name: "1. Revisa las láminas" })
+    const bloque = screen.getByRole("region", { name: "Escuchar antes de firmar" })
+    expect(within(bloque).getByRole("link", { name: "▶ Kilian M. Pohl · 10:21" })).toBeVisible()
+    expect(laminas.compareDocumentPosition(bloque) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it("signs the version she sees and opens the screen after the signature at its new version", async () => {

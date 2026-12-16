@@ -17,6 +17,7 @@ import { ocupadasEnLaPuerta, propuestaVigente } from "@/lib/calendario/propuesta
 import { leerAvisoAFederico, leerAvisoDeSaldo } from "@/lib/datos/aviso-a-federico"
 import { type BotonesDeGrabacion, leerDatosDeGrabacion, vozVigente } from "@/lib/datos/grabacion"
 import { leerSiguientePorFirmar } from "@/lib/datos/inicio"
+import { leerMomentosParaLaPuerta } from "@/lib/datos/momentos"
 import {
   leerAvataresElegibles,
   leerContextoDeFechas,
@@ -276,11 +277,13 @@ export default async function PaginaDeGuion({
   const tomadas = new Set(ocupadas.map((iso) => Date.parse(iso)))
   const propuesta = propuestaVigente(contexto.propuesta, { ahora, tomadas, antelacionMs: DOCE_HORAS_MS })
   const salida = propuesta ?? propuestas[contexto.enCola]
-  const [avatares, conVersionDeClaude, grabacion, aviso] = await Promise.all([
+  const respaldo = leerRespaldo(fila.respaldo)
+  const [avatares, conVersionDeClaude, grabacion, aviso, momentos] = await Promise.all([
     avataresParaElegir(db),
     tieneVersionDeClaude({ db }, fila.id),
     leerDatosDeGrabacion(db, { fila, estado: fila.estado, guion: fila.guion, zona: contexto.horario.zona }),
     avisoDeLaPieza(db, fila),
+    leerMomentosParaLaPuerta(db, respaldo),
   ])
   const avisoDeSaldo = await avisosDeSaldo(db, fila, grabacion.botones)
 
@@ -301,7 +304,8 @@ export default async function PaginaDeGuion({
           guion: fila.guion,
           texto: fila.texto,
           textoLinkedin: fila.texto_linkedin,
-          fuente: lineaDeFuente(leerRespaldo(fila.respaldo)?.afirmaciones ?? []),
+          fuente: lineaDeFuente(respaldo?.afirmaciones ?? []),
+          momentos,
           // Gate 1 is about the script and the caption: the LinkedIn findings are reviewed at gate 2.
           revision: sinLinkedin(leerRevision(fila.revision)),
           tieneVersionDeClaude: conVersionDeClaude,
