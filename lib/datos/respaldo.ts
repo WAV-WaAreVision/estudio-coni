@@ -15,7 +15,13 @@ const esquema = z.object({
       deConi: z.boolean(),
       esPersona: z.boolean(),
       fuente: z
-        .object({ autor: z.string(), titulo: z.string().nullable(), anio: z.number().int().nullable() })
+        .object({
+          autor: z.string(),
+          titulo: z.string().nullable(),
+          anio: z.number().int().nullable(),
+          // Omitted, never null, when the material has no event (5d-2).
+          evento: z.object({ nombre: z.string(), anio: z.number().int().nullable() }).optional(),
+        })
         .optional(),
     }),
   ),
@@ -46,7 +52,16 @@ export function respaldoAJson(respaldo: Respaldo | null): Json | null {
       esPersona: a.esPersona,
       ...(a.fuente === undefined
         ? {}
-        : { fuente: { autor: a.fuente.autor, titulo: a.fuente.titulo, anio: a.fuente.anio } }),
+        : {
+            fuente: {
+              autor: a.fuente.autor,
+              titulo: a.fuente.titulo,
+              anio: a.fuente.anio,
+              ...(a.fuente.evento === undefined
+                ? {}
+                : { evento: { nombre: a.fuente.evento.nombre, anio: a.fuente.evento.anio } }),
+            },
+          }),
     })),
   }
 }

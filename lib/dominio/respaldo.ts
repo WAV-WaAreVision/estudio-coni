@@ -52,7 +52,10 @@ export function huellaDeRespaldo(respaldo: Respaldo | null): string {
   const afirmaciones = [...respaldo.afirmaciones].sort(porId).map((a) => {
     const base = [a.id, a.texto, a.cita, a.aporte, a.autor, a.deConi, a.esPersona]
     // Only when present, so a backing stored before sources hashes exactly as before (amendment 12).
-    return a.fuente === undefined ? base : [...base, a.fuente.autor, a.fuente.titulo, a.fuente.anio]
+    if (a.fuente === undefined) return base
+    const conFuente = [...base, a.fuente.autor, a.fuente.titulo, a.fuente.anio]
+    // The same for the event (5d-2): every piece signed without one keeps its hash.
+    return a.fuente.evento === undefined ? conFuente : [...conFuente, a.fuente.evento.nombre, a.fuente.evento.anio]
   })
   return JSON.stringify([teoria.id, teoria.titulo, teoria.tesis, teoria.porQue, afirmaciones])
 }

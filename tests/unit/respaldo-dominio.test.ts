@@ -160,6 +160,39 @@ describe("respaldo con fuente", () => {
   it("lists the cited titles for the revision of the spoken script", () => {
     expect(ajenoDelRespaldo(leerRespaldo(conFuente)).titulosCitados).toEqual(["Informe"])
   })
+
+  it("hashes a backing with sources but no event exactly as before 5d-2 (signed pieces keep their hash)", () => {
+    expect(huellaDeRespaldo(leerRespaldo(conFuente))).toBe(
+      '["t1","T","Te","P",[["a1","x1","c1","ap1","OMS",false,false,"OMS","Informe",2025],["a2","x2","c2","ap2","Ana Pérez",false,true,"Ana Pérez","Informe",2025]]]',
+    )
+  })
+})
+
+describe("respaldo con evento (change 5d-2)", () => {
+  const conEvento = {
+    ...GUARDADO,
+    afirmaciones: GUARDADO.afirmaciones.map((a) => ({
+      ...a,
+      fuente: { autor: a.autor, titulo: "Informe", anio: 2025, evento: { nombre: "Simposio X", anio: 2026 } },
+    })),
+  }
+
+  it("signs the event after the source", () => {
+    expect(huellaDeRespaldo(leerRespaldo(conEvento))).toBe(
+      '["t1","T","Te","P",[["a1","x1","c1","ap1","OMS",false,false,"OMS","Informe",2025,"Simposio X",2026],["a2","x2","c2","ap2","Ana Pérez",false,true,"Ana Pérez","Informe",2025,"Simposio X",2026]]]',
+    )
+  })
+
+  it("keeps the event when written back", () => {
+    expect(respaldoAJson(leerRespaldo(conEvento))).toEqual(conEvento)
+  })
+
+  it("lists the event's person speakers and the event for the revision", () => {
+    expect(ajenoDelRespaldo(leerRespaldo(conEvento))).toMatchObject({
+      citadas: ["Ana Pérez"],
+      titulosCitados: ["Simposio X"],
+    })
+  })
 })
 
 describe("afirmacionesDelRespaldo", () => {
