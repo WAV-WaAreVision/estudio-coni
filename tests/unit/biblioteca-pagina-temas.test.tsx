@@ -47,16 +47,22 @@ const afirmaciones = vi.hoisted(() => ({
   leerIdeasDelMaterial: vi.fn(async (..._: unknown[]): Promise<unknown[]> => []),
 }))
 vi.mock("@/lib/datos/afirmaciones", () => afirmaciones)
+const interesDatos = vi.hoisted(() => ({
+  leerInteres: vi.fn(async (..._: unknown[]): Promise<Map<string, unknown>> => new Map()),
+}))
+vi.mock("@/lib/datos/interes", () => interesDatos)
 vi.mock("@/app/(app)/biblioteca/acciones", () => ({
   unirAutoresAccion: vi.fn(),
   ocultarIdeaAccion: vi.fn(),
   cambiarPilaresAccion: vi.fn(),
+  calificarTemaAccion: vi.fn(),
 }))
 
 import type { ReactElement, ReactNode } from "react"
 import { AvisoDeIdeas } from "@/app/(app)/biblioteca/aviso-de-ideas"
 import { BotonOcultar } from "@/app/(app)/biblioteca/boton-ocultar"
 import { ListaDeIdeas } from "@/app/(app)/biblioteca/lista-de-ideas"
+import { InteresDelTema } from "@/app/(app)/biblioteca/temas/[id]/interes-del-tema"
 import DetalleDeTema from "@/app/(app)/biblioteca/temas/[id]/page"
 import { PilaresDelTema } from "@/app/(app)/biblioteca/temas/[id]/pilares-del-tema"
 import { EnlaceABorradores } from "@/app/(app)/biblioteca/temas/enlace-a-borradores"
@@ -287,6 +293,17 @@ const abrir = (id: string, params: Record<string, string> = {}) =>
   DetalleDeTema({ params: Promise.resolve({ id }), searchParams: Promise.resolve(params) })
 
 describe("a topic's page", () => {
+  it("shows «Tu interés» with the topic's ratings, read for that topic only", async () => {
+    esConi.valor = true
+    datos.destinoDeTema.mockResolvedValue(CARGA)
+    datos.leerTema.mockResolvedValueOnce(leido([UNA]))
+    const linkedin = { nivel: "alto", creadaEn: "2026-12-16T15:00:00Z" }
+    interesDatos.leerInteres.mockResolvedValueOnce(new Map([[CARGA, { linkedin }]]))
+    const arbol = elementos(await abrir(CARGA))
+    expect(interesDatos.leerInteres).toHaveBeenCalledWith(expect.anything(), { tema: CARGA })
+    expect(arbol.find((e) => e.type === InteresDelTema)?.props).toEqual({ temaId: CARGA, interes: { linkedin } })
+  })
+
   it("says the topic's other names and the topic it is part of, linking to it", async () => {
     esConi.valor = true
     datos.destinoDeTema.mockResolvedValue(CARGA)
