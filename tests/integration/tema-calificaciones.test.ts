@@ -114,6 +114,32 @@ describe("calificar_tema", () => {
     })
   })
 
+  it("writes one row when two tabs tap the same level at the same time", async () => {
+    const t = await tema("Dos pestañas", vec({ 0: 1 }))
+    const a = await pool.connect()
+    const b = await pool.connect()
+    try {
+      for (const c of [a, b]) {
+        await c.query("begin")
+        await asumir(c, comoConi)
+      }
+      await calificar(a, t, "linkedin", "alto")
+      const segunda = calificar(b, t, "linkedin", "alto")
+      // The second tab waits on the first one's lock on the topic until it commits.
+      await new Promise((listo) => setTimeout(listo, 150))
+      await a.query("commit")
+      await segunda
+      await b.query("commit")
+    } finally {
+      for (const c of [a, b]) {
+        await c.query("rollback")
+        c.release()
+      }
+    }
+    const { rows } = await pool.query("select nivel from public.tema_calificaciones where tema_id = $1", [t])
+    expect(rows).toEqual([{ nivel: "alto" }])
+  })
+
   it("goes away with its topic", async () => {
     const t = await tema("Se borra", vec({ 0: 1 }))
     await pool.query(
@@ -239,6 +265,47 @@ describe("ratings across a merge", () => {
         [rows[0]?.id],
       )
       expect(await vigente(c, fila[0]?.ganador_id ?? "", "linkedin")).toBe("alto")
+    })
+  })
+
+  it("undoing writes nothing when the merge carried no rating", async () => {
+    const e = await escenaDeFusion()
+    await como(comoConi, async (c) => {
+      await calificar(c, e.perdedor, "linkedin", "alto")
+      await calificar(c, e.ganador, "linkedin", "bajo")
+      const fusion = await fusionar(c, e.ganador, e.perdedor)
+      await deshacer(c, fusion)
+      expect(await historial(c, e.ganador, "linkedin")).toEqual(["bajo:temas"])
+      expect(await historial(c, e.ganador, "instagram")).toEqual([])
+      expect((await c.query("select 1 from public.tema_calificaciones where fusion_id is not null")).rows).toEqual([])
+    })
+  })
+
+  it("writes nothing when a proposal is rejected or expires, or another column of a merge changes", async () => {
+    const e = await escenaDeFusion()
+    const rechazada = await propuesta(e.ganador, e.perdedor)
+    await como(comoConi, async (c) => {
+      await calificar(c, e.perdedor, "linkedin", "alto")
+      await asumir(c, comoPostgres)
+      await c.query("update public.fusiones set estado = 'rechazada' where id = $1", [rechazada])
+      await c.query("update public.fusiones set razon = 'Otra razón.' where id = $1", [rechazada])
+      expect(await historial(c, e.ganador, "linkedin")).toEqual([])
+
+      const vencida = await c.query<{ id: string }>(
+        `insert into public.fusiones (ganador_id, perdedor_id, origen, veredicto, seguro, razon, delicada, motivo_delicada)
+         values ($1, $2, 'claude', 'mismo', false, 'Hablan de lo mismo.', true, 'No está seguro.') returning id`,
+        [e.ganador, e.perdedor],
+      )
+      await c.query("update public.fusiones set estado = 'vencida', decidida_en = now() where id = $1", [
+        vencida.rows[0]?.id,
+      ])
+      expect(await historial(c, e.ganador, "linkedin")).toEqual([])
+
+      const fusion = await fusionar(c, e.ganador, e.perdedor)
+      expect(await historial(c, e.ganador, "linkedin")).toEqual(["alto:fusion"])
+      await asumir(c, comoPostgres)
+      await c.query("update public.fusiones set razon = 'Cambió la razón.' where id = $1", [fusion])
+      expect(await historial(c, e.ganador, "linkedin")).toEqual(["alto:fusion"])
     })
   })
 })

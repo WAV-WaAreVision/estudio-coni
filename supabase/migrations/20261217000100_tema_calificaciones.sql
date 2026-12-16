@@ -59,8 +59,10 @@ begin
   if p_nivel is null or p_nivel not in ('alto', 'medio', 'bajo', 'sin') then
     raise exception using errcode = '22023', message = 'nivel_invalido';
   end if;
-  -- The share lock keeps a merge from taking the topic away between this check and the insert.
-  perform 1 from public.temas where id = p_tema and fusionado_en is null for share;
+  -- No key update, not share: it also serializes two simultaneous taps (two tabs), so the second one reads the
+  -- first one's row below; and it keeps a merge from taking the topic away before the insert. The insert's foreign
+  -- key check takes key share, which this lock allows.
+  perform 1 from public.temas where id = p_tema and fusionado_en is null for no key update;
   if not found then
     raise exception using errcode = 'P0002', message = 'tema_no_disponible';
   end if;
