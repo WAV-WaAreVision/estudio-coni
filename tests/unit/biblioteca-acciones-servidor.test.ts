@@ -45,6 +45,7 @@ import {
   reintentarMaterialAccion,
   reprocesarMaterialAccion,
   unirAutoresAccion,
+  urlDelFragmentoAccion,
 } from "@/app/(app)/biblioteca/acciones"
 import {
   AsignacionDeFuente,
@@ -81,6 +82,17 @@ const pilares = { temaId: ID, filas: [{ pilar: "mujeres-lideres", fuerza: "alta"
 beforeEach(() => vi.clearAllMocks())
 
 describe("the Biblioteca's server actions", () => {
+  it("urlDelFragmento checks Coni with the material's id and refreshes nothing: it changes nothing", async () => {
+    expect(await urlDelFragmentoAccion(ID)).toEqual({ ok: true })
+    expect(conSesionDeConi).toHaveBeenCalledWith(
+      "urlDelFragmento",
+      SobreMaterial,
+      { materialId: ID },
+      expect.any(Function),
+    )
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
   it("offers no cost confirmation: the task never waits for one (batch 6)", async () => {
     const acciones = await import("@/app/(app)/biblioteca/acciones")
     expect(Object.keys(acciones)).not.toContain("confirmarCostoAccion")

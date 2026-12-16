@@ -38,6 +38,7 @@ import {
   SobreMaterial,
   UnionDeAutores,
   unirAutores,
+  urlDelFragmento,
 } from "@/lib/acciones/biblioteca"
 import {
   ConfirmacionDeEtiqueta,
@@ -138,6 +139,16 @@ export async function asignarFuenteAccion(asignacion: z.input<typeof AsignacionD
 export async function confirmarVozAccion(confirmacion: z.input<typeof ConfirmacionDeVoz>) {
   return refrescar(
     await conSesionDeConi("confirmarVoz", ConfirmacionDeVoz, confirmacion, (db, d) => confirmarVoz({ db }, d)),
+  )
+}
+
+/** A ten-minute link to a fragment's file (5d-1). It changes nothing, so nothing is refreshed. */
+export async function urlDelFragmentoAccion(materialId: string) {
+  return conSesionDeConi("urlDelFragmento", SobreMaterial, { materialId }, (db, d) =>
+    urlDelFragmento(
+      { db, almacen: { urlFirmada: (clave, segundos) => almacenReal().urlFirmada(clave, segundos) } },
+      d.materialId,
+    ),
   )
 }
 
