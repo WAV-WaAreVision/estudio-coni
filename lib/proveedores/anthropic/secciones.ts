@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { describirFuente, type Fuente } from "@/lib/dominio/fuente"
+import { describirFuente, type FuenteCitada } from "@/lib/dominio/fuente"
 import { type DatosDePilar, pilaresParaElegir, porRed } from "@/lib/dominio/pilares"
 import type { paraElGuion } from "@/lib/dominio/respaldo"
 import { type Alerta, type Hallazgo, REGLAS_CLAUDE } from "@/lib/dominio/revision"
@@ -52,7 +52,7 @@ ${sinCierre(JSON.stringify(respaldo))}
 </respaldo>`
 }
 
-export function seccionDeFuentes(fuentes: readonly Fuente[]): string {
+export function seccionDeFuentes(fuentes: readonly FuenteCitada[]): string {
   return `FUENTES QUE PUEDES CITAR EN LINKEDIN
 ${fuentes.map((f) => `- ${describirFuente(f)}`).join("\n")}
 - En el texto para LinkedIn cita la fuente una vez, dentro del texto y con naturalidad: autor y obra, y el año si viene. Solo estas; ninguna otra persona, cuenta, libro ni estudio.

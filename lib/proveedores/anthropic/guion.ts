@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk"
 import { z } from "zod"
 import { ETIQUETAS_DE_TONO, MAXIMO_DE_ETIQUETAS, MINIMO_DE_ETIQUETAS, sinEtiquetas } from "@/lib/dominio/etiquetas"
-import type { Fuente } from "@/lib/dominio/fuente"
+import type { FuenteCitada } from "@/lib/dominio/fuente"
 import {
   type Alerta,
   AVISO_AVATAR,
@@ -31,7 +31,7 @@ const MARCAS_DE_TONO = ETIQUETAS_DE_TONO.map((etiqueta) => `[${etiqueta}]`).join
 function pedidoDeGuion(
   idea: IdeaParaGuion,
   respaldo: RespaldoParaGuion | null,
-  fuentes: readonly Fuente[],
+  fuentes: readonly FuenteCitada[],
   requiereLineasAyuda: boolean,
   correcciones: readonly Hallazgo[],
 ): string {
@@ -134,7 +134,7 @@ export async function escribirGuion(entrada: {
   idea: IdeaParaGuion
   respaldo: RespaldoParaGuion | null
   /** The sources the LinkedIn text may cite; empty when there is none, and then it names nobody. */
-  fuentes: readonly Fuente[]
+  fuentes: readonly FuenteCitada[]
   requiereLineasAyuda: boolean
   correcciones?: readonly Hallazgo[]
 }): Promise<{ guion: string; texto: string; textoLinkedin: string; uso: UsoClaude }> {

@@ -858,6 +858,17 @@ describe("escribirGuion: pilar y fuentes", () => {
     expect(usuario).toContain("No copies frases de las fuentes.")
   })
 
+  it("gives LinkedIn an event's speakers as one source, as the line names them (5d-2)", async () => {
+    const pedidos = respondiendo(() => HttpResponse.json(conTexto(guionOk)))
+    await escribir({
+      respaldo: RESPALDO,
+      fuentes: [{ nombre: "AI for Mental Health Symposium", anio: 2026, personas: ["Kilian M. Pohl", "Jane P. Kim"] }],
+    })
+    expect(textoDelPedido(pedidos[0])).toContain(
+      "- Kilian M. Pohl y Jane P. Kim, en el AI for Mental Health Symposium (2026)",
+    )
+  })
+
   it("keeps the old rule when there is nothing to cite", async () => {
     const pedidos = respondiendo(() => HttpResponse.json(conTexto(guionOk)))
     await escribir({ respaldo: RESPALDO, fuentes: [] })

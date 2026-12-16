@@ -1,4 +1,4 @@
-import { type Fuente, fuentesCitadas } from "@/lib/dominio/fuente"
+import { esEventoCitado, type Fuente, fuentesCitadas } from "@/lib/dominio/fuente"
 
 /** One claim behind the theory of an engine idea, as the piece stores it. */
 export interface AfirmacionDeRespaldo {
@@ -71,8 +71,11 @@ export function ajenoDelRespaldo(respaldo: Respaldo | null): {
     citas: ajenas.map((a) => a.cita),
     autores: [...new Set(ajenas.map((a) => a.autor))],
     personas: [...new Set(ajenas.filter((a) => a.esPersona).map((a) => a.autor))],
-    citadas: citadas.map((f) => f.autor),
-    titulosCitados: [...new Set(citadas.flatMap((f) => (f.titulo === null ? [] : [f.titulo])))],
+    // An event names its person speakers and the event itself; a work, its author and title.
+    citadas: citadas.flatMap((f) => (esEventoCitado(f) ? f.personas : [f.autor])),
+    titulosCitados: [
+      ...new Set(citadas.flatMap((f) => (esEventoCitado(f) ? [f.nombre] : f.titulo === null ? [] : [f.titulo]))),
+    ],
   }
 }
 
