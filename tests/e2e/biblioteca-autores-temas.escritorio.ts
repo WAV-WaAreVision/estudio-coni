@@ -68,7 +68,7 @@ test("Temas is a table that keeps its filters; a row opens the side panel, and c
 }) => {
   await page.goto("/biblioteca/temas?red=linkedin&un-autor=1")
   const tabla = page.getByRole("table", { name: "Temas" })
-  await expect(tabla.getByRole("columnheader")).toHaveText(["Tema", "Ideas sacadas", "Autores"])
+  await expect(tabla.getByRole("columnheader")).toHaveText(["Tema", "Ideas sacadas", "Autores", "Interés"])
   await expect(tabla.getByRole("row")).toHaveCount(3)
   await expect(page.getByText(PISTA_DE_TEMAS)).toBeVisible()
 
