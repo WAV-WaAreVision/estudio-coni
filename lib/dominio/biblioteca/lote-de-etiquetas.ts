@@ -36,6 +36,7 @@ export const RUTA_DE_REVISION_DE_ETIQUETAS = "/biblioteca/etiquetas/revisar"
 export const TEXTOS_DE_REVISION = {
   titulo: "Para revisar esta semana",
   quienHabla: "Quién habla",
+  etiquetas: "Etiquetas",
   listo: "Listo por esta semana. El próximo lote llega el lunes.",
   vacio: "No hay etiquetas dudosas esta semana.",
   error: "No pude cargar las etiquetas. Vuelve a intentarlo en un rato.",
@@ -82,13 +83,14 @@ export function vozDeLaSemana(
   { voz, material }: VozConMaterial,
 ): VozDeLaSemana {
   const origen = material === null ? null : origenDe(material)
+  // A name read on screen has no phrase: she hears it where it first appears, as the material's page links it.
+  const desde = voz.segundo ?? voz.primerSegundo
   return {
     posicion: item.posicion,
     hecha: item.hecha,
     voz,
     material: material?.titulo ?? null,
-    momento:
-      origen !== null && voz.segundo !== null ? { autor: voz.nombre, desde: voz.segundo, hasta: null, origen } : null,
+    momento: origen !== null && desde !== null ? { autor: voz.nombre, desde, hasta: null, origen } : null,
   }
 }
 

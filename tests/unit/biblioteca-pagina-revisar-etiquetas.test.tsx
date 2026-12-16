@@ -241,6 +241,32 @@ describe("the week's voices (change 5d-3)", () => {
     )
   })
 
+  it("heads the tags «Etiquetas» under the voices, so the cards do not sit under «Quién habla»", async () => {
+    const items = [item({ posicion: 2 })]
+    datos.leerRevisionDeEtiquetas.mockResolvedValueOnce({
+      estado: "lista",
+      items,
+      tarjetas: items.map(tarjeta),
+      voces: [VOZ_DEL_LOTE],
+    })
+    const arbol = elementos(await RevisarEtiquetas())
+    const titulo = arbol.findIndex((e) => e.type === "h2" && e.props.children === "Etiquetas")
+    expect(titulo).toBeGreaterThan(arbol.findIndex((e) => e.type === VocesDeLaSemana))
+    expect(titulo).toBeLessThan(arbol.findIndex((e) => e.type === TarjetaDeEtiquetaDudosa))
+  })
+
+  it("keeps the tags without their own heading when there is no voice", async () => {
+    const items = [item()]
+    datos.leerRevisionDeEtiquetas.mockResolvedValueOnce({
+      estado: "lista",
+      items,
+      tarjetas: items.map(tarjeta),
+      voces: [],
+    })
+    const arbol = elementos(await RevisarEtiquetas())
+    expect(arbol.filter((e) => e.type === "h2")).toEqual([])
+  })
+
   it("reads no authors when there is no voice", async () => {
     await RevisarEtiquetas()
     expect(biblioteca.listarAutores).not.toHaveBeenCalled()

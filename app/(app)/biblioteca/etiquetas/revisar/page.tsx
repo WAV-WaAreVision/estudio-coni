@@ -27,6 +27,16 @@ export default async function RevisarEtiquetas() {
         : tarjetas.every((tarjeta) => tarjeta.estado === "hecha") && voces.every((voz) => voz.hecha)
           ? TEXTOS_DE_REVISION.listo
           : null
+  const lista = (
+    <ol className="grid gap-3 lg:grid-cols-2">
+      {tarjetas.map((tarjeta) => (
+        // Keyed by its state too: a card that became done remounts and drops an editor left open.
+        <li key={`${tarjeta.posicion}-${tarjeta.estado}`}>
+          <TarjetaDeEtiquetaDudosa tarjeta={tarjeta} />
+        </li>
+      ))}
+    </ol>
+  )
   return (
     <div className="grid gap-6">
       <Volver href="/">Inicio</Volver>
@@ -38,16 +48,17 @@ export default async function RevisarEtiquetas() {
       </header>
       {aviso ? <p className="text-cuerpo text-apagado">{aviso}</p> : null}
       <VocesDeLaSemana voces={voces} autores={autores} />
-      {tarjetas.length > 0 ? (
-        <ol className="grid gap-3 lg:grid-cols-2">
-          {tarjetas.map((tarjeta) => (
-            // Keyed by its state too: a card that became done remounts and drops an editor left open.
-            <li key={`${tarjeta.posicion}-${tarjeta.estado}`}>
-              <TarjetaDeEtiquetaDudosa tarjeta={tarjeta} />
-            </li>
-          ))}
-        </ol>
-      ) : null}
+      {tarjetas.length === 0 ? null : voces.length > 0 ? (
+        // Under the voices the tags get a heading of their own, so a screen reader does not file them under «Quién habla».
+        <section aria-labelledby="etiquetas-de-la-semana" className="grid gap-3">
+          <h2 id="etiquetas-de-la-semana" className="text-cuerpo font-semibold">
+            {TEXTOS_DE_REVISION.etiquetas}
+          </h2>
+          {lista}
+        </section>
+      ) : (
+        lista
+      )}
     </div>
   )
 }

@@ -277,7 +277,10 @@ describe("vozDeLaSemana", () => {
 
   it("has nothing to hear without the phrase's second or without something to play", () => {
     expect(
-      vozDeLaSemana({ posicion: 1, hecha: false }, { voz: { ...VOZ, segundo: null }, material: MATERIAL }).momento,
+      vozDeLaSemana(
+        { posicion: 1, hecha: false },
+        { voz: { ...VOZ, segundo: null, primerSegundo: null }, material: MATERIAL },
+      ).momento,
     ).toBeNull()
     expect(
       vozDeLaSemana({ posicion: 1, hecha: false }, { voz: VOZ, material: { ...MATERIAL, origen_url: null } }).momento,
@@ -286,6 +289,20 @@ describe("vozDeLaSemana", () => {
       material: null,
       momento: null,
     })
+  })
+
+  it("lets her hear a name read on screen at its first second, as the material's page links it", () => {
+    const pantalla = { ...VOZ, frase: null, segundo: null, origenDelNombre: "pantalla" as const, primerSegundo: 70 }
+    expect(vozDeLaSemana({ posicion: 1, hecha: false }, { voz: pantalla, material: MATERIAL }).momento).toEqual({
+      autor: "Kilian M. Pohl",
+      desde: 70,
+      hasta: null,
+      origen: { tipo: "youtube", enlace: "https://youtu.be/z2TSHNK8fY8" },
+    })
+    expect(
+      vozDeLaSemana({ posicion: 1, hecha: false }, { voz: { ...pantalla, primerSegundo: null }, material: MATERIAL })
+        .momento,
+    ).toBeNull()
   })
 
   it("has nothing to hear once the material is marked for deletion", () => {
