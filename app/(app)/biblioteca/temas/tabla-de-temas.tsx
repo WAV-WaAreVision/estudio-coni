@@ -2,7 +2,9 @@ import Link from "next/link"
 import { type FiltrosDeTemas, hrefDeTemas } from "@/lib/dominio/biblioteca/fila-de-temas"
 import { PALABRAS } from "@/lib/dominio/biblioteca/palabras"
 import type { TemaResumido } from "@/lib/dominio/biblioteca/temas"
+import { type Calificacion, NOMBRE_DE_NIVEL } from "@/lib/dominio/interes"
 import { cn } from "@/lib/utils"
+import { CalificarInteres } from "./calificar-interes"
 import { Insignias } from "./insignias"
 
 const COLUMNAS = [
@@ -11,15 +13,19 @@ const COLUMNAS = [
   { nombre: "Autores", ancho: "w-[6.5rem]" },
 ] as const
 const CELDA = "px-2 py-3 text-cuerpo"
+// From xl only: at 768 and 1024 three buttons would leave the topic's name about 6rem; the side panel rates there.
+const SOLO_ANCHO = "hidden xl:table-cell"
 
 interface Propiedades {
   temas: TemaResumido[]
   filtros: FiltrosDeTemas
   seleccion: string | null
+  /** Change 3a: her rating in `filtros.red`, by topic. */
+  calificaciones: ReadonlyMap<string, Calificacion>
 }
 
 /** The computer's topics: each row is a link to `?t=<id>` that keeps the filters, so Back closes the panel. */
-export function TablaDeTemas({ temas, filtros, seleccion }: Propiedades) {
+export function TablaDeTemas({ temas, filtros, seleccion, calificaciones }: Propiedades) {
   return (
     <table className="w-full table-fixed border-collapse text-left">
       <caption className="sr-only">Temas</caption>
@@ -35,11 +41,16 @@ export function TablaDeTemas({ temas, filtros, seleccion }: Propiedades) {
               {columna.nombre}
             </th>
           ))}
+          {/* Its width lives on the th: a `col` cannot be hidden. */}
+          <th scope="col" className={cn(SOLO_ANCHO, "w-[14rem] px-2 py-2 text-meta font-medium text-apagado")}>
+            Interés
+          </th>
         </tr>
       </thead>
       <tbody>
         {temas.map((tema) => {
           const elegido = tema.id === seleccion
+          const calificacion = calificaciones.get(tema.id) ?? null
           return (
             <tr key={tema.id} className={cn("border-b border-hilo", elegido && "bg-piedra-alta")}>
               <th scope="row" className={cn(CELDA, "px-3 font-semibold")}>
@@ -55,10 +66,18 @@ export function TablaDeTemas({ temas, filtros, seleccion }: Propiedades) {
                     {tema.nombre}
                   </Link>
                   <Insignias tema={tema} />
+                  {calificacion ? (
+                    <span className="text-meta text-apagado xl:hidden">
+                      Interés: {NOMBRE_DE_NIVEL[calificacion.nivel]}
+                    </span>
+                  ) : null}
                 </div>
               </th>
               <td className={`${CELDA} tabular-nums`}>{tema.ideas}</td>
               <td className={`${CELDA} tabular-nums`}>{tema.autores}</td>
+              <td className={cn(SOLO_ANCHO, "px-2 py-3")}>
+                <CalificarInteres temaId={tema.id} red={filtros.red} calificacion={calificacion} />
+              </td>
             </tr>
           )
         })}

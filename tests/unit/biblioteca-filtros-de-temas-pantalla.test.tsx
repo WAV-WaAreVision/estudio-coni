@@ -17,6 +17,7 @@ describe("MasFiltrosDeTemas", () => {
       <MasFiltrosDeTemas
         filtros={{ red: "instagram", pilar: PILAR, sinTratar: true }}
         conteos={{ sinTratar: 2, tratados: 0, unAutor: 1 }}
+        conteosDeInteres={{ alto: 0, medio: 0, bajo: 0, sin: 0 }}
       />,
     )
     expect(screen.getByText("Más filtros")).toBeInTheDocument()
@@ -44,6 +45,7 @@ describe("MasFiltrosDeTemas", () => {
       <MasFiltrosDeTemas
         filtros={{ red: "linkedin", unAutor: true }}
         conteos={{ sinTratar: 2, tratados: 1, unAutor: 2 }}
+        conteosDeInteres={{ alto: 0, medio: 0, bajo: 0, sin: 0 }}
       />,
     )
     expect(screen.getByText("Más filtros · 1")).toBeInTheDocument()
@@ -52,6 +54,33 @@ describe("MasFiltrosDeTemas", () => {
     expect(solo).toHaveAttribute("aria-current", "page")
     expect(solo).toHaveAttribute("href", "/biblioteca/temas?red=linkedin")
     expect(screen.getByRole("link", { name: "Ya los traté · 1" })).not.toHaveAttribute("aria-current")
+  })
+
+  it("offers «Interés» in the chosen network with counts, one tap on and one tap off", () => {
+    const { container } = render(
+      <MasFiltrosDeTemas
+        filtros={{ red: "linkedin", interes: "sin" }}
+        conteos={{ sinTratar: 2, tratados: 1, unAutor: 0 }}
+        conteosDeInteres={{ alto: 2, medio: 0, bajo: 1, sin: 3 }}
+      />,
+    )
+    expect(screen.getByText("Más filtros · 1")).toBeInTheDocument()
+    expect(container.querySelector("details")).toHaveAttribute("open")
+    const lista = screen.getByRole("list", { name: "Interés en LinkedIn" })
+    expect(
+      within(lista)
+        .getAllByRole("link")
+        .map((enlace) => enlace.textContent),
+    ).toEqual(["Alto · 2", "Medio", "Bajo · 1", "Sin calificar · 3"])
+    expect(within(lista).getByRole("link", { name: "Sin calificar · 3" })).toHaveAttribute("aria-current", "page")
+    expect(within(lista).getByRole("link", { name: "Sin calificar · 3" })).toHaveAttribute(
+      "href",
+      "/biblioteca/temas?red=linkedin",
+    )
+    expect(within(lista).getByRole("link", { name: "Alto · 2" })).toHaveAttribute(
+      "href",
+      "/biblioteca/temas?red=linkedin&interes=alto",
+    )
   })
 })
 

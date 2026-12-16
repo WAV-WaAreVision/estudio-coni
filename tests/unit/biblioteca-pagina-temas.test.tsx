@@ -132,6 +132,33 @@ describe("the Temas page", () => {
     datos.leerUltimaRed.mockResolvedValue(null)
   })
 
+  it("reads the chosen network's interest, filters by it and counts each level", async () => {
+    esConi.valor = true
+    // `Once` twice: `vi.clearAllMocks` keeps a persistent value, which would leak into the next tests.
+    const alto = { nivel: "alto", creadaEn: "2026-12-16T15:00:00Z" }
+    for (const _ of [1, 2]) {
+      datos.listarTemas.mockResolvedValueOnce([carga, pausas])
+      interesDatos.leerInteres.mockResolvedValueOnce(new Map([[CARGA, { linkedin: alto }]]))
+    }
+
+    let arbol = elementos(await Temas(conParams({ red: "linkedin", interes: "sin" })))
+    expect(interesDatos.leerInteres).toHaveBeenLastCalledWith(expect.anything(), { red: "linkedin" })
+    expect(ids(arbol)).toEqual([PAUSAS])
+    expect(arbol.find((e) => e.type === MasFiltrosDeTemas)?.props.conteosDeInteres).toEqual({
+      alto: 1,
+      medio: 0,
+      bajo: 0,
+      sin: 1,
+    })
+
+    arbol = elementos(await Temas(conParams({ red: "linkedin", interes: "alto" })))
+    expect(arbol.find((e) => e.type === TarjetaDeTema)?.props).toMatchObject({
+      tema: { id: CARGA },
+      red: "linkedin",
+      calificacion: alto,
+    })
+  })
+
   it("refuses a session that is not Coni's on its own, before reading anything", async () => {
     esConi.valor = false
     await expect(Temas(conParams({}))).rejects.toThrow("NEXT_NOT_FOUND")

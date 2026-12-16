@@ -5,6 +5,7 @@ import { leerFaltasDeAngulo } from "@/lib/datos/angulos"
 import { leerUltimaRed, listarPilaresDeTemas, listarTemas } from "@/lib/datos/biblioteca"
 import { contarBorradores } from "@/lib/datos/borradores"
 import { contarPropuestasDeFusion } from "@/lib/datos/fusiones"
+import { leerInteres } from "@/lib/datos/interes"
 import { faltasPorPilar } from "@/lib/dominio/angulos"
 import { leerAviso } from "@/lib/dominio/biblioteca/borradores"
 import {
@@ -17,6 +18,7 @@ import {
 } from "@/lib/dominio/biblioteca/fila-de-temas"
 import { leerSeleccion } from "@/lib/dominio/biblioteca/filtros"
 import { AVISO_TRAS_OCULTAR_LA_ULTIMA, leerIdeaOculta } from "@/lib/dominio/biblioteca/filtros-de-temas"
+import { contarInteres, nivelesEnRed } from "@/lib/dominio/interes"
 import { exigirConi } from "@/lib/sesion/coni"
 import { AvisoDeIdeas } from "../aviso-de-ideas"
 import { FocoDelPanel } from "../foco-del-panel"
@@ -48,9 +50,21 @@ export default async function Temas({
   const filtros = leerFiltrosDeTemas(params, { pilares, ultimaRed })
   const seleccion = leerSeleccion(params, "t")
   // The network and the pillar narrow what is read; the switches split it, so their counts are the pillar's.
-  const temas = await listarTemas(db, { red: filtros.red, pilar: filtros.pilar })
-  const visibles = filtrarTemas(temas, filtros)
+  const [temas, interes] = await Promise.all([
+    listarTemas(db, { red: filtros.red, pilar: filtros.pilar }),
+    leerInteres(db, { red: filtros.red }),
+  ])
+  const niveles = nivelesEnRed(interes, filtros.red)
+  const visibles = filtrarTemas(temas, filtros, niveles)
   const conteos = contarFiltros(temas)
+  const conteosDeInteres = contarInteres(temas, niveles)
+  const calificacionDe = (temaId: string) => interes.get(temaId)?.[filtros.red] ?? null
+  const calificaciones = new Map(
+    visibles.flatMap((tema) => {
+      const calificacion = calificacionDe(tema.id)
+      return calificacion ? [[tema.id, calificacion] as const] : []
+    }),
+  )
   const elegido = seleccion ? (temas.find((tema) => tema.id === seleccion) ?? null) : null
   const ocultaLaUltima = leerIdeaOculta(params) !== null
   // A draft's form (15c) came back with its note; hiding a topic's last idea says its own instead.
@@ -84,7 +98,7 @@ export default async function Temas({
           />
           <EnlaceABorradores cantidad={borradores} />
           <EnlaceAFusiones cantidad={fusiones} />
-          <MasFiltrosDeTemas filtros={filtros} conteos={conteos} />
+          <MasFiltrosDeTemas filtros={filtros} conteos={conteos} conteosDeInteres={conteosDeInteres} />
         </div>
         {visibles.length === 0 ? (
           <p className="text-cuerpo text-apagado">
@@ -98,11 +112,11 @@ export default async function Temas({
           <>
             <ul aria-label="Temas" className="grid gap-3 md:hidden">
               {visibles.map((tema) => (
-                <TarjetaDeTema key={tema.id} tema={tema} />
+                <TarjetaDeTema key={tema.id} tema={tema} red={filtros.red} calificacion={calificacionDe(tema.id)} />
               ))}
             </ul>
             <div className="hidden md:block">
-              <TablaDeTemas temas={visibles} filtros={filtros} seleccion={seleccion} />
+              <TablaDeTemas temas={visibles} filtros={filtros} seleccion={seleccion} calificaciones={calificaciones} />
             </div>
           </>
         )}
@@ -118,7 +132,7 @@ export default async function Temas({
             </p>
           </Panel>
         ) : elegido ? (
-          <PanelDeTema tema={elegido} filtros={filtros} />
+          <PanelDeTema tema={elegido} filtros={filtros} calificacion={calificacionDe(elegido.id)} />
         ) : (
           <Panel>
             <p className="text-cuerpo text-apagado">
