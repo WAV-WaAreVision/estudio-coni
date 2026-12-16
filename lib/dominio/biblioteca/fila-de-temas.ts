@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { FILTROS_DE_INTERES, type FiltroDeInteres, type NivelDeInteres } from "@/lib/dominio/interes"
 import { esRed, type PilarDeRed, type Red } from "@/lib/dominio/pilares"
 import { RUTA_DE_TEMAS } from "./filtros-de-temas"
 import type { TemaResumido } from "./temas"
@@ -20,6 +21,8 @@ export interface FiltrosDeTemas {
   tratados?: true
   /** Backed by one author («Un solo autor»); combines with everything. */
   unAutor?: true
+  /** Change 3a: her interest in `red` («sin» is unrated). Combines with everything. */
+  interes?: FiltroDeInteres
   /** Not a filter: the Taller's mode (change 21a), boxes to mark topics. Every filter link keeps it. */
   combinar?: true
 }
@@ -45,6 +48,7 @@ interface Interruptores {
   tratados: boolean
   unAutor: boolean
   combinar: boolean
+  interes: FiltroDeInteres | undefined
 }
 
 const ENCENDIDO = "1"
@@ -54,13 +58,14 @@ const primero = (valor: string | string[] | undefined) => (Array.isArray(valor) 
 function armar(
   red: Red,
   pilar: string | undefined,
-  { sinTratar, tratados, unAutor, combinar }: Interruptores,
+  { sinTratar, tratados, unAutor, combinar, interes }: Interruptores,
 ): FiltrosDeTemas {
   const filtros: FiltrosDeTemas = { red }
   if (pilar) filtros.pilar = pilar
   if (sinTratar) filtros.sinTratar = true
   if (tratados) filtros.tratados = true
   if (unAutor) filtros.unAutor = true
+  if (interes) filtros.interes = interes
   if (combinar) filtros.combinar = true
   return filtros
 }
@@ -70,6 +75,7 @@ const interruptores = (filtros: FiltrosDeTemas): Interruptores => ({
   tratados: filtros.tratados === true,
   unAutor: filtros.unAutor === true,
   combinar: filtros.combinar === true,
+  interes: filtros.interes,
 })
 
 /** The row from the address; an invalid value reads as absent, never as an error. */
@@ -85,18 +91,20 @@ export function leerFiltrosDeTemas(params: Params, { pilares, ultimaRed }: Conte
     primero(params[clave]) === ENCENDIDO || cobertura === clave
   const sinTratar = encendido("sin-tratar")
   const tratados = encendido("tratados")
+  const interes = FILTROS_DE_INTERES.find((nivel) => nivel === primero(params.interes))
   // The two exclude each other: an address with both is contradictory and reads as neither.
   return armar(red, pilar?.red === red ? pilar.id : undefined, {
     sinTratar: sinTratar && !tratados,
     tratados: tratados && !sinTratar,
     unAutor: encendido("un-autor"),
+    interes,
     combinar: encendido("combinar"),
   })
 }
 
 /** A network alone is where she is, not a filter: the empty list says so only when something narrows it. */
 export function hayFiltrosDeTemas(filtros: FiltrosDeTemas): boolean {
-  return Boolean(filtros.pilar || filtros.sinTratar || filtros.tratados || filtros.unAutor)
+  return Boolean(filtros.pilar || filtros.sinTratar || filtros.tratados || filtros.unAutor || filtros.interes)
 }
 
 /** Temas with these filters (and the side panel open on `seleccion`): linkable, Back undoes it. */
@@ -106,6 +114,7 @@ export function hrefDeTemas(filtros: FiltrosDeTemas, seleccion: string | null = 
   if (filtros.sinTratar) params.set("sin-tratar", ENCENDIDO)
   if (filtros.tratados) params.set("tratados", ENCENDIDO)
   if (filtros.unAutor) params.set("un-autor", ENCENDIDO)
+  if (filtros.interes) params.set("interes", filtros.interes)
   if (filtros.combinar) params.set("combinar", ENCENDIDO)
   if (seleccion) params.set("t", seleccion)
   return `${RUTA_DE_TEMAS}?${params}`
@@ -135,6 +144,14 @@ export function alternarCombinar(filtros: FiltrosDeTemas): FiltrosDeTemas {
   return armar(filtros.red, filtros.pilar, { ...interruptores(filtros), combinar: !filtros.combinar })
 }
 
+/** One «Interés» option: the chosen one again takes it out. */
+export function conInteres(filtros: FiltrosDeTemas, interes: FiltroDeInteres): FiltrosDeTemas {
+  return armar(filtros.red, filtros.pilar, {
+    ...interruptores(filtros),
+    interes: filtros.interes === interes ? undefined : interes,
+  })
+}
+
 /** Another network closes this one's pillars; the chosen one again goes back to «Todos los pilares». */
 export function conRed(filtros: FiltrosDeTemas, red: Red): FiltrosDeTemas {
   return armar(red, undefined, interruptores(filtros))
@@ -145,13 +162,18 @@ export function conPilar(filtros: FiltrosDeTemas, pilar: string | undefined): Fi
   return armar(filtros.red, pilar, interruptores(filtros))
 }
 
-/** The switches over the topics already read for the network and pillar. */
-export function filtrarTemas(temas: readonly TemaResumido[], filtros: FiltrosDeTemas): TemaResumido[] {
+/** The switches over the topics already read for the network and pillar; `niveles` is her interest in that network. */
+export function filtrarTemas(
+  temas: readonly TemaResumido[],
+  filtros: FiltrosDeTemas,
+  niveles: ReadonlyMap<string, NivelDeInteres> = new Map(),
+): TemaResumido[] {
   return temas.filter(
     (tema) =>
       (!filtros.sinTratar || !tema.tratado) &&
       (!filtros.tratados || tema.tratado) &&
-      (!filtros.unAutor || tema.autores === 1),
+      (!filtros.unAutor || tema.autores === 1) &&
+      (!filtros.interes || (niveles.get(tema.id) ?? "sin") === filtros.interes),
   )
 }
 

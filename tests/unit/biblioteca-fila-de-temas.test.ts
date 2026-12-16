@@ -4,6 +4,7 @@ import {
   alternarSinTratar,
   alternarTratados,
   alternarUnAutor,
+  conInteres,
   conPilar,
   conRed,
   contarFiltros,
@@ -180,5 +181,46 @@ describe("the Taller's combining mode (change 21a)", () => {
     const combinando = alternarCombinar(filtros)
     expect(hrefDeTemas(combinando)).toBe("/biblioteca/temas?red=instagram&sin-tratar=1&combinar=1")
     expect(hrefDeTemas(alternarCombinar(combinando))).toBe("/biblioteca/temas?red=instagram&sin-tratar=1")
+  })
+})
+
+describe("the «Interés» filter (change 3a)", () => {
+  const contexto = { pilares: [], ultimaRed: null }
+  const resumido = (id: string): TemaResumido => ({
+    id,
+    nombre: id,
+    descripcion: null,
+    pilarId: null,
+    ideas: 1,
+    autores: 2,
+    tratado: false,
+  })
+
+  it("reads ?interes= as one of alto, medio, bajo or sin, anything else as absent", () => {
+    expect(leerFiltrosDeTemas({ red: "linkedin", interes: "sin" }, contexto)).toEqual({
+      red: "linkedin",
+      interes: "sin",
+    })
+    expect(leerFiltrosDeTemas({ red: "linkedin", interes: "mucho" }, contexto)).toEqual({ red: "linkedin" })
+  })
+
+  it("writes it after the switches, toggles it off with the same level and keeps it across networks", () => {
+    const filtros = conInteres({ red: "linkedin", unAutor: true, combinar: true }, "alto")
+    expect(hrefDeTemas(filtros)).toBe("/biblioteca/temas?red=linkedin&un-autor=1&interes=alto&combinar=1")
+    expect(conInteres(filtros, "alto")).toEqual({ red: "linkedin", unAutor: true, combinar: true })
+    expect(conInteres(filtros, "bajo").interes).toBe("bajo")
+    expect(conRed(filtros, "instagram").interes).toBe("alto")
+    expect(hayFiltrosDeTemas({ red: "linkedin", interes: "sin" })).toBe(true)
+  })
+
+  it("keeps the topics at that level in the chosen network; «sin» keeps the unrated ones", () => {
+    const temas = [resumido("a"), resumido("b"), resumido("c")]
+    const niveles = new Map([
+      ["a", "alto" as const],
+      ["b", "bajo" as const],
+    ])
+    expect(filtrarTemas(temas, { red: "linkedin", interes: "alto" }, niveles).map((t) => t.id)).toEqual(["a"])
+    expect(filtrarTemas(temas, { red: "linkedin", interes: "sin" }, niveles).map((t) => t.id)).toEqual(["c"])
+    expect(filtrarTemas(temas, { red: "linkedin" }, niveles)).toHaveLength(3)
   })
 })
