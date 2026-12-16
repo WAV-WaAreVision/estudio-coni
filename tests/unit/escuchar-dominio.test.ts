@@ -79,6 +79,11 @@ describe("finDelFragmento", () => {
     expect(finDelFragmento({ desde: 30, hasta: 44.5 })).toBe(44.5)
     expect(finDelFragmento({ desde: 30, hasta: null })).toBe(60)
   })
+
+  it("falls back to 30 seconds when the stored end is not after the start", () => {
+    expect(finDelFragmento({ desde: 30, hasta: 30 })).toBe(60)
+    expect(finDelFragmento({ desde: 30, hasta: 12 })).toBe(60)
+  })
 })
 
 describe("etiquetaDelMomento", () => {

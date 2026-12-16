@@ -74,7 +74,7 @@ export function momentosDe(
 }
 
 export const finDelFragmento = ({ desde, hasta }: Pick<Momento, "desde" | "hasta">): number =>
-  hasta ?? desde + SEGUNDOS_SIN_FIN
+  hasta !== null && hasta > desde ? hasta : desde + SEGUNDOS_SIN_FIN
 
 /** «▶ Kilian M. Pohl · 10:21»; past an hour, h:mm:ss. */
 export const etiquetaDelMomento = ({ autor, desde }: Pick<Momento, "autor" | "desde">): string =>
