@@ -27,7 +27,7 @@ import {
   simularMedios,
   TEXTO_VALIDO,
 } from "./ayudas"
-import { lineaDeFuenteDe, PIEZAS, sembrarEscena } from "./escena"
+import { lineaDeFuenteDe, PIEZAS, respaldoDe, sembrarEscena } from "./escena"
 
 const ETIQUETA = "Desliza para firmar"
 const PREPARANDO = "Estoy preparando tu voz. Tarda unos segundos."
@@ -229,6 +229,62 @@ test("gate 1 shows the source of its backing after the script", async ({ page })
   const { guion } = await sembrarEscena()
   await page.goto(`/guion/${guion}`)
   await expect(page.getByText(lineaDeFuenteDe(PIEZAS.guion.fuente), { exact: true })).toBeVisible()
+})
+
+test("gate 1 offers «Escuchar» with the YouTube link at the claim's second", async ({ page }) => {
+  const sufijo = Date.now().toString(36)
+  const { rows: autores } = await pool.query<{ id: string }>(
+    "insert into public.autores (nombre, tipo) values ($1, 'persona') returning id",
+    [`Kilian M. Pohl ${sufijo}`],
+  )
+  const autor = autores[0]?.id
+  const { rows: materiales } = await pool.query<{ id: string }>(
+    `insert into public.materiales (titulo, tipo, autor_id, rol, origen_url, texto_pegado, declaracion_sin_pacientes_en, subido_por, estado)
+     values ($1, 'link', $2, 'referente', 'https://youtu.be/z2TSHNK8fY8', 'transcripción', now(), $3, 'listo') returning id`,
+    [`Panel ${sufijo} - AI4MH Symposium 2026`, autor, CONI],
+  )
+  const material = materiales[0]?.id
+  const { rows: afirmaciones } = await pool.query<{ id: string }>(
+    `insert into public.afirmaciones (material_id, autor_id, tramo, ubicacion, texto, cita, tipo, evidencia)
+     values ($1, $2, 0, '{"segundo":621,"hablante":"speaker_0","pista":"voz"}'::jsonb, 'Lo que afirma.', 'What he says.', 'dato', 'estudio')
+     returning id`,
+    [material, autor],
+  )
+  const afirmacion = afirmaciones[0]?.id
+  if (!autor || !material || !afirmacion) throw new Error("No se sembró la afirmación del simposio")
+  const base = respaldoDe(PIEZAS.guion)
+  const idea = await sembrarIdea({ pilar: "practica-clinica", gancho: PIEZAS.guion.titulo })
+  const id = await sembrarPieza("guion_por_aprobar", {
+    titulo: PIEZAS.guion.titulo,
+    idea_id: idea,
+    guion: GUION_VALIDO,
+    texto: TEXTO_VALIDO,
+    respaldo: {
+      ...base,
+      afirmaciones: [
+        {
+          id: afirmacion,
+          texto: "Lo que afirma.",
+          cita: "What he says.",
+          aporte: "aporta",
+          autor: `Kilian M. Pohl ${sufijo}`,
+          deConi: false,
+          esPersona: true,
+        },
+      ],
+    },
+  })
+
+  try {
+    await page.goto(`/guion/${id}`)
+    const bloque = page.getByRole("region", { name: "Escuchar antes de firmar" })
+    const enlace = bloque.getByRole("link", { name: `▶ Kilian M. Pohl ${sufijo} · 10:21` })
+    await expect(enlace).toHaveAttribute("href", "https://www.youtube.com/watch?v=z2TSHNK8fY8&t=621s")
+    await expect(enlace).toHaveAttribute("target", "_blank")
+  } finally {
+    await pool.query("delete from public.materiales where id = $1", [material])
+    await pool.query("delete from public.autores where id = $1", [autor])
+  }
 })
 
 test("gate 1 shows the date in ink and bold, and the editor without inner scroll", async ({ page }) => {
