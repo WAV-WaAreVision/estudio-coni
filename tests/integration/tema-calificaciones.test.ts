@@ -1,7 +1,7 @@
 import type pg from "pg"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest"
-import { asumir, como, comoConi, comoMantenedor, comoOtra, comoPostgres, fallaCon, pool } from "./db"
-import { limpiarFusiones, tema, vec } from "./fusiones-comun"
+import { asumir, como, comoConi, comoMantenedor, comoOtra, comoPostgres, comoServicio, fallaCon, pool } from "./db"
+import { escenaDeFusion, limpiarFusiones, propuesta, tema, vec } from "./fusiones-comun"
 
 afterAll(() => pool.end())
 beforeEach(limpiarFusiones)
@@ -122,5 +122,123 @@ describe("calificar_tema", () => {
     )
     await pool.query("delete from public.temas where id = $1", [t])
     expect((await pool.query("select 1 from public.tema_calificaciones")).rows).toEqual([])
+  })
+})
+
+async function fusionar(c: pg.PoolClient, ganador: string, perdedor: string): Promise<string> {
+  await asumir(c, comoServicio)
+  const { rows } = await c.query<{ id: string }>("select public.fusionar_par_de_temas($1, $2) as id", [
+    ganador,
+    perdedor,
+  ])
+  return rows[0]?.id ?? ""
+}
+
+async function deshacer(c: pg.PoolClient, fusion: string): Promise<void> {
+  await asumir(c, comoConi)
+  await c.query("select public.deshacer_fusion($1)", [fusion])
+}
+
+describe("ratings across a merge", () => {
+  it("gives the winner the loser's rating where only the loser had one, and the view drops the loser", async () => {
+    const e = await escenaDeFusion()
+    await como(comoConi, async (c) => {
+      await calificar(c, e.perdedor, "linkedin", "alto")
+      await fusionar(c, e.ganador, e.perdedor)
+      expect(await historial(c, e.ganador, "linkedin")).toEqual(["alto:fusion"])
+      expect(await vigente(c, e.ganador, "linkedin")).toBe("alto")
+      expect(await vigente(c, e.perdedor, "linkedin")).toBeNull()
+      expect(await historial(c, e.ganador, "instagram")).toEqual([])
+    })
+  })
+
+  it("keeps the newer of the two: the loser's when it is newer, the winner's own when it is", async () => {
+    const e = await escenaDeFusion()
+    await como(comoConi, async (c) => {
+      await calificar(c, e.ganador, "linkedin", "bajo")
+      await calificar(c, e.perdedor, "linkedin", "alto")
+      await calificar(c, e.perdedor, "instagram", "medio")
+      await calificar(c, e.ganador, "instagram", "alto")
+      await fusionar(c, e.ganador, e.perdedor)
+      expect(await historial(c, e.ganador, "linkedin")).toEqual(["bajo:temas", "alto:fusion"])
+      expect(await historial(c, e.ganador, "instagram")).toEqual(["alto:temas"])
+    })
+  })
+
+  it("does not bring back a rating the winner removed after the loser's", async () => {
+    const e = await escenaDeFusion()
+    await como(comoConi, async (c) => {
+      await calificar(c, e.perdedor, "linkedin", "alto")
+      await calificar(c, e.ganador, "linkedin", "medio")
+      await asumir(c, comoConi)
+      await calificar(c, e.ganador, "linkedin", "sin")
+      await fusionar(c, e.ganador, e.perdedor)
+      expect(await vigente(c, e.ganador, "linkedin")).toBeNull()
+    })
+  })
+
+  it("undoing the merge puts both topics back as they were, adding rows instead of deleting", async () => {
+    const e = await escenaDeFusion()
+    await como(comoConi, async (c) => {
+      await calificar(c, e.ganador, "linkedin", "bajo")
+      await calificar(c, e.perdedor, "linkedin", "alto")
+      await calificar(c, e.perdedor, "instagram", "medio")
+      const fusion = await fusionar(c, e.ganador, e.perdedor)
+      await deshacer(c, fusion)
+      expect(await historial(c, e.ganador, "linkedin")).toEqual(["bajo:temas", "alto:fusion", "bajo:deshacer_fusion"])
+      expect(await historial(c, e.ganador, "instagram")).toEqual(["medio:fusion", "sin:deshacer_fusion"])
+      expect(await vigente(c, e.ganador, "linkedin")).toBe("bajo")
+      expect(await vigente(c, e.ganador, "instagram")).toBeNull()
+      expect(await vigente(c, e.perdedor, "linkedin")).toBe("alto")
+      expect(await vigente(c, e.perdedor, "instagram")).toBe("medio")
+      const { rows } = await c.query(
+        "select distinct fusion_id from public.tema_calificaciones where fusion_id is not null",
+      )
+      expect(rows).toEqual([{ fusion_id: fusion }])
+    })
+  })
+
+  it("undoing keeps a rating Coni gave the winner after the merge", async () => {
+    const e = await escenaDeFusion()
+    await como(comoConi, async (c) => {
+      await calificar(c, e.perdedor, "linkedin", "alto")
+      const fusion = await fusionar(c, e.ganador, e.perdedor)
+      await asumir(c, comoConi)
+      await calificar(c, e.ganador, "linkedin", "medio")
+      await deshacer(c, fusion)
+      expect(await vigente(c, e.ganador, "linkedin")).toBe("medio")
+      expect(await historial(c, e.ganador, "linkedin")).toEqual(["alto:fusion", "medio:temas"])
+    })
+  })
+
+  it("follows the merges Coni decides and the pairs she joins by hand", async () => {
+    const e = await escenaDeFusion()
+    const id = await propuesta(e.ganador, e.perdedor)
+    await como(comoConi, async (c) => {
+      await calificar(c, e.perdedor, "instagram", "bajo")
+      await c.query("select public.decidir_fusion($1, 'mismo')", [id])
+      expect(await vigente(c, e.ganador, "instagram")).toBe("bajo")
+    })
+
+    await limpiarFusiones()
+    const otra = await escenaDeFusion()
+    await pool.query("insert into public.temas_fusion_rechazada (tema_a, tema_b) values ($1, $2)", [
+      ...[otra.ganador, otra.perdedor].sort(),
+    ])
+    await como(comoConi, async (c) => {
+      await calificar(c, otra.ganador, "linkedin", "alto")
+      await calificar(c, otra.perdedor, "linkedin", "alto")
+      await asumir(c, comoConi)
+      const { rows } = await c.query<{ id: string }>("select public.unir_temas_a_mano($1, $2) as id", [
+        otra.ganador,
+        otra.perdedor,
+      ])
+      await asumir(c, comoPostgres)
+      const { rows: fila } = await c.query<{ ganador_id: string }>(
+        "select ganador_id from public.fusiones where id = $1",
+        [rows[0]?.id],
+      )
+      expect(await vigente(c, fila[0]?.ganador_id ?? "", "linkedin")).toBe("alto")
+    })
   })
 })
