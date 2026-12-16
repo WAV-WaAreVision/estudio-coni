@@ -39,7 +39,7 @@ export const TEXTOS_DE_REVISION = {
   etiquetas: "Etiquetas",
   listo: "Listo por esta semana. El próximo lote llega el lunes.",
   vacio: "No hay etiquetas dudosas esta semana.",
-  error: "No pude cargar las etiquetas. Vuelve a intentarlo en un rato.",
+  error: "No pude cargar lo que hay para revisar. Vuelve a intentarlo en un rato.",
   verAfirmacion: "Ver la afirmación",
   yaNoEsta: "Ya no está",
   yaNoEstaPendiente: "Ya no está pendiente",

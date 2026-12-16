@@ -110,10 +110,10 @@ describe("the review page", () => {
     expect(arbol.filter((e) => e.type === TarjetaDeEtiquetaDudosa)).toEqual([])
   })
 
-  it("says it could not load the tags", async () => {
+  it("says it could not load what there is to review", async () => {
     datos.leerRevisionDeEtiquetas.mockResolvedValueOnce({ estado: "error" })
     expect(textos(elementos(await RevisarEtiquetas()))).toContain(
-      "No pude cargar las etiquetas. Vuelve a intentarlo en un rato.",
+      "No pude cargar lo que hay para revisar. Vuelve a intentarlo en un rato.",
     )
   })
 
