@@ -80,6 +80,13 @@ describe("momentosDelRespaldo", () => {
     ])
   })
 
+  it("leaves out a claim whose material is marked for deletion", async () => {
+    const audio = await sembrar("audio")
+    const id = await afirmacion(audio, { segundo: 30, pista: "voz" })
+    await pool.query("update public.materiales set borrar_desde = now() where id = $1", [audio])
+    expect(await momentosDelRespaldo(coni, [{ id, autor: "Jane P. Kim" }])).toEqual([])
+  })
+
   it("reads nothing for a backing without claims", async () => {
     expect(await momentosDelRespaldo(coni, [])).toEqual([])
   })

@@ -16,7 +16,7 @@ export async function momentosDelRespaldo(
   if (afirmaciones.length === 0) return []
   const { data, error } = await db
     .from("afirmaciones")
-    .select("id, ubicacion, materiales ( id, tipo, origen_url, archivo_clave )")
+    .select("id, ubicacion, materiales ( id, tipo, origen_url, archivo_clave, borrar_desde )")
     .in(
       "id",
       afirmaciones.map((afirmacion) => afirmacion.id),

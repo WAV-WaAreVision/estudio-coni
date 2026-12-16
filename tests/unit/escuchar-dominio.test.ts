@@ -10,11 +10,35 @@ import {
 } from "@/lib/dominio/escuchar"
 
 const VIDEO = "https://youtu.be/z2TSHNK8fY8"
-const youtube = { id: "m1", tipo: "link", origen_url: VIDEO, archivo_clave: null }
-const audio = { id: "m2", tipo: "audio", origen_url: null, archivo_clave: "materiales/m2/original.mp3" }
-const video = { id: "m3", tipo: "video", origen_url: null, archivo_clave: "materiales/m3/original.mp4" }
-const pdf = { id: "m4", tipo: "documento", origen_url: null, archivo_clave: "materiales/m4/original.pdf" }
-const pagina = { id: "m5", tipo: "link", origen_url: "https://example.com/nota", archivo_clave: null }
+const youtube = { id: "m1", tipo: "link", origen_url: VIDEO, archivo_clave: null, borrar_desde: null }
+const audio = {
+  id: "m2",
+  tipo: "audio",
+  origen_url: null,
+  archivo_clave: "materiales/m2/original.mp3",
+  borrar_desde: null,
+}
+const video = {
+  id: "m3",
+  tipo: "video",
+  origen_url: null,
+  archivo_clave: "materiales/m3/original.mp4",
+  borrar_desde: null,
+}
+const pdf = {
+  id: "m4",
+  tipo: "documento",
+  origen_url: null,
+  archivo_clave: "materiales/m4/original.pdf",
+  borrar_desde: null,
+}
+const pagina = {
+  id: "m5",
+  tipo: "link",
+  origen_url: "https://example.com/nota",
+  archivo_clave: null,
+  borrar_desde: null,
+}
 
 describe("origenDe", () => {
   it("opens a YouTube video at its second, and plays an uploaded audio or video in the app", () => {
@@ -27,6 +51,18 @@ describe("origenDe", () => {
     expect(origenDe(pdf)).toBeNull()
     expect(origenDe(pagina)).toBeNull()
     expect(origenDe({ ...audio, archivo_clave: null })).toBeNull()
+  })
+
+  it("has nothing to play for a material marked for deletion", () => {
+    const marcado = "2026-12-01T00:00:00Z"
+    expect(origenDe({ ...youtube, borrar_desde: marcado })).toBeNull()
+    expect(origenDe({ ...audio, borrar_desde: marcado })).toBeNull()
+    expect(
+      momentosDe(
+        [{ id: "a1", autor: "X" }],
+        [{ id: "a1", ubicacion: { segundo: 5 }, material: { ...audio, borrar_desde: marcado } }],
+      ),
+    ).toEqual([])
   })
 })
 

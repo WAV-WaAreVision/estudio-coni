@@ -26,6 +26,8 @@ export interface MaterialParaEscuchar {
   tipo: string
   origen_url: string | null
   archivo_clave: string | null
+  /** Set once the material is marked for deletion: it must no longer play. */
+  borrar_desde: string | null
 }
 
 export interface FilaDeMomento {
@@ -39,6 +41,7 @@ const ConSegundo = z.object({ segundo: z.number().nonnegative(), hasta: z.number
 
 /** A YouTube video opens at the second; an uploaded audio or video plays in the app; anything else has nothing to hear. */
 export function origenDe(material: MaterialParaEscuchar): OrigenDelMomento | null {
+  if (material.borrar_desde !== null) return null
   if (material.origen_url !== null && idDeVideo(material.origen_url) !== null) {
     return { tipo: "youtube", enlace: material.origen_url }
   }
