@@ -351,6 +351,21 @@ describe("the batch's voices (change 5d-3)", () => {
     })
   })
 
+  it("drops a voice whose material is deleted after the batch was built", async () => {
+    await como(comoPostgres, async (c) => {
+      await aislar(c)
+      const b = await base(c)
+      const unaVoz = await voz(c, b, { afirmaciones: 4 })
+      await asumir(c, comoConi)
+      await lote(c)
+      expect(await voces(c)).toEqual([{ posicion: 1, voz_id: unaVoz, hecha: false }])
+      await asumir(c, comoPostgres)
+      await c.query("update public.materiales set borrar_desde = now() where id = $1", [b.material])
+      await asumir(c, comoConi)
+      expect(await voces(c)).toEqual([])
+    })
+  })
+
   it("counts a voice confirmed elsewhere as done, and drops a voice deleted since", async () => {
     await como(comoPostgres, async (c) => {
       await aislar(c)
