@@ -71,6 +71,20 @@ test("Coni rates three topics in LinkedIn, removes one with undo, filters by int
   await expect(tarjeta(page, TEMA_PRINCIPAL)).toBeVisible()
   expect(await revisarConAxe(page, "temas filtrados por interés")).toEqual([])
 
+  // Under «Alto», removing the rating takes the card out of the list; the toast and its «Deshacer» stay.
+  await calificar(page, TEMA_PRINCIPAL, "Alto", escena.carga, null)
+  await expect(tarjeta(page, TEMA_PRINCIPAL)).toHaveCount(0)
+  await expect(page.getByRole("status").filter({ hasText: "Quitaste tu calificación." })).toBeVisible()
+  const deshacer = page.getByRole("button", { name: "Deshacer" })
+  await expect(deshacer).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect.poll(() => nivel(escena.carga, "linkedin")).toBe("alto")
+  await expect(tarjeta(page, TEMA_PRINCIPAL)).toBeVisible()
+  await expect(control(page, TEMA_PRINCIPAL).getByRole("button", { name: "Alto" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+
   await page.goto(`/biblioteca/temas/${escena.carga}`)
   const seccion = page.getByRole("region", { name: "Tu interés" })
   const hoy = diaLocal(Date.now(), ZONA_DE_LA_BIBLIOTECA).split("-")
