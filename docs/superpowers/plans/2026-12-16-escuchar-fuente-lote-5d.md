@@ -1926,11 +1926,12 @@ git commit -m "Name the event on the idea card as the backing does (5d-2)" -m "C
 
 - [ ] Push, open the PR (`5d-2: the «Fuente:» line names the event`, refs #20, body ending in
   `🤖 Generated with [Claude Code](https://claude.com/claude-code)`), wait for CI green and the review.
-- [ ] `supabase db push` (the `respaldo_de_idea` migration), then merge. No Trigger deploy: the tasks call
-  `cargarRespaldoDeIdea`, whose code only gains optional fields; check that the deployed Trigger version still parses
-  an `evento` it does not know (zod `object` strips unknown keys, so the old task freezes the backing without the event
-  until the next Trigger deploy). If Federico wants the event frozen in new pieces right away, deploy Trigger with his
-  OK.
+- [ ] `supabase db push` (the `respaldo_de_idea` migration), then merge.
+- [ ] Deploy Trigger to production **with Federico's explicit OK**, from a clean checkout of `origin/main`:
+  `TRIGGER_PROJECT_REF=proj_spcwrflbtedwehbvsmhv pnpm dlx trigger.dev@4.6.4 deploy --env prod --skip-update-check`
+  (after `pnpm install`). Required, not optional: production and the carousel run in Trigger and freeze the backing
+  through `cargarRespaldoDeIdea`; the deployed version's zod `object` strips the unknown `evento`, so without this deploy
+  new pieces would freeze no event while the idea card shows it. Record the new version in TRASPASO's Tareas row.
 - [ ] **STOP and ask Federico for an explicit OK before the production write.** Then run, in one transaction, on the
   production database (Supabase MCP `execute_sql` or the SQL editor):
 

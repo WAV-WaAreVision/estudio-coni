@@ -179,7 +179,8 @@ TRASPASO, section 5b-2, «Fuera de 5b-2», lists exactly these three pieces.
 ## Rollout
 
 - 5d-1: merge (no migration, no Trigger).
-- 5d-2: `db push` (the `respaldo_de_idea` migration), merge, then the `fuentes` insert and the 6 `fuente_id` updates
-  with Federico's OK. No Trigger.
+- 5d-2: `db push` (the `respaldo_de_idea` migration), merge, Trigger deploy with Federico's OK (production and the
+  carousel freeze the backing in Trigger, whose deployed zod strips the unknown `evento`), then the `fuentes` insert
+  and the 6 `fuente_id` updates with Federico's OK.
 - 5d-3: `db push`, merge. No Trigger.
 - After 5d-3, #20 closes.
