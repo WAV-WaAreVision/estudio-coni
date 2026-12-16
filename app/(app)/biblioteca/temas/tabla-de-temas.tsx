@@ -76,7 +76,13 @@ export function TablaDeTemas({ temas, filtros, seleccion, calificaciones }: Prop
               <td className={`${CELDA} tabular-nums`}>{tema.ideas}</td>
               <td className={`${CELDA} tabular-nums`}>{tema.autores}</td>
               <td className={cn(SOLO_ANCHO, "px-2 py-3")}>
-                <CalificarInteres temaId={tema.id} red={filtros.red} calificacion={calificacion} />
+                <CalificarInteres
+                  key={`${tema.id}:${filtros.red}`}
+                  temaId={tema.id}
+                  red={filtros.red}
+                  calificacion={calificacion}
+                  nombreDelTema={tema.nombre}
+                />
               </td>
             </tr>
           )

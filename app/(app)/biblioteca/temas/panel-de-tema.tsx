@@ -29,7 +29,13 @@ export function PanelDeTema({
       {tema.descripcion ? <p className="text-cuerpo">{tema.descripcion}</p> : null}
       <p className="text-meta text-apagado">{cuentasDeTema(tema)}</p>
       <Insignias tema={tema} />
-      <CalificarInteres temaId={tema.id} red={filtros.red} calificacion={calificacion} conFecha />
+      <CalificarInteres
+        key={`${tema.id}:${filtros.red}`}
+        temaId={tema.id}
+        red={filtros.red}
+        calificacion={calificacion}
+        conFecha
+      />
       <Link href={hrefDeTema(tema.id)} className={clasesDeBoton({ variante: "callado" })}>
         Ver sus ideas
       </Link>

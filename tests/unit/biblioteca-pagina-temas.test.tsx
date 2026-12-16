@@ -65,6 +65,7 @@ import { ListaDeIdeas } from "@/app/(app)/biblioteca/lista-de-ideas"
 import { InteresDelTema } from "@/app/(app)/biblioteca/temas/[id]/interes-del-tema"
 import DetalleDeTema from "@/app/(app)/biblioteca/temas/[id]/page"
 import { PilaresDelTema } from "@/app/(app)/biblioteca/temas/[id]/pilares-del-tema"
+import { AvisosDeInteres } from "@/app/(app)/biblioteca/temas/avisos-de-interes"
 import { EnlaceABorradores } from "@/app/(app)/biblioteca/temas/enlace-a-borradores"
 import { EnlaceAFusiones } from "@/app/(app)/biblioteca/temas/enlace-a-fusiones"
 import { FilaDeTemas } from "@/app/(app)/biblioteca/temas/fila-de-temas"
@@ -152,6 +153,9 @@ describe("the Temas page", () => {
     })
 
     arbol = elementos(await Temas(conParams({ red: "linkedin", interes: "alto" })))
+    // One host for the list's toast: a row the filter drops keeps its «Deshacer».
+    expect(arbol[0]?.type).toBe(AvisosDeInteres)
+    expect(arbol.filter((e) => e.type === AvisosDeInteres)).toHaveLength(1)
     expect(arbol.find((e) => e.type === TarjetaDeTema)?.props).toMatchObject({
       tema: { id: CARGA },
       red: "linkedin",

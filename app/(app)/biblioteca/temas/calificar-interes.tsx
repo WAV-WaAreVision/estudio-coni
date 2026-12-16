@@ -23,6 +23,7 @@ import {
 import type { Red } from "@/lib/dominio/pilares"
 import { RUTA_DE_INGRESO } from "@/lib/sesion/rutas"
 import { calificarTemaAccion } from "../acciones"
+import { type AvisoDeInteres, useAvisosDeInteres } from "./avisos-de-interes"
 
 interface Propiedades {
   temaId: string
@@ -30,6 +31,8 @@ interface Propiedades {
   calificacion: Calificacion | null
   /** The small line «Lo calificaste el 16-12» / «Sin calificar» (topic page and side panel). */
   conFecha?: boolean
+  /** In a table row: the topic's name joins the group's label, so each row's group is told apart. */
+  nombreDelTema?: string
 }
 
 interface Mostrado {
@@ -44,13 +47,16 @@ const desde = (calificacion: Calificacion | null): Mostrado => ({
 
 /**
  * Change 3a: «Alto», «Medio», «Bajo» for one topic in one network. Optimistic: the mark moves at once and goes back if
- * the server refuses. The marked button removes the rating, with «Deshacer» in the toast.
+ * the server refuses. The marked button removes the rating, with «Deshacer» in the toast. Inside `AvisosDeInteres` (the
+ * Temas list) the toast is the list's; elsewhere it is this control's own. Callers key it by topic and network, so a
+ * reused control never carries one topic's state to another.
  */
-export function CalificarInteres({ temaId, red, calificacion, conFecha = false }: Propiedades) {
+export function CalificarInteres({ temaId, red, calificacion, conFecha = false, nombreDelTema }: Propiedades) {
   const router = useRouter()
   const [, empezar] = useTransition()
   const [mostrado, setMostrado] = useState<Mostrado>(() => desde(calificacion))
-  const [aviso, setAviso] = useState<{ texto: string; deshacer?: NivelDeInteres } | null>(null)
+  const host = useAvisosDeInteres()
+  const [aviso, setAviso] = useState<AvisoDeInteres | null>(null)
   const [anuncio, setAnuncio] = useState("")
   // What the server last accepted: a refusal goes back here.
   const confirmado = useRef<Mostrado>(desde(calificacion))
@@ -77,7 +83,8 @@ export function CalificarInteres({ temaId, red, calificacion, conFecha = false }
     const nuevo: Mostrado =
       nivel === "sin" ? { nivel: null, creadaEn: null } : { nivel, creadaEn: new Date().toISOString() }
     setMostrado(nuevo)
-    setAviso(null)
+    if (host) host.olvidar({ temaId, red })
+    else setAviso(null)
     setAnuncio(anuncioDeInteres(red, nuevo.nivel))
     empezar(async () => {
       let resultado: Resultado
@@ -105,21 +112,31 @@ export function CalificarInteres({ temaId, red, calificacion, conFecha = false }
         router.push(RUTA_DE_INGRESO)
         return
       }
-      setAviso({ texto: resultado.error === TEMA_NO_DISPONIBLE ? TEMA_NO_DISPONIBLE : NO_PUDE_GUARDAR_LA_CALIFICACION })
+      avisar({ texto: resultado.error === TEMA_NO_DISPONIBLE ? TEMA_NO_DISPONIBLE : NO_PUDE_GUARDAR_LA_CALIFICACION })
     })
+  }
+
+  function avisar(nuevo: AvisoDeInteres) {
+    if (host) host.avisar(nuevo)
+    else setAviso(nuevo)
   }
 
   function tocar(nivel: NivelDeInteres) {
     const siguiente = siguienteNivel(mostrado.nivel, nivel)
     guardar(siguiente, (anterior) => {
-      if (siguiente === "sin" && anterior !== null) setAviso({ texto: QUITASTE_TU_CALIFICACION, deshacer: anterior })
+      if (siguiente === "sin" && anterior !== null) {
+        avisar({ texto: QUITASTE_TU_CALIFICACION, deshacer: { temaId, red, nivel: anterior } })
+      }
     })
   }
 
   const deshacer = aviso?.deshacer
   return (
     <div className="grid gap-1.5">
-      <fieldset aria-label={etiquetaDeInteres(red)} className="m-0 grid min-w-0 grid-cols-3 gap-2 border-0 p-0">
+      <fieldset
+        aria-label={nombreDelTema ? `${etiquetaDeInteres(red)}: ${nombreDelTema}` : etiquetaDeInteres(red)}
+        className="m-0 grid min-w-0 grid-cols-3 gap-2 border-0 p-0"
+      >
         {NIVELES_DE_INTERES.map((nivel) => (
           <Chip
             key={nivel}
@@ -143,7 +160,7 @@ export function CalificarInteres({ temaId, red, calificacion, conFecha = false }
           mensaje={aviso.texto}
           alCerrar={cerrarAviso}
           enfocarDeshacer={deshacer !== undefined}
-          alDeshacer={deshacer ? () => guardar(deshacer) : undefined}
+          alDeshacer={deshacer ? () => guardar(deshacer.nivel) : undefined}
         />
       ) : null}
     </div>

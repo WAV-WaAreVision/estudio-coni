@@ -24,7 +24,7 @@ export function TarjetaDeTema({
         <span className="text-meta text-apagado">{cuentasDeTema(tema)}</span>
       </Link>
       <Insignias tema={tema} />
-      <CalificarInteres temaId={tema.id} red={red} calificacion={calificacion} />
+      <CalificarInteres key={`${tema.id}:${red}`} temaId={tema.id} red={red} calificacion={calificacion} />
     </li>
   )
 }

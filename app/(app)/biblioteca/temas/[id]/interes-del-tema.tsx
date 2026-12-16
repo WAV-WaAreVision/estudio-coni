@@ -11,7 +11,13 @@ export function InteresDelTema({ temaId, interes }: { temaId: string; interes: I
         {REDES_DEL_INTERES.map((red) => (
           <div key={red} className="grid gap-2">
             <p className="text-cuerpo font-medium">{NOMBRE_DE_RED[red]}</p>
-            <CalificarInteres temaId={temaId} red={red} calificacion={interes[red] ?? null} conFecha />
+            <CalificarInteres
+              key={`${temaId}:${red}`}
+              temaId={temaId}
+              red={red}
+              calificacion={interes[red] ?? null}
+              conFecha
+            />
           </div>
         ))}
       </div>

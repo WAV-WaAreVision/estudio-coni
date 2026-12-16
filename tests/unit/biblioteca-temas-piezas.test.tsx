@@ -1,12 +1,17 @@
-import { render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
-vi.mock("@/app/(app)/biblioteca/acciones", () => ({ calificarTemaAccion: vi.fn() }))
+const { calificar } = vi.hoisted(() => ({
+  calificar: vi.fn(async (_: unknown): Promise<Resultado> => ({ ok: true })),
+}))
+vi.mock("@/app/(app)/biblioteca/acciones", () => ({ calificarTemaAccion: calificar }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }))
 
+import { AvisosDeInteres } from "@/app/(app)/biblioteca/temas/avisos-de-interes"
 import { PanelDeTema } from "@/app/(app)/biblioteca/temas/panel-de-tema"
 import { TablaDeTemas } from "@/app/(app)/biblioteca/temas/tabla-de-temas"
 import { TarjetaDeTema } from "@/app/(app)/biblioteca/temas/tarjeta-de-tema"
+import type { Resultado } from "@/lib/acciones/resultado"
 import type { TemaResumido } from "@/lib/dominio/biblioteca/temas"
 import type { Calificacion } from "@/lib/dominio/interes"
 
@@ -67,6 +72,34 @@ describe("TarjetaDeTema", () => {
     expect(within(grupo).getByRole("button", { name: "Alto" })).toHaveAttribute("aria-pressed", "true")
     expect(within(tarjeta).getAllByRole("link")).toHaveLength(1)
   })
+
+  it("starts over when the network changes, so a late refusal never lands on the other network", async () => {
+    let responder: (r: Resultado) => void = () => undefined
+    calificar.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          responder = r
+        }),
+    )
+    const tarjeta = (red: "linkedin" | "instagram", calificacion: Calificacion) => (
+      <AvisosDeInteres>
+        <ul>
+          <TarjetaDeTema tema={carga} red={red} calificacion={calificacion} />
+        </ul>
+      </AvisosDeInteres>
+    )
+    const { rerender } = render(tarjeta("linkedin", ALTO))
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByRole("group", { name: "Interés en LinkedIn" })).getByRole("button", { name: "Bajo" }),
+      )
+    })
+    rerender(tarjeta("instagram", { nivel: "medio", creadaEn: "2026-12-16T15:00:00Z" }))
+    await act(async () => responder({ ok: false, error: "No pude." }))
+    const grupo = screen.getByRole("group", { name: "Interés en Instagram" })
+    expect(within(grupo).getByRole("button", { name: "Medio" })).toHaveAttribute("aria-pressed", "true")
+    expect(within(grupo).getByRole("button", { name: "Alto" })).toHaveAttribute("aria-pressed", "false")
+  })
 })
 
 describe("TablaDeTemas", () => {
@@ -107,7 +140,9 @@ describe("TablaDeTemas", () => {
     const sinNivel = within(tabla).getByRole("row", { name: /Pausas activas/ })
     expect(within(conNivel).getByText("Interés: Alto")).toHaveClass("xl:hidden")
     expect(sinNivel).not.toHaveTextContent("Interés:")
-    const grupo = within(conNivel).getByRole("group", { name: "Interés en LinkedIn" })
+    // Each row's group says its topic: a list of identical «Interés en LinkedIn» groups would not tell them apart.
+    const grupo = within(conNivel).getByRole("group", { name: "Interés en LinkedIn: Carga mental" })
+    expect(within(sinNivel).getByRole("group", { name: "Interés en LinkedIn: Pausas activas" })).toBeInTheDocument()
     expect(grupo.closest("td")).toHaveClass("hidden", "xl:table-cell")
     expect(within(grupo).getByRole("button", { name: "Alto" })).toHaveAttribute("aria-pressed", "true")
   })
