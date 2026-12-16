@@ -26,7 +26,7 @@ const pilar = (temaId: string, slug: string, nombre: string, red: Pilar["red"], 
 const tema = (nombre: string, pilares: Pilar[], extra: Partial<TemaParaSugerir> = {}): TemaParaSugerir => ({
   nombre,
   pilares,
-  interes: null,
+  interes: { instagram: null, linkedin: null },
   territorioNuevo: null,
   ...extra,
 })
@@ -48,6 +48,11 @@ const TEMAS = new Map<string, TemaParaSugerir>([
   ],
   [AUTO, tema("Autocuidado", [pilar(AUTO, "inteligencia-emocional", "Inteligencia emocional", "instagram", "alta")])],
 ])
+const conInteres = (id: string, interes: Partial<TemaParaSugerir["interes"]>) => {
+  const base = TEMAS.get(id)
+  if (!base) throw new Error(`falta ${id}`)
+  return { ...base, interes: { ...base.interes, ...interes } }
+}
 const par = (a: string, b: string, autoresComunes: number, puente = 0): ParPosible => ({ a, b, puente, autoresComunes })
 const PARES: ParPosible[] = [
   par(IMP, TDAH, 2),
@@ -132,14 +137,53 @@ describe("sugerir", () => {
     expect(claves(lista)[0]).toBe(clave(IMP, AUTO))
   })
 
-  it("uses interest when change 3 provides it", () => {
+  it("uses interest in the pair's own network", () => {
     const temas = new Map(TEMAS)
-    const auto = TEMAS.get(AUTO)
-    const lid = TEMAS.get(LID)
-    if (!auto || !lid) throw new Error("faltan temas")
-    temas.set(AUTO, { ...auto, interes: 1 })
-    temas.set(LID, { ...lid, interes: -1 })
-    expect(claves(proponer({ temas }).slice(0, 2))).toEqual([clave(IMP, AUTO), clave(TDAH, AUTO)])
+    temas.set(AUTO, conInteres(AUTO, { instagram: 1, linkedin: -1 }))
+    temas.set(LID, conInteres(LID, { linkedin: -1 }))
+    const lista = proponer({ temas })
+    expect(claves(lista.slice(0, 2))).toEqual([clave(IMP, AUTO), clave(TDAH, AUTO)])
+    expect(lista[0]?.puntaje).toBeCloseTo(0.6 / 0.7)
+  })
+
+  it("ignores a rating in the other network: LinkedIn's «alto» does not lift an Instagram pair", () => {
+    const temas = new Map(TEMAS)
+    temas.set(AUTO, conInteres(AUTO, { instagram: -1, linkedin: 1 }))
+    const lista = proponer({ temas })
+    expect(claves(lista.slice(0, 3))).toEqual([clave(IMP, LID), clave(TDAH, LID), clave(IMP, AUTO)])
+    expect(lista[2]?.puntaje).toBeCloseTo(0.3 / 0.7)
+  })
+
+  it("takes the higher network's interest when the pair's network is a tie", () => {
+    const temas = new Map(TEMAS)
+    temas.set(LID, conInteres(LID, { linkedin: 1, instagram: -1 }))
+    const tdahLid = proponer({ temas }).find((s) => clave(s.temas[0], s.temas[1]) === clave(TDAH, LID))
+    // interest 1 (LinkedIn beats Instagram's -1), habit 1, authors 2 of 3: (0.3 + 0.25 + 0.1) / 0.7
+    expect(tdahLid?.puntaje).toBeCloseTo(0.65 / 0.7)
+  })
+
+  it("weighs interest 30, closeness 30, habit 25 and shared people 15", () => {
+    const temas = new Map(TEMAS)
+    temas.set(IMP, conInteres(IMP, { linkedin: 0 }))
+    temas.set(LID, conInteres(LID, { linkedin: 1 }))
+    const pares = PARES.map((p) => (p.a === IMP && p.b === LID ? { ...p, puente: 0.5 } : p))
+    const lista = proponer({ perfil: { ...diez(), prefiereCercanos: true }, pares, temas })
+    expect(claves(lista)[0]).toBe(clave(IMP, LID))
+    expect(lista[0]?.puntaje).toBeCloseTo(0.775)
+  })
+
+  it("spreads the interest's weight over the other parts when no topic of the pair is rated", () => {
+    const impAuto = proponer().find((s) => clave(s.temas[0], s.temas[1]) === clave(IMP, AUTO))
+    expect(impAuto?.puntaje).toBeCloseTo(0.75)
+  })
+
+  it("adds «los dos te interesan mucho» when both topics are «alto» in the pair's network", () => {
+    const temas = new Map(TEMAS)
+    temas.set(IMP, conInteres(IMP, { linkedin: 1 }))
+    temas.set(LID, conInteres(LID, { linkedin: 1 }))
+    expect(proponer({ temas })[0]?.razon).toBe(
+      "Combinas seguido Síndrome del impostor con TDAH en adultas. ¿Probaste Síndrome del impostor con Liderazgo femenino? Comparten 3 personas citadas, en LinkedIn calzan bien y los dos te interesan mucho.",
+    )
   })
 
   it("explores a «territorio nuevo» topic when change 3 marks one", () => {

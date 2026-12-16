@@ -5,7 +5,9 @@ import { leerFaltasDeAngulo } from "@/lib/datos/angulos"
 import { leerUltimaRed, listarPilaresDeTemas, listarTemas } from "@/lib/datos/biblioteca"
 import { contarBorradores } from "@/lib/datos/borradores"
 import { contarPropuestasDeFusion } from "@/lib/datos/fusiones"
+import { leerInteres } from "@/lib/datos/interes"
 import { faltasPorPilar } from "@/lib/dominio/angulos"
+import { ID_DEL_TITULO_DE_LA_LISTA } from "@/lib/dominio/biblioteca/borrado"
 import { leerAviso } from "@/lib/dominio/biblioteca/borradores"
 import {
   alternarCombinar,
@@ -17,11 +19,13 @@ import {
 } from "@/lib/dominio/biblioteca/fila-de-temas"
 import { leerSeleccion } from "@/lib/dominio/biblioteca/filtros"
 import { AVISO_TRAS_OCULTAR_LA_ULTIMA, leerIdeaOculta } from "@/lib/dominio/biblioteca/filtros-de-temas"
+import { contarInteres, nivelesEnRed } from "@/lib/dominio/interes"
 import { exigirConi } from "@/lib/sesion/coni"
 import { AvisoDeIdeas } from "../aviso-de-ideas"
 import { FocoDelPanel } from "../foco-del-panel"
 import { NavDeBiblioteca } from "../nav-de-biblioteca"
 import { TrasElAviso } from "../tras-el-aviso"
+import { AvisosDeInteres } from "./avisos-de-interes"
 import { EnlaceABorradores } from "./enlace-a-borradores"
 import { EnlaceAFusiones } from "./enlace-a-fusiones"
 import { FilaDeTemas } from "./fila-de-temas"
@@ -48,9 +52,21 @@ export default async function Temas({
   const filtros = leerFiltrosDeTemas(params, { pilares, ultimaRed })
   const seleccion = leerSeleccion(params, "t")
   // The network and the pillar narrow what is read; the switches split it, so their counts are the pillar's.
-  const temas = await listarTemas(db, { red: filtros.red, pilar: filtros.pilar })
-  const visibles = filtrarTemas(temas, filtros)
+  const [temas, interes] = await Promise.all([
+    listarTemas(db, { red: filtros.red, pilar: filtros.pilar }),
+    leerInteres(db, { red: filtros.red }),
+  ])
+  const niveles = nivelesEnRed(interes, filtros.red)
+  const visibles = filtrarTemas(temas, filtros, niveles)
   const conteos = contarFiltros(temas)
+  const conteosDeInteres = contarInteres(temas, niveles)
+  const calificacionDe = (temaId: string) => interes.get(temaId)?.[filtros.red] ?? null
+  const calificaciones = new Map(
+    visibles.flatMap((tema) => {
+      const calificacion = calificacionDe(tema.id)
+      return calificacion ? [[tema.id, calificacion] as const] : []
+    }),
+  )
   const elegido = seleccion ? (temas.find((tema) => tema.id === seleccion) ?? null) : null
   const ocultaLaUltima = leerIdeaOculta(params) !== null
   // A draft's form (15c) came back with its note; hiding a topic's last idea says its own instead.
@@ -58,77 +74,87 @@ export default async function Temas({
   // Change 21a: `?combinar=1` swaps the cards and the table for boxes to mark two or three topics for the Taller.
   const combinando = filtros.combinar === true
 
+  // Change 3a: the list's one toast about her interest. It outlives the row an «Interés» filter drops after she rates.
   return (
-    <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_20rem] md:items-start md:gap-8">
-      <FocoDelPanel seleccion={seleccion} />
-      <RecordarRed red={filtros.red} recordada={ultimaRed} />
-      <div className="grid min-w-0 gap-5">
-        <h1 className="text-pantalla">Biblioteca</h1>
-        <AvisoDeIdeas texto={ocultaLaUltima ? AVISO_TRAS_OCULTAR_LA_ULTIMA : aviso} />
-        {ocultaLaUltima ? <TrasElAviso parametro="oculta" /> : null}
-        {/* Any `?aviso=` leaves the address, also one hiding's note took the place of, or one it does not know. */}
-        {params.aviso === undefined ? null : <TrasElAviso parametro="aviso" />}
-        <NavDeBiblioteca actual="temas" />
-        <div className="grid min-w-0 gap-3">
-          <Link
-            href={hrefDeTemas(alternarCombinar(filtros))}
-            className={clasesDeBoton({ variante: "secundario", tamano: "chico", className: "w-fit" })}
-          >
-            {combinando ? "Salir de combinar" : "Combinar"}
-          </Link>
-          <FilaDeTemas
-            filtros={filtros}
-            pilares={pilares}
-            sinTratar={conteos.sinTratar}
-            faltas={faltasPorPilar(faltas)}
-          />
-          <EnlaceABorradores cantidad={borradores} />
-          <EnlaceAFusiones cantidad={fusiones} />
-          <MasFiltrosDeTemas filtros={filtros} conteos={conteos} />
+    <AvisosDeInteres>
+      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_20rem] md:items-start md:gap-8">
+        <FocoDelPanel seleccion={seleccion} />
+        <RecordarRed red={filtros.red} recordada={ultimaRed} />
+        <div className="grid min-w-0 gap-5">
+          <h1 id={ID_DEL_TITULO_DE_LA_LISTA} tabIndex={-1} className="text-pantalla outline-none">
+            Biblioteca
+          </h1>
+          <AvisoDeIdeas texto={ocultaLaUltima ? AVISO_TRAS_OCULTAR_LA_ULTIMA : aviso} />
+          {ocultaLaUltima ? <TrasElAviso parametro="oculta" /> : null}
+          {/* Any `?aviso=` leaves the address, also one hiding's note took the place of, or one it does not know. */}
+          {params.aviso === undefined ? null : <TrasElAviso parametro="aviso" />}
+          <NavDeBiblioteca actual="temas" />
+          <div className="grid min-w-0 gap-3">
+            <Link
+              href={hrefDeTemas(alternarCombinar(filtros))}
+              className={clasesDeBoton({ variante: "secundario", tamano: "chico", className: "w-fit" })}
+            >
+              {combinando ? "Salir de combinar" : "Combinar"}
+            </Link>
+            <FilaDeTemas
+              filtros={filtros}
+              pilares={pilares}
+              sinTratar={conteos.sinTratar}
+              faltas={faltasPorPilar(faltas)}
+            />
+            <EnlaceABorradores cantidad={borradores} />
+            <EnlaceAFusiones cantidad={fusiones} />
+            <MasFiltrosDeTemas filtros={filtros} conteos={conteos} conteosDeInteres={conteosDeInteres} />
+          </div>
+          {visibles.length === 0 ? (
+            <p className="text-cuerpo text-apagado">
+              {hayFiltrosDeTemas(filtros)
+                ? "Ningún tema coincide con esos filtros."
+                : "Los temas aparecen solos cuando varias ideas sacadas hablan de lo mismo. Sube más material de distintos autores."}
+            </p>
+          ) : combinando ? (
+            <ModoCombinar temas={visibles.map((tema) => ({ id: tema.id, nombre: tema.nombre }))} />
+          ) : (
+            <>
+              <ul aria-label="Temas" className="grid gap-3 md:hidden">
+                {visibles.map((tema) => (
+                  <TarjetaDeTema key={tema.id} tema={tema} red={filtros.red} calificacion={calificacionDe(tema.id)} />
+                ))}
+              </ul>
+              <div className="hidden md:block">
+                <TablaDeTemas
+                  temas={visibles}
+                  filtros={filtros}
+                  seleccion={seleccion}
+                  calificaciones={calificaciones}
+                />
+              </div>
+            </>
+          )}
         </div>
-        {visibles.length === 0 ? (
-          <p className="text-cuerpo text-apagado">
-            {hayFiltrosDeTemas(filtros)
-              ? "Ningún tema coincide con esos filtros."
-              : "Los temas aparecen solos cuando varias ideas sacadas hablan de lo mismo. Sube más material de distintos autores."}
-          </p>
-        ) : combinando ? (
-          <ModoCombinar temas={visibles.map((tema) => ({ id: tema.id, nombre: tema.nombre }))} />
-        ) : (
-          <>
-            <ul aria-label="Temas" className="grid gap-3 md:hidden">
-              {visibles.map((tema) => (
-                <TarjetaDeTema key={tema.id} tema={tema} />
-              ))}
-            </ul>
-            <div className="hidden md:block">
-              <TablaDeTemas temas={visibles} filtros={filtros} seleccion={seleccion} />
-            </div>
-          </>
-        )}
+        <aside
+          aria-label="Tema elegido"
+          className="hidden md:sticky md:top-24 md:block md:max-h-[calc(100dvh-7rem)] md:overflow-y-auto"
+        >
+          {combinando ? (
+            <Panel>
+              <p className="text-cuerpo text-apagado">
+                En el Taller verás gratis qué comparten los temas que marques. Solo pagas si pides opciones.
+              </p>
+            </Panel>
+          ) : elegido ? (
+            <PanelDeTema tema={elegido} filtros={filtros} calificacion={calificacionDe(elegido.id)} />
+          ) : (
+            <Panel>
+              <p className="text-cuerpo text-apagado">
+                {seleccion
+                  ? "No encontré ese tema. Elige otro de la tabla."
+                  : "Elige un tema de la tabla para ver aquí cuántas ideas sacadas tiene y de quiénes."}
+              </p>
+            </Panel>
+          )}
+        </aside>
       </div>
-      <aside
-        aria-label="Tema elegido"
-        className="hidden md:sticky md:top-24 md:block md:max-h-[calc(100dvh-7rem)] md:overflow-y-auto"
-      >
-        {combinando ? (
-          <Panel>
-            <p className="text-cuerpo text-apagado">
-              En el Taller verás gratis qué comparten los temas que marques. Solo pagas si pides opciones.
-            </p>
-          </Panel>
-        ) : elegido ? (
-          <PanelDeTema tema={elegido} filtros={filtros} />
-        ) : (
-          <Panel>
-            <p className="text-cuerpo text-apagado">
-              {seleccion
-                ? "No encontré ese tema. Elige otro de la tabla."
-                : "Elige un tema de la tabla para ver aquí cuántas ideas sacadas tiene y de quiénes."}
-            </p>
-          </Panel>
-        )}
-      </aside>
-    </div>
+    </AvisosDeInteres>
   )
 }

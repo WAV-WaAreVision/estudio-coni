@@ -6,6 +6,7 @@ import { Volver } from "@/components/ui/volver"
 import { leerInsigniasDeIdeas } from "@/lib/datos/afirmaciones"
 import { destinoDeTema, leerPilaresDeTema, leerTema, listarPilaresDeTemas } from "@/lib/datos/biblioteca"
 import { leerOrigenDeTema } from "@/lib/datos/fusiones"
+import { leerInteres } from "@/lib/datos/interes"
 import { hrefDeAutor } from "@/lib/dominio/biblioteca/autores"
 import { cuentasDeTema } from "@/lib/dominio/biblioteca/cuentas"
 import {
@@ -22,9 +23,10 @@ import { AvisoDeIdeas } from "../../aviso-de-ideas"
 import { BotonOcultar } from "../../boton-ocultar"
 import { ListaDeIdeas } from "../../lista-de-ideas"
 import { TrasElAviso } from "../../tras-el-aviso"
+import { InteresDelTema } from "./interes-del-tema"
 import { PilaresDelTema } from "./pilares-del-tema"
 
-/** One topic (ported from Ingesta's `temas/[id]/page.tsx`): its pillars per network, then its ideas by author, each with Ocultar. */
+/** One topic (ported from Ingesta's `temas/[id]/page.tsx`): her interest and its pillars per network, then its ideas by author, each with Ocultar. */
 export default async function DetalleDeTema({
   params,
   searchParams,
@@ -42,11 +44,12 @@ export default async function DetalleDeTema({
   if (destino === null && ideaOculta !== null) redirect(`${RUTA_DE_TEMAS}?oculta=${ideaOculta}`)
   if (destino === null) notFound()
   if (destino !== valido.data) redirect(hrefDeTema(destino))
-  const [leido, pilares, opciones, origen] = await Promise.all([
+  const [leido, pilares, opciones, origen, interes] = await Promise.all([
     leerTema(db, destino),
     leerPilaresDeTema(db, destino),
     listarPilaresDeTemas(db),
     leerOrigenDeTema(db, destino),
+    leerInteres(db, { tema: destino }),
   ])
   if (!leido) notFound()
   const { tema, ideas, autores } = leido
@@ -57,9 +60,9 @@ export default async function DetalleDeTema({
   )
 
   const oculta = ideaOculta !== null
-  // On a computer the pillars go to a 20rem panel beside the title and the ideas, which fill the main area in two
-  // columns. On a phone the pillars keep their place between the title and the ideas: the grid places the panel, and
-  // the two halves of the main area are `contents` there (issue 103).
+  // On a computer her interest and the pillars go to a 20rem panel beside the title and the ideas, which fill the main
+  // area in two columns. On a phone they keep their place between the title and the ideas: the grid places the panel,
+  // and the two halves of the main area are `contents` there (issue 103).
   return (
     <div className={cn("grid gap-6", PRINCIPAL_Y_PANEL, "md:grid-rows-[auto_1fr]")}>
       <div data-testid="pagina-principal" className="contents md:col-start-1 md:grid md:min-w-0 md:gap-6">
@@ -81,7 +84,8 @@ export default async function DetalleDeTema({
           ) : null}
         </header>
       </div>
-      <div data-testid="pagina-panel" className="md:col-start-2 md:row-span-2 md:row-start-1">
+      <div data-testid="pagina-panel" className="grid content-start gap-8 md:col-start-2 md:row-span-2 md:row-start-1">
+        <InteresDelTema temaId={tema.id} interes={interes.get(tema.id) ?? {}} />
         <PilaresDelTema temaId={tema.id} pilares={pilares} opciones={opciones} />
       </div>
       <div className="contents md:col-start-1 md:grid md:min-w-0 md:content-start md:gap-6">

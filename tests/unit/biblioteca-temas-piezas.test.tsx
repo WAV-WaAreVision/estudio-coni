@@ -1,9 +1,19 @@
-import { render, screen, within } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
+
+const { calificar } = vi.hoisted(() => ({
+  calificar: vi.fn(async (_: unknown): Promise<Resultado> => ({ ok: true })),
+}))
+vi.mock("@/app/(app)/biblioteca/acciones", () => ({ calificarTemaAccion: calificar }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }))
+
+import { AvisosDeInteres } from "@/app/(app)/biblioteca/temas/avisos-de-interes"
 import { PanelDeTema } from "@/app/(app)/biblioteca/temas/panel-de-tema"
 import { TablaDeTemas } from "@/app/(app)/biblioteca/temas/tabla-de-temas"
 import { TarjetaDeTema } from "@/app/(app)/biblioteca/temas/tarjeta-de-tema"
+import type { Resultado } from "@/lib/acciones/resultado"
 import type { TemaResumido } from "@/lib/dominio/biblioteca/temas"
+import type { Calificacion } from "@/lib/dominio/interes"
 
 const CARGA = "11111111-2222-4333-8444-555555555555"
 const PAUSAS = "22222222-2222-4333-8444-555555555555"
@@ -27,10 +37,12 @@ const pausas: TemaResumido = {
   tratado: false,
 }
 
-const enLista = (tema: TemaResumido) =>
+const ALTO: Calificacion = { nivel: "alto", creadaEn: "2026-12-16T15:00:00Z" }
+
+const enLista = (tema: TemaResumido, calificacion: Calificacion | null = null) =>
   render(
     <ul>
-      <TarjetaDeTema tema={tema} />
+      <TarjetaDeTema tema={tema} red="instagram" calificacion={calificacion} />
     </ul>,
   )
 
@@ -52,15 +64,52 @@ describe("TarjetaDeTema", () => {
     expect(screen.getByText("Un solo autor")).toBeInTheDocument()
     expect(screen.queryByText("Ya lo traté")).toBeNull()
   })
+
+  it("rates her interest in the chosen network below the link (change 3a)", () => {
+    enLista(carga, ALTO)
+    const tarjeta = screen.getByRole("listitem")
+    const grupo = within(tarjeta).getByRole("group", { name: "Interés en Instagram" })
+    expect(within(grupo).getByRole("button", { name: "Alto" })).toHaveAttribute("aria-pressed", "true")
+    expect(within(tarjeta).getAllByRole("link")).toHaveLength(1)
+  })
+
+  it("starts over when the network changes, so a late refusal never lands on the other network", async () => {
+    let responder: (r: Resultado) => void = () => undefined
+    calificar.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          responder = r
+        }),
+    )
+    const tarjeta = (red: "linkedin" | "instagram", calificacion: Calificacion) => (
+      <AvisosDeInteres>
+        <ul>
+          <TarjetaDeTema tema={carga} red={red} calificacion={calificacion} />
+        </ul>
+      </AvisosDeInteres>
+    )
+    const { rerender } = render(tarjeta("linkedin", ALTO))
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByRole("group", { name: "Interés en LinkedIn" })).getByRole("button", { name: "Bajo" }),
+      )
+    })
+    rerender(tarjeta("instagram", { nivel: "medio", creadaEn: "2026-12-16T15:00:00Z" }))
+    await act(async () => responder({ ok: false, error: "No pude." }))
+    const grupo = screen.getByRole("group", { name: "Interés en Instagram" })
+    expect(within(grupo).getByRole("button", { name: "Medio" })).toHaveAttribute("aria-pressed", "true")
+    expect(within(grupo).getByRole("button", { name: "Alto" })).toHaveAttribute("aria-pressed", "false")
+  })
 })
 
 describe("TablaDeTemas", () => {
-  it("has three columns, rows that open the side panel with ?t keeping the filters, and badges under the name", () => {
+  it("has its columns, rows that open the side panel with ?t keeping the filters, and badges under the name", () => {
     render(
       <TablaDeTemas
         temas={[carga, pausas]}
         filtros={{ red: "linkedin", tratados: true, pilar: PILAR }}
         seleccion={CARGA}
+        calificaciones={new Map()}
       />,
     )
     const tabla = screen.getByRole("table", { name: "Temas" })
@@ -68,18 +117,40 @@ describe("TablaDeTemas", () => {
       within(tabla)
         .getAllByRole("columnheader")
         .map((celda) => celda.textContent),
-    ).toEqual(["Tema", "Ideas sacadas", "Autores"])
+    ).toEqual(["Tema", "Ideas sacadas", "Autores", "Interés"])
     const fila = within(tabla).getByRole("link", { name: "Carga mental" })
     expect(fila).toHaveAttribute("href", `/biblioteca/temas?red=linkedin&pilar=${PILAR}&tratados=1&t=${CARGA}`)
     expect(fila).toHaveAttribute("data-abre-panel", CARGA)
     expect(fila).toHaveAttribute("aria-current", "true")
     expect(within(tabla).getByRole("row", { name: /Carga mental/ })).toHaveTextContent("Ya lo traté")
   })
+
+  it("rates from its own column only from xl, and says the level read-only below it (change 3a)", () => {
+    render(
+      <TablaDeTemas
+        temas={[carga, pausas]}
+        filtros={{ red: "linkedin" }}
+        seleccion={null}
+        calificaciones={new Map([[CARGA, ALTO]])}
+      />,
+    )
+    const tabla = screen.getByRole("table", { name: "Temas" })
+    expect(within(tabla).getByRole("columnheader", { name: "Interés" })).toHaveClass("hidden", "xl:table-cell")
+    const conNivel = within(tabla).getByRole("row", { name: /Carga mental/ })
+    const sinNivel = within(tabla).getByRole("row", { name: /Pausas activas/ })
+    expect(within(conNivel).getByText("Interés: Alto")).toHaveClass("xl:hidden")
+    expect(sinNivel).not.toHaveTextContent("Interés:")
+    // Each row's group says its topic: a list of identical «Interés en LinkedIn» groups would not tell them apart.
+    const grupo = within(conNivel).getByRole("group", { name: "Interés en LinkedIn: Carga mental" })
+    expect(within(sinNivel).getByRole("group", { name: "Interés en LinkedIn: Pausas activas" })).toBeInTheDocument()
+    expect(grupo.closest("td")).toHaveClass("hidden", "xl:table-cell")
+    expect(within(grupo).getByRole("button", { name: "Alto" })).toHaveAttribute("aria-pressed", "true")
+  })
 })
 
 describe("PanelDeTema", () => {
   it("is a region named by the topic, with its description, counts, badges and the way to its ideas", () => {
-    render(<PanelDeTema tema={carga} filtros={{ red: "linkedin", tratados: true }} />)
+    render(<PanelDeTema tema={carga} filtros={{ red: "linkedin", tratados: true }} calificacion={null} />)
     const region = screen.getByRole("region", { name: "Carga mental" })
     expect(region).toHaveTextContent("El peso de lo que nadie ve.")
     expect(region).toHaveTextContent("12 ideas sacadas · 3 autores")
@@ -93,5 +164,13 @@ describe("PanelDeTema", () => {
     expect(cerrar).toHaveAttribute("data-cierra-panel", CARGA)
     expect(screen.getByRole("heading", { level: 2 })).toHaveAttribute("id", "panel-titulo")
     expect(screen.getByRole("heading", { level: 2 })).toHaveAttribute("tabindex", "-1")
+  })
+
+  it("rates her interest in the chosen network with its date line (change 3a)", () => {
+    render(<PanelDeTema tema={carga} filtros={{ red: "instagram" }} calificacion={ALTO} />)
+    const region = screen.getByRole("region", { name: "Carga mental" })
+    const grupo = within(region).getByRole("group", { name: "Interés en Instagram" })
+    expect(within(grupo).getByRole("button", { name: "Alto" })).toHaveAttribute("aria-pressed", "true")
+    expect(region).toHaveTextContent("Lo calificaste el 16-12")
   })
 })

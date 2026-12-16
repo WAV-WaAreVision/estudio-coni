@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { leerPilares } from "@/lib/datos/pilares"
 import {
   guardarSugerencias,
@@ -77,7 +77,35 @@ describe("reads for the Taller's learning", () => {
       ["bienestar-e-impacto", "linkedin", "media"],
       ["mujeres-lideres", "linkedin", "alta"],
     ])
-    expect(temas.get(tdah)).toMatchObject({ nombre: "TDAH en adultas", interes: null, territorioNuevo: null })
+    expect(temas.get(tdah)).toMatchObject({
+      nombre: "TDAH en adultas",
+      interes: { instagram: null, linkedin: null },
+      territorioNuevo: null,
+    })
+  })
+
+  it("reads each topic's interest per network as 1, 0 or -1", async () => {
+    const { tdah, liderazgo } = await sembrarCuatroTemas()
+    await pool.query(
+      `insert into public.tema_calificaciones (tema_id, red, nivel, origen)
+       values ($1, 'linkedin', 'alto', 'temas'), ($1, 'instagram', 'bajo', 'temas'), ($2, 'instagram', 'medio', 'temas')`,
+      [liderazgo, tdah],
+    )
+    const temas = await leerTemasParaSugerir(coni, await leerPilares(coni))
+    expect(temas.get(liderazgo)?.interes).toEqual({ instagram: -1, linkedin: 1 })
+    expect(temas.get(tdah)?.interes).toEqual({ instagram: 0, linkedin: null })
+  })
+
+  it("logs a failed interest read and suggests without interest instead of failing the Taller", async () => {
+    const { tdah } = await sembrarCuatroTemas()
+    const registro = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const falla = new Error("sin conexión")
+    const temas = await leerTemasParaSugerir(coni, await leerPilares(coni), async () => {
+      throw falla
+    })
+    expect(temas.get(tdah)?.interes).toEqual({ instagram: null, linkedin: null })
+    expect(registro).toHaveBeenCalledWith("No pude leer el interés de los temas: sugiero sin él", falla)
+    registro.mockRestore()
   })
 
   it("reads every pair of topics", async () => {

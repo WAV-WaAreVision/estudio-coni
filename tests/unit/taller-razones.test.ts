@@ -54,6 +54,30 @@ describe("razonDeSugerencia", () => {
     expect(texto.startsWith("¿Probaste ")).toBe(true)
     expect(texto.endsWith("…")).toBe(true)
   })
+
+  it("says both topics interest her a lot only when told so, after the network", () => {
+    const base = {
+      habitual: null,
+      nuevo: ["A", "B"] as const,
+      autores: 0,
+      red: "linkedin" as const,
+      rindeFuerte: false,
+    }
+    expect(razonDeSugerencia({ ...base, losDosTeInteresan: true })).toBe(
+      "¿Probaste A con B? En LinkedIn calzan bien y los dos te interesan mucho.",
+    )
+    expect(razonDeSugerencia(base)).toBe("¿Probaste A con B? En LinkedIn calzan bien.")
+  })
+
+  it("joins three backings with a comma and «y» before the last, and two with «y» alone", () => {
+    const base = { habitual: null, nuevo: ["A", "B"] as const, red: "linkedin" as const, rindeFuerte: false }
+    expect(razonDeSugerencia({ ...base, autores: 2, losDosTeInteresan: true })).toBe(
+      "¿Probaste A con B? Comparten 2 personas citadas, en LinkedIn calzan bien y los dos te interesan mucho.",
+    )
+    expect(razonDeSugerencia({ ...base, autores: 2 })).toBe(
+      "¿Probaste A con B? Comparten 2 personas citadas y en LinkedIn calzan bien.",
+    )
+  })
 })
 
 describe("razonDeExploracion", () => {

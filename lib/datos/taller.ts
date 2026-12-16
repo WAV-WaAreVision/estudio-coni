@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
+import { type InteresDeTema, valorDeInteres } from "@/lib/dominio/interes"
 import type { CatalogoDePilares } from "@/lib/dominio/pilares"
 import { type ComunCrudo, type ComunPresentado, ESQUEMA_COMUN, presentarComun } from "@/lib/dominio/taller/comun"
 import { lineaDeRechazadas, type NivelDeEvidencia } from "@/lib/dominio/taller/opciones"
@@ -26,6 +27,7 @@ import {
 } from "@/lib/dominio/taller/seleccion"
 import type { ParPosible, Sugerencia, TemaParaSugerir } from "@/lib/dominio/taller/sugerencias"
 import type { Database } from "@/lib/supabase/database.types"
+import { leerInteres } from "./interes"
 import { leerPorRangos, leerTodas } from "./paginas"
 
 type Db = SupabaseClient<Database>
@@ -250,10 +252,15 @@ export async function leerIdeasDelMotor(db: Db): Promise<IdeaDelMotor[]> {
 
 /**
  * Live topics with their pillars per network (layers and retired pillars out). Two flat reads instead of an embed:
- * `tema_pilares` points to `categorias` through a composite key, and its rows can pass max_rows.
+ * `tema_pilares` points to `categorias` through a composite key, and its rows can pass max_rows. Interest (change 3a)
+ * is a third read; when it fails the Taller still suggests, without it, and the failure is logged.
  */
-export async function leerTemasParaSugerir(db: Db, catalogo: CatalogoDePilares): Promise<Map<string, TemaParaSugerir>> {
-  const [temas, filas] = await Promise.all([
+export async function leerTemasParaSugerir(
+  db: Db,
+  catalogo: CatalogoDePilares,
+  leer: (db: Db) => Promise<Map<string, InteresDeTema>> = leerInteres,
+): Promise<Map<string, TemaParaSugerir>> {
+  const [temas, filas, interes] = await Promise.all([
     leerTodas("los temas para sugerir", (despuesDe, limite) => {
       const consulta = db.from("temas").select("id, nombre").is("fusionado_en", null)
       return (despuesDe === null ? consulta : consulta.gt("id", despuesDe)).order("id").limit(limite)
@@ -267,6 +274,10 @@ export async function leerTemasParaSugerir(db: Db, catalogo: CatalogoDePilares):
         .order("pilar_id")
         .range(desde, hasta),
     ),
+    leer(db).catch((error: unknown) => {
+      console.error("No pude leer el interés de los temas: sugiero sin él", error)
+      return new Map<string, InteresDeTema>()
+    }),
   ])
   const pilares = new Map(catalogo.map((p) => [p.id, p]))
   const porTema = new Map<string, ComunCrudo["pilares"]>()
@@ -284,10 +295,19 @@ export async function leerTemasParaSugerir(db: Db, catalogo: CatalogoDePilares):
       },
     ])
   }
+  const valor = (temaId: string, red: RedDelTaller): number | null => {
+    const calificacion = interes.get(temaId)?.[red]
+    return calificacion ? valorDeInteres(calificacion.nivel) : null
+  }
   return new Map(
     temas.map((t) => [
       t.id,
-      { nombre: t.nombre, pilares: porTema.get(t.id) ?? [], interes: null, territorioNuevo: null },
+      {
+        nombre: t.nombre,
+        pilares: porTema.get(t.id) ?? [],
+        interes: { instagram: valor(t.id, "instagram"), linkedin: valor(t.id, "linkedin") },
+        territorioNuevo: null,
+      },
     ]),
   )
 }
