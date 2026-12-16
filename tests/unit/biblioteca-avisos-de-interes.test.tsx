@@ -248,11 +248,31 @@ describe("AvisosDeInteres", () => {
       />,
     )
     await tocarEn("Interés en LinkedIn", "Alto", 0)
-    const region = screen.getByText("Interés en LinkedIn: alto")
-    const antes = region.textContent
+    const antes = screen.getByText("Interés en LinkedIn: alto")
+    const region = antes.closest("[aria-live]")
+    expect(region).toHaveAttribute("aria-live", "polite")
+    expect(region).toHaveAttribute("aria-atomic", "true")
     await tocarEn("Interés en LinkedIn", "Alto", 1)
-    expect(screen.getAllByText("Interés en LinkedIn: alto")).toHaveLength(1)
-    // A live region speaks when its content changes: the same words again must still change it.
-    expect(region.textContent).not.toBe(antes)
+    const despues = screen.getByText("Interés en LinkedIn: alto")
+    // Atomic, with a new node for the same words: the region is read whole again, not left silent.
+    expect(despues).not.toBe(antes)
+    expect(antes).not.toBeInTheDocument()
+    expect(despues.closest("[aria-live]")).toBe(region)
+  })
+
+  it("never hands the focus to another list's heading once it left the Temas list", async () => {
+    const otraLista = document.createElement("h1")
+    otraLista.id = ID_DEL_TITULO_DE_LA_LISTA
+    otraLista.tabIndex = -1
+    const { unmount } = render(<Lista controles={[{ temaId: A, red: "linkedin", calificacion: null }]} />)
+    within(screen.getByRole("group", { name: "Interés en LinkedIn" }))
+      .getByRole("button", { name: "Alto" })
+      .focus()
+    unmount()
+    // Another Biblioteca list, with a heading of the same id, takes the screen.
+    document.body.append(otraLista)
+    await new Promise((listo) => setTimeout(listo, 10))
+    expect(otraLista).not.toHaveFocus()
+    otraLista.remove()
   })
 })

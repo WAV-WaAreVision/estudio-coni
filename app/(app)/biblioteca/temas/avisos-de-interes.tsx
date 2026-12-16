@@ -7,6 +7,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -74,7 +75,7 @@ export function AvisosDeInteres({ children }: { children: ReactNode }) {
   const router = useRouter()
   const [, empezar] = useTransition()
   const [aviso, setAviso] = useState<Mostrado | null>(null)
-  // `vuelta` changes the region also when the words repeat (the same level on another topic): it must speak again.
+  // `vuelta` gives the same words (the same level on another topic) a new node, so the atomic region speaks again.
   const [anuncio, setAnuncio] = useState({ texto: "", vuelta: 0 })
   // Never reused: an undo on its way only touches the toast it came from.
   const ultimoId = useRef(0)
@@ -90,8 +91,9 @@ export function AvisosDeInteres({ children }: { children: ReactNode }) {
     setAnuncio((anterior) => ({ texto, vuelta: anterior.vuelta + 1 }))
   }, [])
   // The row leaves the document after its cleanup runs: look once it is gone, and never after the list itself left.
+  // A layout effect clears `montado` in the same commit that leaves the route, before the look below can run.
   const montado = useRef(true)
-  useEffect(() => {
+  useLayoutEffect(() => {
     montado.current = true
     return () => {
       montado.current = false
@@ -156,10 +158,8 @@ export function AvisosDeInteres({ children }: { children: ReactNode }) {
   return (
     <Contexto value={host}>
       {children}
-      <p className="sr-only" aria-live="polite">
-        {anuncio.texto}
-        {/* A no-break space every other time: the screen reads the same, the region's content changes. */}
-        {anuncio.vuelta % 2 === 1 ? "\u00a0" : null}
+      <p className="sr-only" aria-live="polite" aria-atomic="true">
+        <span key={anuncio.vuelta}>{anuncio.texto}</span>
       </p>
       {aviso ? (
         <Aviso
