@@ -19,6 +19,11 @@ Change 3 «Mi territorio de interés» (kit `docs/pedido-coni-2026-10-31/pedido-
    («¿Te interesa *X* en LinkedIn?») arrives with change 11 (#36), writing to the same table with origin `carta`. The
    idea's topic will be the one most of its backing claims belong to; a Taller idea shows its two topics.
 3. The motor no longer picks crossings (decided 31-10-2026), so the weekly motor's score is not touched.
+4. Undoing a fusion never overwrites a rating Coni gave after it: the winner is restored only if its latest row is
+   still the one that fusion wrote (same rule as fusion undo since 09-11). Approved 16-12-2026 with the plan.
+5. Desktop Temas table: the three buttons get their own column from 1280 px; at 768 and 1024 the row shows the level
+   read-only («Interés: Alto») and she rates from the side panel, which has the control at every desktop width. The
+   phone card always has the control. Approved 16-12-2026 with the plan.
 
 ## Data
 
