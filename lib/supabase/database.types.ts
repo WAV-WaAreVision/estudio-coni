@@ -2131,6 +2131,39 @@ export type Database = {
           },
         ]
       }
+      lote_de_voces_items: {
+        Row: {
+          lote_id: string
+          posicion: number
+          voz_id: string
+        }
+        Insert: {
+          lote_id: string
+          posicion: number
+          voz_id: string
+        }
+        Update: {
+          lote_id?: string
+          posicion?: number
+          voz_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lote_de_voces_items_lote_id_fkey"
+            columns: ["lote_id"]
+            isOneToOne: false
+            referencedRelation: "lotes_de_etiquetas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lote_de_voces_items_voz_id_fkey"
+            columns: ["voz_id"]
+            isOneToOne: false
+            referencedRelation: "voces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lote_pilares_retirados: {
         Row: {
           lote: string
@@ -5682,6 +5715,14 @@ export type Database = {
       valores_de_vocabulario_validos: {
         Args: { lista: string; valores: Json }
         Returns: boolean
+      }
+      voces_de_la_semana: {
+        Args: never
+        Returns: {
+          hecha: boolean
+          posicion: number
+          voz_id: string
+        }[]
       }
       volver_a_transparencia: { Args: { p_version: number }; Returns: number }
       volver_a_version: { Args: { p_version_id: number }; Returns: undefined }
