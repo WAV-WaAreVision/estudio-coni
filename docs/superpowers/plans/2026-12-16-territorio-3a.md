@@ -2519,11 +2519,11 @@ Expected: PASS each.
 
 - [ ] **Step 5: Render the real routes**
 
-With the dev server running (`pnpm dev`, signed in as Coni's local account through the app), load `/biblioteca/temas?red=linkedin`, `/biblioteca/temas?red=linkedin&interes=sin`, `/biblioteca/temas/<a topic id>` and `/taller`, and confirm each answers 200 with no server error in the dev log (`grep -i "error" ` on the dev server output). A client boundary mistake only shows at request time.
+With the dev server running (`pnpm dev`, signed in as Coni's local account through the app), load `/biblioteca/temas?red=linkedin`, `/biblioteca/temas?red=linkedin&interes=sin`, `/biblioteca/temas/<a topic id>` and `/biblioteca/taller`, and confirm each answers 200 with no server error in the dev log (`grep -i "error" ` on the dev server output). A client boundary mistake only shows at request time.
 
 - [ ] **Step 6: No dashes in the new copy**
 
-Run: `git diff origin/main --name-only | grep -E '\.(ts|tsx|sql)$' | xargs grep -nP '[\x{2013}\x{2014}]'`
+Run: `git diff origin/main --name-only | grep -E '\.(ts|tsx|sql)$' | xargs rg -n '[–—]'`
 Expected: no output.
 
 - [ ] **Step 7: Dry run against production**
