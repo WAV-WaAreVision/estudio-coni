@@ -2,14 +2,17 @@ import { describe, expect, it } from "vitest"
 import { CONFIRMADA_POR_TI, CORREGIDA_POR_TI, NOMBRE_DE_CAMPO } from "@/lib/dominio/biblioteca/etiquetas-de-afirmacion"
 import {
   type ItemDeLote,
-  lineaDeEtiquetasPorRevisar,
+  lineaDeCosasPorRevisar,
   MOTIVOS_DE_DUDA,
   pendientesDeLote,
   porQueEstaAqui,
   progresoDeLote,
   TEXTOS_DE_REVISION,
   tarjetaDeItem,
+  type VozDeLaSemana,
+  vozDeLaSemana,
 } from "@/lib/dominio/biblioteca/lote-de-etiquetas"
+import type { VozDelMaterial } from "@/lib/dominio/biblioteca/voces"
 import {
   afirmacionDePrueba,
   CATALOGO_DE_PRUEBA,
@@ -70,17 +73,18 @@ describe("progresoDeLote and pendientesDeLote", () => {
   })
 })
 
-describe("lineaDeEtiquetasPorRevisar", () => {
-  it("says one tag in singular and several in plural", () => {
-    expect(lineaDeEtiquetasPorRevisar(1)).toBe("Tienes 1 etiqueta para revisar")
-    expect(lineaDeEtiquetasPorRevisar(4)).toBe("Tienes 4 etiquetas para revisar")
+describe("lineaDeCosasPorRevisar", () => {
+  it("counts voices and tags as things, singular and plural", () => {
+    expect(lineaDeCosasPorRevisar(1)).toBe("Tienes 1 cosa para revisar")
+    expect(lineaDeCosasPorRevisar(5)).toBe("Tienes 5 cosas para revisar")
   })
 })
 
 describe("TEXTOS_DE_REVISION", () => {
   it("has the page's sentences", () => {
     expect(TEXTOS_DE_REVISION).toMatchObject({
-      titulo: "Etiquetas para revisar",
+      titulo: "Para revisar esta semana",
+      quienHabla: "Quién habla",
       listo: "Listo por esta semana. El próximo lote llega el lunes.",
       vacio: "No hay etiquetas dudosas esta semana.",
       error: "No pude cargar las etiquetas. Vuelve a intentarlo en un rato.",
@@ -227,5 +231,88 @@ describe("a fusion on a batch card", () => {
       estado: "hecha",
       revision: TEXTOS_DE_REVISION.yaNoEstaPendiente,
     })
+  })
+})
+
+const VOZ: VozDelMaterial = {
+  id: "bbbbbbbb-0000-4000-8000-000000000001",
+  etiqueta: "speaker_1",
+  rol: "moderador",
+  nombre: "Kilian M. Pohl",
+  autorId: null,
+  frase: "Le damos la palabra a Kilian.",
+  segundo: 75,
+  estado: "propuesta",
+  afirmaciones: 4,
+  nombreDeClaude: true,
+  ideasDescartadas: false,
+  origenDelNombre: "dicho",
+  primerSegundo: 70,
+  nombrePropuesto: "Kilian M. Pohl",
+}
+const MATERIAL = {
+  id: "cccccccc-0000-4000-8000-000000000001",
+  titulo: "Panel 1 - AI4MH Symposium 2026",
+  tipo: "link",
+  origen_url: "https://youtu.be/z2TSHNK8fY8",
+  archivo_clave: null,
+  borrar_desde: null,
+}
+
+describe("vozDeLaSemana", () => {
+  it("carries the material's title and «Escuchar» at the phrase where the voice was introduced", () => {
+    expect(vozDeLaSemana({ posicion: 1, hecha: false }, { voz: VOZ, material: MATERIAL })).toEqual({
+      posicion: 1,
+      hecha: false,
+      voz: VOZ,
+      material: "Panel 1 - AI4MH Symposium 2026",
+      momento: {
+        autor: "Kilian M. Pohl",
+        desde: 75,
+        hasta: null,
+        origen: { tipo: "youtube", enlace: "https://youtu.be/z2TSHNK8fY8" },
+      },
+    })
+  })
+
+  it("has nothing to hear without the phrase's second or without something to play", () => {
+    expect(
+      vozDeLaSemana({ posicion: 1, hecha: false }, { voz: { ...VOZ, segundo: null }, material: MATERIAL }).momento,
+    ).toBeNull()
+    expect(
+      vozDeLaSemana({ posicion: 1, hecha: false }, { voz: VOZ, material: { ...MATERIAL, origen_url: null } }).momento,
+    ).toBeNull()
+    expect(vozDeLaSemana({ posicion: 1, hecha: false }, { voz: VOZ, material: null })).toMatchObject({
+      material: null,
+      momento: null,
+    })
+  })
+
+  it("has nothing to hear once the material is marked for deletion", () => {
+    expect(
+      vozDeLaSemana(
+        { posicion: 1, hecha: false },
+        { voz: VOZ, material: { ...MATERIAL, borrar_desde: "2026-12-16T00:00:00Z" } },
+      ).momento,
+    ).toBeNull()
+  })
+})
+
+describe("counts and progress with voices", () => {
+  const voces: VozDeLaSemana[] = [
+    vozDeLaSemana({ posicion: 1, hecha: true }, { voz: VOZ, material: MATERIAL }),
+    vozDeLaSemana({ posicion: 2, hecha: false }, { voz: { ...VOZ, id: "otra" }, material: MATERIAL }),
+  ]
+
+  it("counts pending voices and pending tags together", () => {
+    const tarjeta = tarjetaDeItem(item({ posicion: 3 }), afirmacionDePrueba(), CATALOGO_DE_PRUEBA)
+    if (!tarjeta) throw new Error("La prueba esperaba una tarjeta")
+    expect(pendientesDeLote([tarjeta], voces)).toBe(2)
+    expect(progresoDeLote([tarjeta], voces)).toBe("1 de 3")
+  })
+
+  it("keeps counting tags alone when there are no voices", () => {
+    expect(pendientesDeLote([])).toBe(0)
+    expect(progresoDeLote([])).toBe("0 de 0")
   })
 })

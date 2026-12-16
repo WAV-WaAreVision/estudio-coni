@@ -87,7 +87,7 @@ describe("the review page", () => {
 
   it("says there is nothing this week when the batch is empty, with no progress and no cards", async () => {
     const arbol = elementos(await RevisarEtiquetas())
-    expect(textos(arbol)).toContain("Etiquetas para revisar")
+    expect(textos(arbol)).toContain("Para revisar esta semana")
     expect(textos(arbol)).toContain("No hay etiquetas dudosas esta semana.")
     expect(textos(arbol).some((t) => / de \d/.test(t))).toBe(false)
     expect(arbol.filter((e) => e.type === TarjetaDeEtiquetaDudosa)).toEqual([])

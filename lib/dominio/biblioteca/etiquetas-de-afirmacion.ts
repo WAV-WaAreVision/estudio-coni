@@ -362,7 +362,7 @@ const VOLVER_A: Readonly<Record<string, string>> = {
   temas: "Tema",
   materiales: "Material",
   ganchos: "Gancho",
-  etiquetas: "Etiquetas para revisar",
+  etiquetas: "Para revisar esta semana",
 }
 
 /** «Volver» to the page that opened the claim, else to its material (plan 6c-1, decision 11). */
