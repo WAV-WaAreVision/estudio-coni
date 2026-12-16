@@ -2,7 +2,20 @@ import { readFileSync } from "node:fs"
 import type pg from "pg"
 import { afterAll, describe, expect, it } from "vitest"
 import { asumir, como, comoConi, comoMantenedor, comoOtra, comoPostgres, fallaCon, pool } from "./db"
-import { aislar, base, gancho, idea, LOTE, lote, marca, SEMANA, uno } from "./lote-de-etiquetas-comun"
+import {
+  aislar,
+  base,
+  gancho,
+  idea,
+  LOTE,
+  lote,
+  marca,
+  SEMANA,
+  uno,
+  VOCES,
+  voces,
+  voz,
+} from "./lote-de-etiquetas-comun"
 
 afterAll(() => pool.end())
 
@@ -262,5 +275,142 @@ describe("lote_de_la_semana", () => {
       ["2026-11-30T02:30:00Z", "2026-11-30T03:30:00Z"],
     )
     expect(rows[0]).toEqual({ domingo: "2026-11-23", lunes: "2026-11-30" })
+  })
+})
+
+describe("the batch's voices (change 5d-3)", () => {
+  it("puts the proposed voices first by ideas, then fills up to five with tags, positions unique", async () => {
+    await como(comoPostgres, async (c) => {
+      await aislar(c)
+      const b = await base(c)
+      const pocas = await voz(c, b, { afirmaciones: 3 })
+      const muchas = await voz(c, b, { afirmaciones: 7 })
+      await voz(c, b, { afirmaciones: 9, estado: "confirmada" })
+      await voz(c, b, { afirmaciones: 8, rol: "publico" })
+      const etiquetas = [
+        await idea(c, b, { minutos: 0, tipo: "sin_clasificar" }),
+        await idea(c, b, { minutos: 1, tipo: "sin_clasificar" }),
+        await idea(c, b, { minutos: 2, tipo: "sin_clasificar" }),
+        await idea(c, b, { minutos: 3, tipo: "sin_clasificar" }),
+      ]
+      await asumir(c, comoConi)
+      const deEtiquetas = await lote(c)
+      const deVoces = await voces(c)
+      expect(deVoces).toEqual([
+        { posicion: 1, voz_id: muchas, hecha: false },
+        { posicion: 2, voz_id: pocas, hecha: false },
+      ])
+      expect(deEtiquetas.map((e) => [e.posicion, e.afirmacion_id])).toEqual([
+        [3, etiquetas[0]],
+        [4, etiquetas[1]],
+        [5, etiquetas[2]],
+      ])
+    })
+  })
+
+  it("takes five voices at most, and then no tag", async () => {
+    await como(comoPostgres, async (c) => {
+      await aislar(c)
+      const b = await base(c)
+      const seis = []
+      for (let n = 1; n <= 6; n++) seis.push(await voz(c, b, { afirmaciones: n }))
+      await idea(c, b, { tipo: "sin_clasificar" })
+      await asumir(c, comoConi)
+      expect(await lote(c)).toEqual([])
+      expect((await voces(c)).map((v) => [v.posicion, v.voz_id])).toEqual([
+        [1, seis[5]],
+        [2, seis[4]],
+        [3, seis[3]],
+        [4, seis[2]],
+        [5, seis[1]],
+      ])
+    })
+  })
+
+  it("breaks a tie by the oldest voice", async () => {
+    await como(comoPostgres, async (c) => {
+      await aislar(c)
+      const b = await base(c)
+      const nueva = await voz(c, b, { afirmaciones: 2, minutos: 5 })
+      const vieja = await voz(c, b, { afirmaciones: 2, minutos: 1 })
+      await asumir(c, comoConi)
+      await lote(c)
+      expect((await voces(c)).map((v) => v.voz_id)).toEqual([vieja, nueva])
+    })
+  })
+
+  it("leaves out a voice of a deleted material", async () => {
+    await como(comoPostgres, async (c) => {
+      await aislar(c)
+      const b = await base(c)
+      await voz(c, b, { afirmaciones: 4 })
+      await c.query("update public.materiales set borrar_desde = now() where id = $1", [b.material])
+      await asumir(c, comoConi)
+      await lote(c)
+      expect(await voces(c)).toEqual([])
+    })
+  })
+
+  it("drops a voice whose material is deleted after the batch was built", async () => {
+    await como(comoPostgres, async (c) => {
+      await aislar(c)
+      const b = await base(c)
+      const unaVoz = await voz(c, b, { afirmaciones: 4 })
+      await asumir(c, comoConi)
+      await lote(c)
+      expect(await voces(c)).toEqual([{ posicion: 1, voz_id: unaVoz, hecha: false }])
+      await asumir(c, comoPostgres)
+      await c.query("update public.materiales set borrar_desde = now() where id = $1", [b.material])
+      await asumir(c, comoConi)
+      expect(await voces(c)).toEqual([])
+    })
+  })
+
+  it("counts a voice confirmed elsewhere as done, and drops a voice deleted since", async () => {
+    await como(comoPostgres, async (c) => {
+      await aislar(c)
+      const b = await base(c)
+      const confirmada = await voz(c, b, { afirmaciones: 5 })
+      const borrada = await voz(c, b, { afirmaciones: 4 })
+      await asumir(c, comoConi)
+      await lote(c)
+      await asumir(c, comoPostgres)
+      await c.query(
+        "update public.voces set estado = 'confirmada', autor_id = $2, confirmada_en = now() where id = $1",
+        [confirmada, b.autor],
+      )
+      await c.query("delete from public.voces where id = $1", [borrada])
+      await asumir(c, comoConi)
+      expect(await voces(c)).toEqual([{ posicion: 1, voz_id: confirmada, hecha: true }])
+    })
+  })
+
+  it("leaves an empty week empty", async () => {
+    await como(comoPostgres, async (c) => {
+      await aislar(c)
+      await base(c)
+      await asumir(c, comoConi)
+      expect(await lote(c)).toEqual([])
+      expect(await voces(c)).toEqual([])
+    })
+  })
+
+  it("is read by Coni and WAV, built only by Coni's first read, and refused to anyone else", async () => {
+    await como(comoPostgres, async (c) => {
+      await aislar(c)
+      const b = await base(c)
+      const unaVoz = await voz(c, b, { afirmaciones: 1 })
+      await asumir(c, comoMantenedor)
+      expect(await voces(c)).toEqual([])
+      await asumir(c, comoOtra)
+      const ajena = await fallaCon(c, VOCES)
+      expect([ajena.code, ajena.message]).toEqual(["42501", "solo_coni"])
+      await asumir(c, comoConi)
+      await lote(c)
+      const deConi = await voces(c)
+      expect(deConi).toEqual([{ posicion: 1, voz_id: unaVoz, hecha: false }])
+      await asumir(c, comoMantenedor)
+      expect(await voces(c)).toEqual(deConi)
+    })
   })
 })

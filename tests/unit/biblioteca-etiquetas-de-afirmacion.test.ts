@@ -363,7 +363,7 @@ describe("the claim's address and the way back", () => {
   it("goes back to the week's batch of tags", () => {
     expect(volverDesde({ desde: "/biblioteca/etiquetas/revisar" }, ID_DE_MATERIAL)).toEqual({
       href: "/biblioteca/etiquetas/revisar",
-      texto: "Etiquetas para revisar",
+      texto: "Para revisar esta semana",
     })
     expect(volverDesde({ desde: "/biblioteca/etiquetas/otra" }, ID_DE_MATERIAL)).toEqual({
       href: `/biblioteca/materiales/${ID_DE_MATERIAL}`,

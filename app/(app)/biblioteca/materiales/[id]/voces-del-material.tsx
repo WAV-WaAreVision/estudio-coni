@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useId, useRef, useState } from "react"
+import { FilaParaEscuchar } from "@/components/escuchar"
 import { Boton } from "@/components/ui/boton"
 import { Eleccion } from "@/components/ui/filas"
 import { LineaDeError } from "@/components/ui/linea-de-error"
@@ -17,6 +18,7 @@ import {
   type VozDelMaterial,
 } from "@/lib/dominio/biblioteca/voces"
 import { enlaceAlSegundo } from "@/lib/dominio/biblioteca/youtube"
+import type { MomentoParaEscuchar } from "@/lib/dominio/escuchar"
 import { confirmarVozAccion, crearAutorAccion } from "../../acciones"
 import { SelectorDeAutor } from "../../selector-de-autor"
 
@@ -69,16 +71,22 @@ export function VocesDelMaterial({ voces, autores, video }: Propiedades) {
   )
 }
 
-function FilaDeVoz({
+export function FilaDeVoz({
   voz,
   autores,
   video,
+  material = null,
+  momento = null,
   alConfirmar,
   alRevertir,
 }: {
   voz: VozDelMaterial
   autores: AutorDeLista[]
   video: string | null
+  /** The review page (5d-3) names the material the voice was heard in; the material's own page does not. */
+  material?: string | null
+  /** «Escuchar» at the phrase where the voice was introduced (5d-3). */
+  momento?: MomentoParaEscuchar | null
   alConfirmar: () => void
   alRevertir: () => void
 }) {
@@ -153,11 +161,13 @@ function FilaDeVoz({
     <li className="grid gap-2 rounded-panel bg-piedra p-4 shadow-relieve">
       <p className="text-cuerpo font-semibold text-tinta">{voz.nombre}</p>
       <p className="text-meta text-apagado">{detalle}</p>
+      {material ? <p className="text-meta text-apagado">{material}</p> : null}
       {voz.frase ? (
         <p className="text-meta text-apagado">
           {voz.segundo !== null ? `«${voz.frase}» · ${minutoDe(voz.segundo)}` : `«${voz.frase}»`}
         </p>
       ) : null}
+      {momento ? <FilaParaEscuchar clave={voz.id} momento={momento} /> : null}
       {voz.origenDelNombre === "pantalla" && voz.nombre === voz.nombrePropuesto ? (
         <TomadoDelVideo video={video} segundo={voz.primerSegundo} />
       ) : null}

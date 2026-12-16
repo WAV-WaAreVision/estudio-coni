@@ -25,12 +25,16 @@ export async function uno(c: pg.PoolClient, sql: string, params: unknown[] = [])
 }
 
 /**
- * As postgres, inside the test's transaction (always rolled back): no batch, and every claim already in the local
- * database hidden, so only what the test seeds afterwards can be doubtful.
+ * As postgres, inside the test's transaction (always rolled back): no batch, every claim already in the local
+ * database hidden, and no voice waiting (5d-3: they go first in the batch), so only what the test seeds afterwards
+ * can enter it.
  */
 export async function aislar(c: pg.PoolClient): Promise<void> {
   await c.query("delete from public.lotes_de_etiquetas")
   await c.query("update public.afirmaciones set excluida = true where not excluida")
+  await c.query(
+    "update public.voces set rol = 'publico', autor_id = null, estado = 'confirmada' where estado = 'propuesta'",
+  )
 }
 
 export interface Base {
@@ -110,4 +114,46 @@ export async function gancho(c: pg.PoolClient, afirmacion: string, certeza: stri
 
 export async function lote(c: pg.PoolClient): Promise<FilaDeLote[]> {
   return (await c.query<FilaDeLote>(LOTE)).rows
+}
+
+export const VOCES = "select posicion, voz_id, hecha from public.voces_de_la_semana()"
+
+export interface FilaDeVozDelLote {
+  posicion: number
+  voz_id: string
+  hecha: boolean
+}
+
+export async function voces(c: pg.PoolClient): Promise<FilaDeVozDelLote[]> {
+  return (await c.query<FilaDeVozDelLote>(VOCES)).rows
+}
+
+interface Voz {
+  afirmaciones?: number
+  /** Minutes after a fixed instant: among equal counts the batch takes the oldest voice first. */
+  minutos?: number
+  estado?: "propuesta" | "confirmada"
+  rol?: "expositor" | "moderador" | "publico"
+}
+
+/** A voice of the base's material, as postgres. A confirmed one gets the base's author (the table's check). */
+export function voz(c: pg.PoolClient, b: Base, extra: Voz = {}): Promise<string> {
+  const estado = extra.estado ?? "propuesta"
+  const sufijo = randomUUID().slice(0, 8)
+  return uno(
+    c,
+    `insert into public.voces (material_id, etiqueta, rol, nombre_propuesto, certeza, autor_id, estado, afirmaciones, creada_en)
+     values ($1, $2, $3, $4, 'media', $5, $6, $7, timestamptz '2026-01-05 12:00:00+00' + make_interval(mins => $8::int))
+     returning id`,
+    [
+      b.material,
+      `speaker_${sufijo}`,
+      extra.rol ?? "expositor",
+      `Voz ${sufijo}`,
+      estado === "confirmada" ? b.autor : null,
+      estado,
+      extra.afirmaciones ?? 0,
+      extra.minutos ?? 0,
+    ],
+  )
 }

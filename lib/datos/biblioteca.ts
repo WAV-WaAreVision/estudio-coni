@@ -12,6 +12,7 @@ import {
   type GrupoPorTema,
   type IdeaLeida,
 } from "@/lib/dominio/biblioteca/ideas"
+import type { VozConMaterial } from "@/lib/dominio/biblioteca/lote-de-etiquetas"
 import { armarMapa, type FilaDeAfirmacion, type MapaDelMaterial } from "@/lib/dominio/biblioteca/mapa"
 import { MinutosFaltantes } from "@/lib/dominio/biblioteca/minutos-faltantes"
 import {
@@ -224,36 +225,67 @@ const esRolDeVoz = (rol: string): rol is RolDeVoz => ROLES_DE_VOZ.includes(rol)
 const esOrigenDelNombre = (origen: string | null): origen is OrigenDelNombre =>
   origen === "dicho" || origen === "pantalla" || origen === "descripcion"
 
+/** A `voces` row as the readers select it, author embedded. */
+interface FilaLeidaDeVoz {
+  id: string
+  etiqueta: string
+  rol: string
+  nombre_propuesto: string
+  nombre_de_claude: boolean
+  ideas_descartadas: boolean
+  frase: string | null
+  frase_segundo: number | null
+  autor_id: string | null
+  estado: string
+  afirmaciones: number
+  origen_del_nombre: string | null
+  primer_segundo: number | null
+  autores: { nombre: string } | null
+}
+
+function vozDesdeFila(voz: FilaLeidaDeVoz): VozDelMaterial {
+  if (!esRolDeVoz(voz.rol)) throw new Error(`La voz ${voz.id} tiene un rol desconocido: ${voz.rol}`)
+  return {
+    id: voz.id,
+    etiqueta: voz.etiqueta,
+    rol: voz.rol,
+    nombre: voz.autores?.nombre ?? voz.nombre_propuesto,
+    autorId: voz.autor_id,
+    frase: voz.frase,
+    segundo: voz.frase_segundo,
+    estado: voz.estado === "confirmada" ? "confirmada" : "propuesta",
+    afirmaciones: voz.afirmaciones,
+    nombreDeClaude: voz.nombre_de_claude,
+    ideasDescartadas: voz.ideas_descartadas,
+    origenDelNombre: esOrigenDelNombre(voz.origen_del_nombre) ? voz.origen_del_nombre : null,
+    primerSegundo: voz.primer_segundo,
+    nombrePropuesto: voz.nombre_propuesto,
+  }
+}
+
+const COLUMNAS_DE_VOZ =
+  "id, etiqueta, rol, nombre_propuesto, nombre_de_claude, ideas_descartadas, frase, frase_segundo, autor_id, estado, afirmaciones, origen_del_nombre, primer_segundo, autores ( nombre )"
+
 /** A material has a handful of voices: one page, by first appearance. */
 async function leerVoces(db: Db, materialId: string): Promise<VozDelMaterial[]> {
   const { data, error } = await db
     .from("voces")
-    .select(
-      "id, etiqueta, rol, nombre_propuesto, nombre_de_claude, ideas_descartadas, frase, frase_segundo, autor_id, estado, afirmaciones, origen_del_nombre, primer_segundo, autores ( nombre )",
-    )
+    .select(COLUMNAS_DE_VOZ)
     .eq("material_id", materialId)
     .order("orden")
     .order("etiqueta")
   if (error) throw new Error(`No pude leer las voces del material ${materialId}: ${error.message}`, { cause: error })
-  return data.map((voz) => {
-    if (!esRolDeVoz(voz.rol)) throw new Error(`La voz ${voz.id} tiene un rol desconocido: ${voz.rol}`)
-    return {
-      id: voz.id,
-      etiqueta: voz.etiqueta,
-      rol: voz.rol,
-      nombre: voz.autores?.nombre ?? voz.nombre_propuesto,
-      autorId: voz.autor_id,
-      frase: voz.frase,
-      segundo: voz.frase_segundo,
-      estado: voz.estado === "confirmada" ? "confirmada" : "propuesta",
-      afirmaciones: voz.afirmaciones,
-      nombreDeClaude: voz.nombre_de_claude,
-      ideasDescartadas: voz.ideas_descartadas,
-      origenDelNombre: esOrigenDelNombre(voz.origen_del_nombre) ? voz.origen_del_nombre : null,
-      primerSegundo: voz.primer_segundo,
-      nombrePropuesto: voz.nombre_propuesto,
-    }
-  })
+  return data.map(vozDesdeFila)
+}
+
+/** Voices by id with the material they were heard in (5d-3: the week's batch). A voice not readable is left out. */
+export async function leerVocesConMaterial(db: Db, ids: readonly string[]): Promise<Map<string, VozConMaterial>> {
+  const { data, error } = await db
+    .from("voces")
+    .select(`${COLUMNAS_DE_VOZ}, materiales ( id, titulo, tipo, origen_url, archivo_clave, borrar_desde )`)
+    .in("id", [...ids])
+  if (error) throw new Error(`No pude leer las voces de la semana: ${error.message}`, { cause: error })
+  return new Map(data.map((fila) => [fila.id, { voz: vozDesdeFila(fila), material: fila.materiales }]))
 }
 
 export interface FuenteDelMaterial extends FuenteDeLista {

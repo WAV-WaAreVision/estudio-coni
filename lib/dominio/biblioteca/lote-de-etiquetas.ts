@@ -1,3 +1,4 @@
+import { type MaterialParaEscuchar, type MomentoParaEscuchar, origenDe } from "@/lib/dominio/escuchar"
 import {
   type AfirmacionLeida,
   type CampoDeEtiqueta,
@@ -11,6 +12,7 @@ import {
   revisionDe,
   tituloDeEtiqueta,
 } from "./etiquetas-de-afirmacion"
+import type { VozDelMaterial } from "./voces"
 
 /** Change 6c-2: why a tag is in the week's batch, in the order a batch is filled (20261203000100, 6d adds retirado). */
 export const MOTIVOS_DE_DUDA = ["sin_clasificar", "otro", "retirado", "gancho", "certeza_baja"] as const
@@ -32,10 +34,12 @@ export interface ItemDeLote {
 export const RUTA_DE_REVISION_DE_ETIQUETAS = "/biblioteca/etiquetas/revisar"
 
 export const TEXTOS_DE_REVISION = {
-  titulo: "Etiquetas para revisar",
+  titulo: "Para revisar esta semana",
+  quienHabla: "Quién habla",
+  etiquetas: "Etiquetas",
   listo: "Listo por esta semana. El próximo lote llega el lunes.",
   vacio: "No hay etiquetas dudosas esta semana.",
-  error: "No pude cargar las etiquetas. Vuelve a intentarlo en un rato.",
+  error: "No pude cargar lo que hay para revisar. Vuelve a intentarlo en un rato.",
   verAfirmacion: "Ver la afirmación",
   yaNoEsta: "Ya no está",
   yaNoEstaPendiente: "Ya no está pendiente",
@@ -56,20 +60,64 @@ export function porQueEstaAqui(motivo: MotivoDeDuda, porQue: string | null): str
   }
 }
 
-/** Inicio's count, on cards like the page: a pending item without a card (its claim hidden) is not counted. */
-export const pendientesDeLote = (tarjetas: readonly TarjetaDeEtiqueta[]): number =>
-  tarjetas.filter((t) => t.estado === "pendiente").length
-
-/**
- * «2 de 5»: the done cards over the cards drawn. Counted on cards, not items: a done item without a card (its claim
- * hidden after the batch was built) would make the counter disagree with the page.
- */
-export function progresoDeLote(tarjetas: readonly TarjetaDeEtiqueta[]): string {
-  return `${tarjetas.filter((t) => t.estado === "hecha").length} de ${tarjetas.length}`
+/** Change 5d-3: one voice of the week's batch, with what its card shows. */
+export interface VozDeLaSemana {
+  posicion: number
+  /** Confirmed now, whichever screen confirmed it. */
+  hecha: boolean
+  voz: VozDelMaterial
+  /** The title of the material the voice was heard in. */
+  material: string | null
+  /** «Escuchar» at the phrase where the voice was introduced; null when there is nothing to hear. */
+  momento: MomentoParaEscuchar | null
 }
 
-export function lineaDeEtiquetasPorRevisar(pendientes: number): string {
-  return pendientes === 1 ? "Tienes 1 etiqueta para revisar" : `Tienes ${pendientes} etiquetas para revisar`
+/** A voice as `leerVocesConMaterial` reads it. */
+export interface VozConMaterial {
+  voz: VozDelMaterial
+  material: (MaterialParaEscuchar & { titulo: string | null }) | null
+}
+
+export function vozDeLaSemana(
+  item: { posicion: number; hecha: boolean },
+  { voz, material }: VozConMaterial,
+): VozDeLaSemana {
+  const origen = material === null ? null : origenDe(material)
+  // A name read on screen has no phrase: she hears it where it first appears, as the material's page links it.
+  const desde = voz.segundo ?? voz.primerSegundo
+  return {
+    posicion: item.posicion,
+    hecha: item.hecha,
+    voz,
+    material: material?.titulo ?? null,
+    momento: origen !== null && desde !== null ? { autor: voz.nombre, desde, hasta: null, origen } : null,
+  }
+}
+
+/**
+ * Inicio's count, on cards like the page, plus the week's voices (5d-3): a pending item without a card (its claim
+ * hidden) is not counted.
+ */
+export const pendientesDeLote = (
+  tarjetas: readonly TarjetaDeEtiqueta[],
+  voces: readonly Pick<VozDeLaSemana, "hecha">[] = [],
+): number => tarjetas.filter((t) => t.estado === "pendiente").length + voces.filter((v) => !v.hecha).length
+
+/**
+ * «2 de 5»: the done cards and voices over all drawn. Counted on cards, not items: a done item without a card (its
+ * claim hidden after the batch was built) would make the counter disagree with the page.
+ */
+export function progresoDeLote(
+  tarjetas: readonly TarjetaDeEtiqueta[],
+  voces: readonly Pick<VozDeLaSemana, "hecha">[] = [],
+): string {
+  const hechas = tarjetas.filter((t) => t.estado === "hecha").length + voces.filter((v) => v.hecha).length
+  return `${hechas} de ${tarjetas.length + voces.length}`
+}
+
+/** Voices and tags are both «cosas» for her (5d-3). */
+export function lineaDeCosasPorRevisar(pendientes: number): string {
+  return pendientes === 1 ? "Tienes 1 cosa para revisar" : `Tienes ${pendientes} cosas para revisar`
 }
 
 interface Comun {
