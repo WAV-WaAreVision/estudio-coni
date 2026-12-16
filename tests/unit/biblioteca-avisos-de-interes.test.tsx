@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn(), 
 import { AvisosDeInteres } from "@/app/(app)/biblioteca/temas/avisos-de-interes"
 import { CalificarInteres } from "@/app/(app)/biblioteca/temas/calificar-interes"
 import { ERROR_GENERICO, ERROR_SESION_VENCIDA } from "@/lib/acciones/resultado"
+import { ID_DEL_TITULO_DE_LA_LISTA } from "@/lib/dominio/biblioteca/borrado"
 import {
   type Calificacion,
   NO_PUDE_GUARDAR_LA_CALIFICACION,
@@ -30,9 +31,12 @@ interface Control {
   red: Red
   calificacion: Calificacion | null
 }
-/** The Temas list: one host around the controls of the rows that are on screen. */
+/** The Temas list: one host around its heading and the controls of the rows that are on screen. */
 const Lista = ({ controles }: { controles: Control[] }) => (
   <AvisosDeInteres>
+    <h1 id={ID_DEL_TITULO_DE_LA_LISTA} tabIndex={-1}>
+      Biblioteca
+    </h1>
     {controles.map((control) => (
       <CalificarInteres key={`${control.temaId}:${control.red}`} {...control} />
     ))}
@@ -50,8 +54,11 @@ const deshacer = async () => {
   })
 }
 
+const titulo = () => screen.getByRole("heading", { level: 1, name: "Biblioteca" })
+
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.useRealTimers()
   calificar.mockResolvedValue({ ok: true })
 })
 
@@ -163,5 +170,89 @@ describe("AvisosDeInteres", () => {
     await tocarEn("Interés en LinkedIn", "Medio")
     expect(await screen.findByText(NO_PUDE_GUARDAR_LA_CALIFICACION)).toBeInTheDocument()
     expect(screen.getAllByRole("status")).toHaveLength(1)
+  })
+
+  describe("where her focus goes when «Deshacer» leaves", () => {
+    it("goes to the list's heading after the undo worked", async () => {
+      const { rerender } = render(<Lista controles={[{ temaId: A, red: "linkedin", calificacion: ALTO }]} />)
+      await tocarEn("Interés en LinkedIn", "Alto")
+      rerender(<Lista controles={[]} />)
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Deshacer" })).toHaveFocus())
+      await deshacer()
+      expect(screen.queryByRole("button", { name: "Deshacer" })).not.toBeInTheDocument()
+      expect(titulo()).toHaveFocus()
+    })
+
+    it("goes to the list's heading when the toast runs out", async () => {
+      // Fake from the start: the toast sets its 8 s timer when it mounts. Time still runs for the awaits.
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      render(<Lista controles={[{ temaId: A, red: "linkedin", calificacion: ALTO }]} />)
+      await tocarEn("Interés en LinkedIn", "Alto")
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Deshacer" })).toHaveFocus())
+      act(() => {
+        vi.advanceTimersByTime(8000)
+      })
+      expect(screen.queryByText(QUITASTE_TU_CALIFICACION)).not.toBeInTheDocument()
+      expect(titulo()).toHaveFocus()
+    })
+
+    it("goes to the list's heading when the topic is gone", async () => {
+      render(<Lista controles={[{ temaId: A, red: "linkedin", calificacion: ALTO }]} />)
+      await tocarEn("Interés en LinkedIn", "Alto")
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Deshacer" })).toHaveFocus())
+      calificar.mockResolvedValueOnce({ ok: false, error: TEMA_NO_DISPONIBLE })
+      await deshacer()
+      expect(titulo()).toHaveFocus()
+    })
+
+    it("stays where she put it meanwhile", async () => {
+      render(<Lista controles={[{ temaId: B, red: "linkedin", calificacion: MEDIO }]} />)
+      await tocarEn("Interés en LinkedIn", "Medio")
+      let responder: (r: Resultado) => void = () => undefined
+      calificar.mockImplementationOnce(
+        () =>
+          new Promise((r) => {
+            responder = r
+          }),
+      )
+      await deshacer()
+      const bajo = within(screen.getByRole("group", { name: "Interés en LinkedIn" })).getByRole("button", {
+        name: "Bajo",
+      })
+      bajo.focus()
+      await act(async () => responder({ ok: true }))
+      expect(bajo).toHaveFocus()
+    })
+  })
+
+  it("announces a rating and hands the focus to the heading when the filter takes its row away", async () => {
+    const { rerender } = render(<Lista controles={[{ temaId: A, red: "linkedin", calificacion: null }]} />)
+    const alto = within(screen.getByRole("group", { name: "Interés en LinkedIn" })).getByRole("button", {
+      name: "Alto",
+    })
+    alto.focus()
+    await tocarEn("Interés en LinkedIn", "Alto")
+    // «Sin calificar» is on: the refresh after saving drops the row she was on.
+    rerender(<Lista controles={[]} />)
+    expect(screen.getAllByText("Interés en LinkedIn: alto")).toHaveLength(1)
+    await vi.waitFor(() => expect(titulo()).toHaveFocus())
+  })
+
+  it("announces each tap once, also the same words for another topic", async () => {
+    render(
+      <Lista
+        controles={[
+          { temaId: A, red: "linkedin", calificacion: null },
+          { temaId: B, red: "linkedin", calificacion: null },
+        ]}
+      />,
+    )
+    await tocarEn("Interés en LinkedIn", "Alto", 0)
+    const region = screen.getByText("Interés en LinkedIn: alto")
+    const antes = region.textContent
+    await tocarEn("Interés en LinkedIn", "Alto", 1)
+    expect(screen.getAllByText("Interés en LinkedIn: alto")).toHaveLength(1)
+    // A live region speaks when its content changes: the same words again must still change it.
+    expect(region.textContent).not.toBe(antes)
   })
 })

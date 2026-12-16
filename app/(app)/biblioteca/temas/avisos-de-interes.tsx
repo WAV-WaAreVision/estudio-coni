@@ -1,9 +1,20 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState, useTransition } from "react"
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react"
 import { Aviso } from "@/components/ui/aviso"
 import { ERROR_GENERICO, ERROR_SESION_VENCIDA, type Resultado } from "@/lib/acciones/resultado"
+import { ID_DEL_TITULO_DE_LA_LISTA } from "@/lib/dominio/biblioteca/borrado"
 import {
   anuncioDeInteres,
   type NivelDeInteres,
@@ -29,6 +40,10 @@ interface Host {
   avisar: (aviso: AvisoDeInteres) => void
   /** She rated that topic in that network again: its undo no longer applies. */
   olvidar: (destino: DestinoDeInteres) => void
+  /** What a tap did, said by the list: the row may leave before its own region could speak. */
+  anunciar: (texto: string) => void
+  /** A control that held her focus is leaving the list (a filter dropped its row). */
+  soltoElFoco: () => void
 }
 
 const Contexto = createContext<Host | null>(null)
@@ -44,6 +59,13 @@ interface Mostrado extends AvisoDeInteres {
 const esDe = (aviso: Mostrado | null, { temaId, red }: DestinoDeInteres) =>
   aviso?.deshacer?.temaId === temaId && aviso.deshacer.red === red
 
+/** Focus that fell to <body> goes to the list's heading; focus she put somewhere else stays there. */
+function rescatarElFoco() {
+  const activo = document.activeElement
+  if (activo !== null && activo !== document.body) return
+  document.getElementById(ID_DEL_TITULO_DE_LA_LISTA)?.focus()
+}
+
 /**
  * Change 3a: the one toast of the Temas list. A filter on «Interés» drops the row she just rated, and opening another
  * topic or network reuses the controls, so the toast and its «Deshacer» live here and write what was captured.
@@ -52,7 +74,8 @@ export function AvisosDeInteres({ children }: { children: ReactNode }) {
   const router = useRouter()
   const [, empezar] = useTransition()
   const [aviso, setAviso] = useState<Mostrado | null>(null)
-  const [anuncio, setAnuncio] = useState("")
+  // `vuelta` changes the region also when the words repeat (the same level on another topic): it must speak again.
+  const [anuncio, setAnuncio] = useState({ texto: "", vuelta: 0 })
   // Never reused: an undo on its way only touches the toast it came from.
   const ultimoId = useRef(0)
 
@@ -63,7 +86,23 @@ export function AvisosDeInteres({ children }: { children: ReactNode }) {
   const olvidar = useCallback((destino: DestinoDeInteres) => {
     setAviso((actual) => (esDe(actual, destino) && !actual?.deshaciendo ? null : actual))
   }, [])
-  const host = useMemo(() => ({ avisar, olvidar }), [avisar, olvidar])
+  const anunciar = useCallback((texto: string) => {
+    setAnuncio((anterior) => ({ texto, vuelta: anterior.vuelta + 1 }))
+  }, [])
+  // The row leaves the document after its cleanup runs: look once it is gone, and never after the list itself left.
+  const montado = useRef(true)
+  useEffect(() => {
+    montado.current = true
+    return () => {
+      montado.current = false
+    }
+  }, [])
+  const soltoElFoco = useCallback(() => {
+    setTimeout(() => {
+      if (montado.current) rescatarElFoco()
+    }, 0)
+  }, [])
+  const host = useMemo(() => ({ avisar, olvidar, anunciar, soltoElFoco }), [avisar, olvidar, anunciar, soltoElFoco])
   const cerrar = useCallback(() => setAviso(null), [])
 
   function deshacer(id: number, { temaId, red, nivel }: NonNullable<AvisoDeInteres["deshacer"]>) {
@@ -80,7 +119,7 @@ export function AvisosDeInteres({ children }: { children: ReactNode }) {
       }
       if (resultado.ok) {
         delMismo(() => null)
-        setAnuncio(anuncioDeInteres(red, nivel))
+        anunciar(anuncioDeInteres(red, nivel))
         return
       }
       if (resultado.error === ERROR_SESION_VENCIDA) {
@@ -100,11 +139,27 @@ export function AvisosDeInteres({ children }: { children: ReactNode }) {
   }
 
   const conDeshacer = aviso?.deshacer
+  // «Deshacer» held her focus; when it goes (undone, the 8 s ran out, the topic left) the focus would fall to <body>.
+  // Same rule as `AvisoDeBorrado`: it goes to the list's heading, unless she already moved it elsewhere.
+  const hayDeshacer = conDeshacer !== undefined
+  const habiaDeshacer = useRef(false)
+  useEffect(() => {
+    if (hayDeshacer) {
+      habiaDeshacer.current = true
+      return
+    }
+    if (!habiaDeshacer.current) return
+    habiaDeshacer.current = false
+    rescatarElFoco()
+  }, [hayDeshacer])
+
   return (
     <Contexto value={host}>
       {children}
       <p className="sr-only" aria-live="polite">
-        {anuncio}
+        {anuncio.texto}
+        {/* A no-break space every other time: the screen reads the same, the region's content changes. */}
+        {anuncio.vuelta % 2 === 1 ? "\u00a0" : null}
       </p>
       {aviso ? (
         <Aviso

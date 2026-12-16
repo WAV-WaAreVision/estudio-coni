@@ -7,6 +7,7 @@ import { contarBorradores } from "@/lib/datos/borradores"
 import { contarPropuestasDeFusion } from "@/lib/datos/fusiones"
 import { leerInteres } from "@/lib/datos/interes"
 import { faltasPorPilar } from "@/lib/dominio/angulos"
+import { ID_DEL_TITULO_DE_LA_LISTA } from "@/lib/dominio/biblioteca/borrado"
 import { leerAviso } from "@/lib/dominio/biblioteca/borradores"
 import {
   alternarCombinar,
@@ -80,7 +81,9 @@ export default async function Temas({
         <FocoDelPanel seleccion={seleccion} />
         <RecordarRed red={filtros.red} recordada={ultimaRed} />
         <div className="grid min-w-0 gap-5">
-          <h1 className="text-pantalla">Biblioteca</h1>
+          <h1 id={ID_DEL_TITULO_DE_LA_LISTA} tabIndex={-1} className="text-pantalla outline-none">
+            Biblioteca
+          </h1>
           <AvisoDeIdeas texto={ocultaLaUltima ? AVISO_TRAS_OCULTAR_LA_ULTIMA : aviso} />
           {ocultaLaUltima ? <TrasElAviso parametro="oculta" /> : null}
           {/* Any `?aviso=` leaves the address, also one hiding's note took the place of, or one it does not know. */}

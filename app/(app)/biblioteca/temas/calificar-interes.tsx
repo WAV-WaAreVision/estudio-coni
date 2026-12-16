@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useCallback, useEffect, useRef, useState, useTransition } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react"
 import { Chip } from "@/components/chip"
 import { Aviso } from "@/components/ui/aviso"
 import { ERROR_GENERICO, ERROR_SESION_VENCIDA, type Resultado } from "@/lib/acciones/resultado"
@@ -65,6 +65,14 @@ export function CalificarInteres({ temaId, red, calificacion, conFecha = false, 
   const vezConfirmada = useRef(0)
   const pendientes = useRef(0)
   const cerrarAviso = useCallback(() => setAviso(null), [])
+  const raiz = useRef<HTMLDivElement>(null)
+  // A layout cleanup runs while the row is still in the document: if her focus is in it, the list takes it over.
+  useLayoutEffect(() => {
+    const nodo = raiz.current
+    return () => {
+      if (host && nodo?.contains(document.activeElement)) host.soltoElFoco()
+    }
+  }, [host])
   const nivelDelServidor = calificacion?.nivel ?? null
   const fechaDelServidor = calificacion?.creadaEn ?? null
 
@@ -85,7 +93,7 @@ export function CalificarInteres({ temaId, red, calificacion, conFecha = false, 
     setMostrado(nuevo)
     if (host) host.olvidar({ temaId, red })
     else setAviso(null)
-    setAnuncio(anuncioDeInteres(red, nuevo.nivel))
+    anunciar(anuncioDeInteres(red, nuevo.nivel))
     empezar(async () => {
       let resultado: Resultado
       try {
@@ -107,13 +115,19 @@ export function CalificarInteres({ temaId, red, calificacion, conFecha = false, 
         return
       }
       setMostrado(confirmado.current)
-      setAnuncio(anuncioDeInteres(red, confirmado.current.nivel))
+      anunciar(anuncioDeInteres(red, confirmado.current.nivel))
       if (resultado.error === ERROR_SESION_VENCIDA) {
         router.push(RUTA_DE_INGRESO)
         return
       }
       avisar({ texto: resultado.error === TEMA_NO_DISPONIBLE ? TEMA_NO_DISPONIBLE : NO_PUDE_GUARDAR_LA_CALIFICACION })
     })
+  }
+
+  // Under the list's host only its region speaks: one announcement, which outlives a row the filter drops.
+  function anunciar(texto: string) {
+    if (host) host.anunciar(texto)
+    else setAnuncio(texto)
   }
 
   function avisar(nuevo: AvisoDeInteres) {
@@ -132,7 +146,7 @@ export function CalificarInteres({ temaId, red, calificacion, conFecha = false, 
 
   const deshacer = aviso?.deshacer
   return (
-    <div className="grid gap-1.5">
+    <div ref={raiz} className="grid gap-1.5">
       <fieldset
         aria-label={nombreDelTema ? `${etiquetaDeInteres(red)}: ${nombreDelTema}` : etiquetaDeInteres(red)}
         className="m-0 grid min-w-0 grid-cols-3 gap-2 border-0 p-0"
@@ -152,9 +166,11 @@ export function CalificarInteres({ temaId, red, calificacion, conFecha = false, 
       {conFecha ? (
         <p className="text-meta text-apagado">{lineaDeCalificacion(mostrado.creadaEn, ZONA_DE_LA_BIBLIOTECA)}</p>
       ) : null}
-      <p className="sr-only" aria-live="polite">
-        {anuncio}
-      </p>
+      {host ? null : (
+        <p className="sr-only" aria-live="polite">
+          {anuncio}
+        </p>
+      )}
       {aviso ? (
         <Aviso
           mensaje={aviso.texto}
