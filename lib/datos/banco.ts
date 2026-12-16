@@ -45,7 +45,11 @@ function porQueDe(teoria: {
       cita: string
       excluida: boolean
       autores: { nombre: string; tipo: string } | null
-      materiales: { titulo: string | null; anio: number | null } | null
+      materiales: {
+        titulo: string | null
+        anio: number | null
+        fuentes: { nombre: string; anio: number | null } | null
+      } | null
     } | null
   }[]
 }): PorQueDeIdea {
@@ -63,7 +67,16 @@ function porQueDe(teoria: {
     fuente: lineaDeFuente(
       afirmacionesDelRespaldo(vigentes).map((a) => ({
         deConi: a.autores.tipo === "coni",
-        fuente: { autor: a.autores.nombre, titulo: a.materiales?.titulo ?? null, anio: a.materiales?.anio ?? null },
+        esPersona: a.autores.tipo === "persona",
+        fuente: {
+          autor: a.autores.nombre,
+          titulo: a.materiales?.titulo ?? null,
+          anio: a.materiales?.anio ?? null,
+          // As respaldo_de_idea (5d-2): the card and the script name the same sources.
+          ...(a.materiales?.fuentes
+            ? { evento: { nombre: a.materiales.fuentes.nombre, anio: a.materiales.fuentes.anio } }
+            : {}),
+        },
       })),
     ),
   }
@@ -79,7 +92,7 @@ export async function leerBanco(db: Db, ahora: number): Promise<IdeaDeBanco[]> {
     db
       .from("ideas")
       .select(
-        "id, numero, pilar, angulo_id, gancho, tema, formato, fuerza, alertas, estado, fijada_en, origen, semana, teorias(titulo, tesis, nivel_evidencia, temas, teoria_afirmaciones(afirmaciones(id, evidencia, cita, excluida, autores(nombre, tipo), materiales(titulo, anio))))",
+        "id, numero, pilar, angulo_id, gancho, tema, formato, fuerza, alertas, estado, fijada_en, origen, semana, teorias(titulo, tesis, nivel_evidencia, temas, teoria_afirmaciones(afirmaciones(id, evidencia, cita, excluida, autores(nombre, tipo), materiales(titulo, anio, fuentes(nombre, anio)))))",
       )
       .in("estado", ["idea", "usada"]),
     db

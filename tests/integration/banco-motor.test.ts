@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
 import { leerBanco } from "@/lib/datos/banco"
@@ -7,7 +8,7 @@ import { lineaDeFuente } from "@/lib/dominio/fuente"
 import type { Database, Json } from "@/lib/supabase/database.types"
 import { como, comoServicio, pool } from "./db"
 import { clienteDeConi } from "./sesion-coni"
-import { sembrarCorrida, sembrarIdea, sembrarIdeaDelMotor, vaciarMotor } from "./siembra"
+import { sembrarCorrida, sembrarEventoDeIdea, sembrarIdea, sembrarIdeaDelMotor, vaciarMotor } from "./siembra"
 
 type Db = SupabaseClient<Database>
 
@@ -33,6 +34,7 @@ beforeAll(async () => {
 afterEach(async () => {
   await vaciarMotor()
   await pool.query("delete from public.ideas")
+  await pool.query("delete from public.fuentes where nombre like 'Simposio Siembra%'")
 })
 
 afterAll(() => pool.end())
@@ -171,6 +173,36 @@ describe("leerBanco con el motor", () => {
     const [idea] = await leerBanco(coni, AHORA)
 
     expect(idea?.porQue?.fuente).toMatch(/ y 10 más$/)
+    expect(idea?.porQue?.fuente).toBe(lineaDeFuente(respaldo?.afirmaciones ?? []))
+  })
+
+  it("names an event's speakers on the card, as the backing the script is written from (change 5d-2)", async () => {
+    await sembrarCorrida(SEMANA)
+    const evento = `Simposio Siembra ${randomUUID().slice(0, 8)}`
+    const id = await sembrarIdeaDelMotor({
+      gancho: "Con evento",
+      semana: SEMANA,
+      teoria: {
+        ...TEORIA,
+        respaldo: [
+          { autor: "Siembra Ponente Uno", cita: "Uno", titulo: "Panel 1", anio: 2026, evidencia: "estudio" },
+          { autor: "Siembra Ponente Dos", cita: "Dos", titulo: "Panel 2", anio: 2026, evidencia: "estudio" },
+          { autor: "Siembra Instituto", cita: "Tres", titulo: "Panel 3", anio: 2026, tipo: "institucion" },
+        ],
+      },
+    })
+    await sembrarEventoDeIdea(id, evento, 2026)
+    const respaldo = await como(comoServicio, async (c) => {
+      const { rows } = await c.query<{ r: Json }>("select public.respaldo_de_idea($1, 12) as r", [id])
+      return leerRespaldo(rows[0]?.r)
+    })
+
+    const [idea] = await leerBanco(coni, AHORA)
+
+    // The two speakers come in claim-id order, random here: the order is checked against the backing.
+    expect(idea?.porQue?.fuente).toMatch(
+      new RegExp(`^Fuente: Siembra Ponente (Uno|Dos) y Siembra Ponente (Uno|Dos), en el ${evento} \\(2026\\)$`),
+    )
     expect(idea?.porQue?.fuente).toBe(lineaDeFuente(respaldo?.afirmaciones ?? []))
   })
 
