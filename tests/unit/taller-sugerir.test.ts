@@ -182,7 +182,7 @@ describe("sugerir", () => {
     temas.set(IMP, conInteres(IMP, { linkedin: 1 }))
     temas.set(LID, conInteres(LID, { linkedin: 1 }))
     expect(proponer({ temas })[0]?.razon).toBe(
-      "Combinas seguido Síndrome del impostor con TDAH en adultas. ¿Probaste Síndrome del impostor con Liderazgo femenino? Comparten 3 personas citadas y en LinkedIn calzan bien y los dos te interesan mucho.",
+      "Combinas seguido Síndrome del impostor con TDAH en adultas. ¿Probaste Síndrome del impostor con Liderazgo femenino? Comparten 3 personas citadas, en LinkedIn calzan bien y los dos te interesan mucho.",
     )
   })
 

@@ -16,6 +16,10 @@ export function textoDelUmbral(llevas: number): string {
 
 const conMayuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1)
 
+/** «a», «a y b», «a, b y c». */
+const enumerar = (partes: readonly string[]): string =>
+  partes.length <= 1 ? (partes[0] ?? "") : `${partes.slice(0, -1).join(", ")} y ${partes.at(-1)}`
+
 function recortar(texto: string): string {
   return texto.length <= LARGO_MAXIMO_DE_RAZON ? texto : `${texto.slice(0, LARGO_MAXIMO_DE_RAZON - 1)}…`
 }
@@ -42,7 +46,7 @@ export function razonDeSugerencia(e: {
   const completa = [
     ...(e.habitual ? [`Combinas seguido ${e.habitual[0]} con ${e.habitual[1]}.`] : []),
     pregunta,
-    ...(extra.length > 0 ? [`${conMayuscula(extra.join(" y "))}.`] : []),
+    ...(extra.length > 0 ? [`${conMayuscula(enumerar(extra))}.`] : []),
   ].join(" ")
   return completa.length <= LARGO_MAXIMO_DE_RAZON ? completa : recortar(pregunta)
 }
@@ -163,7 +167,6 @@ export function sugerir(e: {
     const ancla = habitual.has(p.a) ? p.a : habitual.has(p.b) ? p.b : null
     const otro = ancla === p.a ? p.b : ancla === p.b ? p.a : p.b
     const red = redDe(p)
-    const losDosTeInteresan = red !== null && temas.get(p.a)?.interes[red] === 1 && temas.get(p.b)?.interes[red] === 1
     return {
       temas: p.a < p.b ? [p.a, p.b] : [p.b, p.a],
       razon: esExploracion
@@ -175,7 +178,7 @@ export function sugerir(e: {
             red,
             // Change 13 fills `rinde`: above 1 means above her average. Null today, so «calzan bien».
             rindeFuerte: red !== null && (perfil.rinde[red] ?? 0) > 1,
-            losDosTeInteresan,
+            losDosTeInteresan: red !== null && temas.get(p.a)?.interes[red] === 1 && temas.get(p.b)?.interes[red] === 1,
           }),
       exploracion: esExploracion,
       origen: "aprendizaje",
