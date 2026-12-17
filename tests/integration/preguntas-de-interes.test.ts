@@ -75,19 +75,38 @@ describe("preguntas_de_la_semana", () => {
     })
   })
 
-  it("carries last week's unanswered items first", async () => {
+  it("carries last week's unanswered items first and leaves out the ones she rated since", async () => {
     await como(comoConi, async (c) => {
-      const { cerca } = await escena(c)
+      const { cerca, lejos } = await escena(c)
+      const hecho = await tema("Hecho", vec({ 0: 1, 30: 0.1 }))
+      await calificar(c, hecho, "linkedin", "alto")
       await asumir(c, comoPostgres)
       const { rows } = await c.query<{ id: string }>(
         "insert into public.lotes_de_preguntas (semana) values (date_trunc('week', now() at time zone 'America/Santiago')::date - 7) returning id",
       )
       await c.query(
-        "insert into public.lote_de_preguntas_items (lote_id, posicion, tema_id, red) values ($1, 1, $2, 'linkedin')",
-        [rows[0]?.id, cerca],
+        "insert into public.lote_de_preguntas_items (lote_id, posicion, tema_id, red) values ($1, 1, $2, 'linkedin'), ($1, 2, $3, 'linkedin')",
+        [rows[0]?.id, hecho, lejos],
       )
       await asumir(c, comoConi)
-      expect((await leer(c))[0]?.tema_id).toBe(cerca)
+      expect((await leer(c)).map((i) => i.tema_id)).toEqual([lejos, cerca])
+    })
+  })
+
+  it("asks first the guess closest to 0.6 and, at equal distance, the older topic", async () => {
+    await como(comoConi, async (c) => {
+      for (let i = 0; i < 4; i++)
+        await calificar(c, await tema(`Alto ${i}`, vec({ 0: 1, [10 + i]: 0.05 })), "linkedin", "alto")
+      for (let i = 0; i < 6; i++)
+        await calificar(c, await tema(`Bajo ${i}`, vec({ 1: 1, [20 + i]: 0.05 })), "linkedin", "bajo")
+      const seguro = [await tema("Seguro A", vec({ 0: 1, 40: 0.01 })), await tema("Seguro B", vec({ 0: 1, 41: 0.01 }))]
+      const dudoso = await tema("Dudoso", vec({ 0: 1, 1: 0.6 }))
+      // Equal distance to 0.6: the older topic goes first, so make the one with the larger id the older.
+      const [viejo, nuevo] = [...seguro].sort().reverse()
+      await asumir(c, comoPostgres)
+      await c.query("update public.temas set creado_en = now() - interval '1 day' where id = $1", [viejo])
+      await asumir(c, comoConi)
+      expect((await leer(c)).map((i) => i.tema_id)).toEqual([dudoso, viejo, nuevo])
     })
   })
 

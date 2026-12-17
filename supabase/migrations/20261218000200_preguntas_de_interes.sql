@@ -30,34 +30,38 @@ language sql stable set search_path = '' as $$
      and coalesce((public.calificacion_actual(p_tema, p_red)).nivel, 'sin') = 'sin'
 $$;
 
+-- Order: last week's unanswered items, then guesses with seguridad closest to 0.6 (either side), then new territory;
+-- the older topic first at equal standing.
 create function public.llenar_lote_de_preguntas(p_lote uuid, p_semana date) returns void
 language sql set search_path = '' as $$
   with anteriores as (
-    select i.tema_id, i.red, 0 as prioridad, i.posicion::numeric as orden
+    select i.tema_id, i.red, 0 as prioridad, i.posicion::numeric as orden, t.creado_en
       from public.lote_de_preguntas_items i
       join public.lotes_de_preguntas l on l.id = i.lote_id
+      join public.temas t on t.id = i.tema_id
      where l.semana = (select max(x.semana) from public.lotes_de_preguntas x where x.semana < p_semana)
        and public.pregunta_pendiente(i.tema_id, i.red)
   ),
   adivinadas as (
     select a.tema_id, a.red,
            case when a.motivo in ('adivinado', 'sin_adivinar') then 1 else 2 end as prioridad,
-           case when a.motivo in ('adivinado', 'sin_adivinar') then abs(a.seguridad - 0.6)
-                else extract(epoch from t.creado_en)::numeric end as orden
+           case when a.motivo in ('adivinado', 'sin_adivinar') then abs(a.seguridad - 0.6) else 0 end as orden,
+           t.creado_en
       from public.tema_interes_adivinado a
       join public.temas t on t.id = a.tema_id
      where a.motivo in ('adivinado', 'sin_adivinar', 'territorio_nuevo')
   ),
   todas as (
-    select distinct on (tema_id, red) tema_id, red, prioridad, orden
+    select distinct on (u.tema_id, u.red) u.tema_id, u.red, u.prioridad, u.orden, u.creado_en
       from (select * from anteriores union all select * from adivinadas) u
-     order by tema_id, red, prioridad
+     order by u.tema_id, u.red, u.prioridad
   ),
   elegidas as (
-    select * from todas order by prioridad, orden, tema_id, red limit 5
+    select * from todas order by prioridad, orden, creado_en, tema_id, red limit 5
   )
   insert into public.lote_de_preguntas_items (lote_id, posicion, tema_id, red)
-  select p_lote, (row_number() over (order by e.prioridad, e.orden, e.tema_id, e.red))::smallint, e.tema_id, e.red
+  select p_lote, (row_number() over (order by e.prioridad, e.orden, e.creado_en, e.tema_id, e.red))::smallint,
+         e.tema_id, e.red
     from elegidas e
 $$;
 
