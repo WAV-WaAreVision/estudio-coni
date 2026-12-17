@@ -224,6 +224,13 @@ export type Database = {
             foreignKeyName: "afirmaciones_tema_id_fkey"
             columns: ["tema_id"]
             isOneToOne: false
+            referencedRelation: "tema_interes_adivinado"
+            referencedColumns: ["tema_id"]
+          },
+          {
+            foreignKeyName: "afirmaciones_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
             referencedRelation: "temas"
             referencedColumns: ["id"]
           },
@@ -696,6 +703,7 @@ export type Database = {
           puente_max: number
           puente_min: number
           tema: number
+          territorio_nuevo: number
           version: number
           vigente: boolean
         }
@@ -710,6 +718,7 @@ export type Database = {
           puente_max: number
           puente_min: number
           tema: number
+          territorio_nuevo?: number
           version: number
           vigente?: boolean
         }
@@ -724,6 +733,7 @@ export type Database = {
           puente_max?: number
           puente_min?: number
           tema?: number
+          territorio_nuevo?: number
           version?: number
           vigente?: boolean
         }
@@ -1075,6 +1085,13 @@ export type Database = {
             foreignKeyName: "decisiones_de_tema_otro_tema_id_fkey"
             columns: ["otro_tema_id"]
             isOneToOne: false
+            referencedRelation: "tema_interes_adivinado"
+            referencedColumns: ["tema_id"]
+          },
+          {
+            foreignKeyName: "decisiones_de_tema_otro_tema_id_fkey"
+            columns: ["otro_tema_id"]
+            isOneToOne: false
             referencedRelation: "temas"
             referencedColumns: ["id"]
           },
@@ -1084,6 +1101,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "temas_resumen"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "decisiones_de_tema_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
+            referencedRelation: "tema_interes_adivinado"
+            referencedColumns: ["tema_id"]
           },
           {
             foreignKeyName: "decisiones_de_tema_tema_id_fkey"
@@ -1362,6 +1386,13 @@ export type Database = {
             foreignKeyName: "fusiones_ganador_id_fkey"
             columns: ["ganador_id"]
             isOneToOne: false
+            referencedRelation: "tema_interes_adivinado"
+            referencedColumns: ["tema_id"]
+          },
+          {
+            foreignKeyName: "fusiones_ganador_id_fkey"
+            columns: ["ganador_id"]
+            isOneToOne: false
             referencedRelation: "temas"
             referencedColumns: ["id"]
           },
@@ -1371,6 +1402,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "temas_resumen"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fusiones_perdedor_id_fkey"
+            columns: ["perdedor_id"]
+            isOneToOne: false
+            referencedRelation: "tema_interes_adivinado"
+            referencedColumns: ["tema_id"]
           },
           {
             foreignKeyName: "fusiones_perdedor_id_fkey"
@@ -1432,6 +1470,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "fusiones"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fusiones_afirmaciones_tema_origen_fkey"
+            columns: ["tema_origen"]
+            isOneToOne: false
+            referencedRelation: "tema_interes_adivinado"
+            referencedColumns: ["tema_id"]
           },
           {
             foreignKeyName: "fusiones_afirmaciones_tema_origen_fkey"
@@ -1736,6 +1781,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "pruebas_de_modelo"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "huellas_anteriores_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
+            referencedRelation: "tema_interes_adivinado"
+            referencedColumns: ["tema_id"]
           },
           {
             foreignKeyName: "huellas_anteriores_tema_id_fkey"
@@ -3252,6 +3304,7 @@ export type Database = {
           fusion_id: string | null
           id: string
           nivel: string
+          nivel_adivinado: string | null
           origen: string
           red: string
           tema_id: string
@@ -3261,6 +3314,7 @@ export type Database = {
           fusion_id?: string | null
           id?: string
           nivel: string
+          nivel_adivinado?: string | null
           origen: string
           red: string
           tema_id: string
@@ -3270,6 +3324,7 @@ export type Database = {
           fusion_id?: string | null
           id?: string
           nivel?: string
+          nivel_adivinado?: string | null
           origen?: string
           red?: string
           tema_id?: string
@@ -3281,6 +3336,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "fusiones"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tema_calificaciones_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
+            referencedRelation: "tema_interes_adivinado"
+            referencedColumns: ["tema_id"]
           },
           {
             foreignKeyName: "tema_calificaciones_tema_id_fkey"
@@ -3336,6 +3398,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "categorias"
             referencedColumns: ["id", "red", "es_capa"]
+          },
+          {
+            foreignKeyName: "tema_pilares_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
+            referencedRelation: "tema_interes_adivinado"
+            referencedColumns: ["tema_id"]
           },
           {
             foreignKeyName: "tema_pilares_tema_id_fkey"
@@ -3412,6 +3481,13 @@ export type Database = {
             foreignKeyName: "temas_fusionado_en_fkey"
             columns: ["fusionado_en"]
             isOneToOne: false
+            referencedRelation: "tema_interes_adivinado"
+            referencedColumns: ["tema_id"]
+          },
+          {
+            foreignKeyName: "temas_fusionado_en_fkey"
+            columns: ["fusionado_en"]
+            isOneToOne: false
             referencedRelation: "temas"
             referencedColumns: ["id"]
           },
@@ -3460,6 +3536,13 @@ export type Database = {
             foreignKeyName: "temas_fusion_rechazada_tema_a_fkey"
             columns: ["tema_a"]
             isOneToOne: false
+            referencedRelation: "tema_interes_adivinado"
+            referencedColumns: ["tema_id"]
+          },
+          {
+            foreignKeyName: "temas_fusion_rechazada_tema_a_fkey"
+            columns: ["tema_a"]
+            isOneToOne: false
             referencedRelation: "temas"
             referencedColumns: ["id"]
           },
@@ -3469,6 +3552,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "temas_resumen"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "temas_fusion_rechazada_tema_b_fkey"
+            columns: ["tema_b"]
+            isOneToOne: false
+            referencedRelation: "tema_interes_adivinado"
+            referencedColumns: ["tema_id"]
           },
           {
             foreignKeyName: "temas_fusion_rechazada_tema_b_fkey"
@@ -3510,6 +3600,13 @@ export type Database = {
             foreignKeyName: "temas_subtemas_padre_id_fkey"
             columns: ["padre_id"]
             isOneToOne: false
+            referencedRelation: "tema_interes_adivinado"
+            referencedColumns: ["tema_id"]
+          },
+          {
+            foreignKeyName: "temas_subtemas_padre_id_fkey"
+            columns: ["padre_id"]
+            isOneToOne: false
             referencedRelation: "temas"
             referencedColumns: ["id"]
           },
@@ -3519,6 +3616,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "temas_resumen"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "temas_subtemas_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
+            referencedRelation: "tema_interes_adivinado"
+            referencedColumns: ["tema_id"]
           },
           {
             foreignKeyName: "temas_subtemas_tema_id_fkey"
@@ -4049,6 +4153,13 @@ export type Database = {
             foreignKeyName: "afirmaciones_tema_id_fkey"
             columns: ["tema_id"]
             isOneToOne: false
+            referencedRelation: "tema_interes_adivinado"
+            referencedColumns: ["tema_id"]
+          },
+          {
+            foreignKeyName: "afirmaciones_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
             referencedRelation: "temas"
             referencedColumns: ["id"]
           },
@@ -4262,6 +4373,18 @@ export type Database = {
         }
         Relationships: []
       }
+      tema_interes_adivinado: {
+        Row: {
+          motivo: string | null
+          nivel: string | null
+          red: string | null
+          seguridad: number | null
+          tema_id: string | null
+          territorio_nuevo: boolean | null
+          vecinos: string[] | null
+        }
+        Relationships: []
+      }
       tema_interes_vigente: {
         Row: {
           creada_en: string | null
@@ -4271,6 +4394,13 @@ export type Database = {
           tema_id: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "tema_calificaciones_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
+            referencedRelation: "tema_interes_adivinado"
+            referencedColumns: ["tema_id"]
+          },
           {
             foreignKeyName: "tema_calificaciones_tema_id_fkey"
             columns: ["tema_id"]
@@ -4336,6 +4466,16 @@ export type Database = {
           pausa_id: string
         }[]
       }
+      adivinar_interes: {
+        Args: { p_red: string; p_tema: string }
+        Returns: {
+          motivo: string
+          nivel: string
+          seguridad: number
+          territorio_nuevo: boolean
+          vecinos: string[]
+        }[]
+      }
       afirmaciones_sin_huella: {
         Args: { p_destino: string; p_prueba: string }
         Returns: {
@@ -4393,6 +4533,13 @@ export type Database = {
       borrar_autor: { Args: { p_id: string }; Returns: undefined }
       borrar_autores_sueltos_de_atribucion: { Args: never; Returns: number }
       borrar_lo_marcado: { Args: { p_antes: string }; Returns: string[] }
+      calibracion_de_territorio: {
+        Args: never
+        Returns: {
+          corte: number
+          modelo: string
+        }[]
+      }
       calificacion_actual: {
         Args: { p_red: string; p_tema: string }
         Returns: {
@@ -4400,6 +4547,7 @@ export type Database = {
           fusion_id: string | null
           id: string
           nivel: string
+          nivel_adivinado: string | null
           origen: string
           red: string
           tema_id: string
