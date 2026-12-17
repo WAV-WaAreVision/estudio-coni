@@ -55,6 +55,33 @@ describe("TarjetaDePregunta", () => {
     expect(screen.getByText("No se parece a nada que hayas calificado en LinkedIn")).toBeInTheDocument()
   })
 
+  it("gives a sin_adivinar question its reason in full", () => {
+    render(
+      <TarjetaDePregunta
+        pregunta={{
+          ...pregunta,
+          adivinanza: { nivel: null, territorioNuevo: false, seguridad: 0.3, vecinos: [], motivo: "sin_adivinar" },
+        }}
+      />,
+    )
+    expect(screen.getByText("Sin adivinar: tus temas parecidos no coinciden")).toBeInTheDocument()
+  })
+
+  it("forgets the answer after 10 seconds, so a later visit never takes the focus", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    try {
+      const { rerender } = render(<TarjetaDePregunta key="1-pendiente" pregunta={pregunta} />)
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Alto" }))
+      })
+      vi.setSystemTime(Date.now() + 9_000)
+      rerender(<TarjetaDePregunta key="1-respondida" pregunta={{ ...pregunta, estado: "respondida" }} />)
+      expect(screen.getByText("Respondida")).toHaveFocus()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each([
     ["respondida", "Respondida"],
     ["calificada", "Ya la calificaste"],

@@ -19,7 +19,7 @@ const ESTADO_HECHO: Record<Exclude<EstadoDePregunta, "pendiente">, string> = {
 // state line (as in the label batch, 6c-2). Module state, because the card that acted is gone by then; it expires so a
 // later visit never takes it.
 let respuestaPendiente: { posicion: number; temaId: string; hasta: number } | null = null
-const VIDA_DEL_FOCO_MS = 5000
+const VIDA_DEL_FOCO_MS = 10_000
 
 /**
  * Change 3b: one weekly question, «¿Te interesa X en LinkedIn?», with the guess and the 3a buttons. Answering writes a
