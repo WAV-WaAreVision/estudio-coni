@@ -7,6 +7,7 @@ const { calificar } = vi.hoisted(() => ({
 vi.mock("@/app/(app)/biblioteca/acciones", () => ({ calificarTemaAccion: calificar }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }))
 
+import { InteresDelTema } from "@/app/(app)/biblioteca/temas/[id]/interes-del-tema"
 import { AvisosDeInteres } from "@/app/(app)/biblioteca/temas/avisos-de-interes"
 import { PanelDeTema } from "@/app/(app)/biblioteca/temas/panel-de-tema"
 import { TablaDeTemas } from "@/app/(app)/biblioteca/temas/tabla-de-temas"
@@ -14,6 +15,7 @@ import { TarjetaDeTema } from "@/app/(app)/biblioteca/temas/tarjeta-de-tema"
 import type { Resultado } from "@/lib/acciones/resultado"
 import type { TemaResumido } from "@/lib/dominio/biblioteca/temas"
 import type { Calificacion } from "@/lib/dominio/interes"
+import type { Adivinanza } from "@/lib/dominio/interes-adivinado"
 
 const CARGA = "11111111-2222-4333-8444-555555555555"
 const PAUSAS = "22222222-2222-4333-8444-555555555555"
@@ -38,6 +40,27 @@ const pausas: TemaResumido = {
 }
 
 const ALTO: Calificacion = { nivel: "alto", creadaEn: "2026-12-16T15:00:00Z" }
+const ADIVINADO_ALTO: Adivinanza = {
+  nivel: "alto",
+  territorioNuevo: false,
+  seguridad: 0.8,
+  vecinos: ["Duelo", "Pareja"],
+  motivo: "adivinado",
+}
+const NUEVO: Adivinanza = {
+  nivel: null,
+  territorioNuevo: true,
+  seguridad: null,
+  vecinos: [],
+  motivo: "territorio_nuevo",
+}
+const SIN_ADIVINAR: Adivinanza = {
+  nivel: null,
+  territorioNuevo: false,
+  seguridad: null,
+  vecinos: [],
+  motivo: "sin_adivinar",
+}
 
 const enLista = (tema: TemaResumido, calificacion: Calificacion | null = null) =>
   render(
@@ -71,6 +94,22 @@ describe("TarjetaDeTema", () => {
     const grupo = within(tarjeta).getByRole("group", { name: "Interés en Instagram" })
     expect(within(grupo).getByRole("button", { name: "Alto" })).toHaveAttribute("aria-pressed", "true")
     expect(within(tarjeta).getAllByRole("link")).toHaveLength(1)
+  })
+
+  it("shows the guess under the buttons, never «Sin adivinar» (3b)", () => {
+    const { unmount } = render(
+      <ul>
+        <TarjetaDeTema tema={pausas} red="linkedin" calificacion={null} adivinanza={ADIVINADO_ALTO} />
+      </ul>,
+    )
+    expect(screen.getByRole("listitem")).toHaveTextContent("Probablemente alto · se parece a Duelo y Pareja")
+    unmount()
+    render(
+      <ul>
+        <TarjetaDeTema tema={pausas} red="linkedin" calificacion={null} adivinanza={SIN_ADIVINAR} />
+      </ul>,
+    )
+    expect(screen.queryByText(/Sin adivinar/)).toBeNull()
   })
 
   it("starts over when the network changes, so a late refusal never lands on the other network", async () => {
@@ -146,6 +185,46 @@ describe("TablaDeTemas", () => {
     expect(grupo.closest("td")).toHaveClass("hidden", "xl:table-cell")
     expect(within(grupo).getByRole("button", { name: "Alto" })).toHaveAttribute("aria-pressed", "true")
   })
+  it("shows an unrated topic's guess in muted text and marks new territory (3b)", () => {
+    render(
+      <TablaDeTemas
+        temas={[carga, pausas]}
+        filtros={{ red: "linkedin" }}
+        seleccion={null}
+        calificaciones={new Map()}
+        adivinanzas={
+          new Map([
+            [CARGA, ADIVINADO_ALTO],
+            [PAUSAS, NUEVO],
+          ])
+        }
+      />,
+    )
+    const tabla = screen.getByRole("table", { name: "Temas" })
+    const adivinada = within(tabla).getByRole("row", { name: /Carga mental/ })
+    const nueva = within(tabla).getByRole("row", { name: /Pausas activas/ })
+    // Read-only under the name at 768 and 1024; above the buttons from xl.
+    const lineas = within(adivinada).getAllByText("Probablemente Alto")
+    expect(lineas).toHaveLength(2)
+    for (const linea of lineas) expect(linea).toHaveClass("text-apagado")
+    expect(lineas[0]).toHaveClass("xl:hidden")
+    expect(lineas[1]?.closest("td")).toHaveClass("hidden", "xl:table-cell")
+    expect(within(nueva).getByText("Territorio nuevo")).toBeInTheDocument()
+    expect(nueva).not.toHaveTextContent("Probablemente")
+  })
+
+  it("shows no guess for a topic she rated (3b)", () => {
+    render(
+      <TablaDeTemas
+        temas={[carga]}
+        filtros={{ red: "linkedin" }}
+        seleccion={null}
+        calificaciones={new Map([[CARGA, ALTO]])}
+        adivinanzas={new Map([[CARGA, ADIVINADO_ALTO]])}
+      />,
+    )
+    expect(screen.queryByText("Probablemente Alto")).toBeNull()
+  })
 })
 
 describe("PanelDeTema", () => {
@@ -172,5 +251,19 @@ describe("PanelDeTema", () => {
     const grupo = within(region).getByRole("group", { name: "Interés en Instagram" })
     expect(within(grupo).getByRole("button", { name: "Alto" })).toHaveAttribute("aria-pressed", "true")
     expect(region).toHaveTextContent("Lo calificaste el 16-12")
+  })
+  it("shows the complete guess under the buttons, «Sin adivinar» included (3b)", () => {
+    render(<PanelDeTema tema={carga} filtros={{ red: "linkedin" }} calificacion={null} adivinanza={SIN_ADIVINAR} />)
+    expect(screen.getByRole("region", { name: "Carga mental" })).toHaveTextContent(
+      "Sin adivinar: tus temas parecidos no coinciden",
+    )
+  })
+})
+
+describe("InteresDelTema", () => {
+  it("shows each network's complete guess under its buttons (3b)", () => {
+    render(<InteresDelTema temaId={CARGA} interes={{ linkedin: ALTO }} adivinanzas={{ instagram: SIN_ADIVINAR }} />)
+    expect(screen.getByText("Sin adivinar: tus temas parecidos no coinciden")).toBeInTheDocument()
+    expect(screen.getAllByText(/Sin adivinar/)).toHaveLength(1)
   })
 })

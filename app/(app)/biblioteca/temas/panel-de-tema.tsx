@@ -5,6 +5,7 @@ import { type FiltrosDeTemas, hrefDeTemas } from "@/lib/dominio/biblioteca/fila-
 import { hrefDeTema } from "@/lib/dominio/biblioteca/filtros-de-temas"
 import type { TemaResumido } from "@/lib/dominio/biblioteca/temas"
 import type { Calificacion } from "@/lib/dominio/interes"
+import type { Adivinanza } from "@/lib/dominio/interes-adivinado"
 import { CalificarInteres } from "./calificar-interes"
 import { Insignias } from "./insignias"
 
@@ -16,10 +17,13 @@ export function PanelDeTema({
   tema,
   filtros,
   calificacion,
+  adivinanza = null,
 }: {
   tema: TemaResumido
   filtros: FiltrosDeTemas
   calificacion: Calificacion | null
+  /** Change 3b: the guess in `filtros.red`, with «Sin adivinar» too. */
+  adivinanza?: Adivinanza | null
 }) {
   return (
     <section aria-labelledby="panel-titulo" className="grid gap-6 rounded-panel bg-piedra-alta p-5">
@@ -35,6 +39,8 @@ export function PanelDeTema({
         red={filtros.red}
         calificacion={calificacion}
         conFecha
+        adivinanza={adivinanza}
+        adivinanzaCompleta
       />
       <Link href={hrefDeTema(tema.id)} className={clasesDeBoton({ variante: "callado" })}>
         Ver sus ideas

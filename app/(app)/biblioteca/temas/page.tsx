@@ -6,6 +6,7 @@ import { leerUltimaRed, listarPilaresDeTemas, listarTemas } from "@/lib/datos/bi
 import { contarBorradores } from "@/lib/datos/borradores"
 import { contarPropuestasDeFusion } from "@/lib/datos/fusiones"
 import { leerInteres } from "@/lib/datos/interes"
+import { leerAciertos, leerAdivinanzas } from "@/lib/datos/interes-adivinado"
 import { faltasPorPilar } from "@/lib/dominio/angulos"
 import { ID_DEL_TITULO_DE_LA_LISTA } from "@/lib/dominio/biblioteca/borrado"
 import { leerAviso } from "@/lib/dominio/biblioteca/borradores"
@@ -20,6 +21,12 @@ import {
 import { leerSeleccion } from "@/lib/dominio/biblioteca/filtros"
 import { AVISO_TRAS_OCULTAR_LA_ULTIMA, leerIdeaOculta } from "@/lib/dominio/biblioteca/filtros-de-temas"
 import { contarInteres, nivelesEnRed } from "@/lib/dominio/interes"
+import {
+  type Adivinanza,
+  type AdivinanzasDeTema,
+  lineaDeAciertos,
+  lineaDePocosCalificados,
+} from "@/lib/dominio/interes-adivinado"
 import { exigirConi } from "@/lib/sesion/coni"
 import { AvisoDeIdeas } from "../aviso-de-ideas"
 import { FocoDelPanel } from "../foco-del-panel"
@@ -52,14 +59,35 @@ export default async function Temas({
   const filtros = leerFiltrosDeTemas(params, { pilares, ultimaRed })
   const seleccion = leerSeleccion(params, "t")
   // The network and the pillar narrow what is read; the switches split it, so their counts are the pillar's.
-  const [temas, interes] = await Promise.all([
+  // Change 3b: guesses and hits are a help, so a failure logs and the list shows without them (as in the Taller).
+  const [temas, interes, adivinanzasDeTemas, aciertos] = await Promise.all([
     listarTemas(db, { red: filtros.red, pilar: filtros.pilar }),
     leerInteres(db, { red: filtros.red }),
+    leerAdivinanzas(db, { red: filtros.red }).catch((error: unknown) => {
+      console.error("No pude leer las adivinanzas de interés para Temas", error)
+      return new Map<string, AdivinanzasDeTema>()
+    }),
+    leerAciertos(db, filtros.red, Date.now()).catch((error: unknown) => {
+      console.error("No pude leer los aciertos del mes", error)
+      return { aciertos: 0, total: 0 }
+    }),
   ])
+  const adivinanzas = new Map(
+    [...adivinanzasDeTemas].flatMap(([id, porRed]) => {
+      const adivinanza = porRed[filtros.red]
+      return adivinanza ? [[id, adivinanza] as const] : []
+    }),
+  )
+  const adivinanzaDe = (temaId: string): Adivinanza | null => adivinanzas.get(temaId) ?? null
+  const nuevos = new Set([...adivinanzas].flatMap(([id, a]) => (a.territorioNuevo ? [id] : [])))
   const niveles = nivelesEnRed(interes, filtros.red)
-  const visibles = filtrarTemas(temas, filtros, niveles)
+  const visibles = filtrarTemas(temas, filtros, niveles, nuevos)
   const conteos = contarFiltros(temas)
-  const conteosDeInteres = contarInteres(temas, niveles)
+  const conteosDeInteres = contarInteres(temas, niveles, nuevos)
+  // Counts every current rating in the network, inherited ones too; the guess's own base may differ by a few. It is a
+  // nudge, so the difference is accepted.
+  const pocos = lineaDePocosCalificados(filtros.red, niveles.size)
+  const lineaAciertos = lineaDeAciertos(filtros.red, aciertos)
   const calificacionDe = (temaId: string) => interes.get(temaId)?.[filtros.red] ?? null
   const calificaciones = new Map(
     visibles.flatMap((tema) => {
@@ -89,6 +117,8 @@ export default async function Temas({
           {/* Any `?aviso=` leaves the address, also one hiding's note took the place of, or one it does not know. */}
           {params.aviso === undefined ? null : <TrasElAviso parametro="aviso" />}
           <NavDeBiblioteca actual="temas" />
+          {pocos ? <p className="text-meta text-apagado">{pocos}</p> : null}
+          {lineaAciertos ? <p className="text-meta text-apagado">{lineaAciertos}</p> : null}
           <div className="grid min-w-0 gap-3">
             <Link
               href={hrefDeTemas(alternarCombinar(filtros))}
@@ -118,7 +148,13 @@ export default async function Temas({
             <>
               <ul aria-label="Temas" className="grid gap-3 md:hidden">
                 {visibles.map((tema) => (
-                  <TarjetaDeTema key={tema.id} tema={tema} red={filtros.red} calificacion={calificacionDe(tema.id)} />
+                  <TarjetaDeTema
+                    key={tema.id}
+                    tema={tema}
+                    red={filtros.red}
+                    calificacion={calificacionDe(tema.id)}
+                    adivinanza={adivinanzaDe(tema.id)}
+                  />
                 ))}
               </ul>
               <div className="hidden md:block">
@@ -127,6 +163,7 @@ export default async function Temas({
                   filtros={filtros}
                   seleccion={seleccion}
                   calificaciones={calificaciones}
+                  adivinanzas={adivinanzas}
                 />
               </div>
             </>
@@ -143,7 +180,12 @@ export default async function Temas({
               </p>
             </Panel>
           ) : elegido ? (
-            <PanelDeTema tema={elegido} filtros={filtros} calificacion={calificacionDe(elegido.id)} />
+            <PanelDeTema
+              tema={elegido}
+              filtros={filtros}
+              calificacion={calificacionDe(elegido.id)}
+              adivinanza={adivinanzaDe(elegido.id)}
+            />
           ) : (
             <Panel>
               <p className="text-cuerpo text-apagado">

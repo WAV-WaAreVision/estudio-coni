@@ -3,9 +3,11 @@ import { type FiltrosDeTemas, hrefDeTemas } from "@/lib/dominio/biblioteca/fila-
 import { PALABRAS } from "@/lib/dominio/biblioteca/palabras"
 import type { TemaResumido } from "@/lib/dominio/biblioteca/temas"
 import { type Calificacion, NOMBRE_DE_NIVEL } from "@/lib/dominio/interes"
+import type { Adivinanza } from "@/lib/dominio/interes-adivinado"
 import { cn } from "@/lib/utils"
 import { CalificarInteres } from "./calificar-interes"
 import { Insignias } from "./insignias"
+import { MarcaDeTerritorioNuevo } from "./linea-de-adivinanza"
 
 const COLUMNAS = [
   { nombre: "Tema", ancho: undefined },
@@ -22,10 +24,20 @@ interface Propiedades {
   seleccion: string | null
   /** Change 3a: her rating in `filtros.red`, by topic. */
   calificaciones: ReadonlyMap<string, Calificacion>
+  /** Change 3b: the guess in `filtros.red` of the topics she has not rated there. */
+  adivinanzas?: ReadonlyMap<string, Adivinanza>
+}
+
+/** A guessed level, muted: the row has no room for the reason, which the side panel says. */
+function Probablemente({ adivinanza, className }: { adivinanza: Adivinanza; className?: string }) {
+  if (adivinanza.motivo !== "adivinado" || !adivinanza.nivel) return null
+  return (
+    <span className={cn("text-meta text-apagado", className)}>Probablemente {NOMBRE_DE_NIVEL[adivinanza.nivel]}</span>
+  )
 }
 
 /** The computer's topics: each row is a link to `?t=<id>` that keeps the filters, so Back closes the panel. */
-export function TablaDeTemas({ temas, filtros, seleccion, calificaciones }: Propiedades) {
+export function TablaDeTemas({ temas, filtros, seleccion, calificaciones, adivinanzas = new Map() }: Propiedades) {
   return (
     <table className="w-full table-fixed border-collapse text-left">
       <caption className="sr-only">Temas</caption>
@@ -51,6 +63,7 @@ export function TablaDeTemas({ temas, filtros, seleccion, calificaciones }: Prop
         {temas.map((tema) => {
           const elegido = tema.id === seleccion
           const calificacion = calificaciones.get(tema.id) ?? null
+          const adivinanza = calificacion ? null : (adivinanzas.get(tema.id) ?? null)
           return (
             <tr key={tema.id} className={cn("border-b border-hilo", elegido && "bg-piedra-alta")}>
               <th scope="row" className={cn(CELDA, "px-3 font-semibold")}>
@@ -66,16 +79,20 @@ export function TablaDeTemas({ temas, filtros, seleccion, calificaciones }: Prop
                     {tema.nombre}
                   </Link>
                   <Insignias tema={tema} />
+                  {adivinanza?.territorioNuevo ? <MarcaDeTerritorioNuevo /> : null}
                   {calificacion ? (
                     <span className="text-meta text-apagado xl:hidden">
                       Interés: {NOMBRE_DE_NIVEL[calificacion.nivel]}
                     </span>
+                  ) : adivinanza ? (
+                    <Probablemente adivinanza={adivinanza} className="xl:hidden" />
                   ) : null}
                 </div>
               </th>
               <td className={`${CELDA} tabular-nums`}>{tema.ideas}</td>
               <td className={`${CELDA} tabular-nums`}>{tema.autores}</td>
               <td className={cn(SOLO_ANCHO, "px-2 py-3")}>
+                {adivinanza ? <Probablemente adivinanza={adivinanza} className="mb-1.5 block" /> : null}
                 <CalificarInteres
                   key={`${tema.id}:${filtros.red}`}
                   temaId={tema.id}
