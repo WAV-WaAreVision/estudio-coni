@@ -2,7 +2,7 @@
 import { createClient } from "@supabase/supabase-js"
 import { HttpResponse, http } from "msw"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { contarPreguntasEnInicio } from "@/lib/datos/preguntas-de-interes"
+import { contarPreguntasEnInicio, leerPreguntasDeLaSemana } from "@/lib/datos/preguntas-de-interes"
 import type { Database } from "@/lib/supabase/database.types"
 import { servidor } from "../msw"
 
@@ -32,5 +32,17 @@ describe("contarPreguntasEnInicio", () => {
       ),
     )
     expect(await contarPreguntasEnInicio(createClient<Database>(BASE, "clave-de-prueba"))).toBe(2)
+  })
+})
+
+describe("leerPreguntasDeLaSemana", () => {
+  it("fails, for the page's error screen, when a question's topic has no name to read", async () => {
+    servidor.use(
+      http.post(`${BASE}/rest/v1/rpc/preguntas_de_la_semana`, () => HttpResponse.json([fila(1, "respondida")])),
+      http.get(`${BASE}/rest/v1/temas`, () => HttpResponse.json([])),
+    )
+    await expect(leerPreguntasDeLaSemana(createClient<Database>(BASE, "clave-de-prueba"))).rejects.toThrow(
+      "No encontré el nombre del tema 00000000-0000-4000-8000-000000000001",
+    )
   })
 })

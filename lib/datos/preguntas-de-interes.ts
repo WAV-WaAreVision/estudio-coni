@@ -43,14 +43,19 @@ export async function leerPreguntasDeLaSemana(db: Db): Promise<PreguntaDeInteres
   ])
   if (error) throw new Error(`No pude leer los temas de las preguntas: ${error.message}`, { cause: error })
   const nombres = new Map((temas ?? []).map((t) => [t.id, t.nombre]))
-  return filas.map((f, i) => ({
-    posicion: f.posicion,
-    temaId: f.tema_id,
-    red: f.red,
-    estado: f.estado,
-    nombre: nombres.get(f.tema_id) ?? "",
-    adivinanza: adivinanzas[i] ?? null,
-  }))
+  return filas.map((f, i) => {
+    const nombre = nombres.get(f.tema_id)
+    // A question without its topic's name would ask about nothing: the page shows its error screen instead.
+    if (nombre === undefined) throw new Error(`No encontré el nombre del tema ${f.tema_id} de las preguntas`)
+    return {
+      posicion: f.posicion,
+      temaId: f.tema_id,
+      red: f.red,
+      estado: f.estado,
+      nombre,
+      adivinanza: adivinanzas[i] ?? null,
+    }
+  })
 }
 
 /** Inicio opens even when this read fails: logged, counts 0 (same as the label batch). */
