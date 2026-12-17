@@ -64,9 +64,9 @@ beforeEach(() => {
   esConi.valor = true
 })
 
-/** The live region's texts: it is always mounted, so a change inside it is announced. */
+/** The live region's texts (`output`, role status): it is always mounted, so a change inside it is announced. */
 const estado = (arbol: Elemento[]) => {
-  const region = arbol.filter((e) => e.props.role === "status")
+  const region = arbol.filter((e) => e.type === "output" || e.props.role === "status")
   expect(region).toHaveLength(1)
   return textos(elementos(region[0]?.props.children))
 }
