@@ -107,6 +107,39 @@ describe("adivinar_interes", () => {
     })
   })
 
+  it("counts for «llevas N» exactly the base the guess uses (3b)", async () => {
+    const contar = async (c: pg.PoolClient, red = "linkedin") =>
+      (await c.query<{ n: number }>("select public.calificados_para_adivinar($1) as n", [red])).rows[0]?.n
+    await como(comoConi, async (c) => {
+      const ids = await diezCalificados(c, () => "alto")
+      expect(await contar(c)).toBe(10)
+      expect(await contar(c, "instagram")).toBe(0)
+      await calificar(c, ids[0] ?? "", "linkedin", "sin")
+      expect(await contar(c)).toBe(9)
+      await asumir(c, comoPostgres)
+      // A level inherited by a merge does not count; one restored by undoing a merge does.
+      const heredado = await tema("Heredado", vec({ 0: 1, 40: 0.2 }))
+      const restaurado = await tema("Restaurado", vec({ 0: 1, 41: 0.2 }))
+      await c.query(
+        "insert into public.tema_calificaciones (tema_id, red, nivel, origen) values ($1, 'linkedin', 'alto', 'fusion'), ($2, 'linkedin', 'medio', 'deshacer_fusion')",
+        [heredado, restaurado],
+      )
+      // A merged topic leaves the base.
+      await c.query("update public.temas set fusionado_en = $1 where id = $2", [ids[2], ids[1]])
+      await asumir(c, comoConi)
+      expect(await contar(c)).toBe(9)
+    })
+  })
+
+  it("does not let another account count Coni's ratings (3b)", async () => {
+    await como(comoConi, async (c) => {
+      await diezCalificados(c, () => "alto")
+      await asumir(c, comoOtra)
+      const { rows } = await c.query<{ n: number }>("select public.calificados_para_adivinar('linkedin') as n")
+      expect(rows[0]?.n).toBe(0)
+    })
+  })
+
   it("marks territorio nuevo when the nearest rated topic is below the cut", async () => {
     const lejano = await tema("Lejano", vec({ 500: 1 }))
     await como(comoConi, async (c) => {

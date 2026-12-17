@@ -71,3 +71,10 @@ export async function leerAciertos(db: Db, red: Red, ahora: number): Promise<{ a
   const fila = z.array(z.object({ aciertos: z.number(), total: z.number() })).parse(data)[0]
   return fila ?? { aciertos: 0, total: 0 }
 }
+
+/** «Llevas N»: the ratings the guess learns from in `red` (`calificados_para_adivinar`, the guess's own base). */
+export async function leerCalificadosParaAdivinar(db: Db, red: Red): Promise<number> {
+  const { data, error } = await db.rpc("calificados_para_adivinar", { p_red: red })
+  if (error) throw new Error(`No pude contar los temas calificados de ${red}: ${error.message}`, { cause: error })
+  return z.number().int().parse(data)
+}

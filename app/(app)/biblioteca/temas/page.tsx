@@ -6,7 +6,7 @@ import { leerUltimaRed, listarPilaresDeTemas, listarTemas } from "@/lib/datos/bi
 import { contarBorradores } from "@/lib/datos/borradores"
 import { contarPropuestasDeFusion } from "@/lib/datos/fusiones"
 import { leerInteres } from "@/lib/datos/interes"
-import { leerAciertos, leerAdivinanzas } from "@/lib/datos/interes-adivinado"
+import { leerAciertos, leerAdivinanzas, leerCalificadosParaAdivinar } from "@/lib/datos/interes-adivinado"
 import { faltasPorPilar } from "@/lib/dominio/angulos"
 import { ID_DEL_TITULO_DE_LA_LISTA } from "@/lib/dominio/biblioteca/borrado"
 import { leerAviso } from "@/lib/dominio/biblioteca/borradores"
@@ -60,7 +60,7 @@ export default async function Temas({
   const seleccion = leerSeleccion(params, "t")
   // The network and the pillar narrow what is read; the switches split it, so their counts are the pillar's.
   // Change 3b: guesses and hits are a help, so a failure logs and the list shows without them (as in the Taller).
-  const [temas, interes, adivinanzasDeTemas, aciertos] = await Promise.all([
+  const [temas, interes, adivinanzasDeTemas, aciertos, calificados] = await Promise.all([
     listarTemas(db, { red: filtros.red, pilar: filtros.pilar }),
     leerInteres(db, { red: filtros.red }),
     leerAdivinanzas(db, { red: filtros.red }).catch((error: unknown) => {
@@ -70,6 +70,11 @@ export default async function Temas({
     leerAciertos(db, filtros.red, Date.now()).catch((error: unknown) => {
       console.error("No pude leer los aciertos del mes", error)
       return { aciertos: 0, total: 0 }
+    }),
+    // The guess's own base (her own ratings of live topics, not a merge's inherited ones): null says nothing.
+    leerCalificadosParaAdivinar(db, filtros.red).catch((error: unknown) => {
+      console.error("No pude contar los temas calificados para adivinar", error)
+      return null
     }),
   ])
   const adivinanzas = new Map(
@@ -84,9 +89,7 @@ export default async function Temas({
   const visibles = filtrarTemas(temas, filtros, niveles, nuevos)
   const conteos = contarFiltros(temas)
   const conteosDeInteres = contarInteres(temas, niveles, nuevos)
-  // Counts every current rating in the network, inherited ones too; the guess's own base may differ by a few. It is a
-  // nudge, so the difference is accepted.
-  const pocos = lineaDePocosCalificados(filtros.red, niveles.size)
+  const pocos = calificados === null ? null : lineaDePocosCalificados(filtros.red, calificados)
   const lineaAciertos = lineaDeAciertos(filtros.red, aciertos)
   const calificacionDe = (temaId: string) => interes.get(temaId)?.[filtros.red] ?? null
   const calificaciones = new Map(

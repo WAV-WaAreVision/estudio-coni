@@ -4487,6 +4487,15 @@ export type Database = {
           tipo: string
         }[]
       }
+      base_de_adivinanza: {
+        Args: { p_red: string }
+        Returns: {
+          centroide: string
+          id: string
+          nivel: string
+          nombre: string
+        }[]
+      }
       borrar_autor: { Args: { p_id: string }; Returns: undefined }
       borrar_autores_sueltos_de_atribucion: { Args: never; Returns: number }
       borrar_lo_marcado: { Args: { p_antes: string }; Returns: string[] }
@@ -4516,6 +4525,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      calificados_para_adivinar: { Args: { p_red: string }; Returns: number }
       calificar_tema: {
         Args: {
           p_nivel: string

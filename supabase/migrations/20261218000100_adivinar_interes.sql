@@ -25,6 +25,37 @@ $$;
 revoke execute on function public.calibracion_de_territorio() from public, anon;
 grant execute on function public.calibracion_de_territorio() to authenticated, service_role;
 
+-- Decision 2: only her own ratings form the base, so the app never learns from itself. Undoing a merge restores her own
+-- earlier level, so it counts; a merge's inherited level does not. The single source of the rule: the guess reads it,
+-- and so does «llevas N» on Temas. Invoker: it reads only what the session may read.
+create function public.base_de_adivinanza(p_red text)
+returns table (id uuid, nombre text, centroide extensions.vector, nivel text)
+language sql stable set search_path = '' as $$
+  with ultimas as (
+    select distinct on (c.tema_id) c.tema_id, c.nivel, c.origen
+      from public.tema_calificaciones c
+     where c.red = p_red
+     order by c.tema_id, c.creada_en desc, c.id desc
+  )
+  select t.id, t.nombre, t.centroide, u.nivel
+    from ultimas u
+    join public.temas t on t.id = u.tema_id
+    join public.calibracion_de_territorio() k on t.modelo_centroide = k.modelo
+   where t.fusionado_en is null
+     and u.nivel <> 'sin' and u.origen in ('temas', 'carta', 'preguntas', 'deshacer_fusion')
+$$;
+revoke execute on function public.base_de_adivinanza(text) from public, anon;
+grant execute on function public.base_de_adivinanza(text) to authenticated, service_role;
+
+-- «Califica unos 10 temas … (llevas N)»: the size of the base, so the nudge and the guess never disagree.
+create function public.calificados_para_adivinar(p_red text)
+returns integer
+language sql stable set search_path = '' as $$
+  select count(*)::integer from public.base_de_adivinanza(p_red)
+$$;
+revoke execute on function public.calificados_para_adivinar(text) from public, anon;
+grant execute on function public.calificados_para_adivinar(text) to authenticated, service_role;
+
 -- The guesses of one network, for every live topic she has not rated or for p_tema alone. Set-based: the latest
 -- ratings and the base are read once, then each topic takes its 5 nearest. Invoker: it reads only what the session
 -- may read (Coni and WAV).
@@ -42,15 +73,8 @@ language sql stable rows 200 set search_path = '' as $$
      where c.red = p_red
      order by c.tema_id, c.creada_en desc, c.id desc
   ),
-  -- Decision 2: only her own ratings form the base, so the app never learns from itself. Undoing a merge restores
-  -- her own earlier level, so it counts; a merge's inherited level does not.
   base as materialized (
-    select t.id, t.nombre, t.centroide, u.nivel
-      from ultimas u
-      join public.temas t on t.id = u.tema_id
-      join calibracion k on t.modelo_centroide = k.modelo
-     where t.fusionado_en is null
-       and u.nivel <> 'sin' and u.origen in ('temas', 'carta', 'preguntas', 'deshacer_fusion')
+    select b.id, b.nombre, b.centroide, b.nivel from public.base_de_adivinanza(p_red) b
   ),
   total as (select count(*) as n from base),
   candidatos as materialized (

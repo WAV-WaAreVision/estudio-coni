@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
-import { leerAciertos, leerAdivinanzas } from "@/lib/datos/interes-adivinado"
+import { leerAciertos, leerAdivinanzas, leerCalificadosParaAdivinar } from "@/lib/datos/interes-adivinado"
 import type { Database } from "@/lib/supabase/database.types"
 import { pool } from "./db"
 import { limpiarFusiones, tema, vec } from "./fusiones-comun"
@@ -80,5 +80,18 @@ describe("leerAciertos", () => {
       aciertos: 0,
       total: 0,
     })
+  })
+})
+
+describe("leerCalificadosParaAdivinar", () => {
+  it("counts her own ratings in the network, not a merge's inherited one (3b)", async () => {
+    await diezAltos("linkedin")
+    const heredado = await tema("Heredado", vec({ 0: 1, 40: 0.2 }))
+    await pool.query(
+      "insert into public.tema_calificaciones (tema_id, red, nivel, origen) values ($1, 'linkedin', 'alto', 'fusion')",
+      [heredado],
+    )
+    expect(await leerCalificadosParaAdivinar(coni, "linkedin")).toBe(10)
+    expect(await leerCalificadosParaAdivinar(coni, "instagram")).toBe(0)
   })
 })

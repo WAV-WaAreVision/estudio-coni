@@ -59,6 +59,7 @@ const adivinadas = vi.hoisted(() => ({
       total: 0,
     }),
   ),
+  leerCalificadosParaAdivinar: vi.fn(async (..._: unknown[]): Promise<number> => 0),
 }))
 vi.mock("@/lib/datos/interes-adivinado", () => adivinadas)
 vi.mock("@/app/(app)/biblioteca/acciones", () => ({
@@ -219,21 +220,25 @@ describe("the Temas page", () => {
     expect(ids(arbol)).toEqual([CARGA, PAUSAS])
   })
 
-  it("says how many topics she has rated while under 10, and the month's hits from 5 (3b)", async () => {
+  it("says how many topics the guess learns from while under 10, and the month's hits from 5 (3b)", async () => {
     esConi.valor = true
     adivinadas.leerAciertos.mockResolvedValueOnce({ aciertos: 4, total: 5 })
-    let arbol = elementos(await Temas(conParams({ red: "linkedin" })))
-    expect(textos(arbol)).toContain("Califica unos 10 temas de LinkedIn y empiezo a adivinar (llevas 0).")
-    expect(textos(arbol)).toContain("Este mes acerté 4 de 5 en LinkedIn")
-
-    adivinadas.leerAciertos.mockResolvedValueOnce({ aciertos: 3, total: 4 })
-    const diez = new Map(
-      Array.from({ length: 10 }, (_, i) => [
+    // Twelve current ratings, of which the database's base (her own, live, not inherited) has seven.
+    const doce = new Map(
+      Array.from({ length: 12 }, (_, i) => [
         `t-${i}`,
         { linkedin: { nivel: "medio", creadaEn: "2026-12-16T15:00:00Z" } },
       ]),
     )
-    interesDatos.leerInteres.mockResolvedValueOnce(diez)
+    interesDatos.leerInteres.mockResolvedValueOnce(doce)
+    adivinadas.leerCalificadosParaAdivinar.mockResolvedValueOnce(7)
+    let arbol = elementos(await Temas(conParams({ red: "linkedin" })))
+    expect(adivinadas.leerCalificadosParaAdivinar).toHaveBeenCalledWith(expect.anything(), "linkedin")
+    expect(textos(arbol)).toContain("Califica unos 10 temas de LinkedIn y empiezo a adivinar (llevas 7).")
+    expect(textos(arbol)).toContain("Este mes acerté 4 de 5 en LinkedIn")
+
+    adivinadas.leerAciertos.mockResolvedValueOnce({ aciertos: 3, total: 4 })
+    adivinadas.leerCalificadosParaAdivinar.mockResolvedValueOnce(10)
     arbol = elementos(await Temas(conParams({ red: "linkedin" })))
     expect(textos(arbol).some((t) => t.startsWith("Califica unos 10"))).toBe(false)
     expect(textos(arbol).some((t) => t.startsWith("Este mes acerté"))).toBe(false)
@@ -245,10 +250,12 @@ describe("the Temas page", () => {
     datos.listarTemas.mockResolvedValueOnce([carga, pausas])
     adivinadas.leerAdivinanzas.mockRejectedValueOnce(new Error("caída"))
     adivinadas.leerAciertos.mockRejectedValueOnce(new Error("caída"))
+    adivinadas.leerCalificadosParaAdivinar.mockRejectedValueOnce(new Error("caída"))
     const arbol = elementos(await Temas(conParams({ red: "linkedin" })))
     expect(ids(arbol)).toEqual([CARGA, PAUSAS])
     expect(arbol.filter((e) => e.type === TarjetaDeTema).map((t) => t.props.adivinanza)).toEqual([null, null])
-    expect(consola).toHaveBeenCalledTimes(2)
+    expect(textos(arbol).some((t) => t.startsWith("Califica unos 10"))).toBe(false)
+    expect(consola).toHaveBeenCalledTimes(3)
     consola.mockRestore()
   })
 
