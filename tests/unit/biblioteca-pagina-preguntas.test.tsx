@@ -64,6 +64,13 @@ beforeEach(() => {
   esConi.valor = true
 })
 
+/** The live region's texts: it is always mounted, so a change inside it is announced. */
+const estado = (arbol: Elemento[]) => {
+  const region = arbol.filter((e) => e.props.role === "status")
+  expect(region).toHaveLength(1)
+  return textos(elementos(region[0]?.props.children))
+}
+
 describe("the weekly questions page", () => {
   it("refuses a session that is not Coni's (WAV included) before reading anything, so it never builds the batch", async () => {
     esConi.valor = false
@@ -100,11 +107,18 @@ describe("the weekly questions page", () => {
     expect(arbol.filter((e) => e.type === "li").map((e) => e.key)).toEqual(["1-respondida", "2-pendiente", "3-no_esta"])
   })
 
-  it("says the week is done when every question is", async () => {
+  it("says the week is done when every question is, both in the live region", async () => {
     preguntas.leerPreguntasDeLaSemana.mockResolvedValueOnce([pregunta(1, "respondida"), pregunta(2, "calificada")])
-    const arbol = elementos(await PreguntasDeInteres())
-    expect(textos(arbol)).toContain("2 de 2")
-    expect(textos(arbol)).toContain(LISTO)
+    expect(estado(elementos(await PreguntasDeInteres()))).toEqual(["2 de 2", LISTO])
+  })
+
+  it("keeps the live region mounted with the progress while questions are pending", async () => {
+    preguntas.leerPreguntasDeLaSemana.mockResolvedValueOnce([pregunta(1, "respondida"), pregunta(2, "pendiente")])
+    expect(estado(elementos(await PreguntasDeInteres()))).toEqual(["1 de 2"])
+  })
+
+  it("keeps the live region mounted, empty of progress, when there is nothing to ask", async () => {
+    expect(estado(elementos(await PreguntasDeInteres()))).toEqual(["Esta semana no tengo nada que preguntarte."])
   })
 
   it("says it cannot measure its hits yet while no network has 5 guesses this month", async () => {

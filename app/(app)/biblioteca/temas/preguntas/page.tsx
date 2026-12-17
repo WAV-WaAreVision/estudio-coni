@@ -68,14 +68,17 @@ export default async function PreguntasDeInteres() {
       <Volver href="/">Inicio</Volver>
       <header className="grid gap-1.5">
         <h1 className="text-pantalla">{TEXTOS_DE_PREGUNTAS.titulo}</h1>
-        {items && items.length > 0 ? <p className="text-meta text-apagado">{progreso(items)}</p> : null}
+        {/* Always mounted, so the progress and «Listo…» are announced when an answer refreshes the page. */}
+        <div role="status" className="grid gap-1.5 empty:hidden">
+          {items && items.length > 0 ? <p className="text-meta text-apagado">{progreso(items)}</p> : null}
+          {aviso ? <p className="text-cuerpo text-apagado">{aviso}</p> : null}
+        </div>
         {lineasDeAciertos.map((linea) => (
           <p key={linea} className="text-meta text-apagado">
             {linea}
           </p>
         ))}
       </header>
-      {aviso ? <p className="text-cuerpo text-apagado">{aviso}</p> : null}
       {items && items.length > 0 ? (
         <ol className="grid gap-3 lg:grid-cols-2">
           {items.map((pregunta) => (
