@@ -20,10 +20,12 @@ import {
   siguienteNivel,
   TEMA_NO_DISPONIBLE,
 } from "@/lib/dominio/interes"
+import type { Adivinanza } from "@/lib/dominio/interes-adivinado"
 import type { Red } from "@/lib/dominio/pilares"
 import { RUTA_DE_INGRESO } from "@/lib/sesion/rutas"
 import { calificarTemaAccion } from "../acciones"
 import { type AvisoDeInteres, useAvisosDeInteres } from "./avisos-de-interes"
+import { LineaDeAdivinanza } from "./linea-de-adivinanza"
 
 interface Propiedades {
   temaId: string
@@ -33,6 +35,10 @@ interface Propiedades {
   conFecha?: boolean
   /** In a table row: the topic's name joins the group's label, so each row's group is told apart. */
   nombreDelTema?: string
+  /** Change 3b: the guess for an unrated topic, shown under the buttons until she rates. */
+  adivinanza?: Adivinanza | null
+  /** Also «Sin adivinar» (side panel and topic page). */
+  adivinanzaCompleta?: boolean
 }
 
 interface Mostrado {
@@ -51,7 +57,15 @@ const desde = (calificacion: Calificacion | null): Mostrado => ({
  * Temas list) the toast is the list's; elsewhere it is this control's own. Callers key it by topic and network, so a
  * reused control never carries one topic's state to another.
  */
-export function CalificarInteres({ temaId, red, calificacion, conFecha = false, nombreDelTema }: Propiedades) {
+export function CalificarInteres({
+  temaId,
+  red,
+  calificacion,
+  conFecha = false,
+  nombreDelTema,
+  adivinanza = null,
+  adivinanzaCompleta = false,
+}: Propiedades) {
   const router = useRouter()
   const [, empezar] = useTransition()
   const [mostrado, setMostrado] = useState<Mostrado>(() => desde(calificacion))
@@ -163,6 +177,9 @@ export function CalificarInteres({ temaId, red, calificacion, conFecha = false, 
           </Chip>
         ))}
       </fieldset>
+      {mostrado.nivel === null && adivinanza ? (
+        <LineaDeAdivinanza adivinanza={adivinanza} red={red} completa={adivinanzaCompleta} />
+      ) : null}
       {conFecha ? (
         <p className="text-meta text-apagado">{lineaDeCalificacion(mostrado.creadaEn, ZONA_DE_LA_BIBLIOTECA)}</p>
       ) : null}
