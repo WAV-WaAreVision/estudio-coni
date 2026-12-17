@@ -142,7 +142,8 @@ uses levels, not values, so it does not depend on them; the Taller's half weight
 
 - Desktop table: the «Interés» cell of an unrated topic shows only the short «Probablemente Alto» in muted text, under
   the name at 768 and 1024 and above the buttons at 1280; the side panel gives the reason («se parece a X e Y»).
-- «Sin adivinar» reads in full «Sin adivinar: tus temas parecidos no coinciden» (side panel and topic page only).
+- «Sin adivinar» reads in full «Sin adivinar: tus temas parecidos no coinciden» in the side panel, the topic page and
+  the weekly questions' cards (a `sin_adivinar` item is chosen on purpose there; the line is its reason).
 - The app reads guesses through `rpc('adivinar_interes')`, one call per network (or per topic on its page), not through
   the view `tema_interes_adivinado`, which would compute both networks even for one topic.
 - A rating restored by undoing a merge (`deshacer_fusion`) counts as her own in the base; a merge's inherited one
