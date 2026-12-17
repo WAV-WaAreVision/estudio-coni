@@ -60,7 +60,7 @@ Migration `supabase/migrations/20261218000100_adivinar_interes.sql`.
 - View `tema_interes_adivinado` (`security_invoker`): one row per live topic and network without a current rating
   (no row, or latest `sin`), with the function's columns. Read by Temas, the topic page, the questions page and the
   Taller.
-- `calificar_tema` keeps its signature and errors. Before inserting, if the topic had no current rating other than
+- `calificar_tema` (migration `20261218000150_calificar_con_adivinanza.sql`, with `aciertos_del_mes`) keeps its errors. Before inserting, if the topic had no current rating other than
   `sin` in that network, it stores `adivinar_interes(...).nivel` in `nivel_adivinado`; otherwise null. A new optional
   `p_origen text default 'temas'` accepts only `temas` or `preguntas` (anything else: 22023 `origen_invalido`).
 - Weekly batch (migration `20261218000200_preguntas_de_interes.sql`), same shape as `lotes_de_etiquetas`:
@@ -123,7 +123,7 @@ Copy follows the app's rules: Spanish of Chile, «tú», no em dashes.
 
 ## Rollout
 
-Two additive migrations: dry-run, `supabase db push`, merge. No Trigger deploy. After the merge, confirm Vercel has a
+Three additive migrations (`20261218000100`, `20261218000150`, `20261218000200`): dry-run, `supabase db push`, merge. No Trigger deploy. After the merge, confirm Vercel has a
 production deployment for the merge commit.
 
 ## Out of 3b
