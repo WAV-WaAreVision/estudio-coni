@@ -93,7 +93,8 @@ language sql stable rows 200 set search_path = '' as $$
              when k.modelo is null or c.modelo_centroide <> k.modelo then 'sin_centroide'
              when (select n from total) < 10 then 'pocos_calificados'
              when a.mejor < k.corte then 'territorio_nuevo'
-             when g.peso is null or round(g.peso / nullif(a.total, 0), 2) < 0.6 then 'sin_adivinar'
+             -- coalesce: a missing vote or a zero total is never «adivinado».
+             when coalesce(round(g.peso / nullif(a.total, 0), 2), 0) < 0.6 then 'sin_adivinar'
              else 'adivinado'
            end as motivo
       from candidatos c
