@@ -47,14 +47,18 @@ describe("leerInteres", () => {
 describe("calificarTema", () => {
   it("stores Coni's level and answers ok", async () => {
     const a = await tema("Interés A", vec({ 0: 1 }))
-    expect(await calificarTema({ db: coni }, { temaId: a, red: "linkedin", nivel: "medio" })).toEqual({ ok: true })
+    expect(await calificarTema({ db: coni }, { temaId: a, red: "linkedin", nivel: "medio", origen: "temas" })).toEqual({
+      ok: true,
+    })
     expect((await leerInteres(coni, { tema: a })).get(a)?.linkedin?.nivel).toBe("medio")
   })
 
   it("says the topic is gone when it was merged meanwhile", async () => {
     const vivo = await tema("Vivo", vec({ 0: 1 }))
     const fusionado = await tema("Fusionado", vec({ 0: 1 }), { fusionado: vivo })
-    expect(await calificarTema({ db: coni }, { temaId: fusionado, red: "linkedin", nivel: "alto" })).toEqual({
+    expect(
+      await calificarTema({ db: coni }, { temaId: fusionado, red: "linkedin", nivel: "alto", origen: "temas" }),
+    ).toEqual({
       ok: false,
       error: TEMA_NO_DISPONIBLE,
     })
@@ -65,7 +69,7 @@ describe("calificarTema", () => {
     const wav = await clienteDelMantenedor()
     const consola = vi.spyOn(console, "error").mockImplementation(() => {})
     try {
-      const resultado = await calificarTema({ db: wav }, { temaId: a, red: "linkedin", nivel: "alto" })
+      const resultado = await calificarTema({ db: wav }, { temaId: a, red: "linkedin", nivel: "alto", origen: "temas" })
       expect(resultado).toEqual({ ok: false, error: ERROR_GENERICO })
       expect(consola).toHaveBeenCalledWith("La acción calificarTema falló", expect.any(Error))
     } finally {
