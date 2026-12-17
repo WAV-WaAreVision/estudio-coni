@@ -1,6 +1,6 @@
 import type pg from "pg"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest"
-import { asumir, como, comoConi, comoPostgres, fallaCon, pool } from "./db"
+import { asumir, como, comoConi, comoMantenedor, comoOtra, comoPostgres, comoServicio, fallaCon, pool } from "./db"
 import { limpiarFusiones, tema, vec } from "./fusiones-comun"
 
 afterAll(() => pool.end())
@@ -19,7 +19,7 @@ const calificar = (c: pg.PoolClient, temaId: string, red: string, nivel: string)
   c.query("select public.calificar_tema($1, $2, $3)", [temaId, red, nivel])
 
 async function adivinar(c: pg.PoolClient, temaId: string, red = "linkedin"): Promise<Adivinanza> {
-  const { rows } = await c.query<Adivinanza>("select * from public.adivinar_interes($1, $2)", [temaId, red])
+  const { rows } = await c.query<Adivinanza>("select * from public.adivinar_interes($1, $2)", [red, temaId])
   const fila = rows[0]
   if (!fila) throw new Error("sin fila")
   return fila
@@ -56,7 +56,54 @@ describe("adivinar_interes", () => {
       expect(a.nivel).toBe("alto")
       expect(a.motivo).toBe("adivinado")
       expect(Number(a.seguridad)).toBeGreaterThanOrEqual(0.6)
-      expect(a.vecinos).toHaveLength(2)
+      expect(a.vecinos).toEqual(["Base 0", "Base 1"])
+    })
+  })
+
+  it("weighs each vote by its cosine: two very near «alto» beat three far «bajo»", async () => {
+    const nuevo = await tema("Nuevo", vec({ 0: 1 }))
+    await como(comoConi, async (c) => {
+      const altos = [await tema("Alto 0", vec({ 0: 1, 10: 0.03 })), await tema("Alto 1", vec({ 0: 1, 11: 0.05 }))]
+      const bajos: string[] = []
+      for (let i = 0; i < 3; i++) bajos.push(await tema(`Lejos ${i}`, vec({ 0: 0.35, [20 + i]: 0.9367 })))
+      for (let i = 0; i < 5; i++) bajos.push(await tema(`Muy lejos ${i}`, vec({ 0: 0.1, [30 + i]: 1 })))
+      await asumir(c, comoConi)
+      for (const id of altos) await calificar(c, id, "linkedin", "alto")
+      for (const id of bajos) await calificar(c, id, "linkedin", "bajo")
+      expect(await adivinar(c, nuevo)).toMatchObject({
+        nivel: "alto",
+        motivo: "adivinado",
+        vecinos: ["Alto 0", "Alto 1"],
+      })
+    })
+  })
+
+  it("leaves out of the base a topic whose latest rating is «sin» and a merged topic", async () => {
+    const nuevo = await tema("Nuevo", vec({ 0: 1, 1: 0.1 }))
+    await como(comoConi, async (c) => {
+      const ids = await diezCalificados(c, () => "alto")
+      await calificar(c, ids[0] ?? "", "linkedin", "sin")
+      expect((await adivinar(c, nuevo)).motivo).toBe("pocos_calificados")
+      await calificar(c, ids[0] ?? "", "linkedin", "alto")
+      expect((await adivinar(c, nuevo)).motivo).toBe("adivinado")
+      await asumir(c, comoPostgres)
+      await c.query("update public.temas set fusionado_en = $1 where id = $2", [ids[2], ids[1]])
+      await asumir(c, comoConi)
+      expect((await adivinar(c, nuevo)).motivo).toBe("pocos_calificados")
+    })
+  })
+
+  it("counts a level restored by undoing a merge as her own", async () => {
+    const nuevo = await tema("Nuevo", vec({ 0: 1, 1: 0.1 }))
+    const ids: string[] = []
+    for (let i = 0; i < 10; i++) ids.push(await tema(`Base ${i}`, vec({ 0: 1, [10 + i]: 0.05 * (i + 1) })))
+    await como(comoPostgres, async (c) => {
+      await c.query(
+        "insert into public.tema_calificaciones (tema_id, red, nivel, origen) select unnest($1::uuid[]), 'linkedin', 'alto', 'deshacer_fusion'",
+        [ids],
+      )
+      await asumir(c, comoConi)
+      expect(await adivinar(c, nuevo)).toMatchObject({ nivel: "alto", motivo: "adivinado" })
     })
   })
 
@@ -121,6 +168,22 @@ describe("adivinar_interes", () => {
       await asumir(c, comoConi)
       expect((await adivinar(c, nuevo)).motivo).toBe("sin_centroide")
     })
+  })
+})
+
+describe("calibracion_de_territorio", () => {
+  it("gives the model and the cut to Coni, WAV and the service, and nothing to another account", async () => {
+    for (const [sesion, filas] of [
+      [comoConi, 1],
+      [comoMantenedor, 1],
+      [comoServicio, 1],
+      [comoOtra, 0],
+    ] as const) {
+      await como(sesion, async (c) => {
+        const { rows } = await c.query("select * from public.calibracion_de_territorio()")
+        expect(rows).toHaveLength(filas)
+      })
+    }
   })
 })
 

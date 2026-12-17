@@ -13,92 +13,116 @@ alter table public.tema_calificaciones add constraint tema_calificaciones_origen
 alter table public.tema_calificaciones
   add column nivel_adivinado text check (nivel_adivinado in ('alto', 'medio', 'bajo'));
 
--- Sessions cannot read calibraciones_de_parecido; the guess needs only the current model and the cut.
+-- Sessions cannot read calibraciones_de_parecido; the guess needs only the current model and the cut, and only
+-- members (Coni, WAV, the service) get them.
 create function public.calibracion_de_territorio()
 returns table (modelo text, corte numeric)
 language sql stable security definer set search_path = '' as $$
-  select k.modelo, k.territorio_nuevo from public.calibraciones_de_parecido k where k.vigente
+  select k.modelo, k.territorio_nuevo
+    from public.calibraciones_de_parecido k
+   where k.vigente and (public.es_coni() or public.es_mantenedor() or auth.role() = 'service_role')
 $$;
 revoke execute on function public.calibracion_de_territorio() from public, anon;
 grant execute on function public.calibracion_de_territorio() to authenticated, service_role;
 
--- One guess for one topic in one network. Invoker: it reads only what the session may read (Coni and WAV).
--- motivo: calificado, sin_centroide, pocos_calificados, territorio_nuevo, sin_adivinar, adivinado.
-create function public.adivinar_interes(p_tema uuid, p_red text)
-returns table (nivel text, territorio_nuevo boolean, seguridad numeric, vecinos text[], motivo text)
-language sql stable set search_path = '' as $$
-  with calibracion as (
+-- The guesses of one network, for every live topic she has not rated or for p_tema alone. Set-based: the latest
+-- ratings and the base are read once, then each topic takes its 5 nearest. Invoker: it reads only what the session
+-- may read (Coni and WAV).
+-- motivo: calificado (only when asked by id), sin_centroide, pocos_calificados, territorio_nuevo, sin_adivinar,
+-- adivinado.
+create function public.adivinar_interes(p_red text, p_tema uuid default null)
+returns table (tema_id uuid, nivel text, territorio_nuevo boolean, seguridad numeric, vecinos text[], motivo text)
+language sql stable rows 200 set search_path = '' as $$
+  with calibracion as materialized (
     select k.modelo, k.corte from public.calibracion_de_territorio() k
   ),
-  ultimas as (
+  ultimas as materialized (
     select distinct on (c.tema_id) c.tema_id, c.nivel, c.origen
       from public.tema_calificaciones c
      where c.red = p_red
      order by c.tema_id, c.creada_en desc, c.id desc
   ),
-  propio as (
-    select t.centroide, t.modelo_centroide from public.temas t where t.id = p_tema and t.fusionado_en is null
-  ),
-  -- Decision 2: only her own ratings (never a fusion's) form the base, so the app never learns from itself.
-  base as (
-    select t.nombre, u.nivel, (1 - (t.centroide operator(extensions.<=>) p.centroide))::numeric as s
+  -- Decision 2: only her own ratings form the base, so the app never learns from itself. Undoing a merge restores
+  -- her own earlier level, so it counts; a merge's inherited level does not.
+  base as materialized (
+    select t.id, t.nombre, t.centroide, u.nivel
       from ultimas u
       join public.temas t on t.id = u.tema_id
-     cross join propio p
-     cross join calibracion k
-     where t.fusionado_en is null and t.id <> p_tema and t.modelo_centroide = k.modelo
-       and u.nivel <> 'sin' and u.origen in ('temas', 'carta', 'preguntas')
+      join calibracion k on t.modelo_centroide = k.modelo
+     where t.fusionado_en is null
+       and u.nivel <> 'sin' and u.origen in ('temas', 'carta', 'preguntas', 'deshacer_fusion')
   ),
-  -- The 5 nearest; ties by name so the same data gives the same answer.
-  cerca as (select b.* from base b order by b.s desc, b.nombre limit 5),
+  total as (select count(*) as n from base),
+  candidatos as materialized (
+    select t.id, t.centroide, t.modelo_centroide,
+           exists (select 1 from ultimas u where u.tema_id = t.id and u.nivel <> 'sin') as calificado
+      from public.temas t
+     where t.fusionado_en is null and (p_tema is null or t.id = p_tema)
+  ),
+  -- The 5 nearest, only for topics that get that far; ties by name so the same data gives the same answer.
+  cerca as (
+    select c.id as tema_id, v.nombre, v.nivel, v.s
+      from candidatos c
+      join calibracion k on c.modelo_centroide = k.modelo
+     cross join total
+     cross join lateral (
+       select b.nombre, b.nivel, (1 - (b.centroide operator(extensions.<=>) c.centroide))::numeric as s
+         from base b
+        where b.id <> c.id
+        order by s desc, b.nombre
+        limit 5
+     ) v
+     where not c.calificado and total.n >= 10
+  ),
+  suma as (
+    select c.tema_id, sum(c.s) as total, max(c.s) as mejor from cerca c group by c.tema_id
+  ),
   -- Weighted vote; ties: medio, then the level whose best neighbour is nearest.
   ganador as (
-    select v.nivel, v.peso
-      from (select c.nivel, sum(c.s) as peso, max(c.s) as mejor from cerca c group by c.nivel) v
-     order by v.peso desc, (v.nivel = 'medio') desc, v.mejor desc
-     limit 1
-  ),
-  resumen as (
-    select
-      exists (select 1 from ultimas u where u.tema_id = p_tema and u.nivel <> 'sin') as calificado,
-      not exists (select 1 from propio p join calibracion k on p.modelo_centroide = k.modelo) as sin_centroide,
-      (select count(*) from base) as n,
-      (select max(c.s) from cerca c) as mejor,
-      (select k.corte from calibracion k) as corte,
-      (select g.nivel from ganador g) as nivel,
-      (select round(g.peso / nullif((select sum(c.s) from cerca c), 0), 2) from ganador g) as seguridad
+    select distinct on (v.tema_id) v.tema_id, v.nivel, v.peso
+      from (
+        select c.tema_id, c.nivel, sum(c.s) as peso, max(c.s) as mejor from cerca c group by c.tema_id, c.nivel
+      ) v
+     order by v.tema_id, v.peso desc, (v.nivel = 'medio') desc, v.mejor desc
   ),
   decision as (
-    select r.*,
+    select c.id as tema_id, g.nivel,
+           round(g.peso / nullif(a.total, 0), 2) as seguridad,
            case
-             when r.calificado then 'calificado'
-             when r.sin_centroide then 'sin_centroide'
-             when r.n < 10 then 'pocos_calificados'
-             when r.mejor < r.corte then 'territorio_nuevo'
-             when r.seguridad < 0.6 then 'sin_adivinar'
+             when c.calificado then 'calificado'
+             when k.modelo is null or c.modelo_centroide <> k.modelo then 'sin_centroide'
+             when (select n from total) < 10 then 'pocos_calificados'
+             when a.mejor < k.corte then 'territorio_nuevo'
+             when g.peso is null or round(g.peso / nullif(a.total, 0), 2) < 0.6 then 'sin_adivinar'
              else 'adivinado'
            end as motivo
-      from resumen r
+      from candidatos c
+      left join calibracion k on true
+      left join suma a on a.tema_id = c.id
+      left join ganador g on g.tema_id = c.id
+     where p_tema is not null or not c.calificado
   )
   select
+    d.tema_id,
     case when d.motivo = 'adivinado' then d.nivel end,
     d.motivo = 'territorio_nuevo',
     case when d.motivo in ('adivinado', 'sin_adivinar') then d.seguridad end,
     case when d.motivo = 'adivinado'
-         then array(select c.nombre from cerca c where c.nivel = d.nivel order by c.s desc, c.nombre limit 2)
+         then array(
+           select c.nombre from cerca c where c.tema_id = d.tema_id and c.nivel = d.nivel
+            order by c.s desc, c.nombre limit 2
+         )
          else '{}'::text[] end,
     d.motivo
   from decision d
 $$;
-revoke execute on function public.adivinar_interes(uuid, text) from public, anon;
-grant execute on function public.adivinar_interes(uuid, text) to authenticated, service_role;
+revoke execute on function public.adivinar_interes(text, uuid) from public, anon;
+grant execute on function public.adivinar_interes(text, uuid) to authenticated, service_role;
 
 -- One row per live topic and network she has not rated. Read by Temas, the topic page, the questions and the Taller.
 create view public.tema_interes_adivinado with (security_invoker = true) as
-select t.id as tema_id, r.red, a.nivel, a.territorio_nuevo, a.seguridad, a.vecinos, a.motivo
-  from public.temas t
- cross join (values ('instagram'), ('linkedin')) as r (red)
- cross join lateral public.adivinar_interes(t.id, r.red) a
- where t.fusionado_en is null and a.motivo <> 'calificado';
+select a.tema_id, r.red, a.nivel, a.territorio_nuevo, a.seguridad, a.vecinos, a.motivo
+  from (values ('instagram'), ('linkedin')) as r (red)
+ cross join lateral public.adivinar_interes(r.red) a;
 revoke all on public.tema_interes_adivinado from anon, authenticated;
 grant select on public.tema_interes_adivinado to authenticated, service_role;
