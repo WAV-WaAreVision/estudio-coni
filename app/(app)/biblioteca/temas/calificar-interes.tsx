@@ -39,6 +39,8 @@ interface Propiedades {
   adivinanza?: Adivinanza | null
   /** Also «Sin adivinar» (side panel and topic page). */
   adivinanzaCompleta?: boolean
+  /** Change 3b: «preguntas» on the weekly page; elsewhere the action's default («temas»). */
+  origen?: "preguntas"
 }
 
 interface Mostrado {
@@ -65,6 +67,7 @@ export function CalificarInteres({
   nombreDelTema,
   adivinanza = null,
   adivinanzaCompleta = false,
+  origen,
 }: Propiedades) {
   const router = useRouter()
   const [, empezar] = useTransition()
@@ -111,7 +114,7 @@ export function CalificarInteres({
     empezar(async () => {
       let resultado: Resultado
       try {
-        resultado = await calificarTemaAccion({ temaId, red, nivel })
+        resultado = await calificarTemaAccion({ temaId, red, nivel, ...(origen ? { origen } : {}) })
       } catch (fallo) {
         // A rejected action (the network, the server) must roll the mark back, not freeze it or break the screen.
         console.error("No pude guardar la calificación", fallo)

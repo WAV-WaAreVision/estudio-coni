@@ -205,4 +205,16 @@ describe("CalificarInteres", () => {
     )
     expect(screen.getByText("Sin adivinar: tus temas parecidos no coinciden")).toBeInTheDocument()
   })
+
+  it("sends the origin it is given, also when the toast's «Deshacer» writes the level back (3b)", async () => {
+    render(<CalificarInteres temaId={TEMA} red="linkedin" calificacion={null} origen="preguntas" />)
+    await tocar("Bajo")
+    expect(calificar).toHaveBeenLastCalledWith({ temaId: TEMA, red: "linkedin", nivel: "bajo", origen: "preguntas" })
+    await tocar("Bajo")
+    expect(calificar).toHaveBeenLastCalledWith({ temaId: TEMA, red: "linkedin", nivel: "sin", origen: "preguntas" })
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Deshacer" }))
+    })
+    expect(calificar).toHaveBeenLastCalledWith({ temaId: TEMA, red: "linkedin", nivel: "bajo", origen: "preguntas" })
+  })
 })
