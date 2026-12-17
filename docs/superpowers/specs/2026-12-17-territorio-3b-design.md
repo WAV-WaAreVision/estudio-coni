@@ -137,3 +137,16 @@ production deployment for the merge commit.
 
 3a's `valorDeInteres` is Alto 1, Medio 0, Bajo -1 (`lib/dominio/interes.ts`), not the kit's 1, 0.4, -0.6. 3b's vote
 uses levels, not values, so it does not depend on them; the Taller's half weight uses 3a's values.
+
+## Deviations (implementation, 17-12-2026)
+
+- Desktop table: the «Interés» cell of an unrated topic shows only the short «Probablemente Alto» in muted text, under
+  the name at 768 and 1024 and above the buttons at 1280; the side panel gives the reason («se parece a X e Y»).
+- «Sin adivinar» reads in full «Sin adivinar: tus temas parecidos no coinciden» (side panel and topic page only).
+- The app reads guesses through `rpc('adivinar_interes')`, one call per network (or per topic on its page), not through
+  the view `tema_interes_adivinado`, which would compute both networks even for one topic.
+- A rating restored by undoing a merge (`deshacer_fusion`) counts as her own in the base; a merge's inherited one
+  (`fusion`) does not. «Llevas N» on Temas counts that same base (`calificados_para_adivinar`, which shares
+  `base_de_adivinanza` with the guess).
+- Three migrations: `20261218000100` (guess, base, view), `20261218000150` (`calificar_tema`, `aciertos_del_mes`),
+  `20261218000200` (weekly questions).
