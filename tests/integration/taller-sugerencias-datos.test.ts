@@ -121,7 +121,8 @@ describe("reads for the Taller's learning", () => {
     for (let i = 0; i < 10; i++) {
       const id = await conVector(`Base ${i}`, vec({ 600: 1, [610 + i]: 0.05 * (i + 1) }))
       await pool.query(
-        "insert into public.tema_calificaciones (tema_id, red, nivel, origen) values ($1, 'linkedin', 'alto', 'temas')",
+        `insert into public.tema_calificaciones (tema_id, red, nivel, origen)
+         values ($1, 'linkedin', 'alto', 'temas'), ($1, 'instagram', 'bajo', 'temas')`,
         [id],
       )
     }
@@ -129,7 +130,7 @@ describe("reads for the Taller's learning", () => {
     const lejos = await conVector("Lejos", vec({ 700: 1 }))
 
     const temas = await leerTemasParaSugerir(coni, await leerPilares(coni))
-    expect(temas.get(cerca)?.interes).toEqual({ instagram: null, linkedin: 0.5 })
+    expect(temas.get(cerca)?.interes).toEqual({ instagram: -0.5, linkedin: 0.5 })
     expect(temas.get(cerca)?.territorioNuevo).toBe(false)
     expect(temas.get(lejos)?.territorioNuevo).toBe(true)
   })
