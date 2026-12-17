@@ -14,14 +14,17 @@ import {
 import { clave } from "@/lib/dominio/taller/perfil"
 import type { Database } from "@/lib/supabase/database.types"
 import { pool } from "./db"
+import { texto, vec } from "./huellas-comun"
 import { clienteDeConi } from "./sesion-coni"
 import {
   ideaDelMotor,
   limpiarTaller,
+  MARCA,
   sembrarCuatroTemas,
   sembrarHistorial,
   sembrarTemasConUnAutor,
   sugerencia,
+  uno,
 } from "./taller-siembra"
 
 /** A Monday long past: never the current week. */
@@ -80,7 +83,7 @@ describe("reads for the Taller's learning", () => {
     expect(temas.get(tdah)).toMatchObject({
       nombre: "TDAH en adultas",
       interes: { instagram: null, linkedin: null },
-      territorioNuevo: null,
+      territorioNuevo: false,
     })
   })
 
@@ -105,6 +108,45 @@ describe("reads for the Taller's learning", () => {
     })
     expect(temas.get(tdah)?.interes).toEqual({ instagram: null, linkedin: null })
     expect(registro).toHaveBeenCalledWith("No pude leer el interés de los temas: sugiero sin él", falla)
+    registro.mockRestore()
+  })
+
+  it("uses a guess at half the weight of her rating and marks new territory (3b)", async () => {
+    // Named like `limpiarTaller`'s «Par % taller-21a» so it removes them.
+    const conVector = (nombre: string, v: readonly number[]) =>
+      uno(
+        "insert into public.temas (nombre, descripcion, centroide) values ($1, 'd', $2::extensions.vector) returning id",
+        [`Par ${nombre} ${MARCA}`, texto(v)],
+      )
+    for (let i = 0; i < 10; i++) {
+      const id = await conVector(`Base ${i}`, vec({ 600: 1, [610 + i]: 0.05 * (i + 1) }))
+      await pool.query(
+        "insert into public.tema_calificaciones (tema_id, red, nivel, origen) values ($1, 'linkedin', 'alto', 'temas')",
+        [id],
+      )
+    }
+    const cerca = await conVector("Cerca", vec({ 600: 1, 601: 0.1 }))
+    const lejos = await conVector("Lejos", vec({ 700: 1 }))
+
+    const temas = await leerTemasParaSugerir(coni, await leerPilares(coni))
+    expect(temas.get(cerca)?.interes).toEqual({ instagram: null, linkedin: 0.5 })
+    expect(temas.get(cerca)?.territorioNuevo).toBe(false)
+    expect(temas.get(lejos)?.territorioNuevo).toBe(true)
+  })
+
+  it("logs a failed guess read and suggests without guesses (3b)", async () => {
+    const { tdah } = await sembrarCuatroTemas()
+    const registro = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const falla = new Error("caída")
+    const temas = await leerTemasParaSugerir(coni, await leerPilares(coni), undefined, async () => {
+      throw falla
+    })
+    expect(temas.get(tdah)?.territorioNuevo).toBeNull()
+    expect([...temas.values()].every((t) => t.territorioNuevo === null)).toBe(true)
+    expect(registro).toHaveBeenCalledWith(
+      "No pude leer las adivinanzas de interés para el Taller; sigo sin ellas",
+      falla,
+    )
     registro.mockRestore()
   })
 
