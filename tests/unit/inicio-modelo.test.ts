@@ -601,3 +601,36 @@ describe("the week's batch to review (changes 6c-2 and 5d-3)", () => {
     expect(construirInicio({ piezas: [], ahora: AHORA, zona: ZONA, cosasPorRevisar: 0 }).recordatorios).toEqual([])
   })
 })
+
+describe("the week's interest questions (change 3b)", () => {
+  it("asks about one topic, links to the questions and counts it as attention", () => {
+    const inicio = construirInicio({ piezas: [], ahora: AHORA, zona: ZONA, preguntasDeInteres: 1 })
+    expect(inicio.recordatorios).toEqual([
+      {
+        titulo: "Tengo 1 tema para preguntarte",
+        detalle: "Dime cuánto te interesa y aprendo a adivinar mejor.",
+        accion: { etiqueta: "Responder", href: "/biblioteca/temas/preguntas" },
+      },
+    ])
+    expect(inicio.titulo).toBe("Una cosa necesita tu atención")
+  })
+
+  it("counts several, after the batch to review", () => {
+    const inicio = construirInicio({
+      piezas: [],
+      ahora: AHORA,
+      zona: ZONA,
+      cosasPorRevisar: 2,
+      preguntasDeInteres: 3,
+    })
+    expect(inicio.recordatorios.map((r) => r.titulo)).toEqual([
+      "Tienes 2 cosas para revisar",
+      "Tengo 3 temas para preguntarte",
+    ])
+    expect(inicio.recordatorios[1]?.detalle).toBe("Dime cuánto te interesan y aprendo a adivinar mejor.")
+  })
+
+  it("says nothing when none is pending", () => {
+    expect(construirInicio({ piezas: [], ahora: AHORA, zona: ZONA, preguntasDeInteres: 0 }).recordatorios).toEqual([])
+  })
+})
