@@ -74,6 +74,7 @@ export function contarInteres(
   const cuentas: Record<FiltroDeInteres, number> = { alto: 0, medio: 0, bajo: 0, sin: 0, nuevo: 0 }
   for (const tema of temas) {
     cuentas[niveles.get(tema.id) ?? "sin"] += 1
+    // New territory is a subset of the unrated, so «nuevo» and «sin» overlap on purpose.
     if (nuevos.has(tema.id)) cuentas.nuevo += 1
   }
   return cuentas
