@@ -150,6 +150,7 @@ describe("the Temas page", () => {
       medio: 0,
       bajo: 0,
       sin: 1,
+      nuevo: 0,
     })
 
     arbol = elementos(await Temas(conParams({ red: "linkedin", interes: "alto" })))

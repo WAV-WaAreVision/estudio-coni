@@ -4,8 +4,10 @@ import {
   contarInteres,
   esNivelDeInteres,
   etiquetaDeInteres,
+  FILTROS_DE_INTERES,
   lineaDeCalificacion,
   NO_PUDE_GUARDAR_LA_CALIFICACION,
+  NOMBRE_DE_FILTRO,
   nivelesEnRed,
   QUITASTE_TU_CALIFICACION,
   siguienteNivel,
@@ -57,6 +59,20 @@ describe("interest levels", () => {
       medio: 0,
       bajo: 0,
       sin: 2,
+      nuevo: 0,
+    })
+  })
+
+  it("counts the topics in new territory and names the filter (3b)", () => {
+    expect(FILTROS_DE_INTERES).toEqual(["alto", "medio", "bajo", "sin", "nuevo"])
+    expect(NOMBRE_DE_FILTRO.nuevo).toBe("Territorio nuevo")
+    const niveles = new Map([["a", "alto" as const]])
+    expect(contarInteres([{ id: "a" }, { id: "b" }, { id: "c" }], niveles, new Set(["b", "x"]))).toEqual({
+      alto: 1,
+      medio: 0,
+      bajo: 0,
+      sin: 2,
+      nuevo: 1,
     })
   })
 
