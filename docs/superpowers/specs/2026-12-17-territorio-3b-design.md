@@ -151,3 +151,6 @@ uses levels, not values, so it does not depend on them; the Taller's half weight
   `base_de_adivinanza` with the guess).
 - Three migrations: `20261218000100` (guess, base, view), `20261218000150` (`calificar_tema`, `aciertos_del_mes`),
   `20261218000200` (weekly questions).
+- A topic deleted mid-week (for example by `recalcular_tema`) leaves the weekly batch through `on delete cascade`: its
+  card disappears and the total drops («n de 4»), instead of showing «Ya no está». A merged topic keeps its row and
+  shows «Ya no está».
