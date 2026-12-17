@@ -163,6 +163,8 @@ describe("CalificarInteres", () => {
       />,
     )
     expect(screen.getByText("Probablemente alto · se parece a Duelo y Pareja")).toHaveClass("text-apagado")
+    // The group says the guess, so a screen reader hears it next to the three buttons.
+    expect(grupo()).toHaveAccessibleDescription("Probablemente alto · se parece a Duelo y Pareja")
     expect(screen.queryByText("Territorio nuevo")).toBeNull()
   })
 
@@ -177,7 +179,9 @@ describe("CalificarInteres", () => {
     render(<CalificarInteres temaId={TEMA} red="linkedin" calificacion={null} adivinanza={adivinanza} />)
     expect(screen.getByText("Territorio nuevo")).toBeInTheDocument()
     expect(screen.getByText("No se parece a nada que hayas calificado en LinkedIn")).toBeInTheDocument()
+    expect(grupo()).toHaveAccessibleDescription("No se parece a nada que hayas calificado en LinkedIn")
     await tocar("Alto")
+    expect(grupo()).not.toHaveAttribute("aria-describedby")
     expect(screen.queryByText("Territorio nuevo")).toBeNull()
     expect(screen.queryByText("No se parece a nada que hayas calificado en LinkedIn")).toBeNull()
   })
@@ -194,6 +198,7 @@ describe("CalificarInteres", () => {
       <CalificarInteres temaId={TEMA} red="linkedin" calificacion={null} adivinanza={adivinanza} />,
     )
     expect(screen.queryByText(/Sin adivinar/)).toBeNull()
+    expect(grupo()).not.toHaveAttribute("aria-describedby")
     unmount()
     render(
       <CalificarInteres temaId={TEMA} red="linkedin" calificacion={null} adivinanza={adivinanza} adivinanzaCompleta />,

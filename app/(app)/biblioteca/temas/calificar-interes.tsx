@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from "react"
 import { Chip } from "@/components/chip"
 import { Aviso } from "@/components/ui/aviso"
 import { ERROR_GENERICO, ERROR_SESION_VENCIDA, type Resultado } from "@/lib/acciones/resultado"
@@ -20,7 +20,7 @@ import {
   siguienteNivel,
   TEMA_NO_DISPONIBLE,
 } from "@/lib/dominio/interes"
-import type { Adivinanza } from "@/lib/dominio/interes-adivinado"
+import { type Adivinanza, lineaDeAdivinanza } from "@/lib/dominio/interes-adivinado"
 import type { Red } from "@/lib/dominio/pilares"
 import { RUTA_DE_INGRESO } from "@/lib/sesion/rutas"
 import { calificarTemaAccion } from "../acciones"
@@ -159,10 +159,15 @@ export function CalificarInteres({
   }
 
   const deshacer = aviso?.deshacer
+  const idDeLaAdivinanza = useId()
+  const conAdivinanza = mostrado.nivel === null && adivinanza !== null
+  // The group is described by the guess's line while it shows, so it is heard with the buttons.
+  const describeElGrupo = conAdivinanza && lineaDeAdivinanza(adivinanza, red, { completa: adivinanzaCompleta }) !== null
   return (
     <div ref={raiz} className="grid gap-1.5">
       <fieldset
         aria-label={nombreDelTema ? `${etiquetaDeInteres(red)}: ${nombreDelTema}` : etiquetaDeInteres(red)}
+        aria-describedby={describeElGrupo ? idDeLaAdivinanza : undefined}
         className="m-0 grid min-w-0 grid-cols-3 gap-2 border-0 p-0"
       >
         {NIVELES_DE_INTERES.map((nivel) => (
@@ -177,8 +182,8 @@ export function CalificarInteres({
           </Chip>
         ))}
       </fieldset>
-      {mostrado.nivel === null && adivinanza ? (
-        <LineaDeAdivinanza adivinanza={adivinanza} red={red} completa={adivinanzaCompleta} />
+      {conAdivinanza ? (
+        <LineaDeAdivinanza id={idDeLaAdivinanza} adivinanza={adivinanza} red={red} completa={adivinanzaCompleta} />
       ) : null}
       {conFecha ? (
         <p className="text-meta text-apagado">{lineaDeCalificacion(mostrado.creadaEn, ZONA_DE_LA_BIBLIOTECA)}</p>

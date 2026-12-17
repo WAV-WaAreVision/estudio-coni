@@ -12,10 +12,13 @@ export function MarcaDeTerritorioNuevo() {
 
 /** Change 3b: the guess (or «Territorio nuevo») under the interest buttons of an unrated topic. */
 export function LineaDeAdivinanza({
+  id,
   adivinanza,
   red,
   completa = false,
 }: {
+  /** The line's id, for the buttons' group to be described by it. */
+  id?: string
   adivinanza: Adivinanza
   red: Red
   completa?: boolean
@@ -25,7 +28,11 @@ export function LineaDeAdivinanza({
   return (
     <div className="grid gap-1.5">
       {adivinanza.territorioNuevo ? <MarcaDeTerritorioNuevo /> : null}
-      {linea ? <p className="text-meta text-apagado">{linea}</p> : null}
+      {linea ? (
+        <p id={id} className="text-meta text-apagado">
+          {linea}
+        </p>
+      ) : null}
     </div>
   )
 }
