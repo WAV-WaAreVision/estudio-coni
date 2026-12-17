@@ -7,15 +7,19 @@ export type NivelDeInteres = (typeof NIVELES_DE_INTERES)[number]
 /** What `calificar_tema` stores: «sin» removes a rating and keeps the story. */
 export const NIVELES_GUARDADOS = ["alto", "medio", "bajo", "sin"] as const
 export type NivelGuardado = (typeof NIVELES_GUARDADOS)[number]
-/** «Más filtros» › Interés: the three levels and the topics with none. */
-export const FILTROS_DE_INTERES = NIVELES_GUARDADOS
-export type FiltroDeInteres = NivelGuardado
+/** «Más filtros» › Interés: the three levels, the topics with none and (3b) the ones in new territory. */
+export const FILTROS_DE_INTERES = [...NIVELES_GUARDADOS, "nuevo"] as const
+export type FiltroDeInteres = (typeof FILTROS_DE_INTERES)[number]
 
 /** The order of the topic page's rows (spec: «Instagram», «LinkedIn»). */
 export const REDES_DEL_INTERES: readonly Red[] = ["instagram", "linkedin"]
 
 export const NOMBRE_DE_NIVEL: Record<NivelDeInteres, string> = { alto: "Alto", medio: "Medio", bajo: "Bajo" }
-export const NOMBRE_DE_FILTRO: Record<FiltroDeInteres, string> = { ...NOMBRE_DE_NIVEL, sin: "Sin calificar" }
+export const NOMBRE_DE_FILTRO: Record<FiltroDeInteres, string> = {
+  ...NOMBRE_DE_NIVEL,
+  sin: "Sin calificar",
+  nuevo: "Territorio nuevo",
+}
 
 export const QUITASTE_TU_CALIFICACION = "Quitaste tu calificación."
 export const NO_PUDE_GUARDAR_LA_CALIFICACION = "No pude guardar tu calificación. Vuelve a intentarlo."
@@ -61,12 +65,17 @@ export function nivelesEnRed(interes: ReadonlyMap<string, InteresDeTema>, red: R
   return niveles
 }
 
-/** How many of `temas` each «Interés» option would leave. */
+/** How many of `temas` each «Interés» option would leave; `nuevos` are the topics in new territory (3b). */
 export function contarInteres(
   temas: readonly { id: string }[],
   niveles: ReadonlyMap<string, NivelDeInteres>,
+  nuevos: ReadonlySet<string> = new Set(),
 ): Record<FiltroDeInteres, number> {
-  const cuentas: Record<FiltroDeInteres, number> = { alto: 0, medio: 0, bajo: 0, sin: 0 }
-  for (const tema of temas) cuentas[niveles.get(tema.id) ?? "sin"] += 1
+  const cuentas: Record<FiltroDeInteres, number> = { alto: 0, medio: 0, bajo: 0, sin: 0, nuevo: 0 }
+  for (const tema of temas) {
+    cuentas[niveles.get(tema.id) ?? "sin"] += 1
+    // New territory is a subset of the unrated, so «nuevo» and «sin» overlap on purpose.
+    if (nuevos.has(tema.id)) cuentas.nuevo += 1
+  }
   return cuentas
 }

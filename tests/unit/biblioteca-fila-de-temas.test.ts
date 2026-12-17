@@ -223,4 +223,13 @@ describe("the «Interés» filter (change 3a)", () => {
     expect(filtrarTemas(temas, { red: "linkedin", interes: "sin" }, niveles).map((t) => t.id)).toEqual(["c"])
     expect(filtrarTemas(temas, { red: "linkedin" }, niveles)).toHaveLength(3)
   })
+
+  it("filters «Territorio nuevo» with the topics the guesses mark (3b)", () => {
+    const filtros = leerFiltrosDeTemas({ red: "linkedin", interes: "nuevo" }, contexto)
+    expect(filtros.interes).toBe("nuevo")
+    expect(hrefDeTemas(filtros)).toBe("/biblioteca/temas?red=linkedin&interes=nuevo")
+    const temas = [resumido("a"), resumido("b"), resumido("c")]
+    expect(filtrarTemas(temas, filtros, new Map(), new Set(["b"])).map((t) => t.id)).toEqual(["b"])
+    expect(filtrarTemas(temas, filtros, new Map())).toEqual([])
+  })
 })

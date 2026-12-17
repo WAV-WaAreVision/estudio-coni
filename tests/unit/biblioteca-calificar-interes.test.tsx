@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn(), 
 import { CalificarInteres } from "@/app/(app)/biblioteca/temas/calificar-interes"
 import { ERROR_GENERICO, ERROR_SESION_VENCIDA } from "@/lib/acciones/resultado"
 import { NO_PUDE_GUARDAR_LA_CALIFICACION, QUITASTE_TU_CALIFICACION, TEMA_NO_DISPONIBLE } from "@/lib/dominio/interes"
+import type { Adivinanza } from "@/lib/dominio/interes-adivinado"
 
 const TEMA = "22222222-2222-4333-8444-555555555555"
 const grupo = () => screen.getByRole("group", { name: "Interés en LinkedIn" })
@@ -145,5 +146,75 @@ describe("CalificarInteres", () => {
     await tocar("Bajo")
     expect(push).toHaveBeenCalledWith("/ingreso")
     expect(boton("Bajo")).toHaveAttribute("aria-pressed", "false")
+  })
+  it("shows the guess under the buttons while she has not rated (3b)", () => {
+    render(
+      <CalificarInteres
+        temaId={TEMA}
+        red="linkedin"
+        calificacion={null}
+        adivinanza={{
+          nivel: "alto",
+          territorioNuevo: false,
+          seguridad: 0.8,
+          vecinos: ["Duelo", "Pareja"],
+          motivo: "adivinado",
+        }}
+      />,
+    )
+    expect(screen.getByText("Probablemente alto · se parece a Duelo y Pareja")).toHaveClass("text-apagado")
+    // The group says the guess, so a screen reader hears it next to the three buttons.
+    expect(grupo()).toHaveAccessibleDescription("Probablemente alto · se parece a Duelo y Pareja")
+    expect(screen.queryByText("Territorio nuevo")).toBeNull()
+  })
+
+  it("marks new territory and hides it, with its line, once she rates (3b)", async () => {
+    const adivinanza: Adivinanza = {
+      nivel: null,
+      territorioNuevo: true,
+      seguridad: null,
+      vecinos: [],
+      motivo: "territorio_nuevo",
+    }
+    render(<CalificarInteres temaId={TEMA} red="linkedin" calificacion={null} adivinanza={adivinanza} />)
+    expect(screen.getByText("Territorio nuevo")).toBeInTheDocument()
+    expect(screen.getByText("No se parece a nada que hayas calificado en LinkedIn")).toBeInTheDocument()
+    expect(grupo()).toHaveAccessibleDescription("No se parece a nada que hayas calificado en LinkedIn")
+    await tocar("Alto")
+    expect(grupo()).not.toHaveAttribute("aria-describedby")
+    expect(screen.queryByText("Territorio nuevo")).toBeNull()
+    expect(screen.queryByText("No se parece a nada que hayas calificado en LinkedIn")).toBeNull()
+  })
+
+  it("says «Sin adivinar» only where the guess is shown complete (3b)", () => {
+    const adivinanza: Adivinanza = {
+      nivel: null,
+      territorioNuevo: false,
+      seguridad: null,
+      vecinos: [],
+      motivo: "sin_adivinar",
+    }
+    const { unmount } = render(
+      <CalificarInteres temaId={TEMA} red="linkedin" calificacion={null} adivinanza={adivinanza} />,
+    )
+    expect(screen.queryByText(/Sin adivinar/)).toBeNull()
+    expect(grupo()).not.toHaveAttribute("aria-describedby")
+    unmount()
+    render(
+      <CalificarInteres temaId={TEMA} red="linkedin" calificacion={null} adivinanza={adivinanza} adivinanzaCompleta />,
+    )
+    expect(screen.getByText("Sin adivinar: tus temas parecidos no coinciden")).toBeInTheDocument()
+  })
+
+  it("sends the origin it is given, also when the toast's «Deshacer» writes the level back (3b)", async () => {
+    render(<CalificarInteres temaId={TEMA} red="linkedin" calificacion={null} origen="preguntas" />)
+    await tocar("Bajo")
+    expect(calificar).toHaveBeenLastCalledWith({ temaId: TEMA, red: "linkedin", nivel: "bajo", origen: "preguntas" })
+    await tocar("Bajo")
+    expect(calificar).toHaveBeenLastCalledWith({ temaId: TEMA, red: "linkedin", nivel: "sin", origen: "preguntas" })
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Deshacer" }))
+    })
+    expect(calificar).toHaveBeenLastCalledWith({ temaId: TEMA, red: "linkedin", nivel: "bajo", origen: "preguntas" })
   })
 })

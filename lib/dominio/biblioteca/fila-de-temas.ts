@@ -162,18 +162,23 @@ export function conPilar(filtros: FiltrosDeTemas, pilar: string | undefined): Fi
   return armar(filtros.red, pilar, interruptores(filtros))
 }
 
-/** The switches over the topics already read for the network and pillar; `niveles` is her interest in that network. */
+/**
+ * The switches over the topics already read for the network and pillar; `niveles` is her interest in that network and
+ * `nuevos` the topics its guesses mark as new territory (3b).
+ */
 export function filtrarTemas(
   temas: readonly TemaResumido[],
   filtros: FiltrosDeTemas,
   niveles: ReadonlyMap<string, NivelDeInteres>,
+  nuevos: ReadonlySet<string> = new Set(),
 ): TemaResumido[] {
   return temas.filter(
     (tema) =>
       (!filtros.sinTratar || !tema.tratado) &&
       (!filtros.tratados || tema.tratado) &&
       (!filtros.unAutor || tema.autores === 1) &&
-      (!filtros.interes || (niveles.get(tema.id) ?? "sin") === filtros.interes),
+      (!filtros.interes ||
+        (filtros.interes === "nuevo" ? nuevos.has(tema.id) : (niveles.get(tema.id) ?? "sin") === filtros.interes)),
   )
 }
 

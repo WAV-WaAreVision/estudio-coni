@@ -7,6 +7,7 @@ import { leerInsigniasDeIdeas } from "@/lib/datos/afirmaciones"
 import { destinoDeTema, leerPilaresDeTema, leerTema, listarPilaresDeTemas } from "@/lib/datos/biblioteca"
 import { leerOrigenDeTema } from "@/lib/datos/fusiones"
 import { leerInteres } from "@/lib/datos/interes"
+import { leerAdivinanzas } from "@/lib/datos/interes-adivinado"
 import { hrefDeAutor } from "@/lib/dominio/biblioteca/autores"
 import { cuentasDeTema } from "@/lib/dominio/biblioteca/cuentas"
 import {
@@ -17,6 +18,7 @@ import {
   RUTA_DE_TEMAS,
 } from "@/lib/dominio/biblioteca/filtros-de-temas"
 import { subtemaDe, tambienSeLlamo } from "@/lib/dominio/fusiones"
+import type { AdivinanzasDeTema } from "@/lib/dominio/interes-adivinado"
 import { exigirConi } from "@/lib/sesion/coni"
 import { cn } from "@/lib/utils"
 import { AvisoDeIdeas } from "../../aviso-de-ideas"
@@ -44,12 +46,17 @@ export default async function DetalleDeTema({
   if (destino === null && ideaOculta !== null) redirect(`${RUTA_DE_TEMAS}?oculta=${ideaOculta}`)
   if (destino === null) notFound()
   if (destino !== valido.data) redirect(hrefDeTema(destino))
-  const [leido, pilares, opciones, origen, interes] = await Promise.all([
+  const [leido, pilares, opciones, origen, interes, adivinanzas] = await Promise.all([
     leerTema(db, destino),
     leerPilaresDeTema(db, destino),
     listarPilaresDeTemas(db),
     leerOrigenDeTema(db, destino),
     leerInteres(db, { tema: destino }),
+    // Change 3b: a guess is a help; without it «Tu interés» still rates.
+    leerAdivinanzas(db, { tema: destino }).catch((error: unknown) => {
+      console.error("No pude leer las adivinanzas de interés del tema", error)
+      return new Map<string, AdivinanzasDeTema>()
+    }),
   ])
   if (!leido) notFound()
   const { tema, ideas, autores } = leido
@@ -85,7 +92,11 @@ export default async function DetalleDeTema({
         </header>
       </div>
       <div data-testid="pagina-panel" className="grid content-start gap-8 md:col-start-2 md:row-span-2 md:row-start-1">
-        <InteresDelTema temaId={tema.id} interes={interes.get(tema.id) ?? {}} />
+        <InteresDelTema
+          temaId={tema.id}
+          interes={interes.get(tema.id) ?? {}}
+          adivinanzas={adivinanzas.get(tema.id) ?? {}}
+        />
         <PilaresDelTema temaId={tema.id} pilares={pilares} opciones={opciones} />
       </div>
       <div className="contents md:col-start-1 md:grid md:min-w-0 md:content-start md:gap-6">

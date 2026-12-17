@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from "react"
 import { Chip } from "@/components/chip"
 import { Aviso } from "@/components/ui/aviso"
 import { ERROR_GENERICO, ERROR_SESION_VENCIDA, type Resultado } from "@/lib/acciones/resultado"
@@ -20,10 +20,12 @@ import {
   siguienteNivel,
   TEMA_NO_DISPONIBLE,
 } from "@/lib/dominio/interes"
+import { type Adivinanza, lineaDeAdivinanza } from "@/lib/dominio/interes-adivinado"
 import type { Red } from "@/lib/dominio/pilares"
 import { RUTA_DE_INGRESO } from "@/lib/sesion/rutas"
 import { calificarTemaAccion } from "../acciones"
 import { type AvisoDeInteres, useAvisosDeInteres } from "./avisos-de-interes"
+import { LineaDeAdivinanza } from "./linea-de-adivinanza"
 
 interface Propiedades {
   temaId: string
@@ -33,6 +35,12 @@ interface Propiedades {
   conFecha?: boolean
   /** In a table row: the topic's name joins the group's label, so each row's group is told apart. */
   nombreDelTema?: string
+  /** Change 3b: the guess for an unrated topic, shown under the buttons until she rates. */
+  adivinanza?: Adivinanza | null
+  /** Also «Sin adivinar» (side panel and topic page). */
+  adivinanzaCompleta?: boolean
+  /** Change 3b: «preguntas» on the weekly page; elsewhere the action's default («temas»). */
+  origen?: "preguntas"
 }
 
 interface Mostrado {
@@ -51,7 +59,16 @@ const desde = (calificacion: Calificacion | null): Mostrado => ({
  * Temas list) the toast is the list's; elsewhere it is this control's own. Callers key it by topic and network, so a
  * reused control never carries one topic's state to another.
  */
-export function CalificarInteres({ temaId, red, calificacion, conFecha = false, nombreDelTema }: Propiedades) {
+export function CalificarInteres({
+  temaId,
+  red,
+  calificacion,
+  conFecha = false,
+  nombreDelTema,
+  adivinanza = null,
+  adivinanzaCompleta = false,
+  origen,
+}: Propiedades) {
   const router = useRouter()
   const [, empezar] = useTransition()
   const [mostrado, setMostrado] = useState<Mostrado>(() => desde(calificacion))
@@ -97,7 +114,7 @@ export function CalificarInteres({ temaId, red, calificacion, conFecha = false, 
     empezar(async () => {
       let resultado: Resultado
       try {
-        resultado = await calificarTemaAccion({ temaId, red, nivel })
+        resultado = await calificarTemaAccion({ temaId, red, nivel, ...(origen ? { origen } : {}) })
       } catch (fallo) {
         // A rejected action (the network, the server) must roll the mark back, not freeze it or break the screen.
         console.error("No pude guardar la calificación", fallo)
@@ -145,10 +162,15 @@ export function CalificarInteres({ temaId, red, calificacion, conFecha = false, 
   }
 
   const deshacer = aviso?.deshacer
+  const idDeLaAdivinanza = useId()
+  const conAdivinanza = mostrado.nivel === null && adivinanza !== null
+  // The group is described by the guess's line while it shows, so it is heard with the buttons.
+  const describeElGrupo = conAdivinanza && lineaDeAdivinanza(adivinanza, red, { completa: adivinanzaCompleta }) !== null
   return (
     <div ref={raiz} className="grid gap-1.5">
       <fieldset
         aria-label={nombreDelTema ? `${etiquetaDeInteres(red)}: ${nombreDelTema}` : etiquetaDeInteres(red)}
+        aria-describedby={describeElGrupo ? idDeLaAdivinanza : undefined}
         className="m-0 grid min-w-0 grid-cols-3 gap-2 border-0 p-0"
       >
         {NIVELES_DE_INTERES.map((nivel) => (
@@ -163,6 +185,9 @@ export function CalificarInteres({ temaId, red, calificacion, conFecha = false, 
           </Chip>
         ))}
       </fieldset>
+      {conAdivinanza ? (
+        <LineaDeAdivinanza id={idDeLaAdivinanza} adivinanza={adivinanza} red={red} completa={adivinanzaCompleta} />
+      ) : null}
       {conFecha ? (
         <p className="text-meta text-apagado">{lineaDeCalificacion(mostrado.creadaEn, ZONA_DE_LA_BIBLIOTECA)}</p>
       ) : null}

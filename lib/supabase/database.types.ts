@@ -696,6 +696,7 @@ export type Database = {
           puente_max: number
           puente_min: number
           tema: number
+          territorio_nuevo: number
           version: number
           vigente: boolean
         }
@@ -710,6 +711,7 @@ export type Database = {
           puente_max: number
           puente_min: number
           tema: number
+          territorio_nuevo?: number
           version: number
           vigente?: boolean
         }
@@ -724,6 +726,7 @@ export type Database = {
           puente_max?: number
           puente_min?: number
           tema?: number
+          territorio_nuevo?: number
           version?: number
           vigente?: boolean
         }
@@ -2131,6 +2134,49 @@ export type Database = {
           },
         ]
       }
+      lote_de_preguntas_items: {
+        Row: {
+          lote_id: string
+          posicion: number
+          red: string
+          tema_id: string
+        }
+        Insert: {
+          lote_id: string
+          posicion: number
+          red: string
+          tema_id: string
+        }
+        Update: {
+          lote_id?: string
+          posicion?: number
+          red?: string
+          tema_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lote_de_preguntas_items_lote_id_fkey"
+            columns: ["lote_id"]
+            isOneToOne: false
+            referencedRelation: "lotes_de_preguntas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lote_de_preguntas_items_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
+            referencedRelation: "temas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lote_de_preguntas_items_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
+            referencedRelation: "temas_resumen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lote_de_voces_items: {
         Row: {
           lote_id: string
@@ -2231,6 +2277,24 @@ export type Database = {
         Update: {
           aplicado_en?: string
           lote?: string
+        }
+        Relationships: []
+      }
+      lotes_de_preguntas: {
+        Row: {
+          creado_en: string
+          id: string
+          semana: string
+        }
+        Insert: {
+          creado_en?: string
+          id?: string
+          semana: string
+        }
+        Update: {
+          creado_en?: string
+          id?: string
+          semana?: string
         }
         Relationships: []
       }
@@ -3252,6 +3316,7 @@ export type Database = {
           fusion_id: string | null
           id: string
           nivel: string
+          nivel_adivinado: string | null
           origen: string
           red: string
           tema_id: string
@@ -3261,6 +3326,7 @@ export type Database = {
           fusion_id?: string | null
           id?: string
           nivel: string
+          nivel_adivinado?: string | null
           origen: string
           red: string
           tema_id: string
@@ -3270,6 +3336,7 @@ export type Database = {
           fusion_id?: string | null
           id?: string
           nivel?: string
+          nivel_adivinado?: string | null
           origen?: string
           red?: string
           tema_id?: string
@@ -4262,6 +4329,18 @@ export type Database = {
         }
         Relationships: []
       }
+      tema_interes_adivinado: {
+        Row: {
+          motivo: string | null
+          nivel: string | null
+          red: string | null
+          seguridad: number | null
+          tema_id: string | null
+          territorio_nuevo: boolean | null
+          vecinos: string[] | null
+        }
+        Relationships: []
+      }
       tema_interes_vigente: {
         Row: {
           creada_en: string | null
@@ -4336,6 +4415,24 @@ export type Database = {
           pausa_id: string
         }[]
       }
+      aciertos_del_mes: {
+        Args: { p_mes: string; p_red: string }
+        Returns: {
+          aciertos: number
+          total: number
+        }[]
+      }
+      adivinar_interes: {
+        Args: { p_red: string; p_tema?: string }
+        Returns: {
+          motivo: string
+          nivel: string
+          seguridad: number
+          tema_id: string
+          territorio_nuevo: boolean
+          vecinos: string[]
+        }[]
+      }
       afirmaciones_sin_huella: {
         Args: { p_destino: string; p_prueba: string }
         Returns: {
@@ -4390,9 +4487,25 @@ export type Database = {
           tipo: string
         }[]
       }
+      base_de_adivinanza: {
+        Args: { p_red: string }
+        Returns: {
+          centroide: string
+          id: string
+          nivel: string
+          nombre: string
+        }[]
+      }
       borrar_autor: { Args: { p_id: string }; Returns: undefined }
       borrar_autores_sueltos_de_atribucion: { Args: never; Returns: number }
       borrar_lo_marcado: { Args: { p_antes: string }; Returns: string[] }
+      calibracion_de_territorio: {
+        Args: never
+        Returns: {
+          corte: number
+          modelo: string
+        }[]
+      }
       calificacion_actual: {
         Args: { p_red: string; p_tema: string }
         Returns: {
@@ -4400,6 +4513,7 @@ export type Database = {
           fusion_id: string | null
           id: string
           nivel: string
+          nivel_adivinado: string | null
           origen: string
           red: string
           tema_id: string
@@ -4411,8 +4525,14 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      calificados_para_adivinar: { Args: { p_red: string }; Returns: number }
       calificar_tema: {
-        Args: { p_nivel: string; p_red: string; p_tema: string }
+        Args: {
+          p_nivel: string
+          p_origen?: string
+          p_red: string
+          p_tema: string
+        }
         Returns: undefined
       }
       cambiar_diseno_de_carrusel: {
@@ -5248,6 +5368,10 @@ export type Database = {
         Args: { p_lote: string; p_semana: string }
         Returns: undefined
       }
+      llenar_lote_de_preguntas: {
+        Args: { p_lote: string; p_semana: string }
+        Returns: undefined
+      }
       lo_que_no_calzo: {
         Args: never
         Returns: {
@@ -5460,6 +5584,19 @@ export type Database = {
         Returns: number
       }
       poner_material_en_cola: { Args: { p_id: string }; Returns: boolean }
+      pregunta_pendiente: {
+        Args: { p_red: string; p_tema: string }
+        Returns: boolean
+      }
+      preguntas_de_la_semana: {
+        Args: never
+        Returns: {
+          estado: string
+          posicion: number
+          red: string
+          tema_id: string
+        }[]
+      }
       proponer_fechas: {
         Args: { p_fechas: string[]; p_piezas: string[] }
         Returns: undefined

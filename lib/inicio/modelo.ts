@@ -1,4 +1,5 @@
 import { lineaDeCosasPorRevisar, RUTA_DE_REVISION_DE_ETIQUETAS } from "@/lib/dominio/biblioteca/lote-de-etiquetas"
+import { lineaDePreguntas, RUTA_DE_PREGUNTAS } from "@/lib/dominio/biblioteca/preguntas-de-interes"
 import { canonicos, type Destino, nombreDeDestinos } from "@/lib/dominio/destinos"
 import type { Estado, TipoDePieza } from "@/lib/dominio/estados"
 import { estimarSegundos } from "@/lib/dominio/estimaciones"
@@ -355,6 +356,8 @@ export function construirInicio(entrada: {
   fusionesPorDecidir?: number
   /** Pending items of the week's batch: voices and doubtful tags (specs 6c-2 and 5d-3). */
   cosasPorRevisar?: number
+  /** Pending questions of the week's interest batch (change 3b). */
+  preguntasDeInteres?: number
 }): Inicio {
   const {
     piezas,
@@ -364,6 +367,7 @@ export function construirInicio(entrada: {
     linkedinSinNumeros = 0,
     fusionesPorDecidir = 0,
     cosasPorRevisar = 0,
+    preguntasDeInteres = 0,
   } = entrada
   const lineasDePausa = pausas.flatMap((pausa) => {
     const linea = lineaDePausaDeInicio(pausa.proveedor, pausa.motivo)
@@ -407,6 +411,18 @@ export function construirInicio(entrada: {
                 ? "Claude no estaba segura de esta. Confírmala o cámbiala."
                 : "Claude no estaba segura de estas. Confírmalas o cámbialas.",
             accion: { etiqueta: "Revisar", href: RUTA_DE_REVISION_DE_ETIQUETAS },
+          },
+        ]
+      : []),
+    ...(preguntasDeInteres > 0
+      ? [
+          {
+            titulo: lineaDePreguntas(preguntasDeInteres),
+            detalle:
+              preguntasDeInteres === 1
+                ? "Dime cuánto te interesa y aprendo a adivinar mejor."
+                : "Dime cuánto te interesan y aprendo a adivinar mejor.",
+            accion: { etiqueta: "Responder", href: RUTA_DE_PREGUNTAS },
           },
         ]
       : []),

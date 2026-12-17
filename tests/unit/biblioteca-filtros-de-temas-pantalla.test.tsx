@@ -17,7 +17,7 @@ describe("MasFiltrosDeTemas", () => {
       <MasFiltrosDeTemas
         filtros={{ red: "instagram", pilar: PILAR, sinTratar: true }}
         conteos={{ sinTratar: 2, tratados: 0, unAutor: 1 }}
-        conteosDeInteres={{ alto: 0, medio: 0, bajo: 0, sin: 0 }}
+        conteosDeInteres={{ alto: 0, medio: 0, bajo: 0, sin: 0, nuevo: 0 }}
       />,
     )
     expect(screen.getByText("Más filtros")).toBeInTheDocument()
@@ -45,7 +45,7 @@ describe("MasFiltrosDeTemas", () => {
       <MasFiltrosDeTemas
         filtros={{ red: "linkedin", unAutor: true }}
         conteos={{ sinTratar: 2, tratados: 1, unAutor: 2 }}
-        conteosDeInteres={{ alto: 0, medio: 0, bajo: 0, sin: 0 }}
+        conteosDeInteres={{ alto: 0, medio: 0, bajo: 0, sin: 0, nuevo: 0 }}
       />,
     )
     expect(screen.getByText("Más filtros · 1")).toBeInTheDocument()
@@ -61,7 +61,7 @@ describe("MasFiltrosDeTemas", () => {
       <MasFiltrosDeTemas
         filtros={{ red: "linkedin", interes: "sin" }}
         conteos={{ sinTratar: 2, tratados: 1, unAutor: 0 }}
-        conteosDeInteres={{ alto: 2, medio: 0, bajo: 1, sin: 3 }}
+        conteosDeInteres={{ alto: 2, medio: 0, bajo: 1, sin: 3, nuevo: 1 }}
       />,
     )
     expect(screen.getByText("Más filtros · 1")).toBeInTheDocument()
@@ -71,7 +71,7 @@ describe("MasFiltrosDeTemas", () => {
       within(lista)
         .getAllByRole("link")
         .map((enlace) => enlace.textContent),
-    ).toEqual(["Alto · 2", "Medio", "Bajo · 1", "Sin calificar · 3"])
+    ).toEqual(["Alto · 2", "Medio", "Bajo · 1", "Sin calificar · 3", "Territorio nuevo · 1"])
     expect(within(lista).getByRole("link", { name: "Sin calificar · 3" })).toHaveAttribute("aria-current", "page")
     expect(within(lista).getByRole("link", { name: "Sin calificar · 3" })).toHaveAttribute(
       "href",

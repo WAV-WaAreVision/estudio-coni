@@ -21,6 +21,7 @@ import { leerDatosDeInicio } from "@/lib/datos/inicio"
 import { contarParaRevisarEnInicio } from "@/lib/datos/lote-de-etiquetas"
 import { contarLinkedinSinNumeros } from "@/lib/datos/metricas-linkedin"
 import { leerPilares } from "@/lib/datos/pilares"
+import { contarPreguntasEnInicio } from "@/lib/datos/preguntas-de-interes"
 import { piezaTrabajando } from "@/lib/dominio/estados"
 import { etiquetaDeFecha } from "@/lib/dominio/fechas"
 import { sugerirIdeas } from "@/lib/dominio/ideas"
@@ -52,15 +53,18 @@ function nuevas(cantidad: number): string | undefined {
 export default async function Inicio() {
   const { db } = await exigirConi()
   const ahora = Date.now()
-  // Reading the batch is what builds it on Coni's first visit of the week (spec 6c-2).
-  const [datos, pilares, linkedinSinNumeros, fusionesPorDecidir, cosasPorRevisar, indicador] = await Promise.all([
-    leerDatosDeInicio(db, ahora),
-    leerPilares(db),
-    contarLinkedinSinNumeros(db, ahora),
-    contarPropuestasParaInicio(db),
-    contarParaRevisarEnInicio(db),
-    leerIndicadorDeGasto(),
-  ])
+  // Reading a batch is what builds it on Coni's first visit of the week (specs 6c-2 and 3b). `exigirConi` above keeps
+  // WAV out (404), so the maintainer never builds one.
+  const [datos, pilares, linkedinSinNumeros, fusionesPorDecidir, cosasPorRevisar, preguntasDeInteres, indicador] =
+    await Promise.all([
+      leerDatosDeInicio(db, ahora),
+      leerPilares(db),
+      contarLinkedinSinNumeros(db, ahora),
+      contarPropuestasParaInicio(db),
+      contarParaRevisarEnInicio(db),
+      contarPreguntasEnInicio(db),
+      leerIndicadorDeGasto(),
+    ])
   const inicio = construirInicio({
     piezas: datos.piezas,
     ahora,
@@ -69,6 +73,7 @@ export default async function Inicio() {
     linkedinSinNumeros,
     fusionesPorDecidir,
     cosasPorRevisar,
+    preguntasDeInteres,
   })
   const ideas = sugerirIdeas({ banco: datos.banco, recientes: datos.recientes, cuantas: IDEAS_DE_LA_SEMANA })
   const ganchos = new Map(datos.banco.map((idea) => [idea.id, idea.gancho]))

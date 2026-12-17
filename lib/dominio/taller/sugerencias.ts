@@ -76,7 +76,7 @@ export interface TemaParaSugerir {
   pilares: ComunCrudo["pilares"]
   /** Change 3a, per network (`valorDeInteres`, -1 to 1): null where she has not rated it. */
   interes: Record<RedDelTaller, number | null>
-  /** Change 3b's «territorio nuevo» mark: null until it exists. */
+  /** Change 3b: true when any network marks it «territorio nuevo»; null when the guesses could not be read. */
   territorioNuevo: boolean | null
 }
 
