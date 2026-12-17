@@ -4466,6 +4466,13 @@ export type Database = {
           pausa_id: string
         }[]
       }
+      aciertos_del_mes: {
+        Args: { p_mes: string; p_red: string }
+        Returns: {
+          aciertos: number
+          total: number
+        }[]
+      }
       adivinar_interes: {
         Args: { p_red: string; p_tema: string }
         Returns: {
@@ -4560,7 +4567,12 @@ export type Database = {
         }
       }
       calificar_tema: {
-        Args: { p_nivel: string; p_red: string; p_tema: string }
+        Args: {
+          p_nivel: string
+          p_origen?: string
+          p_red: string
+          p_tema: string
+        }
         Returns: undefined
       }
       cambiar_diseno_de_carrusel: {

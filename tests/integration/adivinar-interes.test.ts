@@ -1,6 +1,6 @@
 import type pg from "pg"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest"
-import { asumir, como, comoConi, comoPostgres, pool } from "./db"
+import { asumir, como, comoConi, comoPostgres, fallaCon, pool } from "./db"
 import { limpiarFusiones, tema, vec } from "./fusiones-comun"
 
 afterAll(() => pool.end())
@@ -120,6 +120,61 @@ describe("adivinar_interes", () => {
       )
       await asumir(c, comoConi)
       expect((await adivinar(c, nuevo)).motivo).toBe("sin_centroide")
+    })
+  })
+})
+
+describe("calificar_tema in 3b", () => {
+  async function filas(c: pg.PoolClient, temaId: string) {
+    await asumir(c, comoPostgres)
+    const { rows } = await c.query<{ nivel: string; origen: string; nivel_adivinado: string | null }>(
+      "select nivel, origen, nivel_adivinado from public.tema_calificaciones where tema_id = $1 and red = 'linkedin' order by creada_en, id",
+      [temaId],
+    )
+    return rows
+  }
+
+  it("stores what the app guessed only on the first rating", async () => {
+    const nuevo = await tema("Nuevo", vec({ 0: 1, 1: 0.1 }))
+    await como(comoConi, async (c) => {
+      await diezCalificados(c, () => "alto")
+      await asumir(c, comoConi)
+      await calificar(c, nuevo, "linkedin", "medio")
+      await calificar(c, nuevo, "linkedin", "alto")
+      expect(await filas(c, nuevo)).toEqual([
+        { nivel: "medio", origen: "temas", nivel_adivinado: "alto" },
+        { nivel: "alto", origen: "temas", nivel_adivinado: null },
+      ])
+    })
+  })
+
+  it("accepts origen preguntas and refuses other origins with origen_invalido", async () => {
+    const t = await tema("T", vec({ 0: 1 }))
+    await como(comoConi, async (c) => {
+      await c.query("select public.calificar_tema($1, 'linkedin', 'alto', 'preguntas')", [t])
+      expect((await filas(c, t))[0]?.origen).toBe("preguntas")
+      await asumir(c, comoConi)
+      const error = await fallaCon(c, "select public.calificar_tema($1, 'linkedin', 'bajo', 'fusion')", [t])
+      expect([error.code, error.message]).toEqual(["22023", "origen_invalido"])
+    })
+  })
+})
+
+describe("aciertos_del_mes", () => {
+  it("counts guessed first ratings of the Santiago month and skips one undone within 30 s", async () => {
+    const [a, b, d] = [await tema("A", vec({ 0: 1 })), await tema("B", vec({ 1: 1 })), await tema("D", vec({ 2: 1 }))]
+    await pool.query(
+      `insert into public.tema_calificaciones (tema_id, red, nivel, origen, nivel_adivinado, creada_en) values
+        ($1, 'linkedin', 'alto', 'temas', 'alto', '2026-12-10 12:00-03'),
+        ($2, 'linkedin', 'bajo', 'preguntas', 'alto', '2026-12-11 12:00-03'),
+        ($3, 'linkedin', 'alto', 'temas', 'alto', '2026-12-12 12:00:00-03'),
+        ($3, 'linkedin', 'sin', 'temas', null, '2026-12-12 12:00:08-03'),
+        ($1, 'linkedin', 'medio', 'temas', 'alto', '2026-11-30 23:00-03')`,
+      [a, b, d],
+    )
+    await como(comoConi, async (c) => {
+      const { rows } = await c.query("select * from public.aciertos_del_mes('linkedin', '2026-12-01')")
+      expect(rows[0]).toEqual({ aciertos: 1, total: 2 })
     })
   })
 })
