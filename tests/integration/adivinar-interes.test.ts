@@ -127,6 +127,17 @@ describe("adivinar_interes", () => {
     })
   })
 
+  it("says sin_adivinar when negative cosines leave the total weight at or below zero", async () => {
+    // Nearest at 0.8 (above the 0.75 cut), the other nine at -0.5: the 5 nearest weigh 0.8 - 4 * 0.5 < 0.
+    const nuevo = await tema("Nuevo", vec({ 0: 1 }))
+    const ids = [await tema("Cerca", vec({ 0: 0.8, 1: 0.6 }))]
+    for (let i = 0; i < 9; i++) ids.push(await tema(`Opuesto ${i}`, vec({ 0: -0.5, [10 + i]: Math.sqrt(0.75) })))
+    await como(comoConi, async (c) => {
+      for (const id of ids) await calificar(c, id, "linkedin", "alto")
+      expect(await adivinar(c, nuevo)).toMatchObject({ nivel: null, territorio_nuevo: false, motivo: "sin_adivinar" })
+    })
+  })
+
   it("leaves out ratings inherited from a fusion and the other network", async () => {
     const nuevo = await tema("Nuevo", vec({ 0: 1, 1: 0.1 }))
     await como(comoConi, async (c) => {
