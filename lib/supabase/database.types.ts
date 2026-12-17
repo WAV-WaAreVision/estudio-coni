@@ -2183,6 +2183,56 @@ export type Database = {
           },
         ]
       }
+      lote_de_preguntas_items: {
+        Row: {
+          lote_id: string
+          posicion: number
+          red: string
+          tema_id: string
+        }
+        Insert: {
+          lote_id: string
+          posicion: number
+          red: string
+          tema_id: string
+        }
+        Update: {
+          lote_id?: string
+          posicion?: number
+          red?: string
+          tema_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lote_de_preguntas_items_lote_id_fkey"
+            columns: ["lote_id"]
+            isOneToOne: false
+            referencedRelation: "lotes_de_preguntas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lote_de_preguntas_items_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
+            referencedRelation: "tema_interes_adivinado"
+            referencedColumns: ["tema_id"]
+          },
+          {
+            foreignKeyName: "lote_de_preguntas_items_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
+            referencedRelation: "temas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lote_de_preguntas_items_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
+            referencedRelation: "temas_resumen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lote_de_voces_items: {
         Row: {
           lote_id: string
@@ -2283,6 +2333,24 @@ export type Database = {
         Update: {
           aplicado_en?: string
           lote?: string
+        }
+        Relationships: []
+      }
+      lotes_de_preguntas: {
+        Row: {
+          creado_en: string
+          id: string
+          semana: string
+        }
+        Insert: {
+          creado_en?: string
+          id?: string
+          semana: string
+        }
+        Update: {
+          creado_en?: string
+          id?: string
+          semana?: string
         }
         Relationships: []
       }
@@ -5408,6 +5476,10 @@ export type Database = {
         Args: { p_lote: string; p_semana: string }
         Returns: undefined
       }
+      llenar_lote_de_preguntas: {
+        Args: { p_lote: string; p_semana: string }
+        Returns: undefined
+      }
       lo_que_no_calzo: {
         Args: never
         Returns: {
@@ -5620,6 +5692,19 @@ export type Database = {
         Returns: number
       }
       poner_material_en_cola: { Args: { p_id: string }; Returns: boolean }
+      pregunta_pendiente: {
+        Args: { p_red: string; p_tema: string }
+        Returns: boolean
+      }
+      preguntas_de_la_semana: {
+        Args: never
+        Returns: {
+          estado: string
+          posicion: number
+          red: string
+          tema_id: string
+        }[]
+      }
       proponer_fechas: {
         Args: { p_fechas: string[]; p_piezas: string[] }
         Returns: undefined
