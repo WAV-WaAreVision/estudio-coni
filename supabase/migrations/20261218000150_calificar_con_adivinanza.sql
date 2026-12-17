@@ -30,7 +30,7 @@ begin
   end if;
   -- Only a first rating (nothing or «sin» before) is a guess put to the test.
   if v_actual = 'sin' then
-    select a.nivel into v_adivinado from public.adivinar_interes(p_tema, p_red) a;
+    select a.nivel into v_adivinado from public.adivinar_interes(p_red, p_tema) a;
   end if;
   insert into public.tema_calificaciones (tema_id, red, nivel, origen, nivel_adivinado)
   values (p_tema, p_red, p_nivel, p_origen, v_adivinado);
