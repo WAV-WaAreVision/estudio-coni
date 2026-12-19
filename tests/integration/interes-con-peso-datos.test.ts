@@ -46,6 +46,8 @@ describe("leerPesos", () => {
     await calificadoHace(a, "instagram", "alto", 0)
     await calificadoHace(b, "linkedin", "alto", 0)
     const linkedin = await leerPesos(coni, { red: "linkedin" })
+    expect(linkedin.get(a)?.linkedin).toBeDefined()
+    expect(linkedin.get(b)?.linkedin).toBeDefined()
     expect(linkedin.get(a)?.instagram).toBeUndefined()
     expect([...(await leerPesos(coni, { tema: a })).keys()]).toEqual([a])
   })
