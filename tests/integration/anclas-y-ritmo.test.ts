@@ -4,7 +4,13 @@ import { asumir, como, comoConi, comoMantenedor, comoOtra, comoPostgres, comoSer
 import { limpiarFusiones, tema, vec } from "./fusiones-comun"
 
 afterAll(() => pool.end())
-beforeEach(limpiarFusiones)
+// An E2E that changes Ajustes must not change what these tests read.
+const ritmosEnTres = () =>
+  pool.query("update public.ajustes set ritmo_interes_instagram = 3, ritmo_interes_linkedin = 3 where id")
+beforeEach(async () => {
+  await limpiarFusiones()
+  await ritmosEnTres()
+})
 afterEach(limpiarFusiones)
 
 const calificar = (c: pg.PoolClient, temaId: string, red: string, nivel: string) =>
@@ -182,6 +188,8 @@ describe("confirmar_interes", () => {
       expect((await fallaCon(c, "select public.confirmar_interes($1, 'linkedin')", [t])).message).toBe("solo_coni")
     })
     await como(comoConi, async (c) => {
+      const red = await fallaCon(c, "select public.confirmar_interes($1, 'tiktok')", [t])
+      expect([red.code, red.message]).toEqual(["22023", "red_invalida"])
       await calificar(c, t, "linkedin", "alto")
       await asumir(c, comoPostgres)
       await c.query("update public.temas set fusionado_en = $1 where id = $2", [g, t])

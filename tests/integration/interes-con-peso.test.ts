@@ -1,10 +1,16 @@
 import type pg from "pg"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest"
 import { asumir, CONI, como, comoConi, comoMantenedor, comoOtra, comoPostgres, comoServicio, pool } from "./db"
-import { limpiarFusiones, tema, vec } from "./fusiones-comun"
+import { escenaDeFusion, limpiarFusiones, tema, vec } from "./fusiones-comun"
 
 afterAll(() => pool.end())
-beforeEach(limpiarFusiones)
+// An E2E that changes Ajustes must not change what these tests read.
+const ritmosEnTres = () =>
+  pool.query("update public.ajustes set ritmo_interes_instagram = 3, ritmo_interes_linkedin = 3 where id")
+beforeEach(async () => {
+  await limpiarFusiones()
+  await ritmosEnTres()
+})
 afterEach(limpiarFusiones)
 
 interface Peso {
@@ -159,5 +165,25 @@ describe("interes_con_peso", () => {
         expect(await pesos(c)).toHaveLength(n)
       })
     }
+  })
+
+  it("drops a merged topic's anchor with the topic and brings it back when the merge is undone", async () => {
+    const e = await escenaDeFusion()
+    await como(comoConi, async (c) => {
+      await c.query("select public.calificar_tema($1, 'linkedin', 'alto')", [e.perdedor])
+      await c.query("select public.anclar_tema($1, 'linkedin')", [e.perdedor])
+      await asumir(c, comoServicio)
+      const { rows } = await c.query<{ id: string }>("select public.fusionar_par_de_temas($1, $2) as id", [
+        e.ganador,
+        e.perdedor,
+      ])
+      await asumir(c, comoConi)
+      const fusionado = await pesos(c, "linkedin")
+      expect(fusionado.find((f) => f.tema_id === e.perdedor)).toBeUndefined()
+      expect(fusionado.filter((f) => f.anclado)).toEqual([])
+      expect(de(fusionado, e.ganador).anclado).toBe(false)
+      await c.query("select public.deshacer_fusion($1)", [rows[0]?.id])
+      expect(de(await pesos(c, "linkedin"), e.perdedor)).toMatchObject({ anclado: true, peso: "1" })
+    })
   })
 })

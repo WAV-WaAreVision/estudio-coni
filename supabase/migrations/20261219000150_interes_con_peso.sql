@@ -40,7 +40,7 @@ language sql stable set search_path = '' as $$
   ),
   renovados as (
     select v.tema_id, v.red, v.nivel, v.meses,
-           greatest(v.creada_en, coalesce(s.usada_en, v.creada_en)) as renovado_en,
+           greatest(v.creada_en, s.usada_en) as renovado_en,
            a.tema_id is not null as anclado
       from vigentes v
       left join usos s on s.tema_id = v.tema_id
