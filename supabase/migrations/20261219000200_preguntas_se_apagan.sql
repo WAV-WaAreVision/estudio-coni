@@ -2,15 +2,17 @@
 alter table public.lote_de_preguntas_items
   add column tipo text not null default 'adivinanza' check (tipo in ('adivinanza', 'se_apaga'));
 
--- Order: last week's items still open (a guess still unrated, a fading topic still fading), then fading «alto» topics,
--- oldest renewal first, then 3b's guesses and new territory. The 10-rating minimum of 3b applies to guesses only.
+-- Order (Federico, 19-12-2026: fading «alto» go first): last week's fading items still fading, then new fading «alto»
+-- topics (oldest renewal first), then last week's guesses still unrated, then 3b's guesses and new territory. The
+-- 10-rating minimum of 3b applies to guesses only.
 create or replace function public.llenar_lote_de_preguntas(p_lote uuid, p_semana date) returns void
 language sql set search_path = '' as $$
   with apagandose as materialized (
     select w.tema_id, w.red, w.renovado_en from public.interes_con_peso() w where w.se_apaga
   ),
   anteriores as (
-    select i.tema_id, i.red, i.tipo, 0 as prioridad, i.posicion::numeric as orden, t.creado_en
+    select i.tema_id, i.red, i.tipo, case i.tipo when 'se_apaga' then 0 else 2 end as prioridad,
+           i.posicion::numeric as orden, t.creado_en
       from public.lote_de_preguntas_items i
       join public.lotes_de_preguntas l on l.id = i.lote_id
       join public.temas t on t.id = i.tema_id
@@ -28,7 +30,7 @@ language sql set search_path = '' as $$
   ),
   adivinadas as (
     select a.tema_id, a.red, 'adivinanza'::text as tipo,
-           case when a.motivo in ('adivinado', 'sin_adivinar') then 2 else 3 end as prioridad,
+           case when a.motivo in ('adivinado', 'sin_adivinar') then 3 else 4 end as prioridad,
            case when a.motivo in ('adivinado', 'sin_adivinar') then abs(a.seguridad - 0.6) else 0 end as orden,
            t.creado_en
       from public.tema_interes_adivinado a

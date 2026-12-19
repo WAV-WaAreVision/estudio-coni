@@ -7,6 +7,8 @@ afterAll(() => pool.end())
 const limpiar = async () => {
   await pool.query("delete from public.lotes_de_preguntas")
   await limpiarFusiones()
+  // An E2E that changes Ajustes must not change which topics fade here.
+  await pool.query("update public.ajustes set ritmo_interes_instagram = 3, ritmo_interes_linkedin = 3 where id")
 }
 beforeEach(limpiar)
 afterEach(limpiar)
@@ -220,6 +222,29 @@ describe("se_apaga in the weekly batch (3c)", () => {
       await c.query("select public.confirmar_interes($1, 'linkedin')", [renovado])
       // Carried first, even though «Nuevo» is older.
       expect((await leer3c(c)).map((i) => i.tema_id)).toEqual([sigue, nuevo])
+    })
+  })
+
+  it("asks a new fading «alto» before last week's unanswered guess", async () => {
+    await como(comoConi, async (c) => {
+      const { cerca, lejos } = await escena(c)
+      const viejo = await tema("Viejo", vec({ 200: 1 }))
+      await calificadoHace(c, viejo, "linkedin", "alto", 100)
+      await asumir(c, comoPostgres)
+      const { rows } = await c.query<{ id: string }>(
+        "insert into public.lotes_de_preguntas (semana) values (date_trunc('week', now() at time zone 'America/Santiago')::date - 7) returning id",
+      )
+      await c.query(
+        "insert into public.lote_de_preguntas_items (lote_id, posicion, tema_id, red) values ($1, 1, $2, 'linkedin')",
+        [rows[0]?.id, lejos],
+      )
+      await asumir(c, comoConi)
+      // Fading first (Federico, 19-12-2026), then the carried guess, then the new ones in 3b's order.
+      expect((await leer3c(c)).map((i) => [i.tema_id, i.tipo])).toEqual([
+        [viejo, "se_apaga"],
+        [lejos, "adivinanza"],
+        [cerca, "adivinanza"],
+      ])
     })
   })
 

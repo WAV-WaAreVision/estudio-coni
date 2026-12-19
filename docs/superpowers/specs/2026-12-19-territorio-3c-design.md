@@ -76,7 +76,9 @@ Migrations are additive. Names below are the contract; the plan fixes file names
 - States of a `se_apaga` item: `pendiente` while still fading; `respondida` once a row with origin `confirmacion` or
   `preguntas` exists after the batch; `calificada` when another rating or a renewal (Taller) made it stop fading;
   `anclada` when it was anchored after the batch; `no_esta` for a merged topic.
-- A pending item carries to next week first, as in 3b, if it still fades.
+- Order of the batch: last week's fading items that still fade, then new fading «alto» topics (oldest `renovado_en`
+  first), then last week's guesses still unrated, then new guesses in 3b's order. A carried guess no longer goes ahead
+  of a new fading «alto» (decision 4).
 
 ## Screens
 
