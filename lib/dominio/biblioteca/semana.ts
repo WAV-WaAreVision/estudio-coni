@@ -91,12 +91,12 @@ export interface CruceDescartado {
   temas: TemaDeTeoria[]
 }
 
-/** A single-author topic as the engine named it; `id` when a topic of that name still exists. */
 export interface MarcaDeSubir {
   nivel: NivelDeInteres
   red: Red
 }
 
+/** A single-author topic as the engine named it; `id` when a topic of that name still exists. */
 export interface TemaParaSubir {
   nombre: string
   id: string | null
