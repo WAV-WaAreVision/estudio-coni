@@ -49,9 +49,11 @@ const pregunta = (posicion: number, estado: PreguntaDeInteres["estado"]): Pregun
   posicion,
   temaId: `00000000-0000-4000-8000-00000000000${posicion}`,
   red: "linkedin",
+  tipo: "adivinanza",
   estado,
   nombre: `Tema ${posicion}`,
   adivinanza: null,
+  renovadoEn: null,
 })
 
 const LISTO = "Listo por esta semana. Las próximas llegan el lunes."

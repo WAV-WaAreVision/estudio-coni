@@ -12,6 +12,7 @@ import { CalificarInteres } from "../calificar-interes"
 const ESTADO_HECHO: Record<Exclude<EstadoDePregunta, "pendiente">, string> = {
   respondida: TEXTOS_DE_PREGUNTAS.respondida,
   calificada: TEXTOS_DE_PREGUNTAS.calificada,
+  anclada: TEXTOS_DE_PREGUNTAS.anclada,
   no_esta: TEXTOS_DE_PREGUNTAS.noEsta,
 }
 

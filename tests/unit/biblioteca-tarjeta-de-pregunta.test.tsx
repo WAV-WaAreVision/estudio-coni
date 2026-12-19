@@ -15,9 +15,11 @@ const pregunta: PreguntaDeInteres = {
   posicion: 1,
   temaId: "00000000-0000-4000-8000-000000000001",
   red: "linkedin",
+  tipo: "adivinanza",
   estado: "pendiente",
   nombre: "Duelo",
   adivinanza: { nivel: "alto", territorioNuevo: false, seguridad: 0.7, vecinos: ["Pareja"], motivo: "adivinado" },
+  renovadoEn: null,
 }
 
 beforeEach(() => {

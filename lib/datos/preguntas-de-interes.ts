@@ -1,6 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
-import { ESTADOS_DE_PREGUNTA, type PreguntaDeInteres, pendientes } from "@/lib/dominio/biblioteca/preguntas-de-interes"
+import {
+  ESTADOS_DE_PREGUNTA,
+  type PreguntaDeInteres,
+  pendientes,
+  TIPOS_DE_PREGUNTA,
+} from "@/lib/dominio/biblioteca/preguntas-de-interes"
 import { REDES } from "@/lib/dominio/pilares"
 import type { Database } from "@/lib/supabase/database.types"
 import { leerAdivinanzas } from "./interes-adivinado"
@@ -12,7 +17,9 @@ const Fila = z.object({
   posicion: z.number().int(),
   tema_id: z.string(),
   red: z.enum(REDES),
+  tipo: z.enum(TIPOS_DE_PREGUNTA),
   estado: z.enum(ESTADOS_DE_PREGUNTA),
+  renovado_en: z.iso.datetime({ offset: true }).nullable(),
 })
 
 /**
@@ -25,7 +32,7 @@ async function leerFilas(db: Db) {
   return z.array(Fila).parse(data)
 }
 
-/** Change 3b: the week's questions with the topic's name and, for a pending one, its guess. */
+/** Change 3b: the week's questions with the topic's name and, for a pending guess, the guess (3c: and the kind). */
 export async function leerPreguntasDeLaSemana(db: Db): Promise<PreguntaDeInteres[]> {
   const filas = await leerFilas(db)
   if (filas.length === 0) return []
@@ -35,7 +42,7 @@ export async function leerPreguntasDeLaSemana(db: Db): Promise<PreguntaDeInteres
     db.from("temas").select("id, nombre").in("id", ids),
     Promise.all(
       filas.map((f) =>
-        f.estado === "pendiente"
+        f.estado === "pendiente" && f.tipo === "adivinanza"
           ? leerAdivinanzas(db, { red: f.red, tema: f.tema_id }).then((m) => m.get(f.tema_id)?.[f.red] ?? null)
           : null,
       ),
@@ -51,9 +58,11 @@ export async function leerPreguntasDeLaSemana(db: Db): Promise<PreguntaDeInteres
       posicion: f.posicion,
       temaId: f.tema_id,
       red: f.red,
+      tipo: f.tipo,
       estado: f.estado,
       nombre,
       adivinanza: adivinanzas[i] ?? null,
+      renovadoEn: f.renovado_en,
     }
   })
 }
