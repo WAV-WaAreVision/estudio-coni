@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import { leerInteres } from "@/lib/datos/interes"
+import { leerAdivinanzas } from "@/lib/datos/interes-adivinado"
 import { leerPilares } from "@/lib/datos/pilares"
 import {
   guardarSugerencias,
@@ -148,6 +150,36 @@ describe("reads for the Taller's learning", () => {
       "No pude leer las adivinanzas de interés para el Taller; sigo sin ellas",
       falla,
     )
+    registro.mockRestore()
+  })
+
+  it("weighs her rating by its current weight; a guess still weighs half and never fades (3c)", async () => {
+    const { tdah, liderazgo } = await sembrarCuatroTemas()
+    await pool.query(
+      `insert into public.tema_calificaciones (tema_id, red, nivel, origen, creada_en)
+       values ($1, 'linkedin', 'alto', 'temas', now() - interval '90 days'),
+              ($2, 'instagram', 'bajo', 'temas', now() - interval '180 days')`,
+      [liderazgo, tdah],
+    )
+    const temas = await leerTemasParaSugerir(coni, await leerPilares(coni))
+    expect(temas.get(liderazgo)?.interes.linkedin).toBe(0.5)
+    expect(temas.get(tdah)?.interes.instagram).toBe(-0.25)
+  })
+
+  it("falls back to bare levels and logs it when the weights cannot be read (3c)", async () => {
+    const { liderazgo } = await sembrarCuatroTemas()
+    await pool.query(
+      `insert into public.tema_calificaciones (tema_id, red, nivel, origen, creada_en)
+       values ($1, 'linkedin', 'alto', 'temas', now() - interval '90 days')`,
+      [liderazgo],
+    )
+    const registro = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const falla = new Error("caída")
+    const temas = await leerTemasParaSugerir(coni, await leerPilares(coni), leerInteres, leerAdivinanzas, async () => {
+      throw falla
+    })
+    expect(temas.get(liderazgo)?.interes.linkedin).toBe(1)
+    expect(registro).toHaveBeenCalledWith("No pude leer el peso del interés para el Taller; sigo sin él", falla)
     registro.mockRestore()
   })
 
