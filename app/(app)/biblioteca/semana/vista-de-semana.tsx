@@ -106,7 +106,12 @@ export function QueSubir({ queSubir }: { queSubir: QueSubirLeido | null }) {
                     {tema.nombre}
                   </Link>
                 )}
-                {tema.interes ? <span className="text-meta text-apagado">{marcaDeInteres(tema.interes)}</span> : null}
+                {tema.interes ? (
+                  <span className="text-meta text-apagado">
+                    <span className="sr-only">, </span>
+                    {marcaDeInteres(tema.interes)}
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>

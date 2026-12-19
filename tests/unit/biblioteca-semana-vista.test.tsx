@@ -79,6 +79,8 @@ describe("QueSubir", () => {
     const items = screen.getAllByRole("listitem")
     expect(items[0]).toHaveTextContent("Descanso digital")
     expect(within(items[0] as HTMLElement).getByText("Alto en LinkedIn")).toBeInTheDocument()
+    // A screen reader hears a pause between the name and the mark, not «Descanso digitalAlto en LinkedIn».
+    expect(items[0]).toHaveTextContent("Descanso digital, Alto en LinkedIn")
     expect(items[1]).toHaveTextContent("Sueño y pantallas")
     expect(items[1]).not.toHaveTextContent(/en (LinkedIn|Instagram)/)
   })
