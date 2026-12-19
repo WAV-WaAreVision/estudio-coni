@@ -5341,6 +5341,19 @@ export type Database = {
         }
         Returns: number
       }
+      interes_con_peso: {
+        Args: { p_red?: string }
+        Returns: {
+          anclado: boolean
+          nivel: string
+          peso: number
+          red: string
+          renovado_en: string
+          se_apaga: boolean
+          tema_id: string
+          valor: number
+        }[]
+      }
       leer_secreto: { Args: { p_nombre: string }; Returns: string }
       liberar_gasto: {
         Args: { p_clave: string; p_sin_cobro?: boolean }
