@@ -126,3 +126,21 @@ deploy (Federico's OK) for «Qué subir después». Until Trigger deploys, the o
 - Unit: copy of the months, the marks, the card; «Qué subir después» order and marks.
 - E2E: a fading «alto» reaches Inicio and the questions page; «Sí, me sigue interesando» clears it; anchoring from the
   panel shows «Anclado»; Ajustes changes the rhythm.
+
+## Deviations
+
+- **Anchor limit:** the 10 count only anchors that apply, a live topic with a current rating other than «sin» (through
+  `tema_interes_vigente`), so the database and the screen agree. Anchors of merged topics do not count.
+- **A stale anchor can exceed 10:** undoing a merge brings back the loser's anchor without a check, so a network can
+  briefly hold 11 or more anchors that apply. Nothing breaks; she cannot anchor another one until she releases enough.
+- **Batch order:** carried fading items that still fade, then new fading «alto» (oldest `renovado_en` first), then
+  carried guesses still unrated, then new guesses in 3b's order. 3b's «carried first» now applies within each kind.
+- **Accessible names:** the links read «Anclar en LinkedIn» / «Soltar en LinkedIn» (and Instagram) for screen readers;
+  the visible text stays «Anclar» / «Soltar».
+- **«Hace N meses»:** 30-day months (the formula's month), rounded down, minimum 1.
+- **«Qué subir después» marks:** stored per run in the summary (`queSubir.interes`) as a snapshot, like the names. The
+  mark is the stored level of the network with the highest absolute weighted value; ties go to LinkedIn. Summaries
+  written before 3c show no marks.
+- **Weekly card at the limit:** a `se_apaga` card shows the limit notice instead of «Anclar» when the network already
+  has 10 anchors.
+- **Weekly page reads weights only when needed:** `interes_con_peso` is read only when a `se_apaga` item is pending.
