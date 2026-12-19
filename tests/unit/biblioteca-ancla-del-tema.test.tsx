@@ -1,0 +1,86 @@
+import { act, fireEvent, render, screen } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { Resultado } from "@/lib/acciones/resultado"
+
+const { anclar, soltar } = vi.hoisted(() => ({
+  anclar: vi.fn(async (_: unknown): Promise<Resultado> => ({ ok: true })),
+  soltar: vi.fn(async (_: unknown): Promise<Resultado> => ({ ok: true })),
+}))
+vi.mock("@/app/(app)/biblioteca/acciones", () => ({ anclarTemaAccion: anclar, soltarTemaAccion: soltar }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }))
+
+import { AnclaDelTema } from "@/app/(app)/biblioteca/temas/ancla-del-tema"
+import { MarcaDePeso } from "@/app/(app)/biblioteca/temas/marca-de-peso"
+import type { Peso } from "@/lib/dominio/interes-con-peso"
+
+const ID = "00000000-0000-4000-8000-000000000001"
+const AHORA = Date.parse("2026-12-19T12:00:00Z")
+const peso = (p: Partial<Peso> = {}): Peso => ({
+  nivel: "alto",
+  peso: 1,
+  valor: 1,
+  anclado: false,
+  renovadoEn: new Date(AHORA - 125 * 86_400_000).toISOString(),
+  seApaga: false,
+  ...p,
+})
+const props = { temaId: ID, red: "linkedin" as const, anclasEnRed: 0, ahora: AHORA }
+
+beforeEach(() => vi.clearAllMocks())
+
+describe("AnclaDelTema", () => {
+  it("draws nothing for a topic not rated in that network", () => {
+    const { container } = render(<AnclaDelTema {...props} peso={null} />)
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it("anchors a rated topic", async () => {
+    render(<AnclaDelTema {...props} peso={peso()} />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Anclar en LinkedIn" }))
+    })
+    expect(anclar).toHaveBeenCalledWith({ temaId: ID, red: "linkedin" })
+  })
+
+  it("shows «Anclado» and releases", async () => {
+    render(<AnclaDelTema {...props} peso={peso({ anclado: true })} />)
+    expect(screen.getByText("Anclado")).toBeInTheDocument()
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Soltar en LinkedIn" }))
+    })
+    expect(soltar).toHaveBeenCalledWith({ temaId: ID, red: "linkedin" })
+  })
+
+  it("says the limit instead of «Anclar» at 10 anchors", () => {
+    render(<AnclaDelTema {...props} anclasEnRed={10} peso={peso()} />)
+    expect(
+      screen.getByText("Ya tienes 10 temas anclados en LinkedIn. Suelta uno para anclar otro."),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Anclar/ })).toBeNull()
+  })
+
+  it("says a fading «alto» is fading, with the months", () => {
+    render(<AnclaDelTema {...props} peso={peso({ seApaga: true, peso: 0.38 })} />)
+    expect(screen.getByText("Se está apagando: lo calificaste hace 4 meses")).toBeInTheDocument()
+  })
+
+  it("says a refusal in her words", async () => {
+    anclar.mockResolvedValueOnce({ ok: false, error: "Califica el tema antes de anclarlo." })
+    render(<AnclaDelTema {...props} peso={peso()} />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Anclar en LinkedIn" }))
+    })
+    expect(await screen.findByText("Califica el tema antes de anclarlo.")).toBeInTheDocument()
+  })
+})
+
+describe("MarcaDePeso", () => {
+  it("shows «Anclado», «Se apaga» or nothing", () => {
+    const { rerender, container } = render(<MarcaDePeso peso={peso({ anclado: true })} />)
+    expect(screen.getByText("Anclado")).toBeInTheDocument()
+    rerender(<MarcaDePeso peso={peso({ seApaga: true })} />)
+    expect(screen.getByText("Se apaga")).toBeInTheDocument()
+    rerender(<MarcaDePeso peso={null} />)
+    expect(container).toBeEmptyDOMElement()
+  })
+})
