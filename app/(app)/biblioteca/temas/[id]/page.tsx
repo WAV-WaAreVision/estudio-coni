@@ -8,6 +8,7 @@ import { destinoDeTema, leerPilaresDeTema, leerTema, listarPilaresDeTemas } from
 import { leerOrigenDeTema } from "@/lib/datos/fusiones"
 import { leerInteres } from "@/lib/datos/interes"
 import { leerAdivinanzas } from "@/lib/datos/interes-adivinado"
+import { leerPesos } from "@/lib/datos/interes-con-peso"
 import { hrefDeAutor } from "@/lib/dominio/biblioteca/autores"
 import { cuentasDeTema } from "@/lib/dominio/biblioteca/cuentas"
 import {
@@ -19,6 +20,7 @@ import {
 } from "@/lib/dominio/biblioteca/filtros-de-temas"
 import { subtemaDe, tambienSeLlamo } from "@/lib/dominio/fusiones"
 import type { AdivinanzasDeTema } from "@/lib/dominio/interes-adivinado"
+import { anclasEn, type PesosDeTema } from "@/lib/dominio/interes-con-peso"
 import { exigirConi } from "@/lib/sesion/coni"
 import { cn } from "@/lib/utils"
 import { AvisoDeIdeas } from "../../aviso-de-ideas"
@@ -46,7 +48,7 @@ export default async function DetalleDeTema({
   if (destino === null && ideaOculta !== null) redirect(`${RUTA_DE_TEMAS}?oculta=${ideaOculta}`)
   if (destino === null) notFound()
   if (destino !== valido.data) redirect(hrefDeTema(destino))
-  const [leido, pilares, opciones, origen, interes, adivinanzas] = await Promise.all([
+  const [leido, pilares, opciones, origen, interes, adivinanzas, pesos] = await Promise.all([
     leerTema(db, destino),
     leerPilaresDeTema(db, destino),
     listarPilaresDeTemas(db),
@@ -56,6 +58,11 @@ export default async function DetalleDeTema({
     leerAdivinanzas(db, { tema: destino }).catch((error: unknown) => {
       console.error("No pude leer las adivinanzas de interés del tema", error)
       return new Map<string, AdivinanzasDeTema>()
+    }),
+    // Change 3c: every topic's weights, since the limit counts each network's anchors. Without them it still rates.
+    leerPesos(db).catch((error: unknown) => {
+      console.error("No pude leer el peso del interés del tema", error)
+      return new Map<string, PesosDeTema>()
     }),
   ])
   if (!leido) notFound()
@@ -96,6 +103,9 @@ export default async function DetalleDeTema({
           temaId={tema.id}
           interes={interes.get(tema.id) ?? {}}
           adivinanzas={adivinanzas.get(tema.id) ?? {}}
+          pesos={pesos.get(tema.id) ?? {}}
+          anclas={{ instagram: anclasEn(pesos, "instagram"), linkedin: anclasEn(pesos, "linkedin") }}
+          ahora={Date.now()}
         />
         <PilaresDelTema temaId={tema.id} pilares={pilares} opciones={opciones} />
       </div>

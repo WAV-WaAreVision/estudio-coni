@@ -1,5 +1,6 @@
-import type { DatosDePilar } from "@/lib/dominio/pilares"
-import type { DatosDelMotor, ParDelMotor, TemaDelMotor } from "@/lib/motor/datos"
+import type { NivelDeInteres } from "@/lib/dominio/interes"
+import type { DatosDePilar, Red } from "@/lib/dominio/pilares"
+import type { DatosDelMotor, InteresDelMotor, ParDelMotor, TemaDelMotor } from "@/lib/motor/datos"
 import { claveDePar } from "@/lib/motor/datos"
 
 export const PESO_SOPORTE = 0.3
@@ -148,17 +149,49 @@ export function elegirTemasSolos(temas: TemaDelMotor[], contexto: ContextoDelPun
     .map(({ t }) => t)
 }
 
+/** The topic's highest current value across networks; an unrated topic counts as 0, as «medio». */
+const valorParaSubir = (interes: readonly InteresDelMotor[] = []): number =>
+  interes.length === 0 ? 0 : Math.max(...interes.map((i) => i.valor))
+
+/** The network with the highest absolute value; ties go to LinkedIn. */
+function interesMasFuerte(interes: readonly InteresDelMotor[] = []): { nivel: NivelDeInteres; red: Red } | null {
+  let mejor: InteresDelMotor | null = null
+  for (const i of interes) {
+    const masFuerte = mejor === null || Math.abs(i.valor) > Math.abs(mejor.valor)
+    const empataEnLinkedin = mejor !== null && Math.abs(i.valor) === Math.abs(mejor.valor) && i.red === "linkedin"
+    if (masFuerte || empataEnLinkedin) mejor = i
+  }
+  return mejor ? { nivel: mejor.nivel, red: mejor.red } : null
+}
+
 export function reporteQueSubir(
   temas: TemaDelMotor[],
   activos: readonly Pick<DatosDePilar, "slug">[],
-): { unSoloAutor: string[]; pilaresSinMaterial: string[] } {
-  const unSoloAutor = temas
+  interes: ReadonlyMap<string, readonly InteresDelMotor[]> = new Map(),
+): {
+  unSoloAutor: string[]
+  pilaresSinMaterial: string[]
+  /** Change 3c: the mark of each listed topic with a current rating, stored with the run (old runs have none). */
+  interes: { nombre: string; nivel: NivelDeInteres; red: Red }[]
+} {
+  const elegidos = temas
     .filter((t) => t.autores === 1 && t.afirmaciones >= AFIRMACIONES_MINIMAS_UN_SOLO_AUTOR)
-    .sort((x, y) => y.afirmaciones - x.afirmaciones || porId(x.tema_id, y.tema_id))
+    .sort(
+      (x, y) =>
+        valorParaSubir(interes.get(y.tema_id)) - valorParaSubir(interes.get(x.tema_id)) ||
+        y.afirmaciones - x.afirmaciones ||
+        porId(x.tema_id, y.tema_id),
+    )
     .slice(0, MAXIMO_UN_SOLO_AUTOR)
-    .map((t) => t.nombre)
   // A pillar has material when it is some topic's main pillar (spec 2026-11-04). Slugs, not names: the ingesta's
   // Semana names them from `categorias` and drops retired ones (amendment 13).
   const conMaterial = new Set(temas.flatMap((t) => t.pilares))
-  return { unSoloAutor, pilaresSinMaterial: activos.filter((p) => !conMaterial.has(p.slug)).map((p) => p.slug) }
+  return {
+    unSoloAutor: elegidos.map((t) => t.nombre),
+    pilaresSinMaterial: activos.filter((p) => !conMaterial.has(p.slug)).map((p) => p.slug),
+    interes: elegidos.flatMap((t) => {
+      const marca = interesMasFuerte(interes.get(t.tema_id))
+      return marca ? [{ nombre: t.nombre, ...marca }] : []
+    }),
+  }
 }

@@ -7,6 +7,7 @@ import { contarBorradores } from "@/lib/datos/borradores"
 import { contarPropuestasDeFusion } from "@/lib/datos/fusiones"
 import { leerInteres } from "@/lib/datos/interes"
 import { leerAciertos, leerAdivinanzas, leerCalificadosParaAdivinar } from "@/lib/datos/interes-adivinado"
+import { leerPesos } from "@/lib/datos/interes-con-peso"
 import { faltasPorPilar } from "@/lib/dominio/angulos"
 import { ID_DEL_TITULO_DE_LA_LISTA } from "@/lib/dominio/biblioteca/borrado"
 import { leerAviso } from "@/lib/dominio/biblioteca/borradores"
@@ -27,6 +28,7 @@ import {
   lineaDeAciertos,
   lineaDePocosCalificados,
 } from "@/lib/dominio/interes-adivinado"
+import { anclasEn, type PesosDeTema } from "@/lib/dominio/interes-con-peso"
 import { exigirConi } from "@/lib/sesion/coni"
 import { AvisoDeIdeas } from "../aviso-de-ideas"
 import { FocoDelPanel } from "../foco-del-panel"
@@ -60,7 +62,7 @@ export default async function Temas({
   const seleccion = leerSeleccion(params, "t")
   // The network and the pillar narrow what is read; the switches split it, so their counts are the pillar's.
   // Change 3b: guesses and hits are a help, so a failure logs and the list shows without them (as in the Taller).
-  const [temas, interes, adivinanzasDeTemas, aciertos, calificados] = await Promise.all([
+  const [temas, interes, adivinanzasDeTemas, aciertos, calificados, pesosDeTemas] = await Promise.all([
     listarTemas(db, { red: filtros.red, pilar: filtros.pilar }),
     leerInteres(db, { red: filtros.red }),
     leerAdivinanzas(db, { red: filtros.red }).catch((error: unknown) => {
@@ -76,6 +78,11 @@ export default async function Temas({
       console.error("No pude contar los temas calificados para adivinar", error)
       return null
     }),
+    // Change 3c: anchors and fading are a help too; without them the list shows bare levels.
+    leerPesos(db, { red: filtros.red }).catch((error: unknown) => {
+      console.error("No pude leer el peso del interés para Temas", error)
+      return new Map<string, PesosDeTema>()
+    }),
   ])
   const adivinanzas = new Map(
     [...adivinanzasDeTemas].flatMap(([id, porRed]) => {
@@ -84,6 +91,14 @@ export default async function Temas({
     }),
   )
   const adivinanzaDe = (temaId: string): Adivinanza | null => adivinanzas.get(temaId) ?? null
+  const pesosEnRed = new Map(
+    [...pesosDeTemas].flatMap(([id, porRed]) => {
+      const peso = porRed[filtros.red]
+      return peso ? [[id, peso] as const] : []
+    }),
+  )
+  const anclasEnRed = anclasEn(pesosDeTemas, filtros.red)
+  const ahora = Date.now()
   const nuevos = new Set([...adivinanzas].flatMap(([id, a]) => (a.territorioNuevo ? [id] : [])))
   const niveles = nivelesEnRed(interes, filtros.red)
   const visibles = filtrarTemas(temas, filtros, niveles, nuevos)
@@ -157,6 +172,7 @@ export default async function Temas({
                     red={filtros.red}
                     calificacion={calificacionDe(tema.id)}
                     adivinanza={adivinanzaDe(tema.id)}
+                    peso={pesosEnRed.get(tema.id) ?? null}
                   />
                 ))}
               </ul>
@@ -167,6 +183,7 @@ export default async function Temas({
                   seleccion={seleccion}
                   calificaciones={calificaciones}
                   adivinanzas={adivinanzas}
+                  pesos={pesosEnRed}
                 />
               </div>
             </>
@@ -188,6 +205,9 @@ export default async function Temas({
               filtros={filtros}
               calificacion={calificacionDe(elegido.id)}
               adivinanza={adivinanzaDe(elegido.id)}
+              peso={pesosEnRed.get(elegido.id) ?? null}
+              anclasEnRed={anclasEnRed}
+              ahora={ahora}
             />
           ) : (
             <Panel>

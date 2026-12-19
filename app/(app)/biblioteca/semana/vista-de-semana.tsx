@@ -32,6 +32,7 @@ import {
   TRABAJANDO,
   tituloDeSemana,
 } from "@/lib/dominio/biblioteca/semana"
+import { marcaDeInteres } from "@/lib/dominio/interes-con-peso"
 import { cn } from "@/lib/utils"
 import { BotonProponerAhora } from "./boton-proponer-ahora"
 
@@ -97,7 +98,7 @@ export function QueSubir({ queSubir }: { queSubir: QueSubirLeido | null }) {
           <h3 className="text-cuerpo font-semibold">Temas con un solo autor</h3>
           <ul className="grid gap-1.5 text-cuerpo">
             {queSubir.unSoloAutor.map((tema) => (
-              <li key={tema.nombre}>
+              <li key={tema.nombre} className="flex flex-wrap items-baseline gap-x-2">
                 {tema.id === null ? (
                   tema.nombre
                 ) : (
@@ -105,6 +106,12 @@ export function QueSubir({ queSubir }: { queSubir: QueSubirLeido | null }) {
                     {tema.nombre}
                   </Link>
                 )}
+                {tema.interes ? (
+                  <span className="text-meta text-apagado">
+                    <span className="sr-only">, </span>
+                    {marcaDeInteres(tema.interes)}
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>

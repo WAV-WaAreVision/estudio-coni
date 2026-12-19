@@ -18,7 +18,7 @@ const DIA = 24 * 60 * 60 * 1000
 async function limpiar() {
   await pool.query(`delete from vault.secrets where name in ${NOMBRES_DE_LLAVES}`)
   await pool.query(
-    "update public.ajustes set produccion = '{}'::jsonb, meta_cuenta_id = null, meta_token_expira_en = null, meta = 'consultas', dias_publicacion = '{2,4,6}', hora_publicacion = '19:00', tope_mensual_usd = 40, limite_duro_usd = null, avisos_resumen = true, avisos_urgentes = true",
+    "update public.ajustes set produccion = '{}'::jsonb, meta_cuenta_id = null, meta_token_expira_en = null, meta = 'consultas', dias_publicacion = '{2,4,6}', hora_publicacion = '19:00', tope_mensual_usd = 40, limite_duro_usd = null, avisos_resumen = true, avisos_urgentes = true, ritmo_interes_instagram = 3, ritmo_interes_linkedin = 3",
   )
   await pool.query("delete from public.gastos")
 }
@@ -125,6 +125,21 @@ test("settings save by themselves and can be undone", async ({ page }) => {
   await page.reload()
   await expect(page.getByRole("button", { name: "Lun" })).toHaveAttribute("aria-pressed", "true")
   await capturar(page, "ajustes-editar")
+})
+
+test("she changes the interest rhythm of a network, and can undo it", async ({ page }) => {
+  await page.goto("/ajustes")
+  await expect(page.getByRole("heading", { name: "Tu interés" })).toBeVisible()
+  const linkedin = page.getByRole("combobox", { name: "Ritmo de LinkedIn" })
+  await expect(linkedin).toHaveValue("3")
+  await linkedin.selectOption("6")
+  await expect(page.getByText("Guardado")).toBeVisible()
+  await expect.poll(async () => (await ajustes()).ritmo_interes_linkedin).toBe(6)
+  expect((await ajustes()).ritmo_interes_instagram).toBe(3)
+  await capturar(page, "ajustes-ritmo-del-interes", { completa: true })
+  await page.getByRole("button", { name: "Deshacer" }).click()
+  await expect.poll(async () => (await ajustes()).ritmo_interes_linkedin).toBe(3)
+  await expect(linkedin).toHaveValue("3")
 })
 
 test("she enters a key: it is checked with the provider, saved only if it works, and the status follows", async ({

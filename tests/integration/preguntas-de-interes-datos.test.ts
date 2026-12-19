@@ -70,6 +70,47 @@ describe("leerPreguntasDeLaSemana", () => {
   })
 })
 
+describe("a fading «alto» in the batch (3c)", () => {
+  it("reads it with its kind and renewal, and Inicio counts it", async () => {
+    const viejo = await tema("Viejo", vec({ 0: 1 }))
+    await pool.query(
+      `insert into public.tema_calificaciones (tema_id, red, nivel, origen, creada_en)
+       values ($1, 'linkedin', 'alto', 'temas', now() - interval '100 days')`,
+      [viejo],
+    )
+    const [item] = await leerPreguntasDeLaSemana(coni)
+    expect(item).toMatchObject({
+      temaId: viejo,
+      tipo: "se_apaga",
+      estado: "pendiente",
+      nombre: "Viejo",
+      adivinanza: null,
+    })
+    expect(Number.isNaN(Date.parse(item?.renovadoEn ?? ""))).toBe(false)
+    expect(await contarPreguntasEnInicio(coni)).toBe(1)
+  })
+
+  it("reads an anchored one as «anclada», done for Inicio", async () => {
+    const viejo = await tema("Viejo", vec({ 0: 1 }))
+    await pool.query(
+      `insert into public.tema_calificaciones (tema_id, red, nivel, origen, creada_en)
+       values ($1, 'linkedin', 'alto', 'temas', now() - interval '100 days')`,
+      [viejo],
+    )
+    await leerPreguntasDeLaSemana(coni)
+    await pool.query("insert into public.tema_anclas (tema_id, red) values ($1, 'linkedin')", [viejo])
+    const [item] = await leerPreguntasDeLaSemana(coni)
+    expect(item).toMatchObject({ temaId: viejo, tipo: "se_apaga", estado: "anclada" })
+    expect(await contarPreguntasEnInicio(coni)).toBe(0)
+  })
+
+  it("reads a guess with no renewal", async () => {
+    await escena()
+    const [item] = await leerPreguntasDeLaSemana(coni)
+    expect(item).toMatchObject({ tipo: "adivinanza", renovadoEn: null })
+  })
+})
+
 describe("contarPreguntasEnInicio", () => {
   it("counts the pending items", async () => {
     const { cerca } = await escena()

@@ -1,5 +1,6 @@
 import { textoDePrecio } from "@/lib/dominio/costo-de-accion"
 import { semanaDe } from "@/lib/dominio/fechas"
+import type { NivelDeInteres } from "@/lib/dominio/interes"
 import { NOMBRE_DE_RED, type PilarDeRed, type Red } from "@/lib/dominio/pilares"
 import { dolares } from "@/lib/formato"
 
@@ -90,10 +91,17 @@ export interface CruceDescartado {
   temas: TemaDeTeoria[]
 }
 
+export interface MarcaDeSubir {
+  nivel: NivelDeInteres
+  red: Red
+}
+
 /** A single-author topic as the engine named it; `id` when a topic of that name still exists. */
 export interface TemaParaSubir {
   nombre: string
   id: string | null
+  /** Change 3c: her strongest current interest when the run was written; absent when unrated or in an older run. */
+  interes?: MarcaDeSubir
 }
 
 export interface PilarParaSubir {
@@ -177,8 +185,19 @@ export function resumenDeCorrida(corrida: { ideas: number; costoUsd: number }): 
 }
 
 /** The engine stores topic names: each keeps its place, with a link only when a topic of that name still exists. */
-export function temasParaSubir(nombres: readonly string[], ids: ReadonlyMap<string, string>): TemaParaSubir[] {
-  return nombres.map((nombre) => ({ nombre, id: ids.get(nombre) ?? null }))
+export function temasParaSubir(
+  nombres: readonly string[],
+  ids: ReadonlyMap<string, string>,
+  marcas: readonly ({ nombre: string } & MarcaDeSubir)[] = [],
+): TemaParaSubir[] {
+  return nombres.map((nombre) => {
+    const marca = marcas.find((m) => m.nombre === nombre)
+    return {
+      nombre,
+      id: ids.get(nombre) ?? null,
+      ...(marca ? { interes: { nivel: marca.nivel, red: marca.red } } : {}),
+    }
+  })
 }
 
 /**

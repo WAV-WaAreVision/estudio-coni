@@ -26,11 +26,20 @@ vi.mock("next/navigation", () => ({
 }))
 vi.mock("@/lib/datos/preguntas-de-interes", () => preguntas)
 vi.mock("@/lib/datos/interes-adivinado", () => adivinado)
-vi.mock("@/app/(app)/biblioteca/acciones", () => ({ calificarTemaAccion: vi.fn() }))
+const pesosDatos = vi.hoisted(() => ({
+  leerPesos: vi.fn(async (..._: unknown[]): Promise<Map<string, unknown>> => new Map()),
+}))
+vi.mock("@/lib/datos/interes-con-peso", () => pesosDatos)
+vi.mock("@/app/(app)/biblioteca/acciones", () => ({
+  calificarTemaAccion: vi.fn(),
+  confirmarInteresAccion: vi.fn(),
+  anclarTemaAccion: vi.fn(),
+}))
 
 import type { ReactElement, ReactNode } from "react"
 import PreguntasDeInteres from "@/app/(app)/biblioteca/temas/preguntas/page"
 import { TarjetaDePregunta } from "@/app/(app)/biblioteca/temas/preguntas/tarjeta-de-pregunta"
+import { TarjetaQueSeApaga } from "@/app/(app)/biblioteca/temas/preguntas/tarjeta-que-se-apaga"
 
 type Elemento = ReactElement<Record<string, unknown> & { children?: ReactNode }>
 
@@ -49,9 +58,11 @@ const pregunta = (posicion: number, estado: PreguntaDeInteres["estado"]): Pregun
   posicion,
   temaId: `00000000-0000-4000-8000-00000000000${posicion}`,
   red: "linkedin",
+  tipo: "adivinanza",
   estado,
   nombre: `Tema ${posicion}`,
   adivinanza: null,
+  renovadoEn: null,
 })
 
 const LISTO = "Listo por esta semana. Las próximas llegan el lunes."
@@ -61,6 +72,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.restoreAllMocks()
   adivinado.leerAciertos.mockReset().mockResolvedValue({ aciertos: 0, total: 0 })
+  pesosDatos.leerPesos.mockReset().mockResolvedValue(new Map())
   esConi.valor = true
 })
 
@@ -105,6 +117,71 @@ describe("the weekly questions page", () => {
     const tarjetas = arbol.filter((e) => e.type === TarjetaDePregunta)
     expect(tarjetas.map((e) => e.props.pregunta)).toEqual(items)
     expect(arbol.filter((e) => e.type === "li").map((e) => e.key)).toEqual(["1-respondida", "2-pendiente", "3-no_esta"])
+  })
+
+  it("draws a fading item with its own card and the server's clock, and counts an anchored one as done (3c)", async () => {
+    const seApaga: PreguntaDeInteres = {
+      ...pregunta(1, "pendiente"),
+      tipo: "se_apaga",
+      renovadoEn: "2026-08-01T00:00:00Z",
+    }
+    const anclada: PreguntaDeInteres = {
+      ...pregunta(2, "anclada"),
+      tipo: "se_apaga",
+      renovadoEn: "2026-08-01T00:00:00Z",
+    }
+    const items = [seApaga, anclada, pregunta(3, "pendiente")]
+    preguntas.leerPreguntasDeLaSemana.mockResolvedValueOnce(items)
+    const arbol = elementos(await PreguntasDeInteres())
+    expect(textos(arbol)).toContain("1 de 3")
+    const queSeApagan = arbol.filter((e) => e.type === TarjetaQueSeApaga)
+    expect(queSeApagan.map((e) => e.props.pregunta)).toEqual([seApaga, anclada])
+    expect(queSeApagan.every((e) => typeof e.props.ahora === "number")).toBe(true)
+    expect(arbol.filter((e) => e.type === TarjetaDePregunta).map((e) => e.props.pregunta)).toEqual([items[2]])
+  })
+
+  it("hands a fading card its network's anchors, read only while one is pending (3c)", async () => {
+    const anclado = (red: "instagram" | "linkedin") => ({
+      [red]: { nivel: "alto", peso: 1, valor: 1, anclado: true, renovadoEn: "2026-08-01T00:00:00Z", seApaga: false },
+    })
+    pesosDatos.leerPesos.mockResolvedValueOnce(
+      new Map([
+        ["a", anclado("linkedin")],
+        ["b", anclado("linkedin")],
+        ["c", anclado("instagram")],
+      ]),
+    )
+    const seApaga: PreguntaDeInteres = {
+      ...pregunta(1, "pendiente"),
+      tipo: "se_apaga",
+      renovadoEn: "2026-08-01T00:00:00Z",
+    }
+    preguntas.leerPreguntasDeLaSemana.mockResolvedValueOnce([seApaga])
+    const arbol = elementos(await PreguntasDeInteres())
+    expect(pesosDatos.leerPesos).toHaveBeenCalledWith(expect.anything())
+    expect(arbol.find((e) => e.type === TarjetaQueSeApaga)?.props.anclasEnRed).toBe(2)
+
+    pesosDatos.leerPesos.mockClear()
+    preguntas.leerPreguntasDeLaSemana.mockResolvedValueOnce([
+      { ...seApaga, estado: "respondida" },
+      pregunta(2, "pendiente"),
+    ])
+    await PreguntasDeInteres()
+    expect(pesosDatos.leerPesos).not.toHaveBeenCalled()
+  })
+
+  it("keeps «Anclar» on a fading card, logged, when the anchors cannot be read (3c)", async () => {
+    const consola = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    pesosDatos.leerPesos.mockRejectedValueOnce(new Error("caída"))
+    const seApaga: PreguntaDeInteres = {
+      ...pregunta(1, "pendiente"),
+      tipo: "se_apaga",
+      renovadoEn: "2026-08-01T00:00:00Z",
+    }
+    preguntas.leerPreguntasDeLaSemana.mockResolvedValueOnce([seApaga])
+    const arbol = elementos(await PreguntasDeInteres())
+    expect(arbol.find((e) => e.type === TarjetaQueSeApaga)?.props.anclasEnRed).toBe(0)
+    expect(consola).toHaveBeenCalledWith("No pude leer las anclas para las preguntas", expect.any(Error))
   })
 
   it("says the week is done when every question is, both in the live region", async () => {

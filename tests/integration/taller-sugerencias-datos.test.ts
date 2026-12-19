@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import { leerInteres } from "@/lib/datos/interes"
+import { leerAdivinanzas } from "@/lib/datos/interes-adivinado"
 import { leerPilares } from "@/lib/datos/pilares"
 import {
   guardarSugerencias,
@@ -29,6 +31,10 @@ import {
 
 /** A Monday long past: never the current week. */
 const OTRA_SEMANA = "2020-01-06"
+
+/** The 3c weights in these tests assume the default rhythm of 3 months in both networks. */
+const ritmosEnTres = () =>
+  pool.query("update public.ajustes set ritmo_interes_instagram = 3, ritmo_interes_linkedin = 3 where id")
 
 let coni: SupabaseClient<Database>
 beforeAll(async () => {
@@ -148,6 +154,63 @@ describe("reads for the Taller's learning", () => {
       "No pude leer las adivinanzas de interés para el Taller; sigo sin ellas",
       falla,
     )
+    registro.mockRestore()
+  })
+
+  it("weighs her rating by its current weight (3c)", async () => {
+    await ritmosEnTres()
+    const { tdah, liderazgo } = await sembrarCuatroTemas()
+    await pool.query(
+      `insert into public.tema_calificaciones (tema_id, red, nivel, origen, creada_en)
+       values ($1, 'linkedin', 'alto', 'temas', now() - interval '90 days'),
+              ($2, 'instagram', 'bajo', 'temas', now() - interval '180 days')`,
+      [liderazgo, tdah],
+    )
+    const temas = await leerTemasParaSugerir(coni, await leerPilares(coni))
+    expect(temas.get(liderazgo)?.interes.linkedin).toBe(0.5)
+    expect(temas.get(tdah)?.interes.instagram).toBe(-0.25)
+  })
+
+  it("weighs a guess at half and never fades it, while its base ratings fade (3c)", async () => {
+    await ritmosEnTres()
+    // Named like `limpiarTaller`'s «Par % taller-21a» so it removes them.
+    const conVector = (nombre: string, v: readonly number[]) =>
+      uno(
+        "insert into public.temas (nombre, descripcion, centroide) values ($1, 'd', $2::extensions.vector) returning id",
+        [`Par ${nombre} ${MARCA}`, texto(v)],
+      )
+    const bases: string[] = []
+    for (let i = 0; i < 10; i++) {
+      const id = await conVector(`Base ${i}`, vec({ 600: 1, [610 + i]: 0.05 * (i + 1) }))
+      bases.push(id)
+      await pool.query(
+        `insert into public.tema_calificaciones (tema_id, red, nivel, origen, creada_en)
+         values ($1, 'linkedin', 'alto', 'temas', now() - interval '180 days'),
+                ($1, 'instagram', 'bajo', 'temas', now() - interval '180 days')`,
+        [id],
+      )
+    }
+    const cerca = await conVector("Cerca", vec({ 600: 1, 601: 0.1 }))
+
+    const temas = await leerTemasParaSugerir(coni, await leerPilares(coni))
+    expect(temas.get(cerca)?.interes).toEqual({ instagram: -0.5, linkedin: 0.5 })
+    expect(temas.get(bases[0] ?? "")?.interes).toEqual({ instagram: -0.25, linkedin: 0.25 })
+  })
+
+  it("falls back to bare levels and logs it when the weights cannot be read (3c)", async () => {
+    const { liderazgo } = await sembrarCuatroTemas()
+    await pool.query(
+      `insert into public.tema_calificaciones (tema_id, red, nivel, origen, creada_en)
+       values ($1, 'linkedin', 'alto', 'temas', now() - interval '90 days')`,
+      [liderazgo],
+    )
+    const registro = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const falla = new Error("caída")
+    const temas = await leerTemasParaSugerir(coni, await leerPilares(coni), leerInteres, leerAdivinanzas, async () => {
+      throw falla
+    })
+    expect(temas.get(liderazgo)?.interes.linkedin).toBe(1)
+    expect(registro).toHaveBeenCalledWith("No pude leer el peso del interés para el Taller; sigo sin él", falla)
     registro.mockRestore()
   })
 

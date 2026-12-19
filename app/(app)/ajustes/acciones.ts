@@ -11,6 +11,7 @@ import {
   quitarSuscripcion,
 } from "@/lib/acciones/avisos"
 import { marcarInventarioRevisado, publicarTransparencia, volverATransparencia } from "@/lib/acciones/datos-personales"
+import { CambioDeRitmo, cambiarRitmo } from "@/lib/acciones/interes"
 import { desconectarLinkedin } from "@/lib/acciones/linkedin"
 import { reactivarLimite } from "@/lib/acciones/presupuesto"
 import { aResultado, type Resultado } from "@/lib/acciones/resultado"
@@ -131,4 +132,9 @@ export async function reactivarLimiteAccion(limite: number) {
       reactivarLimite(db, d),
     ),
   )
+}
+
+/** Change 3c: the weights everywhere follow the rhythm, so the whole app is refreshed. */
+export async function cambiarRitmoDeInteresAccion(c: z.input<typeof CambioDeRitmo>) {
+  return refrescar(await conSesionDeConi("cambiarRitmo", CambioDeRitmo, c, (db, d) => cambiarRitmo({ db }, d)))
 }

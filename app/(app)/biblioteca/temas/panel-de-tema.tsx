@@ -6,6 +6,8 @@ import { hrefDeTema } from "@/lib/dominio/biblioteca/filtros-de-temas"
 import type { TemaResumido } from "@/lib/dominio/biblioteca/temas"
 import type { Calificacion } from "@/lib/dominio/interes"
 import type { Adivinanza } from "@/lib/dominio/interes-adivinado"
+import type { Peso } from "@/lib/dominio/interes-con-peso"
+import { AnclaDelTema } from "./ancla-del-tema"
 import { CalificarInteres } from "./calificar-interes"
 import { Insignias } from "./insignias"
 
@@ -18,12 +20,21 @@ export function PanelDeTema({
   filtros,
   calificacion,
   adivinanza = null,
+  peso = null,
+  anclasEnRed = 0,
+  ahora = Date.now(),
 }: {
   tema: TemaResumido
   filtros: FiltrosDeTemas
   calificacion: Calificacion | null
   /** Change 3b: the guess in `filtros.red`, with «Sin adivinar» too. */
   adivinanza?: Adivinanza | null
+  /** Change 3c: the weight in `filtros.red`; null when unrated there or unread. */
+  peso?: Peso | null
+  /** Anchors that apply in `filtros.red`, for the limit. */
+  anclasEnRed?: number
+  /** The server's clock at render. */
+  ahora?: number
 }) {
   return (
     <section aria-labelledby="panel-titulo" className="grid gap-6 rounded-panel bg-piedra-alta p-5">
@@ -41,6 +52,14 @@ export function PanelDeTema({
         conFecha
         adivinanza={adivinanza}
         adivinanzaCompleta
+      />
+      <AnclaDelTema
+        key={`ancla:${tema.id}:${filtros.red}`}
+        temaId={tema.id}
+        red={filtros.red}
+        peso={peso}
+        anclasEnRed={anclasEnRed}
+        ahora={ahora}
       />
       <Link href={hrefDeTema(tema.id)} className={clasesDeBoton({ variante: "callado" })}>
         Ver sus ideas

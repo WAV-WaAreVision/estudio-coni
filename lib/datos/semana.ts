@@ -8,7 +8,8 @@ import {
   type TemaDeTeoria,
   temasParaSubir,
 } from "@/lib/dominio/biblioteca/semana"
-import { pilaresDeRedes } from "@/lib/dominio/pilares"
+import { NIVELES_DE_INTERES } from "@/lib/dominio/interes"
+import { pilaresDeRedes, REDES } from "@/lib/dominio/pilares"
 import type { Database } from "@/lib/supabase/database.types"
 import { leerTodas } from "./paginas"
 import { leerPilares } from "./pilares"
@@ -33,7 +34,14 @@ const Resumen = z.object({
   ideas: z.number().catch(0),
   manual: z.boolean().catch(false),
   queSubir: z
-    .object({ unSoloAutor: z.array(z.string()), pilaresSinMaterial: z.array(z.string()) })
+    .object({
+      unSoloAutor: z.array(z.string()),
+      pilaresSinMaterial: z.array(z.string()),
+      // Change 3c: a run written before 3c has no marks; marks of another shape read as none.
+      interes: z
+        .array(z.object({ nombre: z.string(), nivel: z.enum(NIVELES_DE_INTERES), red: z.enum(REDES) }))
+        .catch([]),
+    })
     .nullable()
     .catch(null),
 })
@@ -65,17 +73,14 @@ async function idsDeTemas(db: Db, nombres: readonly string[]): Promise<Map<strin
   return new Map(filas.map((tema) => [tema.nombre, tema.id]))
 }
 
-async function leerQueSubir(
-  db: Db,
-  crudo: { unSoloAutor: string[]; pilaresSinMaterial: string[] } | null,
-): Promise<QueSubirLeido | null> {
+async function leerQueSubir(db: Db, crudo: z.infer<typeof Resumen>["queSubir"]): Promise<QueSubirLeido | null> {
   if (crudo === null) return null
   const [ids, catalogo] = await Promise.all([
     idsDeTemas(db, crudo.unSoloAutor),
     crudo.pilaresSinMaterial.length === 0 ? [] : leerPilares(db),
   ])
   return {
-    unSoloAutor: temasParaSubir(crudo.unSoloAutor, ids),
+    unSoloAutor: temasParaSubir(crudo.unSoloAutor, ids, crudo.interes),
     pilaresSinMaterial: pilaresParaSubir(crudo.pilaresSinMaterial, pilaresDeRedes(catalogo)),
   }
 }

@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk"
 import { HttpResponse, http } from "msw"
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { domingoDeSemana } from "@/lib/motor/semana"
 import { correrMotor, type DepsDelMotor } from "@/lib/motor/semanal"
 import { ejecutarMotorSemanal } from "@/lib/motor/tarea"
@@ -842,8 +842,65 @@ describe("correrMotor", () => {
     expect(c?.resumen).toMatchObject({
       ideas: 0,
       teorias: 0,
-      queSubir: { unSoloAutor: [], pilaresSinMaterial: expect.any(Array) },
+      queSubir: { unSoloAutor: [], pilaresSinMaterial: expect.any(Array), interes: [] },
     })
+  })
+
+  it("orders «Qué subir después» by her current interest and stores its marks with the run (3c)", async () => {
+    simularClaude()
+    await pool.query("update public.ajustes set ritmo_interes_linkedin = 3, ritmo_interes_instagram = 3")
+    const carla = await autor("Carla")
+    const mCarla = await material(carla, "referente")
+    const muchas = await tema("Muchas afirmaciones", "diagnostico-doble", 0)
+    const alto = await tema("Alto en LinkedIn", "bienestar-e-impacto", 1)
+    const bajo = await tema("Bajo en Instagram", "game-over-impostora", 2)
+    for (const [t, n] of [
+      [muchas, 6],
+      [alto, 3],
+      [bajo, 5],
+    ] as const) {
+      for (let i = 0; i < n; i += 1) await afirmacion(mCarla, carla, t, `Carla dice ${i} sobre ${t}`)
+    }
+    await pool.query(
+      `insert into public.tema_calificaciones (tema_id, red, nivel, origen)
+       values ($1, 'linkedin', 'alto', 'temas'), ($2, 'instagram', 'bajo', 'temas')`,
+      [alto, bajo],
+    )
+
+    const r = await correrMotor(deps(), { semana: SEMANA, manual: false })
+
+    expect(r.resultado).toBe("lista")
+    expect((await corrida())?.resumen).toMatchObject({
+      queSubir: {
+        unSoloAutor: ["Alto en LinkedIn", "Muchas afirmaciones", "Bajo en Instagram"],
+        interes: [
+          { nombre: "Alto en LinkedIn", nivel: "alto", red: "linkedin" },
+          { nombre: "Bajo en Instagram", nivel: "bajo", red: "instagram" },
+        ],
+      },
+    })
+  })
+
+  it("logs and finishes in the old order when it cannot read the interest (3c)", async () => {
+    simularClaude()
+    // The real client, except that reading the interest fails.
+    const sinInteres = new Proxy(db, {
+      get(blanco, prop) {
+        if (prop !== "rpc") return Reflect.get(blanco, prop)
+        return (...args: unknown[]) => {
+          if (args[0] === "interes_con_peso") throw new Error("Sin interés de prueba")
+          return Reflect.apply(blanco.rpc, blanco, args)
+        }
+      },
+    })
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    const r = await correrMotor({ ...deps(), db: sinInteres }, { semana: SEMANA, manual: false })
+
+    expect(r.resultado).toBe("lista")
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("Qué subir después"), expect.anything())
+    expect((await corrida())?.resumen).toMatchObject({ queSubir: { unSoloAutor: [], interes: [] } })
+    error.mockRestore()
   })
 })
 

@@ -13,7 +13,9 @@ const fila = (posicion: number, estado: string) => ({
   posicion,
   tema_id: `00000000-0000-4000-8000-00000000000${posicion}`,
   red: "linkedin",
+  tipo: "adivinanza",
   estado,
+  renovado_en: null,
 })
 
 describe("contarPreguntasEnInicio", () => {

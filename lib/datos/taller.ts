@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
 import { type InteresDeTema, valorDeInteres } from "@/lib/dominio/interes"
 import { type AdivinanzasDeTema, FACTOR_ADIVINADO } from "@/lib/dominio/interes-adivinado"
+import type { PesosDeTema } from "@/lib/dominio/interes-con-peso"
 import type { CatalogoDePilares } from "@/lib/dominio/pilares"
 import { type ComunCrudo, type ComunPresentado, ESQUEMA_COMUN, presentarComun } from "@/lib/dominio/taller/comun"
 import { lineaDeRechazadas, type NivelDeEvidencia } from "@/lib/dominio/taller/opciones"
@@ -30,6 +31,7 @@ import type { ParPosible, Sugerencia, TemaParaSugerir } from "@/lib/dominio/tall
 import type { Database } from "@/lib/supabase/database.types"
 import { leerInteres } from "./interes"
 import { leerAdivinanzas } from "./interes-adivinado"
+import { leerPesos } from "./interes-con-peso"
 import { leerPorRangos, leerTodas } from "./paginas"
 
 type Db = SupabaseClient<Database>
@@ -255,16 +257,17 @@ export async function leerIdeasDelMotor(db: Db): Promise<IdeaDelMotor[]> {
 /**
  * Live topics with their pillars per network (layers and retired pillars out). Two flat reads instead of an embed:
  * `tema_pilares` points to `categorias` through a composite key, and its rows can pass max_rows. Interest (change 3a)
- * is a third read and the guesses (change 3b) a fourth; when either fails the Taller still suggests without it and
- * the failure is logged.
+ * is a third read, the guesses (change 3b) a fourth and the weights (change 3c) a fifth; when any of them fails the
+ * Taller still suggests without it (bare levels without weights) and the failure is logged.
  */
 export async function leerTemasParaSugerir(
   db: Db,
   catalogo: CatalogoDePilares,
   leer: (db: Db) => Promise<Map<string, InteresDeTema>> = leerInteres,
   adivinar: (db: Db) => Promise<Map<string, AdivinanzasDeTema>> = leerAdivinanzas,
+  pesar: (db: Db) => Promise<Map<string, PesosDeTema>> = leerPesos,
 ): Promise<Map<string, TemaParaSugerir>> {
-  const [temas, filas, interes, adivinanzas] = await Promise.all([
+  const [temas, filas, interes, adivinanzas, pesos] = await Promise.all([
     leerTodas("los temas para sugerir", (despuesDe, limite) => {
       const consulta = db.from("temas").select("id, nombre").is("fusionado_en", null)
       return (despuesDe === null ? consulta : consulta.gt("id", despuesDe)).order("id").limit(limite)
@@ -286,6 +289,10 @@ export async function leerTemasParaSugerir(
       console.error("No pude leer las adivinanzas de interés para el Taller; sigo sin ellas", error)
       return null
     }),
+    pesar(db).catch((error: unknown) => {
+      console.error("No pude leer el peso del interés para el Taller; sigo sin él", error)
+      return null
+    }),
   ])
   const pilares = new Map(catalogo.map((p) => [p.id, p]))
   const porTema = new Map<string, ComunCrudo["pilares"]>()
@@ -305,7 +312,7 @@ export async function leerTemasParaSugerir(
   }
   const valor = (temaId: string, red: RedDelTaller): number | null => {
     const calificacion = interes.get(temaId)?.[red]
-    if (calificacion) return valorDeInteres(calificacion.nivel)
+    if (calificacion) return pesos?.get(temaId)?.[red]?.valor ?? valorDeInteres(calificacion.nivel)
     const adivinado = adivinanzas?.get(temaId)?.[red]?.nivel
     return adivinado ? valorDeInteres(adivinado) * FACTOR_ADIVINADO : null
   }

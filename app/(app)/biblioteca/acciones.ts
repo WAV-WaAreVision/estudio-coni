@@ -49,7 +49,14 @@ import {
   RetiroDeMarca,
 } from "@/lib/acciones/etiquetas"
 import { CambioDeFavorito, marcarFavorito } from "@/lib/acciones/ganchos"
-import { CalificacionDeTema, calificarTema } from "@/lib/acciones/interes"
+import {
+  anclarTema,
+  CalificacionDeTema,
+  calificarTema,
+  confirmarInteres,
+  soltarTema,
+  TemaEnRed,
+} from "@/lib/acciones/interes"
 import type { Resultado } from "@/lib/acciones/resultado"
 import { conSesionDeConi, disparosDeBibliotecaDeLaApp } from "@/lib/acciones/servidor"
 import { hrefDeAutor } from "@/lib/dominio/biblioteca/autores"
@@ -247,6 +254,19 @@ export async function marcarFavoritoAccion(cambio: z.input<typeof CambioDeFavori
 /** A topic's interest shows in Temas' list, its panel and its page: the whole section is refreshed. */
 export async function calificarTemaAccion(c: z.input<typeof CalificacionDeTema>) {
   return refrescar(await conSesionDeConi("calificarTema", CalificacionDeTema, c, (db, d) => calificarTema({ db }, d)))
+}
+
+/** Change 3c: anchors and confirmations show in Temas, the topic page and the weekly questions. */
+export async function anclarTemaAccion(t: z.input<typeof TemaEnRed>) {
+  return refrescar(await conSesionDeConi("anclarTema", TemaEnRed, t, (db, d) => anclarTema({ db }, d)))
+}
+
+export async function soltarTemaAccion(t: z.input<typeof TemaEnRed>) {
+  return refrescar(await conSesionDeConi("soltarTema", TemaEnRed, t, (db, d) => soltarTema({ db }, d)))
+}
+
+export async function confirmarInteresAccion(t: z.input<typeof TemaEnRed>) {
+  return refrescar(await conSesionDeConi("confirmarInteres", TemaEnRed, t, (db, d) => confirmarInteres({ db }, d)))
 }
 
 const MisTipos = z.object({ valores: z.array(z.string().min(1).max(60)).max(40) })

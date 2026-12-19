@@ -64,6 +64,27 @@ describe("QueSubir", () => {
     expect(within(seccion).getByText("Psicología en la mesa · LinkedIn")).toBeInTheDocument()
   })
 
+  it("shows a topic's current interest next to it, and nothing for an unrated one (3c)", () => {
+    render(
+      <QueSubir
+        queSubir={{
+          ...QUE_SUBIR,
+          unSoloAutor: [
+            { nombre: "Descanso digital", id: null, interes: { nivel: "alto", red: "linkedin" } },
+            { nombre: "Sueño y pantallas", id: null },
+          ],
+        }}
+      />,
+    )
+    const items = screen.getAllByRole("listitem")
+    expect(items[0]).toHaveTextContent("Descanso digital")
+    expect(within(items[0] as HTMLElement).getByText("Alto en LinkedIn")).toBeInTheDocument()
+    // A screen reader hears a pause between the name and the mark, not «Descanso digitalAlto en LinkedIn».
+    expect(items[0]).toHaveTextContent("Descanso digital, Alto en LinkedIn")
+    expect(items[1]).toHaveTextContent("Sueño y pantallas")
+    expect(items[1]).not.toHaveTextContent(/en (LinkedIn|Instagram)/)
+  })
+
   it("says nothing is missing when both lists are empty, with no empty list", () => {
     render(<QueSubir queSubir={{ unSoloAutor: [], pilaresSinMaterial: [] }} />)
     expect(

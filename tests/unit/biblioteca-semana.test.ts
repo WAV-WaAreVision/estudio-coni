@@ -149,6 +149,14 @@ describe("what to upload next (spec decision 8)", () => {
     ])
   })
 
+  it("attaches each topic's stored interest mark, and none to an unrated one (3c)", () => {
+    const ids = new Map([["Duelo", "id-duelo"]])
+    expect(temasParaSubir(["Duelo", "Pareja"], ids, [{ nombre: "Duelo", nivel: "alto", red: "linkedin" }])).toEqual([
+      { nombre: "Duelo", id: "id-duelo", interes: { nivel: "alto", red: "linkedin" } },
+      { nombre: "Pareja", id: null },
+    ])
+  })
+
   it("names each pillar with its network, in the engine's order, and drops layers and unknown slugs", () => {
     const pilares = [
       {
