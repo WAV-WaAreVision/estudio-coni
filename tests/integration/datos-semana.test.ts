@@ -190,6 +190,37 @@ describe("leerSemana", () => {
     })
   })
 
+  it("reads the stored interest marks; a summary without them reads with none (3c)", async () => {
+    await corrida("2026-11-08", {
+      resumen: {
+        ideas: 0,
+        queSubir: {
+          unSoloAutor: [`Solo ${SUFIJO}`, `Ausente ${SUFIJO}`],
+          pilaresSinMaterial: [],
+          interes: [{ nombre: `Solo ${SUFIJO}`, nivel: "bajo", red: "instagram" }],
+        },
+      },
+    })
+    expect((await leerSemana(coni)).queSubir?.unSoloAutor).toEqual([
+      { nombre: `Solo ${SUFIJO}`, id: solo, interes: { nivel: "bajo", red: "instagram" } },
+      { nombre: `Ausente ${SUFIJO}`, id: null },
+    ])
+  })
+
+  it("reads the topics without marks when the stored marks have another shape (3c)", async () => {
+    await corrida("2026-11-08", {
+      resumen: {
+        ideas: 0,
+        queSubir: {
+          unSoloAutor: [`Solo ${SUFIJO}`],
+          pilaresSinMaterial: [],
+          interes: [{ nombre: `Solo ${SUFIJO}`, nivel: "altísimo", red: "tiktok" }],
+        },
+      },
+    })
+    expect((await leerSemana(coni)).queSubir?.unSoloAutor).toEqual([{ nombre: `Solo ${SUFIJO}`, id: solo }])
+  })
+
   it("reads a failed run with its reason, and a summary of another shape as empty", async () => {
     await corrida("2026-11-08", {
       estado: "fallida",
