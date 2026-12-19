@@ -86,7 +86,8 @@ begin
        where a.red = p_red) >= 10 then
     raise exception using errcode = '22023', message = 'limite_de_anclas';
   end if;
-  insert into public.tema_anclas (tema_id, red) values (p_tema, p_red);
+  -- The topic lock above already serializes two tabs on one topic; on conflict keeps the second a no-op regardless.
+  insert into public.tema_anclas (tema_id, red) values (p_tema, p_red) on conflict (tema_id, red) do nothing;
 end $$;
 revoke execute on function public.anclar_tema(uuid, text) from public, anon;
 grant execute on function public.anclar_tema(uuid, text) to authenticated;

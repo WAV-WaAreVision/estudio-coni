@@ -93,6 +93,34 @@ describe("ritmo de interés", () => {
 })
 
 describe("anclar_tema y soltar_tema", () => {
+  it("two tabs anchoring the same topic at once: the second one writes nothing and does not fail", async () => {
+    const t = await tema("T", vec({ 0: 1 }))
+    await pool.query(
+      "insert into public.tema_calificaciones (tema_id, red, nivel, origen) values ($1, 'linkedin', 'alto', 'temas')",
+      [t],
+    )
+    const [a, b] = [await pool.connect(), await pool.connect()]
+    try {
+      for (const c of [a, b]) {
+        await c.query("begin")
+        await asumir(c, comoConi)
+      }
+      await anclar(a, t)
+      // b waits on a's lock; once a commits, b must end quietly.
+      const segunda = anclar(b, t)
+      await a.query("commit")
+      await expect(segunda).resolves.toBeDefined()
+      await b.query("commit")
+    } finally {
+      for (const c of [a, b]) {
+        await c.query("rollback")
+        c.release()
+      }
+    }
+    const { rows } = await pool.query("select tema_id from public.tema_anclas where tema_id = $1", [t])
+    expect(rows).toHaveLength(1)
+  })
+
   it("anchors a rated topic once and releases it", async () => {
     const t = await tema("T", vec({ 0: 1 }))
     await como(comoConi, async (c) => {
