@@ -2146,18 +2146,21 @@ export type Database = {
           posicion: number
           red: string
           tema_id: string
+          tipo: string
         }
         Insert: {
           lote_id: string
           posicion: number
           red: string
           tema_id: string
+          tipo?: string
         }
         Update: {
           lote_id?: string
           posicion?: number
           red?: string
           tema_id?: string
+          tipo?: string
         }
         Relationships: [
           {
@@ -5658,7 +5661,9 @@ export type Database = {
           estado: string
           posicion: number
           red: string
+          renovado_en: string
           tema_id: string
+          tipo: string
         }[]
       }
       proponer_fechas: {

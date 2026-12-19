@@ -1,6 +1,6 @@
 import type pg from "pg"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest"
-import { asumir, como, comoConi, comoMantenedor, comoPostgres, fallaCon, pool } from "./db"
+import { asumir, CONI, como, comoConi, comoMantenedor, comoPostgres, fallaCon, pool } from "./db"
 import { limpiarFusiones, tema, vec } from "./fusiones-comun"
 
 afterAll(() => pool.end())
@@ -114,6 +114,119 @@ describe("preguntas_de_la_semana", () => {
     await como(comoMantenedor, async (c) => {
       const error = await fallaCon(c, "select * from public.preguntas_de_la_semana()")
       expect([error.code, error.message]).toEqual(["42501", "solo_coni"])
+    })
+  })
+})
+
+interface ItemDe3c {
+  posicion: number
+  tema_id: string
+  red: string
+  tipo: string
+  estado: string
+  renovado_en: Date | null
+}
+const leer3c = async (c: pg.PoolClient) =>
+  (await c.query<ItemDe3c>("select * from public.preguntas_de_la_semana()")).rows
+
+/** A rating `dias` days old, written as postgres; back to Coni after. */
+async function calificadoHace(c: pg.PoolClient, temaId: string, red: string, nivel: string, dias: number) {
+  await asumir(c, comoPostgres)
+  await c.query(
+    `insert into public.tema_calificaciones (tema_id, red, nivel, origen, creada_en)
+     values ($1, $2, $3, 'temas', now() - make_interval(days => $4::int))`,
+    [temaId, red, nivel, dias],
+  )
+  await asumir(c, comoConi)
+}
+
+describe("se_apaga in the weekly batch (3c)", () => {
+  it("asks about fading «alto» topics first, oldest first, then the 3b guesses", async () => {
+    await como(comoConi, async (c) => {
+      const { cerca, lejos } = await escena(c)
+      const viejo = await tema("Viejo", vec({ 200: 1 }))
+      const masViejo = await tema("Más viejo", vec({ 300: 1 }))
+      await calificadoHace(c, viejo, "linkedin", "alto", 100)
+      await calificadoHace(c, masViejo, "linkedin", "alto", 150)
+      const items = await leer3c(c)
+      expect(items.map((i) => [i.tema_id, i.tipo, i.estado])).toEqual([
+        [masViejo, "se_apaga", "pendiente"],
+        [viejo, "se_apaga", "pendiente"],
+        [cerca, "adivinanza", "pendiente"],
+        [lejos, "adivinanza", "pendiente"],
+      ])
+      expect(items[0]?.renovado_en).toBeInstanceOf(Date)
+      expect(items[2]?.renovado_en).toBeNull()
+    })
+  })
+
+  it("asks in a network with fewer than 10 ratings: the minimum is for guesses only", async () => {
+    await como(comoConi, async (c) => {
+      const t = await tema("Solo", vec({ 0: 1 }))
+      await calificadoHace(c, t, "instagram", "alto", 100)
+      expect((await leer3c(c)).map((i) => [i.tema_id, i.red, i.tipo])).toEqual([[t, "instagram", "se_apaga"]])
+    })
+  })
+
+  it("marks a fading item respondida, anclada, calificada or no_esta", async () => {
+    await como(comoConi, async (c) => {
+      const ids: string[] = []
+      for (let i = 0; i < 5; i++) {
+        const id = await tema(`F${i}`, vec({ [i]: 1 }))
+        await calificadoHace(c, id, "linkedin", "alto", 100 + i)
+        ids.push(id)
+      }
+      const [confirma, yaNoTanto, ancla, combina, fusiona] = ids
+      expect((await leer3c(c)).every((i) => i.estado === "pendiente")).toBe(true)
+      await c.query("select public.confirmar_interes($1, 'linkedin')", [confirma])
+      await c.query("select public.calificar_tema($1, 'linkedin', 'medio', 'preguntas')", [yaNoTanto])
+      await c.query("select public.anclar_tema($1, 'linkedin')", [ancla])
+      await asumir(c, comoPostgres)
+      await c.query("insert into public.combinaciones (temas, entrada, creada_por) values ($1, 'temas', $2)", [
+        [combina, confirma],
+        CONI,
+      ])
+      await c.query("update public.temas set fusionado_en = $1 where id = $2", [confirma, fusiona])
+      await asumir(c, comoConi)
+      const estados = new Map((await leer3c(c)).map((i) => [i.tema_id, i.estado]))
+      expect([confirma, yaNoTanto, ancla, combina, fusiona].map((id) => estados.get(id))).toEqual([
+        "respondida",
+        "respondida",
+        "anclada",
+        "calificada",
+        "no_esta",
+      ])
+    })
+  })
+
+  it("carries last week's fading item first only while it still fades", async () => {
+    await como(comoConi, async (c) => {
+      const sigue = await tema("Sigue", vec({ 0: 1 }))
+      const renovado = await tema("Renovado", vec({ 1: 1 }))
+      const nuevo = await tema("Nuevo", vec({ 2: 1 }))
+      await calificadoHace(c, sigue, "linkedin", "alto", 100)
+      await calificadoHace(c, renovado, "linkedin", "alto", 100)
+      await calificadoHace(c, nuevo, "linkedin", "alto", 300)
+      await asumir(c, comoPostgres)
+      const { rows } = await c.query<{ id: string }>(
+        "insert into public.lotes_de_preguntas (semana) values (date_trunc('week', now() at time zone 'America/Santiago')::date - 7) returning id",
+      )
+      await c.query(
+        `insert into public.lote_de_preguntas_items (lote_id, posicion, tema_id, red, tipo)
+         values ($1, 1, $2, 'linkedin', 'se_apaga'), ($1, 2, $3, 'linkedin', 'se_apaga')`,
+        [rows[0]?.id, sigue, renovado],
+      )
+      await asumir(c, comoConi)
+      await c.query("select public.confirmar_interes($1, 'linkedin')", [renovado])
+      // Carried first, even though «Nuevo» is older.
+      expect((await leer3c(c)).map((i) => i.tema_id)).toEqual([sigue, nuevo])
+    })
+  })
+
+  it("keeps the 3b items as adivinanza", async () => {
+    await como(comoConi, async (c) => {
+      await escena(c)
+      expect((await leer3c(c)).map((i) => i.tipo)).toEqual(["adivinanza", "adivinanza"])
     })
   })
 })
