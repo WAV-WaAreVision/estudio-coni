@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useCallback, useState, useTransition } from "react"
 import { Aviso } from "@/components/ui/aviso"
 import { clasesDeBoton } from "@/components/ui/clases-de-boton"
 import { ERROR_GENERICO, ERROR_SESION_VENCIDA, type Resultado } from "@/lib/acciones/resultado"
@@ -41,6 +41,8 @@ export function AnclaDelTema({
   const router = useRouter()
   const [ocupado, empezar] = useTransition()
   const [error, setError] = useState<string | null>(null)
+  // Stable, or the toast's timer would start again on every render.
+  const cerrarError = useCallback(() => setError(null), [])
   if (!peso) return null
 
   function cambiar(accion: (t: { temaId: string; red: Red }) => Promise<Resultado>) {
@@ -65,36 +67,29 @@ export function AnclaDelTema({
   }
 
   const enRed = ` en ${NOMBRE_DE_RED[red]}`
+  // One button in a fixed place, whose word follows the anchor: anchoring or releasing keeps her focus on it.
+  const texto = peso.anclado ? TEXTOS_DE_ANCLA.soltar : TEXTOS_DE_ANCLA.anclar
+  const enElLimite = !peso.anclado && anclasEnRed >= MAXIMO_DE_ANCLAS
   return (
     <div className="grid gap-1.5">
       {peso.seApaga ? <p className="text-meta text-apagado">{lineaDeSeApaga(peso.renovadoEn, ahora)}</p> : null}
-      {peso.anclado ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <MarcaDePeso peso={peso} />
+      <div className="flex flex-wrap items-center gap-3">
+        <MarcaDePeso peso={peso.anclado ? peso : null} />
+        {enElLimite ? (
+          <p className="text-meta text-apagado">{limiteDeAnclas(red)}</p>
+        ) : (
           <button
             type="button"
             aria-disabled={ocupado || undefined}
-            aria-label={`${TEXTOS_DE_ANCLA.soltar}${enRed}`}
-            onClick={() => cambiar(soltarTemaAccion)}
+            aria-label={`${texto}${enRed}`}
+            onClick={() => cambiar(peso.anclado ? soltarTemaAccion : anclarTemaAccion)}
             className={ENLACE}
           >
-            {TEXTOS_DE_ANCLA.soltar}
+            {texto}
           </button>
-        </div>
-      ) : anclasEnRed >= MAXIMO_DE_ANCLAS ? (
-        <p className="text-meta text-apagado">{limiteDeAnclas(red)}</p>
-      ) : (
-        <button
-          type="button"
-          aria-disabled={ocupado || undefined}
-          aria-label={`${TEXTOS_DE_ANCLA.anclar}${enRed}`}
-          onClick={() => cambiar(anclarTemaAccion)}
-          className={ENLACE}
-        >
-          {TEXTOS_DE_ANCLA.anclar}
-        </button>
-      )}
-      {error ? <Aviso mensaje={error} alCerrar={() => setError(null)} /> : null}
+        )}
+      </div>
+      {error ? <Aviso mensaje={error} alCerrar={cerrarError} /> : null}
     </div>
   )
 }

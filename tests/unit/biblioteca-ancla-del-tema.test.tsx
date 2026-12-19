@@ -72,6 +72,40 @@ describe("AnclaDelTema", () => {
     })
     expect(await screen.findByText("Califica el tema antes de anclarlo.")).toBeInTheDocument()
   })
+
+  it("keeps her focus on the same button when anchoring turns «Anclar» into «Soltar»", () => {
+    const { rerender } = render(<AnclaDelTema {...props} peso={peso()} />)
+    screen.getByRole("button", { name: "Anclar en LinkedIn" }).focus()
+    rerender(<AnclaDelTema {...props} anclasEnRed={1} peso={peso({ anclado: true })} />)
+    expect(screen.getByRole("button", { name: "Soltar en LinkedIn" })).toHaveFocus()
+    expect(screen.getByText("Anclado")).toBeInTheDocument()
+  })
+
+  it("keeps «Soltar» for an anchored topic at the limit", () => {
+    render(<AnclaDelTema {...props} anclasEnRed={12} peso={peso({ anclado: true })} />)
+    expect(screen.getByRole("button", { name: "Soltar en LinkedIn" })).toBeInTheDocument()
+    expect(screen.queryByText(/Ya tienes 10 temas anclados/)).toBeNull()
+  })
+
+  it("ignores a second tap while the first is on its way", async () => {
+    let soltar: (r: Resultado) => void = () => undefined
+    anclar.mockImplementationOnce(
+      () =>
+        new Promise<Resultado>((r) => {
+          soltar = r
+        }),
+    )
+    render(<AnclaDelTema {...props} peso={peso()} />)
+    const boton = screen.getByRole("button", { name: "Anclar en LinkedIn" })
+    await act(async () => {
+      fireEvent.click(boton)
+    })
+    await act(async () => {
+      fireEvent.click(boton)
+    })
+    expect(anclar).toHaveBeenCalledTimes(1)
+    await act(async () => soltar({ ok: true }))
+  })
 })
 
 describe("MarcaDePeso", () => {
