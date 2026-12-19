@@ -491,6 +491,21 @@ describe("a topic's page", () => {
     })
   })
 
+  it("still shows «Tu interés» without anchors or fading, logged, when the weights cannot be read (3c)", async () => {
+    esConi.valor = true
+    const consola = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    datos.destinoDeTema.mockResolvedValue(CARGA)
+    datos.leerTema.mockResolvedValueOnce(leido([UNA]))
+    pesosDatos.leerPesos.mockRejectedValueOnce(new Error("caída"))
+    const arbol = elementos(await abrir(CARGA))
+    expect(arbol.find((e) => e.type === InteresDelTema)?.props).toMatchObject({
+      pesos: {},
+      anclas: { instagram: 0, linkedin: 0 },
+    })
+    expect(consola).toHaveBeenCalledWith("No pude leer el peso del interés del tema", expect.any(Error))
+    consola.mockRestore()
+  })
+
   it("hands «Tu interés» the topic's guesses, read for that topic only (3b)", async () => {
     esConi.valor = true
     datos.destinoDeTema.mockResolvedValue(CARGA)
