@@ -141,8 +141,9 @@ const FilaDeInteres = z.object({
   tema_id: z.string(),
   red: z.enum(REDES),
   nivel: z.enum(NIVELES_DE_INTERES),
-  // numeric may arrive as a string through PostgREST.
-  valor: z.union([z.number(), z.string()]).transform(Number),
+  // numeric may arrive as a string through PostgREST. Coerce rejects NaN and Infinity: a bad value throws into the
+  // motor's logged fallback instead of sorting as NaN. The union keeps null from coercing to 0.
+  valor: z.union([z.number(), z.string()]).pipe(z.coerce.number()),
 })
 
 /** Every live rated topic's current value per network (service_role passes `ritmos_de_interes`' gate). */
