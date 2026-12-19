@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useRef, useState, useTransition } from "react"
+import { useCallback, useRef, useState, useTransition } from "react"
 import { Aviso } from "@/components/ui/aviso"
 import { clasesDeBoton } from "@/components/ui/clases-de-boton"
 import { ERROR_GENERICO, ERROR_SESION_VENCIDA, type Resultado } from "@/lib/acciones/resultado"
@@ -39,6 +39,8 @@ export function TarjetaQueSeApaga({ pregunta, ahora }: { pregunta: PreguntaDeInt
   const router = useRouter()
   const [ocupado, empezar] = useTransition()
   const [error, setError] = useState<string | null>(null)
+  // Stable, or the toast's timer would start again on every render.
+  const cerrarError = useCallback(() => setError(null), [])
   const estadoRef = useRef<HTMLParagraphElement>(null)
   useFocoDeRespuesta(pregunta, estadoRef)
   const idDelTitulo = `pregunta-${pregunta.posicion}`
@@ -114,7 +116,7 @@ export function TarjetaQueSeApaga({ pregunta, ahora }: { pregunta: PreguntaDeInt
           >
             {TEXTOS_DE_ANCLA.anclar}
           </button>
-          {error ? <Aviso mensaje={error} alCerrar={() => setError(null)} /> : null}
+          {error ? <Aviso mensaje={error} alCerrar={cerrarError} /> : null}
         </>
       ) : (
         <p ref={estadoRef} tabIndex={-1} className="text-meta font-semibold text-tinta">

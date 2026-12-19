@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useCallback, useState, useTransition } from "react"
 import { Seccion } from "@/components/seccion"
 import { Aviso } from "@/components/ui/aviso"
 import { FilaConValor } from "@/components/ui/filas"
@@ -34,6 +34,8 @@ export function TuInteres({
   const [ritmos, setRitmos] = useState(inicial)
   const [mensaje, setMensaje] = useState<Mensaje | null>(null)
   const [, empezar] = useTransition()
+  // Stable, or the toast's timer would start again on every render.
+  const cerrarMensaje = useCallback(() => setMensaje(null), [])
 
   function enviar(red: Red, meses: RitmoDeInteres, antes: RitmoDeInteres, conDeshacer: boolean) {
     setMensaje(null)
@@ -73,9 +75,7 @@ export function TuInteres({
         ))}
       </Grupo>
       <p className="mx-0.5 text-meta text-apagado">{AYUDA_DEL_RITMO}</p>
-      {mensaje ? (
-        <Aviso mensaje={mensaje.texto} alCerrar={() => setMensaje(null)} alDeshacer={mensaje.deshacer} />
-      ) : null}
+      {mensaje ? <Aviso mensaje={mensaje.texto} alCerrar={cerrarMensaje} alDeshacer={mensaje.deshacer} /> : null}
     </Seccion>
   )
 }

@@ -100,4 +100,26 @@ describe("TarjetaQueSeApaga", () => {
     expect(screen.queryByText(/hace \d+ mes/)).toBeNull()
     expect(screen.getByText("Respondida")).not.toHaveFocus()
   })
+
+  it("closes a refusal's toast 8 s after it shows even when the page draws again meanwhile", async () => {
+    vi.useFakeTimers()
+    try {
+      confirmar.mockResolvedValueOnce({ ok: false, error: "Ese tema ya no está en alto. Recarga la página." })
+      const { rerender } = render(<TarjetaQueSeApaga pregunta={pregunta} ahora={AHORA} />)
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Sí, me sigue interesando" }))
+      })
+      expect(screen.getByText("Ese tema ya no está en alto. Recarga la página.")).toBeInTheDocument()
+      await act(async () => {
+        vi.advanceTimersByTime(5_000)
+      })
+      rerender(<TarjetaQueSeApaga pregunta={pregunta} ahora={AHORA + 1} />)
+      await act(async () => {
+        vi.advanceTimersByTime(4_000)
+      })
+      expect(screen.queryByText("Ese tema ya no está en alto. Recarga la página.")).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

@@ -46,4 +46,26 @@ describe("TuInteres", () => {
     expect(screen.getByRole("combobox", { name: "Ritmo de Instagram" })).toHaveValue("3")
     expect(await screen.findByText("No pude guardar.")).toBeInTheDocument()
   })
+
+  it("closes the toast 8 s after saving even when the page draws again meanwhile", async () => {
+    vi.useFakeTimers()
+    try {
+      const cambiar = vi.fn(async (_: unknown): Promise<Resultado> => ({ ok: true }))
+      const { rerender } = render(<TuInteres inicial={{ instagram: 3, linkedin: 3 }} cambiar={cambiar} />)
+      await act(async () => {
+        fireEvent.change(screen.getByRole("combobox", { name: "Ritmo de LinkedIn" }), { target: { value: "6" } })
+      })
+      expect(screen.getByText("Guardado")).toBeInTheDocument()
+      await act(async () => {
+        vi.advanceTimersByTime(5_000)
+      })
+      rerender(<TuInteres inicial={{ instagram: 3, linkedin: 6 }} cambiar={cambiar} />)
+      await act(async () => {
+        vi.advanceTimersByTime(4_000)
+      })
+      expect(screen.queryByText("Guardado")).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

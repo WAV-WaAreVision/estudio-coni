@@ -108,6 +108,30 @@ describe("AnclaDelTema", () => {
   })
 })
 
+describe("AnclaDelTema's toast", () => {
+  it("closes 8 s after it shows even when the page draws again meanwhile", async () => {
+    vi.useFakeTimers()
+    try {
+      anclar.mockResolvedValueOnce({ ok: false, error: "Califica el tema antes de anclarlo." })
+      const { rerender } = render(<AnclaDelTema {...props} peso={peso()} />)
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Anclar en LinkedIn" }))
+      })
+      expect(screen.getByText("Califica el tema antes de anclarlo.")).toBeInTheDocument()
+      await act(async () => {
+        vi.advanceTimersByTime(5_000)
+      })
+      rerender(<AnclaDelTema {...props} ahora={AHORA + 1} peso={peso()} />)
+      await act(async () => {
+        vi.advanceTimersByTime(4_000)
+      })
+      expect(screen.queryByText("Califica el tema antes de anclarlo.")).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe("MarcaDePeso", () => {
   it("shows «Anclado», «Se apaga» or nothing", () => {
     const { rerender, container } = render(<MarcaDePeso peso={peso({ anclado: true })} />)
