@@ -4,10 +4,12 @@ import { PALABRAS } from "@/lib/dominio/biblioteca/palabras"
 import type { TemaResumido } from "@/lib/dominio/biblioteca/temas"
 import { type Calificacion, NOMBRE_DE_NIVEL } from "@/lib/dominio/interes"
 import type { Adivinanza } from "@/lib/dominio/interes-adivinado"
+import type { Peso } from "@/lib/dominio/interes-con-peso"
 import { cn } from "@/lib/utils"
 import { CalificarInteres } from "./calificar-interes"
 import { Insignias } from "./insignias"
 import { MarcaDeTerritorioNuevo } from "./linea-de-adivinanza"
+import { MarcaDePeso } from "./marca-de-peso"
 
 const COLUMNAS = [
   { nombre: "Tema", ancho: undefined },
@@ -26,6 +28,8 @@ interface Propiedades {
   calificaciones: ReadonlyMap<string, Calificacion>
   /** Change 3b: the guess in `filtros.red` of the topics she has not rated there. */
   adivinanzas?: ReadonlyMap<string, Adivinanza>
+  /** Change 3c: the weight in `filtros.red`, for «Anclado» or «Se apaga» under the name. */
+  pesos?: ReadonlyMap<string, Peso>
 }
 
 /** A guessed level, muted: the row has no room for the reason, which the side panel says. */
@@ -37,7 +41,14 @@ function Probablemente({ adivinanza, className }: { adivinanza: Adivinanza; clas
 }
 
 /** The computer's topics: each row is a link to `?t=<id>` that keeps the filters, so Back closes the panel. */
-export function TablaDeTemas({ temas, filtros, seleccion, calificaciones, adivinanzas = new Map() }: Propiedades) {
+export function TablaDeTemas({
+  temas,
+  filtros,
+  seleccion,
+  calificaciones,
+  adivinanzas = new Map(),
+  pesos = new Map(),
+}: Propiedades) {
   return (
     <table className="w-full table-fixed border-collapse text-left">
       <caption className="sr-only">Temas</caption>
@@ -79,6 +90,7 @@ export function TablaDeTemas({ temas, filtros, seleccion, calificaciones, adivin
                     {tema.nombre}
                   </Link>
                   <Insignias tema={tema} />
+                  <MarcaDePeso peso={pesos.get(tema.id)} />
                   {adivinanza?.territorioNuevo ? <MarcaDeTerritorioNuevo /> : null}
                   {calificacion ? (
                     <span className="text-meta text-apagado xl:hidden">

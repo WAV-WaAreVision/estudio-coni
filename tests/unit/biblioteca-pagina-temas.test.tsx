@@ -62,11 +62,17 @@ const adivinadas = vi.hoisted(() => ({
   leerCalificadosParaAdivinar: vi.fn(async (..._: unknown[]): Promise<number> => 0),
 }))
 vi.mock("@/lib/datos/interes-adivinado", () => adivinadas)
+const pesosDatos = vi.hoisted(() => ({
+  leerPesos: vi.fn(async (..._: unknown[]): Promise<Map<string, unknown>> => new Map()),
+}))
+vi.mock("@/lib/datos/interes-con-peso", () => pesosDatos)
 vi.mock("@/app/(app)/biblioteca/acciones", () => ({
   unirAutoresAccion: vi.fn(),
   ocultarIdeaAccion: vi.fn(),
   cambiarPilaresAccion: vi.fn(),
   calificarTemaAccion: vi.fn(),
+  anclarTemaAccion: vi.fn(),
+  soltarTemaAccion: vi.fn(),
 }))
 
 import type { ReactElement, ReactNode } from "react"
@@ -199,6 +205,25 @@ describe("the Temas page", () => {
     expect(arbol.find((e) => e.type === PanelDeTema)?.props.adivinanza).toEqual(guess)
   })
 
+  it("hands the chosen network's weights and anchor count to the cards, the table and the panel (3c)", async () => {
+    esConi.valor = true
+    const anclado = {
+      nivel: "alto",
+      peso: 1,
+      valor: 1,
+      anclado: true,
+      renovadoEn: "2026-08-01T00:00:00Z",
+      seApaga: false,
+    }
+    datos.listarTemas.mockResolvedValueOnce([carga, pausas])
+    pesosDatos.leerPesos.mockResolvedValueOnce(new Map([[CARGA, { linkedin: anclado }]]))
+    const arbol = elementos(await Temas(conParams({ red: "linkedin", t: CARGA })))
+    expect(pesosDatos.leerPesos).toHaveBeenCalledWith(expect.anything(), { red: "linkedin" })
+    expect(arbol.filter((e) => e.type === TarjetaDeTema).map((t) => t.props.peso)).toEqual([anclado, null])
+    expect(arbol.find((e) => e.type === TablaDeTemas)?.props.pesos).toEqual(new Map([[CARGA, anclado]]))
+    expect(arbol.find((e) => e.type === PanelDeTema)?.props).toMatchObject({ peso: anclado, anclasEnRed: 1 })
+  })
+
   it("filters and counts «Territorio nuevo» from the chosen network's guesses (3b)", async () => {
     esConi.valor = true
     const nuevo: Adivinanza = {
@@ -251,11 +276,13 @@ describe("the Temas page", () => {
     adivinadas.leerAdivinanzas.mockRejectedValueOnce(new Error("caída"))
     adivinadas.leerAciertos.mockRejectedValueOnce(new Error("caída"))
     adivinadas.leerCalificadosParaAdivinar.mockRejectedValueOnce(new Error("caída"))
+    pesosDatos.leerPesos.mockRejectedValueOnce(new Error("caída"))
     const arbol = elementos(await Temas(conParams({ red: "linkedin" })))
     expect(ids(arbol)).toEqual([CARGA, PAUSAS])
     expect(arbol.filter((e) => e.type === TarjetaDeTema).map((t) => t.props.adivinanza)).toEqual([null, null])
+    expect(arbol.filter((e) => e.type === TarjetaDeTema).map((t) => t.props.peso)).toEqual([null, null])
     expect(textos(arbol).some((t) => t.startsWith("Califica unos 10"))).toBe(false)
-    expect(consola).toHaveBeenCalledTimes(3)
+    expect(consola).toHaveBeenCalledTimes(4)
     consola.mockRestore()
   })
 
@@ -432,6 +459,35 @@ describe("a topic's page", () => {
       temaId: CARGA,
       interes: { linkedin },
       adivinanzas: {},
+      pesos: {},
+      anclas: { instagram: 0, linkedin: 0 },
+      ahora: expect.any(Number),
+    })
+  })
+
+  it("hands «Tu interés» the topic's weights and each network's anchors, read for every topic (3c)", async () => {
+    esConi.valor = true
+    datos.destinoDeTema.mockResolvedValue(CARGA)
+    datos.leerTema.mockResolvedValueOnce(leido([UNA]))
+    const peso = (anclado: boolean) => ({
+      nivel: "alto",
+      peso: 1,
+      valor: 1,
+      anclado,
+      renovadoEn: "2026-08-01T00:00:00Z",
+      seApaga: false,
+    })
+    pesosDatos.leerPesos.mockResolvedValueOnce(
+      new Map([
+        [CARGA, { linkedin: peso(false) }],
+        [PAUSAS, { linkedin: peso(true), instagram: peso(true) }],
+      ]),
+    )
+    const arbol = elementos(await abrir(CARGA))
+    expect(pesosDatos.leerPesos).toHaveBeenCalledWith(expect.anything())
+    expect(arbol.find((e) => e.type === InteresDelTema)?.props).toMatchObject({
+      pesos: { linkedin: peso(false) },
+      anclas: { instagram: 1, linkedin: 1 },
     })
   })
 
