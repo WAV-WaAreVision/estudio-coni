@@ -13,6 +13,7 @@ import { lineaDeAciertos, SIN_ACIERTOS_AUN } from "@/lib/dominio/interes-adivina
 import { exigirConi } from "@/lib/sesion/coni"
 import type { Database } from "@/lib/supabase/database.types"
 import { TarjetaDePregunta } from "./tarjeta-de-pregunta"
+import { TarjetaQueSeApaga } from "./tarjeta-que-se-apaga"
 
 type Db = SupabaseClient<Database>
 
@@ -55,6 +56,7 @@ async function leerLineasDeAciertos(db: Db): Promise<string[]> {
 export default async function PreguntasDeInteres() {
   const { db } = await exigirConi()
   const [items, lineasDeAciertos] = await Promise.all([leerPreguntas(db), leerLineasDeAciertos(db)])
+  const ahora = Date.now()
   const aviso =
     items === null
       ? TEXTOS_DE_PREGUNTAS.error
@@ -84,7 +86,11 @@ export default async function PreguntasDeInteres() {
           {items.map((pregunta) => (
             // Keyed by its state too: a card answered here remounts done and takes the focus on its state line.
             <li key={`${pregunta.posicion}-${pregunta.estado}`}>
-              <TarjetaDePregunta pregunta={pregunta} />
+              {pregunta.tipo === "se_apaga" ? (
+                <TarjetaQueSeApaga pregunta={pregunta} ahora={ahora} />
+              ) : (
+                <TarjetaDePregunta pregunta={pregunta} />
+              )}
             </li>
           ))}
         </ol>

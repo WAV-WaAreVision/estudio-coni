@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef } from "react"
+import { useRef } from "react"
 import {
   type EstadoDePregunta,
   type PreguntaDeInteres,
@@ -8,6 +8,7 @@ import {
   TEXTOS_DE_PREGUNTAS,
 } from "@/lib/dominio/biblioteca/preguntas-de-interes"
 import { CalificarInteres } from "../calificar-interes"
+import { recordarRespuesta, useFocoDeRespuesta } from "./foco-de-respuesta"
 
 const ESTADO_HECHO: Record<Exclude<EstadoDePregunta, "pendiente">, string> = {
   respondida: TEXTOS_DE_PREGUNTAS.respondida,
@@ -16,12 +17,6 @@ const ESTADO_HECHO: Record<Exclude<EstadoDePregunta, "pendiente">, string> = {
   no_esta: TEXTOS_DE_PREGUNTAS.noEsta,
 }
 
-// A card she answered here comes back done once the page refreshes, remounted under a new key: it takes the focus on its
-// state line (as in the label batch, 6c-2). Module state, because the card that acted is gone by then; it expires so a
-// later visit never takes it.
-let respuestaPendiente: { posicion: number; temaId: string; hasta: number } | null = null
-const VIDA_DEL_FOCO_MS = 10_000
-
 /**
  * Change 3b: one weekly question, «¿Te interesa X en LinkedIn?», with the guess and the 3a buttons. Answering writes a
  * normal rating with origen «preguntas»; the refresh brings the card back «Respondida».
@@ -29,19 +24,7 @@ const VIDA_DEL_FOCO_MS = 10_000
 export function TarjetaDePregunta({ pregunta }: { pregunta: PreguntaDeInteres }) {
   const idDelTitulo = `pregunta-${pregunta.posicion}`
   const estadoRef = useRef<HTMLParagraphElement>(null)
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only on mount, when a card that just became done appears.
-  useEffect(() => {
-    const pendiente = respuestaPendiente
-    if (pregunta.estado !== "respondida" || !pendiente || pendiente.hasta < Date.now()) return
-    if (pendiente.posicion !== pregunta.posicion || pendiente.temaId !== pregunta.temaId) return
-    respuestaPendiente = null
-    estadoRef.current?.focus()
-  }, [])
-
-  function recordarRespuesta() {
-    respuestaPendiente = { posicion: pregunta.posicion, temaId: pregunta.temaId, hasta: Date.now() + VIDA_DEL_FOCO_MS }
-  }
+  useFocoDeRespuesta(pregunta, estadoRef)
 
   return (
     <article
@@ -53,7 +36,7 @@ export function TarjetaDePregunta({ pregunta }: { pregunta: PreguntaDeInteres })
       </h2>
       {pregunta.estado === "pendiente" ? (
         // A tap or a key on any of the buttons: if it saves, the card that comes back done takes the focus.
-        <div onClickCapture={recordarRespuesta}>
+        <div onClickCapture={() => recordarRespuesta(pregunta)}>
           <CalificarInteres
             temaId={pregunta.temaId}
             red={pregunta.red}
