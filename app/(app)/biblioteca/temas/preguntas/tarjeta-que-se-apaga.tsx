@@ -13,7 +13,7 @@ import {
   TEXTOS_DE_PREGUNTAS,
 } from "@/lib/dominio/biblioteca/preguntas-de-interes"
 import { NO_PUDE_GUARDAR_LA_CALIFICACION } from "@/lib/dominio/interes"
-import { TEXTOS_DE_ANCLA } from "@/lib/dominio/interes-con-peso"
+import { limiteDeAnclas, MAXIMO_DE_ANCLAS, TEXTOS_DE_ANCLA } from "@/lib/dominio/interes-con-peso"
 import { NOMBRE_DE_RED } from "@/lib/dominio/pilares"
 import { RUTA_DE_INGRESO } from "@/lib/sesion/rutas"
 import { anclarTemaAccion, calificarTemaAccion, confirmarInteresAccion } from "../../acciones"
@@ -35,7 +35,16 @@ const ENLACE = clasesDeBoton({ variante: "callado", tamano: "chico", className: 
  * Change 3c: a fading «alto» in the weekly batch. «Sí, me sigue interesando» confirms (origen confirmacion); «Ya no
  * tanto» and «Ya no» rate medio and bajo with origen preguntas; «Anclar» anchors. The refresh brings it back done.
  */
-export function TarjetaQueSeApaga({ pregunta, ahora }: { pregunta: PreguntaDeInteres; ahora: number }) {
+export function TarjetaQueSeApaga({
+  pregunta,
+  ahora,
+  anclasEnRed = 0,
+}: {
+  pregunta: PreguntaDeInteres
+  ahora: number
+  /** Anchors that apply in its network: at the limit the card says so instead of «Anclar». */
+  anclasEnRed?: number
+}) {
   const router = useRouter()
   const [ocupado, empezar] = useTransition()
   const [error, setError] = useState<string | null>(null)
@@ -107,15 +116,19 @@ export function TarjetaQueSeApaga({ pregunta, ahora }: { pregunta: PreguntaDeInt
               {TEXTOS_DE_PREGUNTAS.yaNo}
             </button>
           </div>
-          <button
-            type="button"
-            aria-disabled={ocupado || undefined}
-            aria-label={`${TEXTOS_DE_ANCLA.anclar} en ${NOMBRE_DE_RED[pregunta.red]}`}
-            className={ENLACE}
-            onClick={() => responder(() => anclarTemaAccion(tema))}
-          >
-            {TEXTOS_DE_ANCLA.anclar}
-          </button>
+          {anclasEnRed >= MAXIMO_DE_ANCLAS ? (
+            <p className="text-meta text-apagado">{limiteDeAnclas(pregunta.red)}</p>
+          ) : (
+            <button
+              type="button"
+              aria-disabled={ocupado || undefined}
+              aria-label={`${TEXTOS_DE_ANCLA.anclar} en ${NOMBRE_DE_RED[pregunta.red]}`}
+              className={ENLACE}
+              onClick={() => responder(() => anclarTemaAccion(tema))}
+            >
+              {TEXTOS_DE_ANCLA.anclar}
+            </button>
+          )}
           {error ? <Aviso mensaje={error} alCerrar={cerrarError} /> : null}
         </>
       ) : (

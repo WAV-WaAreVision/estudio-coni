@@ -122,4 +122,33 @@ describe("TarjetaQueSeApaga", () => {
       vi.useRealTimers()
     }
   })
+
+  it("says the limit instead of «Anclar» when the network has 10 anchors or more, and still asks", () => {
+    render(<TarjetaQueSeApaga pregunta={pregunta} ahora={AHORA} anclasEnRed={10} />)
+    expect(
+      screen.getByText("Ya tienes 10 temas anclados en LinkedIn. Suelta uno para anclar otro."),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Anclar/ })).toBeNull()
+    expect(screen.getByRole("button", { name: "Sí, me sigue interesando" })).toBeInTheDocument()
+  })
+
+  it("ignores a second tap while the first answer is on its way", async () => {
+    let terminar: (r: Resultado) => void = () => undefined
+    confirmar.mockImplementationOnce(
+      () =>
+        new Promise<Resultado>((r) => {
+          terminar = r
+        }),
+    )
+    render(<TarjetaQueSeApaga pregunta={pregunta} ahora={AHORA} />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Sí, me sigue interesando" }))
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Ya no" }))
+    })
+    expect(confirmar).toHaveBeenCalledTimes(1)
+    expect(calificar).not.toHaveBeenCalled()
+    await act(async () => terminar({ ok: true }))
+  })
 })

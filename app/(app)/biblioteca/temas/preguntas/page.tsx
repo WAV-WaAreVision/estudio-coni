@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { Volver } from "@/components/ui/volver"
 import { leerAciertos } from "@/lib/datos/interes-adivinado"
+import { leerPesos } from "@/lib/datos/interes-con-peso"
 import { leerPreguntasDeLaSemana } from "@/lib/datos/preguntas-de-interes"
 import {
   type PreguntaDeInteres,
@@ -10,6 +11,8 @@ import {
 } from "@/lib/dominio/biblioteca/preguntas-de-interes"
 import { REDES_DEL_INTERES } from "@/lib/dominio/interes"
 import { lineaDeAciertos, SIN_ACIERTOS_AUN } from "@/lib/dominio/interes-adivinado"
+import { anclasEn } from "@/lib/dominio/interes-con-peso"
+import type { Red } from "@/lib/dominio/pilares"
 import { exigirConi } from "@/lib/sesion/coni"
 import type { Database } from "@/lib/supabase/database.types"
 import { TarjetaDePregunta } from "./tarjeta-de-pregunta"
@@ -24,6 +27,23 @@ async function leerPreguntas(db: Db): Promise<PreguntaDeInteres[] | null> {
   } catch (error) {
     console.error("No pude cargar las preguntas de interés", error)
     return null
+  }
+}
+
+const SIN_ANCLAS: Record<Red, number> = { instagram: 0, linkedin: 0 }
+
+/**
+ * Change 3c: each network's anchors, for a pending fading card to say the limit instead of «Anclar». Read only while
+ * one is pending; when it fails the cards keep «Anclar» (the action still refuses at the limit) and it is logged.
+ */
+async function leerAnclas(db: Db, items: PreguntaDeInteres[] | null): Promise<Record<Red, number>> {
+  if (!items?.some((i) => i.tipo === "se_apaga" && i.estado === "pendiente")) return SIN_ANCLAS
+  try {
+    const pesos = await leerPesos(db)
+    return { instagram: anclasEn(pesos, "instagram"), linkedin: anclasEn(pesos, "linkedin") }
+  } catch (error) {
+    console.error("No pude leer las anclas para las preguntas", error)
+    return SIN_ANCLAS
   }
 }
 
@@ -56,6 +76,7 @@ async function leerLineasDeAciertos(db: Db): Promise<string[]> {
 export default async function PreguntasDeInteres() {
   const { db } = await exigirConi()
   const [items, lineasDeAciertos] = await Promise.all([leerPreguntas(db), leerLineasDeAciertos(db)])
+  const anclas = await leerAnclas(db, items)
   const ahora = Date.now()
   const aviso =
     items === null
@@ -87,7 +108,7 @@ export default async function PreguntasDeInteres() {
             // Keyed by its state too: a card answered here remounts done and takes the focus on its state line.
             <li key={`${pregunta.posicion}-${pregunta.estado}`}>
               {pregunta.tipo === "se_apaga" ? (
-                <TarjetaQueSeApaga pregunta={pregunta} ahora={ahora} />
+                <TarjetaQueSeApaga pregunta={pregunta} ahora={ahora} anclasEnRed={anclas[pregunta.red]} />
               ) : (
                 <TarjetaDePregunta pregunta={pregunta} />
               )}
