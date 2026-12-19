@@ -2,17 +2,28 @@ import { Suspense } from "react"
 import { FilaNavegacion } from "@/components/ui/filas"
 import { leerPresupuesto } from "@/lib/datos/pantallas"
 import { destinosPorDefecto } from "@/lib/dominio/destinos"
+import { esRitmoDeInteres, RITMO_POR_DEFECTO, type RitmoDeInteres } from "@/lib/dominio/interes-con-peso"
 import { linkedinConectadoEn } from "@/lib/dominio/linkedin"
 import { exigirConi } from "@/lib/sesion/coni"
 import { cerrarSesionAccion } from "../acciones"
-import { enviarPruebaAccion, guardarAjusteAccion, guardarSuscripcionAccion, quitarSuscripcionAccion } from "./acciones"
+import {
+  cambiarRitmoDeInteresAccion,
+  enviarPruebaAccion,
+  guardarAjusteAccion,
+  guardarSuscripcionAccion,
+  quitarSuscripcionAccion,
+} from "./acciones"
 import { AvisosDelCelular } from "./avisos-del-celular"
 import { BloqueDeEstado } from "./bloque-de-estado"
 import { CerrarSesion } from "./cerrar-sesion"
 import { EditorDeAjustes } from "./editor-de-ajustes"
+import { TuInteres } from "./tu-interes"
 import { TuPresupuesto } from "./tu-presupuesto"
 import { TusDatos } from "./tus-datos"
 import { TusListas } from "./tus-listas"
+
+// The column's check allows only these; a value it ever let through reads as the default instead of breaking the page.
+const ritmo = (meses: number): RitmoDeInteres => (esRitmoDeInteres(meses) ? meses : RITMO_POR_DEFECTO)
 
 export default async function Ajustes() {
   const { db } = await exigirConi()
@@ -71,6 +82,16 @@ export default async function Ajustes() {
         <div data-testid="ajustes-derecha" className="md:[&>:first-child]:mt-0">
           <div className="mt-10">
             <TuPresupuesto usado={presupuesto.usado} tope={presupuesto.tope} />
+          </div>
+
+          <div className="mt-10">
+            <TuInteres
+              inicial={{
+                instagram: ritmo(ajustes.ritmo_interes_instagram),
+                linkedin: ritmo(ajustes.ritmo_interes_linkedin),
+              }}
+              cambiar={cambiarRitmoDeInteresAccion}
+            />
           </div>
 
           <div className="mt-10">
