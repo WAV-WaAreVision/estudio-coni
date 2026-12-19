@@ -268,6 +268,8 @@ export type Database = {
           motor_semanal_activo: boolean
           produccion: Json
           revision_de_inventario_avisada: string | null
+          ritmo_interes_instagram: number
+          ritmo_interes_linkedin: number
           tipos_de_gancho_preferidos: string[]
           tope_mensual_usd: number
           ultima_red: string | null
@@ -298,6 +300,8 @@ export type Database = {
           motor_semanal_activo?: boolean
           produccion?: Json
           revision_de_inventario_avisada?: string | null
+          ritmo_interes_instagram?: number
+          ritmo_interes_linkedin?: number
           tipos_de_gancho_preferidos?: string[]
           tope_mensual_usd?: number
           ultima_red?: string | null
@@ -328,6 +332,8 @@ export type Database = {
           motor_semanal_activo?: boolean
           produccion?: Json
           revision_de_inventario_avisada?: string | null
+          ritmo_interes_instagram?: number
+          ritmo_interes_linkedin?: number
           tipos_de_gancho_preferidos?: string[]
           tope_mensual_usd?: number
           ultima_red?: string | null
@@ -3310,6 +3316,39 @@ export type Database = {
         }
         Relationships: []
       }
+      tema_anclas: {
+        Row: {
+          anclada_en: string
+          red: string
+          tema_id: string
+        }
+        Insert: {
+          anclada_en?: string
+          red: string
+          tema_id: string
+        }
+        Update: {
+          anclada_en?: string
+          red?: string
+          tema_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tema_anclas_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
+            referencedRelation: "temas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tema_anclas_tema_id_fkey"
+            columns: ["tema_id"]
+            isOneToOne: false
+            referencedRelation: "temas_resumen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tema_calificaciones: {
         Row: {
           creada_en: string
@@ -4441,6 +4480,10 @@ export type Database = {
         }[]
       }
       afirmaciones_vivas: { Args: { p_tema: string }; Returns: number }
+      anclar_tema: {
+        Args: { p_red: string; p_tema: string }
+        Returns: undefined
+      }
       anotar_numeros_linkedin: {
         Args: {
           p_medido_en: string
@@ -4570,6 +4613,10 @@ export type Database = {
         Args: { p_filas: Json; p_tema: string }
         Returns: undefined
       }
+      cambiar_ritmo_de_interes: {
+        Args: { p_meses: number; p_red: string }
+        Returns: undefined
+      }
       cerrar_pausa_de_proveedor: { Args: { p_id: string }; Returns: boolean }
       conectar_instagram: {
         Args: { p_cuenta: string; p_expira_en: string; p_token: string }
@@ -4616,6 +4663,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      confirmar_interes: {
+        Args: { p_red: string; p_tema: string }
+        Returns: undefined
       }
       confirmar_otros: { Args: { p_marcas: string[] }; Returns: number }
       confirmar_voz: {
@@ -5807,11 +5858,22 @@ export type Database = {
           revertidas: number
         }[]
       }
+      ritmos_de_interes: {
+        Args: never
+        Returns: {
+          meses: number
+          red: string
+        }[]
+      }
       semana_del_taller: { Args: never; Returns: string }
       siguiente_version_de_guion: { Args: { p_pieza: string }; Returns: number }
       sin_repetidos: { Args: { p: string[] }; Returns: boolean }
       soltar_aviso_a_federico: { Args: { p_clave: string }; Returns: undefined }
       soltar_aviso_de_pausa: { Args: { p_id: string }; Returns: undefined }
+      soltar_tema: {
+        Args: { p_red: string; p_tema: string }
+        Returns: undefined
+      }
       taller_comun: { Args: { p_temas: string[] }; Returns: Json }
       taller_pares: {
         Args: { p_minimo_autores: number }
