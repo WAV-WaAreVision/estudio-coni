@@ -100,8 +100,8 @@ Migrations are additive. Names below are the contract; the plan fixes file names
 
 ## Errors and permissions
 
-- Anchoring, releasing, confirming and changing the rhythm are Coni only (`solo_coni`); WAV sees the marks but no
-  controls, and gets 404 on the weekly questions page as in 3b.
+- Anchoring, releasing, confirming and changing the rhythm are Coni only (`solo_coni`); WAV does not enter these
+  screens (`exigirConi`, 404), as in 3a and 3b; it can read `tema_anclas` and `interes_con_peso` in the database.
 - If reading weights fails, Temas and the Taller fall back to bare levels without fading and log the error; the weekly
   page shows its error screen.
 
