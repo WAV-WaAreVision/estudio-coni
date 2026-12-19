@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { pilaresDeRedes, soloActivos } from "@/lib/dominio/pilares"
-import type { ParDelMotor, TemaDelMotor } from "@/lib/motor/datos"
+import type { InteresDelMotor, ParDelMotor, TemaDelMotor } from "@/lib/motor/datos"
 import { claveDePar } from "@/lib/motor/datos"
 import {
   type ContextoDelPuntaje,
@@ -230,5 +230,59 @@ describe("reporteQueSubir", () => {
       "game-over-impostora",
       "inteligencia-emocional",
     ])
+  })
+
+  it("orders by the highest current interest across networks, then by claims, unrated as 0 (3c)", () => {
+    const temas = [
+      tema("a", { nombre: "Muchas", autores: 1, afirmaciones: 9 }),
+      tema("b", { nombre: "Alto", autores: 1, afirmaciones: 3 }),
+      tema("c", { nombre: "Bajo", autores: 1, afirmaciones: 8 }),
+      tema("d", { nombre: "Medio alto", autores: 1, afirmaciones: 4 }),
+    ]
+    const interes = new Map<string, InteresDelMotor[]>([
+      ["b", [{ red: "linkedin", nivel: "alto", valor: 0.9 }]],
+      ["c", [{ red: "instagram", nivel: "bajo", valor: -0.7 }]],
+      [
+        "d",
+        [
+          { red: "instagram", nivel: "alto", valor: 0.4 },
+          { red: "linkedin", nivel: "bajo", valor: -0.6 },
+        ],
+      ],
+    ])
+    const r = reporteQueSubir(temas, soloActivos(PILARES_DE_PRUEBA), interes)
+    expect(r.unSoloAutor).toEqual(["Alto", "Medio alto", "Muchas", "Bajo"])
+    // The mark is the network with the highest absolute value; an unrated topic has none.
+    expect(r.interes).toEqual([
+      { nombre: "Alto", nivel: "alto", red: "linkedin" },
+      { nombre: "Medio alto", nivel: "bajo", red: "linkedin" },
+      { nombre: "Bajo", nivel: "bajo", red: "instagram" },
+    ])
+  })
+
+  it("breaks a tie in absolute value toward LinkedIn (3c)", () => {
+    const temas = [tema("a", { nombre: "Empate", autores: 1, afirmaciones: 3 })]
+    const interes = new Map<string, InteresDelMotor[]>([
+      [
+        "a",
+        [
+          { red: "instagram", nivel: "alto", valor: 0.5 },
+          { red: "linkedin", nivel: "bajo", valor: -0.5 },
+        ],
+      ],
+    ])
+    expect(reporteQueSubir(temas, soloActivos(PILARES_DE_PRUEBA), interes).interes).toEqual([
+      { nombre: "Empate", nivel: "bajo", red: "linkedin" },
+    ])
+  })
+
+  it("keeps the old order and writes no marks without interest (3c)", () => {
+    const temas = [
+      tema("a", { nombre: "Pocas", autores: 1, afirmaciones: 3 }),
+      tema("b", { nombre: "Muchas", autores: 1, afirmaciones: 9 }),
+    ]
+    const r = reporteQueSubir(temas, soloActivos(PILARES_DE_PRUEBA))
+    expect(r.unSoloAutor).toEqual(["Muchas", "Pocas"])
+    expect(r.interes).toEqual([])
   })
 })

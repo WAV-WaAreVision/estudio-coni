@@ -5,7 +5,13 @@ import { leerGuiaVigente } from "@/lib/datos/repositorio"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
 import { anguloPorSlug, type CatalogoDePilares, pilaresDeRedes } from "@/lib/dominio/pilares"
 import { falloDeBase, pagarPaso, redondear } from "@/lib/ingesta/gasto-material"
-import { type DatosDelMotor, leerDatosDelMotor, type TemaDelMotor } from "@/lib/motor/datos"
+import {
+  type DatosDelMotor,
+  type InteresDelMotor,
+  leerDatosDelMotor,
+  leerInteresDelMotor,
+  type TemaDelMotor,
+} from "@/lib/motor/datos"
 import {
   CRUCES_POR_SEMANA,
   elegirCruces,
@@ -346,9 +352,15 @@ type Trabajo =
 async function trabajar(deps: DepsDelMotor, semana: string): Promise<Trabajo> {
   const { db } = deps
   const datos = await leerDatosDelMotor(db, { hoy: semana })
+  // Change 3c: interest only orders and marks «Qué subir después»; without it the run goes on in the old order.
+  const interes = await leerInteresDelMotor(db).catch((error: unknown) => {
+    console.error("No pude leer el interés de los temas para «Qué subir después»; ordeno sin él", error)
+    return new Map<string, InteresDelMotor[]>()
+  })
   const queSubir = reporteQueSubir(
     datos.temas,
     pilaresDeRedes(await leerPilares(db)).filter((p) => !p.esCapa),
+    interes,
   )
   const { cruces, arranqueEnFrio } = elegir(datos)
   const resumenBase = {

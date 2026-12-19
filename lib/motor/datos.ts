@@ -1,5 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { z } from "zod"
 import { leerCalibracion } from "@/lib/datos/huellas"
+import { NIVELES_DE_INTERES, type NivelDeInteres } from "@/lib/dominio/interes"
+import { REDES, type Red } from "@/lib/dominio/pilares"
 import { falloDeBase } from "@/lib/ingesta/gasto-material"
 import type { Database } from "@/lib/supabase/database.types"
 
@@ -125,4 +128,32 @@ export async function leerDatosDelMotor(
     descartes,
     puente: { min: calibracion.puenteMin, max: calibracion.puenteMax },
   }
+}
+
+/** Change 3c: a topic's current interest in one network, as `interes_con_peso` computes it. */
+export interface InteresDelMotor {
+  red: Red
+  nivel: NivelDeInteres
+  valor: number
+}
+
+const FilaDeInteres = z.object({
+  tema_id: z.string(),
+  red: z.enum(REDES),
+  nivel: z.enum(NIVELES_DE_INTERES),
+  // numeric may arrive as a string through PostgREST.
+  valor: z.union([z.number(), z.string()]).transform(Number),
+})
+
+/** Every live rated topic's current value per network (service_role passes `ritmos_de_interes`' gate). */
+export async function leerInteresDelMotor(db: Db): Promise<Map<string, InteresDelMotor[]>> {
+  const filas = await leerTodo("No pude leer el interés de los temas", (a, b) =>
+    db.rpc("interes_con_peso").order("tema_id").order("red").range(a, b),
+  )
+  const interes = new Map<string, InteresDelMotor[]>()
+  for (const cruda of filas) {
+    const f = FilaDeInteres.parse(cruda)
+    interes.set(f.tema_id, [...(interes.get(f.tema_id) ?? []), { red: f.red, nivel: f.nivel, valor: f.valor }])
+  }
+  return interes
 }

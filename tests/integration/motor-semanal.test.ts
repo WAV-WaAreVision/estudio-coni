@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk"
 import { HttpResponse, http } from "msw"
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { domingoDeSemana } from "@/lib/motor/semana"
 import { correrMotor, type DepsDelMotor } from "@/lib/motor/semanal"
 import { ejecutarMotorSemanal } from "@/lib/motor/tarea"
@@ -842,8 +842,30 @@ describe("correrMotor", () => {
     expect(c?.resumen).toMatchObject({
       ideas: 0,
       teorias: 0,
-      queSubir: { unSoloAutor: [], pilaresSinMaterial: expect.any(Array) },
+      queSubir: { unSoloAutor: [], pilaresSinMaterial: expect.any(Array), interes: [] },
     })
+  })
+
+  it("logs and finishes in the old order when it cannot read the interest (3c)", async () => {
+    simularClaude()
+    // The real client, except that reading the interest fails.
+    const sinInteres = new Proxy(db, {
+      get(blanco, prop) {
+        if (prop !== "rpc") return Reflect.get(blanco, prop)
+        return (...args: unknown[]) => {
+          if (args[0] === "interes_con_peso") throw new Error("Sin interés de prueba")
+          return Reflect.apply(blanco.rpc, blanco, args)
+        }
+      },
+    })
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    const r = await correrMotor({ ...deps(), db: sinInteres }, { semana: SEMANA, manual: false })
+
+    expect(r.resultado).toBe("lista")
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("Qué subir después"), expect.anything())
+    expect((await corrida())?.resumen).toMatchObject({ queSubir: { unSoloAutor: [], interes: [] } })
+    error.mockRestore()
   })
 })
 
