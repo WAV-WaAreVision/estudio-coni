@@ -17,7 +17,7 @@ const Fila = z.object({
   peso: numero,
   valor: numero,
   anclado: z.boolean(),
-  renovado_en: z.string(),
+  renovado_en: z.iso.datetime({ offset: true }),
   se_apaga: z.boolean(),
 })
 
