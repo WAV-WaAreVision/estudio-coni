@@ -1,5 +1,5 @@
 -- Change 1-B (#28), «Conexiones nuevas» (spec «conexiones_nuevas»): phrase → the p_haz live topics nearest it → for
--- each, the p_haz filtered claims of other topics nearest its centroid. It returns the candidates with their
+-- each, the p_haz filtered claims of non-bridge topics nearest its centroid. It returns the candidates with their
 -- measures; the score is TypeScript (lib/dominio/buscador.ts). Definer for the same reason as buscar_ideas (the
 -- vigente model and the log are read here); the body admits Coni only.
 create function public.conexiones_nuevas(
@@ -68,10 +68,11 @@ begin
     select p.id as puente_id, p.nombre as puente_nombre, p.salto1, x.id, x.tema_de_la_idea, x.salto2
       from puentes p
      cross join lateral (
-       -- A claim with no topic is «another topic» (deviation 5).
+       -- A claim with no topic is «another topic» (deviation 5). A claim of any bridge topic is near the phrase by
+       -- construction, so it never passes as a connection (deviation 15).
        select fl.id, fl.tema_de_la_idea, 1 - (fl.vector operator(extensions.<=>) p.centroide) as salto2
          from filtradas fl
-        where fl.tema_de_la_idea is distinct from p.id
+        where fl.tema_de_la_idea is null or fl.tema_de_la_idea not in (select pu.id from puentes pu)
         order by fl.vector operator(extensions.<=>) p.centroide, fl.id
         limit p_haz
      ) x

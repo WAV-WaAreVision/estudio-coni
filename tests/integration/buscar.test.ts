@@ -10,7 +10,7 @@ import { costoReranker, costoVoyage } from "@/lib/proveedores/voyage"
 import type { Database } from "@/lib/supabase/database.types"
 import { servidor } from "../msw"
 import { pool, sinLimiteFijado } from "./db"
-import { afirmacion, reiniciarHuellas, tema, vec } from "./huellas-comun"
+import { afirmacion, reiniciarHuellas, tema, temasDeRelleno, vec } from "./huellas-comun"
 import { clienteDeServicio, credencialesDeServicio, servicioQueFallaEn } from "./servicio"
 import { clienteDeConi } from "./sesion-coni"
 
@@ -406,6 +406,8 @@ describe("anotarApertura", () => {
 async function escenaDeConexiones(vecina = vec({ 0: 0.45, 1: 1 })) {
   const temaA = await tema("Tema A", vec({ 0: 1, 1: 1 }))
   const temaB = await tema("Tema B", vec({ 1: 1 }))
+  // Tema B must not be a bridge itself (deviation 15).
+  await temasDeRelleno()
   const cerca = await afirmacion(vec({ 0: 1, 1: 1 }), { tema: temaA, texto: "Soledad en la vejez." })
   const lejana = await afirmacion(vecina, { tema: temaB, texto: "Una idea vecina." })
   return { temaA, temaB, cerca, vecina: lejana }
@@ -562,6 +564,7 @@ describe("buscarIdeas, new connections", () => {
     expect(sinConexiones.resultados).toHaveLength(20)
 
     const temaB = await tema("Tema B", vec({ 1: 1 }))
+    await temasDeRelleno()
     await afirmacion(vec({ 0: 0.45, 1: 1 }), { tema: temaB, texto: "Una idea vecina." })
     const conConexiones = await buscarIdeas(deps, entrada("soledad"))
     expect(conConexiones.conexiones.estado).toBe("listas")

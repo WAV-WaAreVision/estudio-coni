@@ -82,6 +82,14 @@ export async function tema(nombre: string, v: readonly number[], extra: { fusion
   return rows[0]?.id ?? ""
 }
 
+/**
+ * Three claimless topics a little farther from a phrase on axis 0 than one at {0: 1, 1: 1}, and nearer than any topic
+ * off axis 0: they fill the beam of conexiones_nuevas, so the topic of a connection is not a bridge itself.
+ */
+export async function temasDeRelleno(): Promise<void> {
+  for (const eje of [500, 501, 502]) await tema(`Relleno ${eje}`, vec({ 0: 1, [eje]: 1.2 }))
+}
+
 export const UMBRALES_DE_PRUEBA = { tema: 0.7, grupo: 0.71, fusion: 0.72, puente_min: 0.5, puente_max: 0.7 }
 
 export async function prueba(extra: { modelo?: string; creada?: string } = {}): Promise<string> {

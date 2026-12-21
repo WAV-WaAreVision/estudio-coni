@@ -2,7 +2,7 @@ import type pg from "pg"
 import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import { asumir, CONI, como, comoConi, comoMantenedor, comoPostgres, fallaCon, pool } from "./db"
 import { pilarDeTema } from "./fusiones-comun"
-import { afirmacion, reiniciarHuellas, tema, texto, vec } from "./huellas-comun"
+import { afirmacion, reiniciarHuellas, tema, temasDeRelleno, texto, vec } from "./huellas-comun"
 
 interface Conexion {
   afirmacion_id: string
@@ -58,6 +58,8 @@ const deLaIdea = (filas: readonly Conexion[], puente: string, idea: string) =>
 async function escena() {
   const temaA = await tema("Tema A", vec({ 0: 1, 1: 1 }))
   const temaB = await tema("Tema B", vec({ 1: 1 }))
+  // Tema B must not be a bridge itself (deviation 15).
+  await temasDeRelleno()
   const a1 = await afirmacion(vec({ 0: 1, 1: 1 }), { tema: temaA, texto: "Idea del tema A." })
   const b1 = await afirmacion(VECINA, { tema: temaB, texto: "Idea del tema B." })
   return { temaA, temaB, a1, b1 }
@@ -124,6 +126,21 @@ describe("conexiones_nuevas, the two hops", () => {
       expect(filas.length).toBeGreaterThan(0)
       for (const fila of filas) expect(fila.tema_id).not.toBe(fila.tema_puente_id)
       expect(porPuente(filas, temaA).map((f) => f.afirmacion_id)).not.toContain(provisoria)
+    })
+  })
+
+  it("never returns a claim of any bridge topic, so a near idea cannot pass as a connection", async () => {
+    const temaA = await tema("Tema A", vec({ 0: 1, 1: 1 }))
+    const temaB = await tema("Tema B", vec({ 0: 1, 2: 1 }))
+    await tema("Tema F", vec({ 0: 1, 3: 1 }))
+    const temaC = await tema("Tema C", vec({ 4: 1 }))
+    const deB = await afirmacion(vec({ 0: 1, 1: 1, 2: 0.2 }), { tema: temaB, texto: "Idea del puente B." })
+    const deC = await afirmacion(vec({ 0: 0.5, 1: 1, 4: 0.3 }), { tema: temaC, texto: "Idea del tema C." })
+    await como(comoConi, async (c) => {
+      const filas = await conexiones(c, { haz: 3 })
+      expect(new Set(filas.map((f) => f.tema_puente_id)).has(temaC)).toBe(false)
+      expect(deLaIdea(filas, temaA, deC)).toBeDefined()
+      expect(filas.map((f) => f.afirmacion_id)).not.toContain(deB)
     })
   })
 
