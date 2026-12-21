@@ -185,18 +185,19 @@ export async function buscarIdeas(deps: DepsBuscar, entrada: EntradaDeBusqueda):
           )
         : null
     const costoUsd = significado.costo(reorden?.costoUsd ?? 0)
-    const { mostrados, registro } = loMasCercano(
-      conReranker(candidatos, reorden?.puntajes ?? null),
-      tamanosDeBloques(perilla).cercanos,
-    )
+    const ordenados = conReranker(candidatos, reorden?.puntajes ?? null)
+    // Deviation 13: «Lo más cercano» gives room only to connections that are shown. They are chosen against the
+    // smaller block; with none, the block keeps its full size (a larger block only removes candidates).
+    const achicado = loMasCercano(ordenados, tamanosDeBloques(perilla).cercanos)
     const elegidas =
       lectura.estado === "leidas"
         ? conexionesNuevas(
             lectura.filas.map(aCandidatoDeConexion),
-            new Set(mostrados.map((m) => m.afirmacionId)),
+            new Set(achicado.mostrados.map((m) => m.afirmacionId)),
             perilla,
           )
         : []
+    const { mostrados, registro } = elegidas.length > 0 ? achicado : loMasCercano(ordenados)
     // One block per claim (deviation 3): a connection leaves the close log.
     const comoConexion = new Set(elegidas.map((e) => e.afirmacionId))
 
