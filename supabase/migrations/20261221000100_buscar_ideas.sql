@@ -129,6 +129,10 @@ begin
     raise exception using errcode = '22023', message = 'filtro_invalido';
   end if;
 
+  if p_vector is not null and extensions.vector_dims(p_vector) <> 1024 then
+    raise exception using errcode = '22023', message = 'vector_invalido';
+  end if;
+
   v_modelo := public.modelo_de_huellas_vigente();
   v_consulta := websearch_to_tsquery('simple'::regconfig, public.unaccent_inmutable(p_texto));
   v_alguna := public.palabras_sueltas(p_texto);
@@ -139,6 +143,8 @@ begin
            f.tema_id, f.tipo, f.evidencia, f.excluida, f.vector, f.modelo_vector, f.palabras
       from public.afirmaciones f
       join public.materiales m on m.id = f.material_id
+      -- A merged provisional topic no longer lends its pillars (as in pilares_provisorios).
+      left join public.temas tp_prov on tp_prov.id = f.tema_provisorio_id and tp_prov.fusionado_en is null
      where m.borrar_desde is null
        and (p_ver_ocultas or not f.excluida)
        and (v_tipo is null or f.tipo = v_tipo)
@@ -158,15 +164,20 @@ begin
              select 1 from public.afirmacion_marcas am
               where am.afirmacion_id = f.id and am.marca = 'emocion' and am.valor = v_emocion
                 and (v_red is null or am.red in (v_red, 'todas'))))
-       -- Pillar and network: the topic's pillars, else the provisional topic's, else the material's category.
+       -- Pillar and network: the topic's pillars, else the provisional topic's, else the material's category. Only
+       -- active pillars that are not layers count, as in pilares_provisorios and biblioteca_de_ganchos.
        and ((v_pilar is null and v_red is null)
             or exists (
               select 1 from public.tema_pilares tp
-               where tp.tema_id = coalesce(f.tema_id, f.tema_provisorio_id)
+                join public.categorias pc on pc.id = tp.pilar_id and pc.activa
+               where tp.tema_id = coalesce(f.tema_id, tp_prov.id)
+                 and not tp.es_capa
                  and (v_pilar is null or tp.pilar_id = v_pilar)
                  and (v_red is null or tp.red = v_red))
             or (not exists (
-                  select 1 from public.tema_pilares tp where tp.tema_id = coalesce(f.tema_id, f.tema_provisorio_id))
+                  select 1 from public.tema_pilares tp
+                    join public.categorias pc on pc.id = tp.pilar_id and pc.activa
+                   where tp.tema_id = coalesce(f.tema_id, tp_prov.id) and not tp.es_capa)
                 and exists (
                   select 1 from public.categorias ca
                    where ca.id = m.categoria_id
@@ -229,8 +240,8 @@ begin
          fu.puntaje
     from fusion fu
     join candidatas c on c.id = fu.id
-    left join public.autores a on a.id = c.autor_id
-    left join public.temas t on t.id = c.tema_id
+    left join public.autores a on a.id = c.autor_id and a.borrar_desde is null
+    left join public.temas t on t.id = c.tema_id and t.fusionado_en is null
    order by fu.puntaje desc, c.id;
 end $$;
 revoke execute on function public.buscar_ideas(text, jsonb, boolean, extensions.vector) from public, anon;

@@ -91,6 +91,19 @@ describe("buscar_ideas, word channel", () => {
     })
   })
 
+  it("names neither an author being deleted nor a merged topic", async () => {
+    const vivo = await tema("Tema vivo 1a", vec({ 50: 1 }))
+    const fusionado = await tema("Tema fusionado 1a", vec({ 51: 1 }))
+    const id = await afirmacion(null, { tema: fusionado, texto: "Una idea sobre el burnout." })
+    await pool.query("update public.temas set fusionado_en = $2 where id = $1", [fusionado, vivo])
+    await pool.query("update public.autores set borrar_desde = now() where nombre = 'Autor huellas'")
+    await como(comoConi, async (c) => {
+      expect(await buscar(c, "burnout")).toMatchObject([
+        { afirmacion_id: id, autor_nombre: null, tema_id: null, tema_nombre: null },
+      ])
+    })
+  })
+
   it("ignores accents and capitals", async () => {
     const id = await afirmacion(null, { texto: "La depresión postparto se trata." })
     await como(comoConi, async (c) => {
@@ -146,6 +159,29 @@ describe("buscar_ideas, the fallback to any word", () => {
     await como(comoConi, async (c) => {
       expect(ids(await buscar(c, "OMS"))).toEqual([id])
       expect(ids(await buscar(c, "qué dice la OMS de esto"))).toEqual([id])
+    })
+  })
+
+  it("skips the any-word pass when five claims have every word", async () => {
+    const todas: string[] = []
+    for (const n of [1, 2, 3, 4, 5]) {
+      todas.push(await afirmacion(null, { texto: `La adopción en equipos fracasa, caso ${n}.` }))
+    }
+    await afirmacion(null, { texto: "La adopción de herramientas en los equipos." })
+    await como(comoConi, async (c) => {
+      expect(ids(await buscar(c, "adopción equipos fracasa")).sort()).toEqual(todas.sort())
+    })
+  })
+
+  it("lists only topics with every word when five of them have it", async () => {
+    const completos: string[] = []
+    for (const n of [1, 2, 3, 4, 5]) completos.push(await tema(`Adopción equipos fracasa ${n}`, vec({ [30 + n]: 1 })))
+    await tema("Adopción de herramientas", vec({ 40: 1 }))
+    await como(comoConi, async (c) => {
+      const { rows } = await c.query<{ id: string }>("select id from public.temas_por_palabras($1)", [
+        "adopción equipos fracasa",
+      ])
+      expect(rows.map((fila) => fila.id).sort()).toEqual(completos.sort())
     })
   })
 
@@ -279,6 +315,66 @@ describe("buscar_ideas, the candidates", () => {
   })
 })
 
+describe("buscar_ideas, the pillar of a claim", () => {
+  it("ignores a layer and falls back to the material's category", async () => {
+    const conCapa = await tema("Tema con capa 1a", vec({ 60: 1 }))
+    await pilarDeTema(conCapa, "capa-tdah", null)
+    const id = await afirmacion(null, { tema: conCapa, texto: "El burnout con capa." })
+    await pool.query("update public.materiales set categoria_id = $2 where id = $1", [
+      await materialDe(id),
+      await pilar("diagnostico-doble"),
+    ])
+    await como(comoConi, async (c) => {
+      const con = async (slug: string) => ids(await buscar(c, "burnout", { filtros: { pilar_id: await pilar(slug) } }))
+      expect(await con("diagnostico-doble")).toEqual([id])
+      expect(await con("capa-tdah")).toEqual([])
+      expect(ids(await buscar(c, "burnout", { filtros: { red: "linkedin" } }))).toEqual([id])
+    })
+  })
+
+  it("ignores an inactive pillar of the topic", async () => {
+    const t = await tema("Tema con pilar 1a", vec({ 63: 1 }))
+    await pilarDeTema(t, "mujeres-lideres", "alta")
+    const id = await afirmacion(null, { tema: t, texto: "El burnout de las líderes." })
+    await pool.query("update public.materiales set categoria_id = $2 where id = $1", [
+      await materialDe(id),
+      await pilar("diagnostico-doble"),
+    ])
+    const lideres = await pilar("mujeres-lideres")
+    const diagnostico = await pilar("diagnostico-doble")
+    await como(comoPostgres, async (c) => {
+      await asumir(c, comoConi)
+      expect(ids(await buscar(c, "burnout", { filtros: { pilar_id: lideres } }))).toEqual([id])
+      expect(ids(await buscar(c, "burnout", { filtros: { pilar_id: diagnostico } }))).toEqual([])
+      await asumir(c, comoPostgres)
+      await c.query("update public.categorias set activa = false where id = $1", [lideres])
+      await asumir(c, comoConi)
+      expect(ids(await buscar(c, "burnout", { filtros: { pilar_id: lideres } }))).toEqual([])
+      expect(ids(await buscar(c, "burnout", { filtros: { pilar_id: diagnostico } }))).toEqual([id])
+    })
+  })
+
+  it("ignores a merged provisional topic", async () => {
+    const vivo = await tema("Tema vivo prov 1a", vec({ 61: 1 }))
+    const fusionado = await tema("Tema fusionado prov 1a", vec({ 62: 1 }), { fusionado: vivo })
+    await pilarDeTema(fusionado, "mi-nueva-partida", "alta")
+    const id = await afirmacion(null, { texto: "El burnout provisorio fusionado." })
+    await pool.query(
+      "update public.afirmaciones set tema_provisorio_id = $2, parecido_provisorio = 0.8 where id = $1",
+      [id, fusionado],
+    )
+    await pool.query("update public.materiales set categoria_id = $2 where id = $1", [
+      await materialDe(id),
+      await pilar("diagnostico-doble"),
+    ])
+    await como(comoConi, async (c) => {
+      const con = async (slug: string) => ids(await buscar(c, "burnout", { filtros: { pilar_id: await pilar(slug) } }))
+      expect(await con("mi-nueva-partida")).toEqual([])
+      expect(await con("diagnostico-doble")).toEqual([id])
+    })
+  })
+})
+
 describe("buscar_ideas and temas_por_palabras, the guards", () => {
   it("refuses WAV", async () => {
     await como(comoMantenedor, async (c) => {
@@ -303,14 +399,32 @@ describe("buscar_ideas and temas_por_palabras, the guards", () => {
     })
   })
 
-  it("lists at most five live topics", async () => {
+  it("lists at most five topics", async () => {
     for (const n of [1, 2, 3, 4, 5, 6]) await tema(`Burnout ${n}`, vec({ [10 + n]: 1 }))
-    const vivo = await tema("Burnout vivo", vec({ 20: 1 }))
-    await tema("Burnout fusionado", vec({ 21: 1 }), { fusionado: vivo })
     await como(comoConi, async (c) => {
       const { rows } = await c.query<{ nombre: string }>("select * from public.temas_por_palabras('burnout')")
       expect(rows).toHaveLength(5)
-      expect(rows.map((fila) => fila.nombre)).not.toContain("Burnout fusionado")
+    })
+  })
+
+  it("leaves a merged topic out of the list", async () => {
+    const vivo = await tema("Burnout vivo", vec({ 20: 1 }))
+    const otro = await tema("Burnout agudo", vec({ 22: 1 }))
+    await tema("Burnout fusionado", vec({ 21: 1 }), { fusionado: vivo })
+    await como(comoConi, async (c) => {
+      const { rows } = await c.query<{ id: string }>("select id from public.temas_por_palabras('burnout')")
+      expect(rows.map((fila) => fila.id).sort()).toEqual([vivo, otro].sort())
+    })
+  })
+
+  it("refuses a vector that is not 1024 numbers long", async () => {
+    await como(comoConi, async (c) => {
+      const error = await fallaCon(
+        c,
+        "select * from public.buscar_ideas('burnout', '{}'::jsonb, false, '[1,0,0]'::extensions.vector)",
+      )
+      expect(error.code).toBe("22023")
+      expect(error.message).toBe("vector_invalido")
     })
   })
 })

@@ -111,6 +111,47 @@ describe("busquedas, busqueda_resultados and busqueda_eventos", () => {
   })
 })
 
+describe("busquedas, the other roles", () => {
+  it("lets WAV write neither a result nor an event of Coni's search", async () => {
+    const idea = await afirmacion(null, { texto: "La soledad duele." })
+    await como(comoConi, async (c) => {
+      const id = await busqueda(c)
+      await resultado(c, id, idea)
+      await asumir(c, comoMantenedor)
+      const insertarResultado = await fallaCon(
+        c,
+        `insert into public.busqueda_resultados (busqueda_id, afirmacion_id, puesto, puesto_sin_reranker, via)
+         values ($1, $2, 2, 2, 'palabra')`,
+        [id, idea],
+      )
+      expect(insertarResultado.message).toMatch(/row-level security/)
+      const insertarEvento = await fallaCon(
+        c,
+        "insert into public.busqueda_eventos (busqueda_id, afirmacion_id, tipo) values ($1, $2, 'abierto')",
+        [id, idea],
+      )
+      expect(insertarEvento.message).toMatch(/row-level security/)
+    })
+  })
+
+  it("keeps anon out entirely", async () => {
+    await como(comoPostgres, async (c) => {
+      await c.query("set local role anon")
+      for (const tabla of ["busquedas", "busqueda_resultados", "busqueda_eventos", "busqueda_terminos"]) {
+        expect((await fallaCon(c, `select 1 from public.${tabla}`)).message).toMatch(/permission denied/)
+      }
+      expect(
+        (
+          await fallaCon(
+            c,
+            "insert into public.busquedas (frase, filtros, ver_ocultas, modo, con_reranker, costo_usd) values ('x', '{}', false, 'completo', false, 0)",
+          )
+        ).message,
+      ).toMatch(/permission denied/)
+    })
+  })
+})
+
 describe("busqueda_terminos", () => {
   it("is for the server only", async () => {
     await como(comoConi, async (c) => {
