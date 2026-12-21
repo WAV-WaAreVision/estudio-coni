@@ -9,6 +9,9 @@ import { confirmarGasto, liberarGasto, reservarGastoGeneral } from "@/lib/datos/
 import type { Insignias } from "@/lib/dominio/biblioteca/etiquetas-de-afirmacion"
 import {
   type Candidato,
+  type CandidatoDeConexion,
+  type ConexionElegida,
+  conexionesNuevas,
   conReranker,
   costoDeBusqueda,
   type EnElRegistro,
@@ -16,8 +19,12 @@ import {
   loMasCercano,
   type MotivoDeModo,
   normalizarFrase,
+  PARAMETROS_PROVISORIOS,
+  type PasoDePerilla,
+  Perilla,
   type PuntajeDeReranker,
   pareceNombre,
+  tamanosDeBloques,
   VIAS,
   type Via,
 } from "@/lib/dominio/buscador"
@@ -58,10 +65,21 @@ export interface ResultadoDeBusqueda {
   insignias: Insignias | null
 }
 
+/** A connection arrived by neither channel: it says the topic it came through instead (deviation 4). */
+export interface ConexionDeBusqueda extends Omit<ResultadoDeBusqueda, "via"> {
+  temaPuente: { id: string; nombre: string }
+}
+
+/** Spec «lib/buscador/buscar.ts»: words only has none; a failure is said like an empty block. */
+export type EstadoDeConexiones = "listas" | "vacias" | "sin_significado" | "error"
+
 export interface Busqueda {
   /** Null when the log could not be written: the results are shown all the same. */
   busquedaId: string | null
   resultados: ResultadoDeBusqueda[]
+  conexiones: { estado: EstadoDeConexiones; resultados: ConexionDeBusqueda[] }
+  /** The step this search ran with. */
+  perilla: PasoDePerilla
   temas: { id: string; nombre: string }[]
   modo: "completo" | "solo_palabras"
   motivo: MotivoDeModo | null
@@ -84,6 +102,38 @@ const FilaDeBuscarIdeas = z.object({
   via: z.enum(VIAS),
 })
 
+const FilaDeConexion = z.object({
+  afirmacion_id: z.string(),
+  texto: z.string(),
+  material_id: z.string(),
+  material_titulo: z.string().nullable(),
+  autor_nombre: z.string().nullable(),
+  tema_id: z.string().nullable(),
+  tema_nombre: z.string().nullable(),
+  tipo: z.string(),
+  evidencia: z.string(),
+  oculta: z.boolean(),
+  tema_puente_id: z.string(),
+  tema_puente_nombre: z.string(),
+  salto1: z.number(),
+  salto2: z.number(),
+  pertinencia: z.number(),
+  novedad: z.number(),
+  otro_pilar: z.boolean(),
+  otro_autor: z.boolean(),
+  solida: z.boolean(),
+})
+type FilaDeConexion = z.infer<typeof FilaDeConexion>
+
+type LecturaDeConexiones = { estado: "sin_significado" | "error" } | { estado: "leidas"; filas: FilaDeConexion[] }
+
+type ConexionAnotada = ConexionElegida<CandidatoDeConexion & { fila: FilaDeConexion }>
+
+type FilaParaMostrar = Pick<
+  FilaDeConexion,
+  "afirmacion_id" | "texto" | "material_id" | "material_titulo" | "autor_nombre" | "tema_id" | "tema_nombre" | "oculta"
+>
+
 interface Significado {
   /** The phrase's vector as pgvector text, or null in words-only mode. */
   vector: string | null
@@ -101,20 +151,22 @@ const soloPalabras = (motivo: MotivoDeModo): Significado => ({
   cerrar: async () => undefined,
 })
 
-/** Change 1-A: the 20 closest claims to `frase`, by meaning and by words, and the topics named by its words. */
+/** Changes 1-A and 1-B: the closest claims to `frase`, its new connections, and the topics named by its words. */
 export async function buscarIdeas(deps: DepsBuscar, entrada: EntradaDeBusqueda): Promise<Busqueda> {
   const { frase } = entrada
-  const [autores, pausas] = await Promise.all([
+  const [autores, pausas, perilla] = await Promise.all([
     listarAutores(deps.db),
     // Without a key no pause matters, so it is not read.
     deps.llaveVoyage ? leerPausasAbiertas(deps.db) : Promise.resolve<ProveedorConPausa[]>([]),
+    leerPerilla(deps.db),
   ])
   const esNombre = pareceNombre(frase, autores)
   const significado = await buscarSignificado(deps, frase, esNombre, pausas.includes("voyage"))
   try {
-    const [filas, temas] = await Promise.all([
+    const [filas, temas, lectura] = await Promise.all([
       leerCandidatos(deps.db, entrada, significado.vector),
       temasPorPalabras(deps.db, frase),
+      leerConexiones(deps.db, entrada, significado.vector),
     ])
     const candidatos = filas.map((fila, i) => ({
       afirmacionId: fila.afirmacion_id,
@@ -133,12 +185,29 @@ export async function buscarIdeas(deps: DepsBuscar, entrada: EntradaDeBusqueda):
           )
         : null
     const costoUsd = significado.costo(reorden?.costoUsd ?? 0)
-    const { mostrados, registro } = loMasCercano(conReranker(candidatos, reorden?.puntajes ?? null))
+    const { mostrados, registro } = loMasCercano(
+      conReranker(candidatos, reorden?.puntajes ?? null),
+      tamanosDeBloques(perilla).cercanos,
+    )
+    const elegidas =
+      lectura.estado === "leidas"
+        ? conexionesNuevas(
+            lectura.filas.map(aCandidatoDeConexion),
+            new Set(mostrados.map((m) => m.afirmacionId)),
+            perilla,
+          )
+        : []
+    // One block per claim (deviation 3): a connection leaves the close log.
+    const comoConexion = new Set(elegidas.map((e) => e.afirmacionId))
 
     const [insignias, , busquedaId] = await Promise.all([
       leerInsigniasDeIdeas(
         deps.db,
-        mostrados.map(({ fila }) => ({ id: fila.afirmacion_id, tipo: fila.tipo, evidencia: fila.evidencia })),
+        [...mostrados, ...elegidas].map(({ fila }) => ({
+          id: fila.afirmacion_id,
+          tipo: fila.tipo,
+          evidencia: fila.evidencia,
+        })),
       ),
       significado.cerrar(costoUsd),
       anotarBusqueda(deps.db, {
@@ -147,24 +216,20 @@ export async function buscarIdeas(deps: DepsBuscar, entrada: EntradaDeBusqueda):
         motivo: significado.motivo,
         conReranker: reorden !== null,
         costoUsd,
-        registro,
+        perilla,
+        registro: registro.filter((r) => !comoConexion.has(r.afirmacionId)),
+        conexiones: elegidas,
       }),
     ])
 
     return {
       busquedaId,
-      resultados: mostrados.map(({ fila }) => ({
-        afirmacionId: fila.afirmacion_id,
-        texto: fila.texto,
-        materialId: fila.material_id,
-        materialTitulo: fila.material_titulo,
-        autorNombre: fila.autor_nombre,
-        temaId: fila.tema_id,
-        temaNombre: fila.tema_nombre,
-        oculta: fila.oculta,
-        via: fila.via,
-        insignias: insignias.get(fila.afirmacion_id) ?? null,
-      })),
+      resultados: mostrados.map(({ fila }) => ({ ...paraMostrar(fila, insignias), via: fila.via })),
+      conexiones: {
+        estado: lectura.estado === "leidas" ? (elegidas.length > 0 ? "listas" : "vacias") : lectura.estado,
+        resultados: elegidas.map(({ fila, temaPuente }) => ({ ...paraMostrar(fila, insignias), temaPuente })),
+      },
+      perilla,
       temas,
       modo: significado.motivo === null ? "completo" : "solo_palabras",
       motivo: significado.motivo,
@@ -173,6 +238,71 @@ export async function buscarIdeas(deps: DepsBuscar, entrada: EntradaDeBusqueda):
   } finally {
     // Any failure above (the library, its rows, the badges) still settles what Voyage was paid; a no-op otherwise.
     await significado.cerrar(significado.costo(0))
+  }
+}
+
+function paraMostrar(fila: FilaParaMostrar, insignias: Map<string, Insignias>): Omit<ResultadoDeBusqueda, "via"> {
+  return {
+    afirmacionId: fila.afirmacion_id,
+    texto: fila.texto,
+    materialId: fila.material_id,
+    materialTitulo: fila.material_titulo,
+    autorNombre: fila.autor_nombre,
+    temaId: fila.tema_id,
+    temaNombre: fila.tema_nombre,
+    oculta: fila.oculta,
+    insignias: insignias.get(fila.afirmacion_id) ?? null,
+  }
+}
+
+/** Decision 1: the slider lives in Coni's account. A failed read is logged and the search runs at the default step. */
+export async function leerPerilla(db: Db): Promise<PasoDePerilla> {
+  const { data, error } = await db.from("ajustes").select("perilla_del_buscador").maybeSingle()
+  if (error || !data) {
+    console.error("No pude leer la perilla del buscador; busco con la de siempre", error)
+    return PARAMETROS_PROVISORIOS.perilla
+  }
+  const paso = Perilla.safeParse(Number(data.perilla_del_buscador))
+  if (!paso.success) {
+    console.error("La perilla del buscador no está en un paso; busco con la de siempre", paso.error)
+    return PARAMETROS_PROVISORIOS.perilla
+  }
+  return paso.data
+}
+
+/** Spec: words only has no connections; a failure is logged (never the phrase) and the search goes on without them. */
+async function leerConexiones(db: Db, entrada: EntradaDeBusqueda, vector: string | null): Promise<LecturaDeConexiones> {
+  if (vector === null) return { estado: "sin_significado" }
+  const { data, error } = await db.rpc("conexiones_nuevas", {
+    p_vector: vector,
+    p_filtros: entrada.filtros,
+    p_ver_ocultas: entrada.verOcultas,
+    p_haz: PARAMETROS_PROVISORIOS.haz,
+  })
+  if (error) {
+    console.error("No pude leer las conexiones nuevas; la búsqueda sigue sin ellas", error)
+    return { estado: "error" }
+  }
+  const filas = z.array(FilaDeConexion).safeParse(data)
+  if (!filas.success) {
+    console.error("Las conexiones nuevas llegaron con otra forma; la búsqueda sigue sin ellas", filas.error)
+    return { estado: "error" }
+  }
+  return { estado: "leidas", filas: filas.data }
+}
+
+function aCandidatoDeConexion(fila: FilaDeConexion): CandidatoDeConexion & { fila: FilaDeConexion } {
+  return {
+    afirmacionId: fila.afirmacion_id,
+    temaPuente: { id: fila.tema_puente_id, nombre: fila.tema_puente_nombre },
+    salto1: fila.salto1,
+    salto2: fila.salto2,
+    pertinencia: fila.pertinencia,
+    novedad: fila.novedad,
+    otroPilar: fila.otro_pilar,
+    otroAutor: fila.otro_autor,
+    solida: fila.solida,
+    fila,
   }
 }
 
@@ -335,7 +465,9 @@ async function anotarBusqueda(
     motivo: MotivoDeModo | null
     conReranker: boolean
     costoUsd: number
+    perilla: PasoDePerilla
     registro: readonly EnElRegistro<Candidato>[]
+    conexiones: readonly ConexionAnotada[]
   },
 ): Promise<string | null> {
   const { data, error } = await db
@@ -348,6 +480,7 @@ async function anotarBusqueda(
       motivo_modo: datos.motivo,
       con_reranker: datos.conReranker,
       costo_usd: datos.costoUsd,
+      perilla: datos.perilla,
     })
     .select("id")
     .single()
@@ -355,11 +488,11 @@ async function anotarBusqueda(
     console.error("No pude anotar la búsqueda", error)
     return null
   }
-  if (datos.registro.length === 0) return data.id
-  const { error: errorDeResultados } = await db.from("busqueda_resultados").insert(
-    datos.registro.map((r) => ({
+  const filas = [
+    ...datos.registro.map((r) => ({
       busqueda_id: data.id,
       afirmacion_id: r.afirmacionId,
+      bloque: "cercano",
       puesto: r.puesto,
       puesto_sin_reranker: r.puestoSinReranker,
       via: r.via,
@@ -367,7 +500,25 @@ async function anotarBusqueda(
       puntaje_reranker: r.puntajeReranker,
       bajo_umbral: r.bajoUmbral,
     })),
-  )
+    ...datos.conexiones.map((c) => ({
+      busqueda_id: data.id,
+      afirmacion_id: c.afirmacionId,
+      bloque: "conexion",
+      puesto: c.puesto,
+      similitud: c.pertinencia,
+      camino: {
+        tema_puente_id: c.temaPuente.id,
+        tema_puente_nombre: c.temaPuente.nombre,
+        salto1: c.salto1,
+        salto2: c.salto2,
+        novedad: c.novedad,
+      },
+    })),
+  ]
+  if (filas.length === 0) return data.id
+  // A bulk insert sends the union of the rows' keys: without this, a key one block lacks goes in as null
+  // (bajo_umbral is not null) instead of taking the column's default.
+  const { error: errorDeResultados } = await db.from("busqueda_resultados").insert(filas, { defaultToNull: false })
   if (errorDeResultados) {
     console.error("No pude anotar los resultados de la búsqueda", errorDeResultados)
     return null

@@ -53,6 +53,8 @@ const busqueda = (extra: Partial<Busqueda> = {}): Busqueda => ({
   modo: "completo",
   motivo: null,
   pareceNombre: false,
+  perilla: 0.5,
+  conexiones: { estado: "vacias", resultados: [] },
   ...extra,
 })
 
