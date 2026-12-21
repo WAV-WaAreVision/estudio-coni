@@ -270,6 +270,12 @@ export async function leerPerilla(db: Db): Promise<PasoDePerilla> {
   return paso.data
 }
 
+/** Saves Coni's slider; the database refuses anyone else and any value off the five steps. */
+export async function cambiarPerilla(db: Db, valor: PasoDePerilla): Promise<void> {
+  const { error } = await db.rpc("cambiar_perilla_del_buscador", { p_valor: valor })
+  if (error) throw new Error(`No pude guardar la perilla del buscador: ${error.message}`, { cause: error })
+}
+
 /** Spec: words only has no connections; a failure is logged (never the phrase) and the search goes on without them. */
 async function leerConexiones(db: Db, entrada: EntradaDeBusqueda, vector: string | null): Promise<LecturaDeConexiones> {
   if (vector === null) return { estado: "sin_significado" }

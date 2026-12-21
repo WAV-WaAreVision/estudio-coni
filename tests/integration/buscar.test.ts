@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { HttpResponse, http } from "msw"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
-import { anotarApertura, buscarIdeas, type DepsBuscar, leerPerilla } from "@/lib/buscador/buscar"
+import { anotarApertura, buscarIdeas, cambiarPerilla, type DepsBuscar, leerPerilla } from "@/lib/buscador/buscar"
 import { leerCalibracion } from "@/lib/datos/huellas"
 import { costoDeBusqueda, type EntradaDeBusqueda, normalizarFrase } from "@/lib/dominio/buscador"
 import { notificadorEnMemoria } from "@/lib/proveedores/avisos"
@@ -533,5 +533,15 @@ describe("buscarIdeas, new connections", () => {
       "No pude leer la perilla del buscador; busco con la de siempre",
       expect.anything(),
     )
+  })
+})
+
+describe("cambiarPerilla", () => {
+  it("saves one of the five steps in Coni's account and the next read sees it", async () => {
+    await cambiarPerilla(coni, 0.75)
+
+    expect(await leerPerilla(coni)).toBe(0.75)
+    const { rows } = await pool.query<{ p: number }>("select perilla_del_buscador::float8 as p from public.ajustes")
+    expect(rows).toEqual([{ p: 0.75 }])
   })
 })
