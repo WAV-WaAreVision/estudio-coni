@@ -113,8 +113,12 @@ export function BuscadorDeIdeas({
   const [estado, setEstado] = useState<Estado>({ tipo: "inicio" })
   const [perilla, setPerilla] = useState<PasoDePerilla>(perillaGuardada)
   const [errorDePerilla, setErrorDePerilla] = useState<string | null>(null)
-  // The step her account holds: releasing on it saves nothing; a failed save goes back to it.
-  const perillaEnLaCuenta = useRef<PasoDePerilla>(perillaGuardada)
+  // The last step asked of the server: releasing on it again saves nothing.
+  const perillaPedida = useRef<PasoDePerilla>(perillaGuardada)
+  // The last step the server confirmed: a failed save goes back to it.
+  const perillaConfirmada = useRef<PasoDePerilla>(perillaGuardada)
+  // Saves take turns like searches: only the latest may put the slider back or search again.
+  const turnoDePerilla = useRef(0)
   // The phrase on screen: a ?q= equal to it is our own pushState, not «Atrás».
   const buscada = useRef<string | null>(null)
   // Every run takes a turn: only the last one's answer counts, even when two runs share the phrase (the slider).
@@ -202,9 +206,10 @@ export function BuscadorDeIdeas({
 
   /** Decision 9: saved on release; after a search, the same phrase runs again at the new step. */
   async function soltarPerilla(valor: PasoDePerilla): Promise<void> {
-    if (valor === perillaEnLaCuenta.current) return
-    const anterior = perillaEnLaCuenta.current
-    perillaEnLaCuenta.current = valor
+    if (valor === perillaPedida.current) return
+    perillaPedida.current = valor
+    turnoDePerilla.current += 1
+    const mio = turnoDePerilla.current
     setErrorDePerilla(null)
     let rechazo: string | null
     try {
@@ -214,9 +219,12 @@ export function BuscadorDeIdeas({
       console.error("La perilla no llegó al servidor", error)
       rechazo = T.perillaError
     }
+    if (rechazo === null) perillaConfirmada.current = valor
+    // A newer save started while this one ran: its answer is the one that counts.
+    if (turnoDePerilla.current !== mio) return
     if (rechazo !== null) {
-      perillaEnLaCuenta.current = anterior
-      setPerilla(anterior)
+      perillaPedida.current = perillaConfirmada.current
+      setPerilla(perillaConfirmada.current)
       setErrorDePerilla(rechazo)
       return
     }

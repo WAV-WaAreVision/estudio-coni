@@ -552,4 +552,49 @@ describe("BuscadorDeIdeas", () => {
     expect(cambiar).toHaveBeenLastCalledWith(0)
     expect(cambiar).toHaveBeenCalledTimes(2)
   })
+
+  it("with two saves in flight, only the last one counts: an older failure arriving late changes nothing", async () => {
+    responde(busqueda())
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
+    await buscarFrase("soledad")
+    let fallarPrimero: (resultado: Resultado) => void = () => undefined
+    cambiar
+      .mockImplementationOnce(
+        () =>
+          new Promise((listo) => {
+            fallarPrimero = listo
+          }),
+      )
+      .mockResolvedValueOnce({ ok: true })
+    const perilla = screen.getByRole("slider", { name: "Cerca ↔ Explorar" })
+
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "3" } })
+      fireEvent.pointerUp(perilla)
+    })
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "4" } })
+      fireEvent.pointerUp(perilla)
+    })
+    await act(async () => fallarPrimero({ ok: false, error: TEXTOS_DEL_BUSCADOR.perillaError }))
+
+    expect(cambiar).toHaveBeenCalledTimes(2)
+    expect(perilla).toHaveAttribute("aria-valuetext", expect.stringContaining("paso 5 de 5"))
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(buscar).toHaveBeenCalledTimes(2)
+  })
+
+  it("a failed save goes back to the last step the server confirmed", async () => {
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
+    const perilla = screen.getByRole("slider", { name: "Cerca ↔ Explorar" })
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "3" } })
+    })
+    cambiar.mockResolvedValueOnce({ ok: false, error: TEXTOS_DEL_BUSCADOR.perillaError })
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "4" } })
+    })
+    expect(perilla).toHaveAttribute("aria-valuetext", "paso 4 de 5")
+    expect(screen.getByRole("alert")).toHaveTextContent(TEXTOS_DEL_BUSCADOR.perillaError)
+  })
 })
