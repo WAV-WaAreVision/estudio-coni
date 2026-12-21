@@ -1,6 +1,6 @@
 import type pg from "pg"
 import { afterAll, beforeEach, describe, expect, it } from "vitest"
-import { asumir, como, comoConi, comoMantenedor, comoPostgres, fallaCon, pool } from "./db"
+import { asumir, CONI, como, comoConi, comoMantenedor, comoPostgres, fallaCon, pool } from "./db"
 import { pilarDeTema } from "./fusiones-comun"
 import { afirmacion, reiniciarHuellas, tema, texto, vec } from "./huellas-comun"
 
@@ -61,6 +61,34 @@ async function escena() {
   const a1 = await afirmacion(vec({ 0: 1, 1: 1 }), { tema: temaA, texto: "Idea del tema A." })
   const b1 = await afirmacion(VECINA, { tema: temaB, texto: "Idea del tema B." })
   return { temaA, temaB, a1, b1 }
+}
+
+/** A claim in a material of its own (texto_pegado «huellas», so reiniciarHuellas clears it), optionally deleted. */
+async function ideaEnOtroMaterial(
+  v: readonly number[],
+  extra: { tema: string; autor: string; borrado?: boolean; texto?: string },
+): Promise<string> {
+  const m = await pool.query<{ id: string }>(
+    `insert into public.materiales (tipo, autor_id, rol, texto_pegado, declaracion_sin_pacientes_en, subido_por, borrar_desde)
+     values ('documento', $1, 'referente', 'huellas', now(), $2, $3) returning id`,
+    [extra.autor, CONI, extra.borrado ? new Date().toISOString() : null],
+  )
+  const { rows } = await pool.query<{ id: string }>(
+    `insert into public.afirmaciones
+       (material_id, autor_id, tramo, ubicacion, texto, cita, tipo, evidencia, tema_id, vector, modelo_vector)
+     values ($1, $2, 0, '{"pagina": 1}', $3, 'cita', 'consejo', 'opinion', $4, $5::extensions.vector, null)
+     returning id`,
+    [m.rows[0]?.id, extra.autor, extra.texto ?? "Una idea de otro material.", extra.tema, texto(v)],
+  )
+  return rows[0]?.id ?? ""
+}
+
+async function autora(): Promise<string> {
+  const { rows } = await pool.query<{ id: string }>(
+    "insert into public.autores (nombre, tipo) values ($1, 'persona') returning id",
+    [AUTORA],
+  )
+  return rows[0]?.id ?? ""
 }
 
 describe("conexiones_nuevas, the two hops", () => {
@@ -131,11 +159,33 @@ describe("conexiones_nuevas, the two hops", () => {
 
   it("returns at most haz × haz rows, in the order of the hops", async () => {
     await escena()
+    const temaC = await tema("Tema C", vec({ 0: 1, 2: 2 }))
+    await afirmacion(vec({ 0: 1, 2: 2 }), { tema: temaC, texto: "Idea del tema C." })
     await como(comoConi, async (c) => {
       const filas = await conexiones(c, { haz: 3 })
       expect(filas.length).toBeLessThanOrEqual(9)
+      expect(new Set(filas.map((f) => f.tema_puente_id)).size).toBe(3)
       const orden = filas.map((f) => [f.salto1, f.salto2])
       expect(orden).toEqual(orden.toSorted((x, y) => (y[0] ?? 0) - (x[0] ?? 0) || (y[1] ?? 0) - (x[1] ?? 0)))
+    })
+  })
+  it("never uses a merged topic as a bridge", async () => {
+    const { temaA } = await escena()
+    const fusionado = await tema("Tema fusionado", FRASE, { fusionado: temaA })
+    await como(comoConi, async (c) => {
+      const filas = await conexiones(c)
+      expect(filas.length).toBeGreaterThan(0)
+      expect(porPuente(filas, fusionado)).toEqual([])
+    })
+  })
+
+  it("never returns a claim of a deleted material", async () => {
+    const { temaA, temaB } = await escena()
+    const borrada = await ideaEnOtroMaterial(VECINA, { tema: temaB, autor: await autora(), borrado: true })
+    await como(comoConi, async (c) => {
+      const filas = await conexiones(c)
+      expect(porPuente(filas, temaA).length).toBeGreaterThan(0)
+      expect(filas.map((f) => f.afirmacion_id)).not.toContain(borrada)
     })
   })
 })
@@ -213,11 +263,7 @@ describe("conexiones_nuevas, the bonus marks", () => {
 
   it("says when no claim of the bridge topic has the claim's author", async () => {
     const { temaA, b1 } = await escena()
-    const { rows } = await pool.query<{ id: string }>(
-      "insert into public.autores (nombre, tipo) values ($1, 'persona') returning id",
-      [AUTORA],
-    )
-    await pool.query("update public.afirmaciones set autor_id = $2 where id = $1", [b1, rows[0]?.id])
+    await pool.query("update public.afirmaciones set autor_id = $2 where id = $1", [b1, await autora()])
     await como(comoConi, async (c) => {
       expect(deLaIdea(await conexiones(c), temaA, b1)?.otro_autor).toBe(true)
     })
@@ -236,6 +282,46 @@ describe("conexiones_nuevas, the bonus marks", () => {
         expect(deLaIdea(await conexiones(c), temaA, b1)?.solida, evidencia).toBe(solida)
       })
     }
+  })
+  it("ignores layers and inactive pillars when comparing pillars", async () => {
+    const { temaA, temaB, b1 } = await escena()
+    await pilarDeTema(temaA, "capa-tdah", null)
+    await pilarDeTema(temaB, "capa-tdah", null)
+    await pilarDeTema(temaA, "mi-nueva-partida", "alta")
+    await pilarDeTema(temaB, "mi-nueva-partida", "alta")
+    // The seeded inactive pillars have no network, so they cannot sit in tema_pilares: switch one off for the test.
+    await pool.query("update public.categorias set activa = false where slug = 'mi-nueva-partida'")
+    try {
+      await como(comoConi, async (c) => {
+        expect(deLaIdea(await conexiones(c), temaA, b1)?.otro_pilar).toBe(true)
+      })
+    } finally {
+      await pool.query("update public.categorias set activa = true where slug = 'mi-nueva-partida'")
+    }
+  })
+
+  it("does not lend the pillars of a merged provisional topic", async () => {
+    const { temaA, b1 } = await escena()
+    const fusionado = await tema("Tema X", vec({ 5: 1 }), { fusionado: temaA })
+    await pilarDeTema(temaA, "diagnostico-doble", "alta")
+    await pilarDeTema(fusionado, "diagnostico-doble", "alta")
+    await pool.query(
+      "update public.afirmaciones set tema_id = null, tema_provisorio_id = $2, parecido_provisorio = 0.8 where id = $1",
+      [b1, fusionado],
+    )
+    await como(comoConi, async (c) => {
+      expect(deLaIdea(await conexiones(c), temaA, b1)?.otro_pilar).toBe(true)
+    })
+  })
+
+  it("does not count a deleted material of the same author in the bridge topic", async () => {
+    const { temaA, b1 } = await escena()
+    const id = await autora()
+    await pool.query("update public.afirmaciones set autor_id = $2 where id = $1", [b1, id])
+    await ideaEnOtroMaterial(vec({ 0: 1, 1: 1, 3: 0.1 }), { tema: temaA, autor: id, borrado: true })
+    await como(comoConi, async (c) => {
+      expect(deLaIdea(await conexiones(c), temaA, b1)?.otro_autor).toBe(true)
+    })
   })
 })
 

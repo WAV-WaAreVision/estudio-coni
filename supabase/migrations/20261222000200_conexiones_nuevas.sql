@@ -55,18 +55,21 @@ begin
      order by t.centroide operator(extensions.<=>) p_vector, t.id
      limit p_haz
   ),
-  filtradas as (
-    select f.id, f.vector, coalesce(f.tema_id, f.tema_provisorio_id) as tema_de_la_idea
+  -- Materialized: computed once, not inlined into each bridge's lateral or each row's subquery.
+  filtradas as materialized (
+    -- A merged provisional topic no longer counts as the claim's topic (as in ideas_filtradas).
+    select f.id, f.vector, coalesce(f.tema_id, tp_prov.id) as tema_de_la_idea
       from public.ideas_filtradas(v_filtros, p_ver_ocultas) fi
       join public.afirmaciones f on f.id = fi.id
+      left join public.temas tp_prov on tp_prov.id = f.tema_provisorio_id and tp_prov.fusionado_en is null
      where f.vector is not null and f.modelo_vector = v_modelo
   ),
   saltos as (
-    select p.id as puente_id, p.nombre as puente_nombre, p.salto1, x.id, x.salto2
+    select p.id as puente_id, p.nombre as puente_nombre, p.salto1, x.id, x.tema_de_la_idea, x.salto2
       from puentes p
      cross join lateral (
        -- A claim with no topic is «another topic» (deviation 5).
-       select fl.id, 1 - (fl.vector operator(extensions.<=>) p.centroide) as salto2
+       select fl.id, fl.tema_de_la_idea, 1 - (fl.vector operator(extensions.<=>) p.centroide) as salto2
          from filtradas fl
         where fl.tema_de_la_idea is distinct from p.id
         order by fl.vector operator(extensions.<=>) p.centroide, fl.id
@@ -74,7 +77,7 @@ begin
      ) x
   ),
   -- Seen or used: opened from a search, or in the frozen backing of any piece. Taller combinations name topics.
-  vistas as (
+  vistas as materialized (
     select f.vector
       from public.afirmaciones f
      where f.vector is not null and f.modelo_vector = v_modelo
@@ -87,7 +90,7 @@ begin
                       else '[]'::jsonb end
                ) as r))
   ),
-  intereses as (
+  intereses as materialized (
     select t.centroide
       from public.interes_con_peso() i
       join public.temas t on t.id = i.tema_id
@@ -107,13 +110,15 @@ begin
              join public.categorias c1 on c1.id = p1.pilar_id and c1.activa
              join public.tema_pilares p2 on p2.pilar_id = p1.pilar_id and not p2.es_capa
             where p1.tema_id = s.puente_id and not p1.es_capa
-              and p2.tema_id = coalesce(f.tema_id, f.tema_provisorio_id)
+              and p2.tema_id = s.tema_de_la_idea
          ),
          not exists (
            select 1
              from public.afirmaciones o
              join public.materiales om on om.id = o.material_id
+            -- The bridge is live, so a provisional id equal to it is a live one too.
             where coalesce(o.tema_id, o.tema_provisorio_id) = s.puente_id
+              and om.borrar_desde is null
               and coalesce(o.autor_id, om.autor_id) = coalesce(f.autor_id, m.autor_id)
          ),
          f.evidencia in ('estudio', 'guia_consenso', 'clinica')
