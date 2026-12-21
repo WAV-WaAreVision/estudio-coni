@@ -24,6 +24,10 @@ grant execute on function public.cambiar_perilla_del_buscador(numeric) to authen
 alter table public.busquedas
   add column perilla numeric(3, 2) constraint perilla_en_pasos check (perilla in (0, 0.25, 0.5, 0.75, 1));
 
+-- Deviation 16: a search the slider ran again is told apart from a phrase she sent, so 1c does not count it twice.
+alter table public.busquedas
+  add column origen text not null default 'frase' constraint origen_valido check (origen in ('frase', 'perilla'));
+
 -- A claim sits in one block per search (deviation 3), so busqueda_eventos keeps its key (busqueda_id, afirmacion_id).
 alter table public.busqueda_resultados
   add column bloque text not null default 'cercano' constraint bloque_valido check (bloque in ('cercano', 'conexion')),

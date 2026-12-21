@@ -60,6 +60,7 @@ const entrada = (frase: string, extra: Partial<EntradaDeBusqueda> = {}): Entrada
   frase,
   filtros: {},
   verOcultas: false,
+  origen: "frase",
   ...extra,
 })
 
@@ -583,6 +584,19 @@ describe("buscarIdeas, new connections", () => {
     const { deps } = preparar()
 
     expect((await buscarIdeas(deps, entrada("soledad"))).resultados).toHaveLength(20)
+  })
+})
+
+describe("buscarIdeas, the origin in the log", () => {
+  it("tells a slider re-search apart from a phrase she sent", async () => {
+    voyageResponde(vec({ 0: 1 }))
+    const { deps } = preparar()
+
+    await buscarIdeas(deps, entrada("soledad"))
+    await buscarIdeas(deps, entrada("soledad", { origen: "perilla" }))
+
+    const { rows } = await pool.query("select origen from public.busquedas order by creada_en, id")
+    expect(rows.map((r) => r.origen).toSorted()).toEqual(["frase", "perilla"])
   })
 })
 

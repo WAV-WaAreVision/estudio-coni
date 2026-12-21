@@ -104,10 +104,14 @@ export const ETIQUETAS_DE_FILTRO: Record<ClaveDeFiltro, string> = {
   gancho: NOMBRE_DE_CAMPO.tipo_de_gancho,
 }
 
+/** Deviation 16: a search the slider ran again is logged apart from a phrase she sent. */
+export const ORIGENES_DE_BUSQUEDA = ["frase", "perilla"] as const
+
 export const EntradaDeBusqueda = z.object({
   frase: z.string().trim().min(1).max(LARGO_MAXIMO_DE_FRASE),
   filtros: FiltrosDeBusqueda,
   verOcultas: z.boolean(),
+  origen: z.enum(ORIGENES_DE_BUSQUEDA).default("frase"),
 })
 export type EntradaDeBusqueda = z.infer<typeof EntradaDeBusqueda>
 

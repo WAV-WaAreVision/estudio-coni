@@ -488,6 +488,7 @@ async function anotarBusqueda(
       con_reranker: datos.conReranker,
       costo_usd: datos.costoUsd,
       perilla: datos.perilla,
+      origen: datos.entrada.origen,
     })
     .select("id")
     .single()

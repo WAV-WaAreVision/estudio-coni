@@ -836,6 +836,7 @@ export type Database = {
           id: string
           modo: string
           motivo_modo: string | null
+          origen: string
           perilla: number | null
           ver_ocultas: boolean
         }
@@ -848,6 +849,7 @@ export type Database = {
           id?: string
           modo: string
           motivo_modo?: string | null
+          origen?: string
           perilla?: number | null
           ver_ocultas?: boolean
         }
@@ -860,6 +862,7 @@ export type Database = {
           id?: string
           modo?: string
           motivo_modo?: string | null
+          origen?: string
           perilla?: number | null
           ver_ocultas?: boolean
         }

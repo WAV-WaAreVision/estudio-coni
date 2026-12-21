@@ -52,7 +52,16 @@ describe("buscarAccion", () => {
     expect(resultado).toEqual({ ok: true, busqueda: BUSQUEDA })
     const [deps, entrada] = buscarIdeas.mock.calls[0] ?? []
     expect(deps).toMatchObject({ db: DB, llaveVoyage: "pa-de-vercel" })
-    expect(entrada).toEqual({ frase: "soledad", filtros: { red: "linkedin" }, verOcultas: false })
+    expect(entrada).toEqual({ frase: "soledad", filtros: { red: "linkedin" }, verOcultas: false, origen: "frase" })
+  })
+
+  it("passes on a slider re-search as such and refuses any other origin", async () => {
+    await buscarAccion({ frase: "soledad", filtros: {}, verOcultas: false, origen: "perilla" })
+    expect(buscarIdeas.mock.calls[0]?.[1]).toMatchObject({ origen: "perilla" })
+    expect(await buscarAccion({ frase: "soledad", filtros: {}, verOcultas: false, origen: "otro" })).toEqual({
+      ok: false,
+      error: "solicitud",
+    })
   })
 
   it("treats an empty key as no key", async () => {
