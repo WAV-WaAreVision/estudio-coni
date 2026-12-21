@@ -66,3 +66,34 @@ test("the seven tabs fit; from 1024 the form sits beside the results, from 1280 
   }
   expect(hallazgos).toEqual([])
 })
+
+test("the slider and «Conexiones nuevas» sit in the results column at 768, 1024 and 1280; nothing scrolls sideways", async ({
+  page,
+}) => {
+  const hallazgos: string[] = []
+  for (const ancho of ANCHOS) {
+    await page.setViewportSize({ width: ancho, height: 900 })
+    await page.goto("/biblioteca/buscar?q=soledad")
+    await expect(page.getByRole("link", { name: VISIBLE })).toBeVisible()
+    await expect(page.getByText("Las conexiones nuevas necesitan el buscador por significado.")).toBeVisible()
+
+    const cercanos = page.getByRole("region", { name: "Lo más cercano" })
+    const columna = await cajaDe(cercanos.locator(".."))
+    const bloqueCercano = await cajaDe(cercanos)
+    const perilla = await cajaDe(page.getByRole("slider", { name: "Cerca ↔ Explorar" }))
+    const conexiones = await cajaDe(page.getByRole("region", { name: "Conexiones nuevas" }))
+
+    // The slider opens the results column, above «Lo más cercano»; the new block follows it, same width.
+    expect(perilla.top, `perilla arriba a ${ancho}`).toBeGreaterThanOrEqual(columna.top - 1)
+    expect(perilla.bottom, `perilla antes de los resultados a ${ancho}`).toBeLessThanOrEqual(bloqueCercano.top)
+    expect(perilla.left, `perilla en la columna a ${ancho}`).toBeGreaterThanOrEqual(columna.left - 1)
+    expect(conexiones.top, `conexiones bajo lo más cercano a ${ancho}`).toBeGreaterThanOrEqual(bloqueCercano.bottom)
+    expect(Math.abs(conexiones.left - bloqueCercano.left), `conexiones alineadas a ${ancho}`).toBeLessThanOrEqual(1)
+    expect(conexiones.right, `conexiones a ${ancho}`).toBeLessThanOrEqual(ancho)
+    expect(await sobraDeAncho(page)).toBe(0)
+
+    await capturar(page, `1b-buscar-escritorio-${ancho}`, { completa: true })
+    hallazgos.push(...(await revisarConAxe(page, `buscar 1-B a ${ancho}`)))
+  }
+  expect(hallazgos).toEqual([])
+})
