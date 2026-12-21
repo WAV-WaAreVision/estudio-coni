@@ -332,13 +332,27 @@ function PerillaDelBuscador({
 }) {
   const indice = PASOS_DE_PERILLA.indexOf(valor)
   const leer = (evento: { currentTarget: HTMLInputElement }) => pasoDeIndice(Number(evento.currentTarget.value))
+  const rango = useRef<HTMLInputElement>(null)
+  const soltar = useRef(alSoltar)
+  soltar.current = alSoltar
+  // React's onChange is the input event. The native change event is the commit, and the only one that screen readers,
+  // switch access or a cancelled pointer send: it saves too. Repeats are absorbed by the saved-step guard.
+  useEffect(() => {
+    const input = rango.current
+    if (!input) return
+    const alConfirmar = () => soltar.current(pasoDeIndice(Number(input.value)))
+    input.addEventListener("change", alConfirmar)
+    return () => input.removeEventListener("change", alConfirmar)
+  }, [])
   return (
     <div className="grid gap-1">
       <label htmlFor="perilla-del-buscador" className="text-meta font-semibold text-tinta">
         {T.perilla}
       </label>
-      {/* Saved on release, pointer or key, not on every step it passes while dragging (deviation 9). */}
+      {/* Saved on release (pointer, key, native change or leaving it), not on every step it passes while dragging
+          (deviation 9). */}
       <input
+        ref={rango}
         id="perilla-del-buscador"
         type="range"
         min={0}
@@ -349,6 +363,7 @@ function PerillaDelBuscador({
         onChange={(evento) => alMover(leer(evento))}
         onPointerUp={(evento) => alSoltar(leer(evento))}
         onKeyUp={(evento) => alSoltar(leer(evento))}
+        onBlur={(evento) => alSoltar(leer(evento))}
         className="avance px-2.5"
         style={{ "--p": `${(indice / (PASOS_DE_PERILLA.length - 1)) * 100}%` } as CSSProperties}
       />

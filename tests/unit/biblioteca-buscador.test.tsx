@@ -536,4 +536,20 @@ describe("BuscadorDeIdeas", () => {
     expect(perilla).toHaveAttribute("aria-valuetext", "paso 3 de 5")
     expect(buscar).toHaveBeenCalledTimes(1)
   })
+
+  it("saves a change that comes without a release (screen readers, switch access), and on leaving the slider", async () => {
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
+    const perilla = screen.getByRole("slider", { name: "Cerca ↔ Explorar" })
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "4" } })
+    })
+    expect(cambiar).toHaveBeenLastCalledWith(1)
+
+    await act(async () => {
+      fireEvent.input(perilla, { target: { value: "0" } })
+      fireEvent.blur(perilla)
+    })
+    expect(cambiar).toHaveBeenLastCalledWith(0)
+    expect(cambiar).toHaveBeenCalledTimes(2)
+  })
 })
