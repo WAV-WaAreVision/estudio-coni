@@ -3,7 +3,17 @@
 import { MagnifyingGlass } from "@phosphor-icons/react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { type FormEvent, Fragment, type MouseEvent, type Ref, useCallback, useEffect, useRef, useState } from "react"
+import {
+  type CSSProperties,
+  type FormEvent,
+  Fragment,
+  type MouseEvent,
+  type Ref,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 import { Boton } from "@/components/ui/boton"
 import { clasesDeBoton } from "@/components/ui/clases-de-boton"
 import { ICONO } from "@/components/ui/icono"
@@ -26,6 +36,10 @@ import {
   LARGO_MAXIMO_DE_FRASE,
   type OpcionDeFiltro,
   type OpcionesDeFiltros,
+  PASOS_DE_PERILLA,
+  type PasoDePerilla,
+  pasoDeIndice,
+  pasoDePerilla,
   RUTA_DE_BUSCAR,
   RUTA_DE_PRESUPUESTO,
   TEXTOS_DEL_BUSCADOR as T,
@@ -34,13 +48,20 @@ import {
 import { NOMBRE_DE_RED, REDES } from "@/lib/dominio/pilares"
 import { Campo, CLASES_DE_CAMPO } from "../campo"
 import { InsigniasDeIdea } from "../insignias-de-idea"
-import { abrirResultadoAccion, buscarAccion } from "./acciones"
+import { abrirResultadoAccion, buscarAccion, cambiarPerillaAccion } from "./acciones"
 
 type Estado =
   | { tipo: "inicio" }
-  | { tipo: "buscando" }
+  // `anterior`: what stays on screen, dimmed, while the slider runs the same phrase again (deviation 10).
+  | { tipo: "buscando"; anterior: Busqueda | null }
   | { tipo: "listo"; busqueda: Busqueda }
   | { tipo: "error"; mensaje: string }
+
+function enPantalla(estado: Estado): Busqueda | null {
+  if (estado.tipo === "listo") return estado.busqueda
+  if (estado.tipo === "buscando") return estado.anterior
+  return null
+}
 
 const ENLACE = "underline underline-offset-4"
 
@@ -75,17 +96,29 @@ function anotarApertura(busquedaId: string | null, afirmacionId: string): void {
 }
 
 /**
- * Biblioteca › Buscar (change 1-A). `?q=` changes only when she searches (deviation 12), so «Atrás» lands on an earlier
- * phrase and searches it again; the filters are not in the address.
+ * Biblioteca › Buscar (changes 1-A and 1-B). `?q=` changes only when she searches (1-A deviation 12), so «Atrás» lands
+ * on an earlier phrase and searches it again; the filters are not in the address. The slider lives in her account.
  */
-export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
+export function BuscadorDeIdeas({
+  opciones,
+  perilla: perillaGuardada,
+}: {
+  opciones: OpcionesDeFiltros
+  perilla: PasoDePerilla
+}) {
   const q = useSearchParams().get("q")
   const [frase, setFrase] = useState(q ?? "")
   const [filtros, setFiltros] = useState<ValoresDeFiltros>(FILTROS_VACIOS)
   const [verOcultas, setVerOcultas] = useState(false)
   const [estado, setEstado] = useState<Estado>({ tipo: "inicio" })
+  const [perilla, setPerilla] = useState<PasoDePerilla>(perillaGuardada)
+  const [errorDePerilla, setErrorDePerilla] = useState<string | null>(null)
+  // The step her account holds: releasing on it saves nothing; a failed save goes back to it.
+  const perillaEnLaCuenta = useRef<PasoDePerilla>(perillaGuardada)
   // The phrase on screen: a ?q= equal to it is our own pushState, not «Atrás».
   const buscada = useRef<string | null>(null)
+  // Every run takes a turn: only the last one's answer counts, even when two runs share the phrase (the slider).
+  const turno = useRef(0)
   // A name is taken out of the address once the server says so: the bare address that follows is ours, not «Atrás».
   const fueraDeLaDireccion = useRef<string | null>(null)
   // The button reads as disabled while searching, but Enter in the field submits the form too.
@@ -97,13 +130,15 @@ export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
   const elegidos = useRef({ filtros, verOcultas })
   elegidos.current = { filtros, verOcultas }
 
-  const buscar = useCallback(async (texto: string) => {
+  const buscar = useCallback(async (texto: string, conservar = false) => {
     const limpia = texto.trim()
     if (!limpia) return
+    turno.current += 1
+    const mio = turno.current
     buscada.current = limpia
     fueraDeLaDireccion.current = null
     enCurso.current = true
-    setEstado({ tipo: "buscando" })
+    setEstado((previo) => ({ tipo: "buscando", anterior: conservar ? enPantalla(previo) : null }))
     let siguiente: Estado
     try {
       const resultado = await buscarAccion({
@@ -119,7 +154,7 @@ export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
       siguiente = { tipo: "error", mensaje: T.error }
     }
     // A newer search started while this one ran: its answer is the one that counts.
-    if (buscada.current !== limpia) return
+    if (buscada.current !== limpia || turno.current !== mio) return
     enCurso.current = false
     if (siguiente.tipo === "listo" && siguiente.busqueda.pareceNombre) {
       // Spec: a name is never kept; it leaves the browser's history and the requests a reload would send.
@@ -164,6 +199,31 @@ export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
     evento.preventDefault()
     buscarYAnotar(frase)
   }
+
+  /** Decision 9: saved on release; after a search, the same phrase runs again at the new step. */
+  async function soltarPerilla(valor: PasoDePerilla): Promise<void> {
+    if (valor === perillaEnLaCuenta.current) return
+    const anterior = perillaEnLaCuenta.current
+    perillaEnLaCuenta.current = valor
+    setErrorDePerilla(null)
+    let rechazo: string | null
+    try {
+      const resultado = await cambiarPerillaAccion(valor)
+      rechazo = resultado.ok ? null : resultado.error
+    } catch (error) {
+      console.error("La perilla no llegó al servidor", error)
+      rechazo = T.perillaError
+    }
+    if (rechazo !== null) {
+      perillaEnLaCuenta.current = anterior
+      setPerilla(anterior)
+      setErrorDePerilla(rechazo)
+      return
+    }
+    if (buscada.current) void buscar(buscada.current, true)
+  }
+
+  const mostrada = enPantalla(estado)
 
   return (
     <div className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start">
@@ -223,6 +283,8 @@ export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
       </search>
 
       <div className="grid gap-4">
+        <PerillaDelBuscador valor={perilla} alMover={setPerilla} alSoltar={(valor) => void soltarPerilla(valor)} />
+        {errorDePerilla ? <LineaDeError>{errorDePerilla}</LineaDeError> : null}
         {estado.tipo === "inicio" ? (
           <div className="grid gap-2">
             <p className="text-meta font-semibold text-apagado">{T.pruebaCon}</p>
@@ -250,10 +312,50 @@ export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
           {estado.tipo === "listo" ? <AvisosDeBusqueda busqueda={estado.busqueda} /> : null}
         </div>
         {estado.tipo === "error" ? <LineaDeError>{estado.mensaje}</LineaDeError> : null}
-        {estado.tipo === "listo" ? (
-          <Resultados busqueda={estado.busqueda} refDelTitulo={titulo} atenuado={false} />
+        {mostrada ? (
+          <Resultados busqueda={mostrada} refDelTitulo={titulo} atenuado={estado.tipo === "buscando"} />
         ) : null}
       </div>
+    </div>
+  )
+}
+
+/** A native range, so keyboard and screen reader work as usual; it moves by index over the five steps. */
+function PerillaDelBuscador({
+  valor,
+  alMover,
+  alSoltar,
+}: {
+  valor: PasoDePerilla
+  alMover: (valor: PasoDePerilla) => void
+  alSoltar: (valor: PasoDePerilla) => void
+}) {
+  const indice = PASOS_DE_PERILLA.indexOf(valor)
+  const leer = (evento: { currentTarget: HTMLInputElement }) => pasoDeIndice(Number(evento.currentTarget.value))
+  return (
+    <div className="grid gap-1">
+      <label htmlFor="perilla-del-buscador" className="text-meta font-semibold text-tinta">
+        {T.perilla}
+      </label>
+      {/* Saved on release, pointer or key, not on every step it passes while dragging (deviation 9). */}
+      <input
+        id="perilla-del-buscador"
+        type="range"
+        min={0}
+        max={PASOS_DE_PERILLA.length - 1}
+        step={1}
+        value={indice}
+        aria-valuetext={pasoDePerilla(valor)}
+        onChange={(evento) => alMover(leer(evento))}
+        onPointerUp={(evento) => alSoltar(leer(evento))}
+        onKeyUp={(evento) => alSoltar(leer(evento))}
+        className="avance px-2.5"
+        style={{ "--p": `${(indice / (PASOS_DE_PERILLA.length - 1)) * 100}%` } as CSSProperties}
+      />
+      <p aria-hidden="true" className="flex justify-between text-meta text-apagado">
+        <span>{T.cerca}</span>
+        <span>{T.explorar}</span>
+      </p>
     </div>
   )
 }
