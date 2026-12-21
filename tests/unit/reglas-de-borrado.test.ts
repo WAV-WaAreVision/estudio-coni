@@ -9,7 +9,7 @@ import {
 
 describe("REGLAS_DE_BORRADO", () => {
   it("holds what the app deletes by itself, in days", () => {
-    expect(REGLAS_DE_BORRADO).toEqual({ videos_de_piezas: 30, respaldos: 30, huella_de_visitas: 1 })
+    expect(REGLAS_DE_BORRADO).toEqual({ videos_de_piezas: 30, respaldos: 30, huella_de_visitas: 1, busquedas: 365 })
     expect(esReglaDeBorrado("respaldos")).toBe(true)
     expect(esReglaDeBorrado("comentarios")).toBe(false)
   })

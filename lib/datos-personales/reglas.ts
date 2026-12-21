@@ -3,7 +3,7 @@
  * and the nightly `huella` step read their period here, and `inventario_de_datos.regla_de_borrado` names one of
  * these keys.
  */
-export const REGLAS_DE_BORRADO = { videos_de_piezas: 30, respaldos: 30, huella_de_visitas: 1 } as const
+export const REGLAS_DE_BORRADO = { videos_de_piezas: 30, respaldos: 30, huella_de_visitas: 1, busquedas: 365 } as const
 
 export type ReglaDeBorrado = keyof typeof REGLAS_DE_BORRADO
 

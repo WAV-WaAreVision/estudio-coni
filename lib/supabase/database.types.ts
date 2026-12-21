@@ -693,6 +693,166 @@ export type Database = {
         }
         Relationships: []
       }
+      busqueda_eventos: {
+        Row: {
+          afirmacion_id: string
+          busqueda_id: string
+          creado_en: string
+          id: string
+          tipo: string
+        }
+        Insert: {
+          afirmacion_id: string
+          busqueda_id: string
+          creado_en?: string
+          id?: string
+          tipo: string
+        }
+        Update: {
+          afirmacion_id?: string
+          busqueda_id?: string
+          creado_en?: string
+          id?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "busqueda_eventos_busqueda_id_afirmacion_id_fkey"
+            columns: ["busqueda_id", "afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "busqueda_resultados"
+            referencedColumns: ["busqueda_id", "afirmacion_id"]
+          },
+        ]
+      }
+      busqueda_resultados: {
+        Row: {
+          afirmacion_id: string
+          bajo_umbral: boolean
+          busqueda_id: string
+          puesto: number
+          puesto_sin_reranker: number
+          puntaje_reranker: number | null
+          similitud: number | null
+          via: string
+        }
+        Insert: {
+          afirmacion_id: string
+          bajo_umbral?: boolean
+          busqueda_id: string
+          puesto: number
+          puesto_sin_reranker: number
+          puntaje_reranker?: number | null
+          similitud?: number | null
+          via: string
+        }
+        Update: {
+          afirmacion_id?: string
+          bajo_umbral?: boolean
+          busqueda_id?: string
+          puesto?: number
+          puesto_sin_reranker?: number
+          puntaje_reranker?: number | null
+          similitud?: number | null
+          via?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "busqueda_resultados_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "afirmaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "busqueda_resultados_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "biblioteca_de_ganchos"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "busqueda_resultados_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "pilares_provisorios"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "busqueda_resultados_busqueda_id_fkey"
+            columns: ["busqueda_id"]
+            isOneToOne: false
+            referencedRelation: "busquedas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      busqueda_terminos: {
+        Row: {
+          creado_en: string
+          id: string
+          modelo: string
+          texto_normalizado: string
+          usado_en: string
+          veces_usado: number
+          vector: string
+        }
+        Insert: {
+          creado_en?: string
+          id?: string
+          modelo: string
+          texto_normalizado: string
+          usado_en?: string
+          veces_usado?: number
+          vector: string
+        }
+        Update: {
+          creado_en?: string
+          id?: string
+          modelo?: string
+          texto_normalizado?: string
+          usado_en?: string
+          veces_usado?: number
+          vector?: string
+        }
+        Relationships: []
+      }
+      busquedas: {
+        Row: {
+          con_reranker: boolean
+          costo_usd: number
+          creada_en: string
+          filtros: Json
+          frase: string | null
+          id: string
+          modo: string
+          motivo_modo: string | null
+          ver_ocultas: boolean
+        }
+        Insert: {
+          con_reranker?: boolean
+          costo_usd?: number
+          creada_en?: string
+          filtros?: Json
+          frase?: string | null
+          id?: string
+          modo: string
+          motivo_modo?: string | null
+          ver_ocultas?: boolean
+        }
+        Update: {
+          con_reranker?: boolean
+          costo_usd?: number
+          creada_en?: string
+          filtros?: Json
+          frase?: string | null
+          id?: string
+          modo?: string
+          motivo_modo?: string | null
+          ver_ocultas?: boolean
+        }
+        Relationships: []
+      }
       calibraciones_de_parecido: {
         Row: {
           creada_en: string
@@ -4502,6 +4662,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      anotar_termino: {
+        Args: { p_modelo: string; p_texto: string; p_vector: string }
+        Returns: undefined
+      }
       aplicar_atribucion: {
         Args: { p_decisiones: Json; p_material: string }
         Returns: string[]
@@ -6065,6 +6229,10 @@ export type Database = {
       }
       unaccent_inmutable: { Args: { texto: string }; Returns: string }
       unir_temas_a_mano: { Args: { p_a: string; p_b: string }; Returns: string }
+      usar_termino: {
+        Args: { p_modelo: string; p_texto: string }
+        Returns: string
+      }
       usos_de_lista: {
         Args: { p_lista: string; p_red: string }
         Returns: {

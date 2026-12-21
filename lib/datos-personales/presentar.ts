@@ -32,6 +32,7 @@ const NOMBRES: Record<ReglaDeBorrado, readonly [uno: string, varios: string]> = 
   videos_de_piezas: ["archivo de video o voz", "archivos de video y voz"],
   respaldos: ["respaldo de la base", "respaldos de la base"],
   huella_de_visitas: ["huella de visitas", "huellas de visitas"],
+  busquedas: ["búsqueda guardada", "búsquedas guardadas"],
 }
 
 /** A rule the code no longer has still reads as words: `mensajes_directos` is «elementos de mensajes directos». */
