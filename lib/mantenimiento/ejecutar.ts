@@ -8,6 +8,7 @@ import { leerInterruptores } from "@/lib/presupuesto/interruptores"
 import { avisarLimite, claveDelAvisoDeLimite, mesDelGasto } from "@/lib/presupuesto/limite"
 import { type DepsArranques, reanudarArranques } from "./arranques"
 import { borrarLoMarcado, type DepsBorrado } from "./borrado-diferido"
+import { borrarBusquedasViejas, type DepsBusquedas } from "./busquedas"
 import { conciliarRenders, type DepsConciliacion } from "./conciliar"
 import { rescatarCorridasMuertas } from "./corridas-muertas"
 import { barrerGastos } from "./gastos"
@@ -66,6 +67,7 @@ export type DepsNocturno = DepsRetencion &
   DepsTokenLinkedin &
   DepsRespaldo &
   DepsHuella &
+  DepsBusquedas &
   DepsRevisionDeInventario & { temas: ConstructorDeTemas }
 
 const OMITIDO = { omitido: true } as const
@@ -130,7 +132,7 @@ export function mantenimientoFrecuente(deps: DepsFrecuente) {
   })
 }
 
-/** At 03:00 America/Santiago: file retention, Instagram's token, LinkedIn's expiry, the visitor hashes of /l, the backup of the database, the yearly review of the data register, the merges of topics and the vectors kept for a model revert. */
+/** At 03:00 America/Santiago: file retention, Instagram's token, LinkedIn's expiry, the visitor hashes of /l, searches older than 12 months, the backup of the database, the yearly review of the data register, the merges of topics and the vectors kept for a model revert. */
 export function mantenimientoNocturno(deps: DepsNocturno) {
   return enSerie({
     retencion: () => aplicarRetencion(deps),
@@ -138,6 +140,7 @@ export function mantenimientoNocturno(deps: DepsNocturno) {
     linkedin: () => mantenerTokenLinkedin(deps),
     // Hashes first, so tonight's backup never keeps hashes older than the rule allows (yesterday's and today's).
     huella: () => borrarHuellaDeVisitas(deps),
+    busquedas: () => borrarBusquedasViejas(deps),
     respaldo: () => respaldarBase(deps),
     revisionDeInventario: () => recordarRevisionDeInventario(deps),
     fusiones: async () => {
