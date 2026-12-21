@@ -23,11 +23,11 @@ describe("NavDeBiblioteca (4c)", () => {
   it("marks Ganchos as the open section on its own screen", () => {
     render(<NavDeBiblioteca actual="ganchos" />)
     const enlaces = within(navs().pestanas).getAllByRole("link")
-    expect(enlaces[5]).toHaveTextContent("Ganchos")
-    expect(enlaces[5]).toHaveAttribute("aria-current", "page")
+    expect(enlaces[6]).toHaveTextContent("Ganchos")
+    expect(enlaces[6]).toHaveAttribute("aria-current", "page")
   })
 
-  it("shows the six sections as tabs from md up, Taller and Semana after Temas and Ganchos last, each with an icon and its name", () => {
+  it("shows the seven sections as tabs from md up, Buscar, Taller and Semana after Temas and Ganchos last, each with an icon and its name", () => {
     render(<NavDeBiblioteca actual="semana" />)
     const { todas, pestanas } = navs()
     expect(todas).toHaveLength(2)
@@ -37,6 +37,7 @@ describe("NavDeBiblioteca (4c)", () => {
       "Materiales",
       "Autores",
       "Temas",
+      "Buscar",
       "Taller",
       "Semana",
       "Ganchos",
@@ -45,12 +46,13 @@ describe("NavDeBiblioteca (4c)", () => {
       "/biblioteca",
       "/biblioteca/autores",
       "/biblioteca/temas",
+      "/biblioteca/buscar",
       "/biblioteca/taller",
       "/biblioteca/semana",
       "/biblioteca/ganchos",
     ])
-    expect(enlaces[4]).toHaveAttribute("aria-current", "page")
-    expect(pestanas.querySelectorAll("svg")).toHaveLength(6)
+    expect(enlaces[5]).toHaveAttribute("aria-current", "page")
+    expect(pestanas.querySelectorAll("svg")).toHaveLength(7)
   })
 
   it("hugs its tabs and slides them on one row instead of pushing the page sideways", () => {
@@ -89,6 +91,7 @@ describe("NavDeBiblioteca on the phone: the section menu", () => {
       "Materiales",
       "Autores",
       "Temas",
+      "Buscar",
       "Taller",
       "Semana",
       "Ganchos",
@@ -97,14 +100,21 @@ describe("NavDeBiblioteca on the phone: the section menu", () => {
       "/biblioteca",
       "/biblioteca/autores",
       "/biblioteca/temas",
+      "/biblioteca/buscar",
       "/biblioteca/taller",
       "/biblioteca/semana",
       "/biblioteca/ganchos",
     ])
     for (const enlace of enlaces) expect(enlace).toHaveClass("min-h-objetivo")
-    expect(enlaces[4]).toHaveAttribute("aria-current", "page")
-    expect(enlaces.slice(0, 4).map((enlace) => enlace.getAttribute("aria-current"))).toEqual([null, null, null, null])
-    expect(enlaces[4]?.querySelectorAll("svg")).toHaveLength(2)
+    expect(enlaces[5]).toHaveAttribute("aria-current", "page")
+    expect(enlaces.slice(0, 5).map((enlace) => enlace.getAttribute("aria-current"))).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+    ])
+    expect(enlaces[5]?.querySelectorAll("svg")).toHaveLength(2)
     expect(enlaces[0]?.querySelectorAll("svg")).toHaveLength(1)
   })
 
