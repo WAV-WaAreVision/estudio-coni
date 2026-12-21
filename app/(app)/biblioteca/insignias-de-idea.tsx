@@ -25,6 +25,7 @@ export function InsigniasDeIdea({
     <Link
       href={hrefDeAfirmacion(afirmacionId, desde)}
       onClick={alAbrir}
+      onAuxClick={alAbrir ? (evento) => evento.button === 1 && alAbrir() : undefined}
       className="flex min-h-objetivo w-fit flex-wrap items-center gap-2 rounded-control"
     >
       <span className="sr-only">Ver y corregir las etiquetas:</span> <span className={INSIGNIA}>{insignias.tipo}</span>{" "}

@@ -3,7 +3,7 @@
 import { MagnifyingGlass } from "@phosphor-icons/react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { type FormEvent, Fragment, type Ref, useCallback, useEffect, useRef, useState } from "react"
+import { type FormEvent, Fragment, type MouseEvent, type Ref, useCallback, useEffect, useRef, useState } from "react"
 import { Boton } from "@/components/ui/boton"
 import { clasesDeBoton } from "@/components/ui/clases-de-boton"
 import { ICONO } from "@/components/ui/icono"
@@ -53,6 +53,13 @@ function opcionesDe(clave: ClaveDeFiltro, opciones: OpcionesDeFiltros): OpcionDe
       return opciones.autores
     default:
       return opciones[clave]
+  }
+}
+
+/** A middle click opens the claim in a new tab without a click event. */
+function alClicMedio(alAbrir: () => void) {
+  return (evento: MouseEvent<HTMLAnchorElement>) => {
+    if (evento.button === 1) alAbrir()
   }
 }
 
@@ -114,9 +121,19 @@ export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
   }, [])
 
   useEffect(() => {
-    if (!q || q === buscada.current) return
-    setFrase(q)
-    void buscar(q)
+    const deLaDireccion = q?.trim() ?? ""
+    if (!deLaDireccion) {
+      // «Atrás» to the bare screen: back to the examples; an answer still on its way is dropped.
+      if (buscada.current === null) return
+      buscada.current = null
+      enCurso.current = false
+      setFrase("")
+      setEstado({ tipo: "inicio" })
+      return
+    }
+    if (deLaDireccion === buscada.current) return
+    setFrase(deLaDireccion)
+    void buscar(deLaDireccion)
   }, [q, buscar])
 
   useEffect(() => {
@@ -129,7 +146,7 @@ export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
   function buscarYAnotar(texto: string): void {
     const limpia = texto.trim()
     if (!limpia || enCurso.current) return
-    if (limpia !== q) window.history.pushState(null, "", hrefDeBusqueda(limpia))
+    if (limpia !== q?.trim()) window.history.pushState(null, "", hrefDeBusqueda(limpia))
     enfocarAlTerminar.current = true
     void buscar(limpia)
   }
@@ -219,7 +236,7 @@ export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
           </div>
         ) : null}
         {/* Always mounted, so what arrives in it is announced: the wait, then why it searched as it did. */}
-        <div aria-live="polite" className="grid gap-2 empty:hidden">
+        <div aria-live="polite" className="grid gap-2 empty:sr-only">
           {estado.tipo === "buscando" ? <p className="text-cuerpo text-apagado">{T.buscando}</p> : null}
           {estado.tipo === "listo" ? <AvisosDeBusqueda busqueda={estado.busqueda} /> : null}
         </div>
@@ -253,6 +270,9 @@ function AvisosDeBusqueda({ busqueda }: { busqueda: Busqueda }) {
 function Resultados({ busqueda, refDelTitulo }: { busqueda: Busqueda; refDelTitulo: Ref<HTMLHeadingElement> }) {
   return (
     <section aria-labelledby="lo-mas-cercano" className="grid gap-4">
+      <h2 id="lo-mas-cercano" ref={refDelTitulo} tabIndex={-1} className="text-pieza outline-none">
+        {T.titulo}
+      </h2>
       {busqueda.temas.length > 0 ? (
         <p className="text-cuerpo">
           {T.temas}{" "}
@@ -266,9 +286,6 @@ function Resultados({ busqueda, refDelTitulo }: { busqueda: Busqueda; refDelTitu
           ))}
         </p>
       ) : null}
-      <h2 id="lo-mas-cercano" ref={refDelTitulo} tabIndex={-1} className="text-pieza outline-none">
-        {T.titulo}
-      </h2>
       {busqueda.resultados.length === 0 ? (
         <p className="text-cuerpo text-apagado">{T.vacio}</p>
       ) : (
@@ -298,6 +315,7 @@ function TarjetaDeResultado({ resultado, alAbrir }: { resultado: ResultadoDeBusq
       <Link
         href={hrefDeAfirmacion(resultado.afirmacionId)}
         onClick={alAbrir}
+        onAuxClick={alClicMedio(alAbrir)}
         className="text-cuerpo font-semibold text-tinta underline-offset-4 hover:underline"
       >
         {resultado.texto}
@@ -315,6 +333,7 @@ function TarjetaDeResultado({ resultado, alAbrir }: { resultado: ResultadoDeBusq
       <Link
         href={hrefDeIdeaEnMaterial(resultado.materialId, resultado.afirmacionId)}
         onClick={alAbrir}
+        onAuxClick={alClicMedio(alAbrir)}
         className={clasesDeBoton({ variante: "callado" })}
       >
         {T.verEnElMaterial}

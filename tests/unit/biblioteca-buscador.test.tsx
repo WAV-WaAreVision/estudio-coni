@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest"
 import type { Resultado } from "@/lib/acciones/resultado"
 import type { Busqueda, ResultadoDeBusqueda } from "@/lib/buscador/buscar"
-import { ETIQUETAS_DE_FILTRO, type OpcionesDeFiltros } from "@/lib/dominio/buscador"
+import { CLAVES_DE_FILTRO, ETIQUETAS_DE_FILTRO, type OpcionesDeFiltros } from "@/lib/dominio/buscador"
 
 const { buscar, abrir, parametros } = vi.hoisted(() => ({
   buscar: vi.fn(
@@ -87,6 +87,7 @@ describe("BuscadorDeIdeas", () => {
     for (const ejemplo of ["soledad en personas mayores", "OMS salud mental"]) {
       expect(screen.getByRole("button", { name: ejemplo })).toBeVisible()
     }
+    expect(document.querySelector("[aria-live='polite']")).toBeInTheDocument()
     expect(buscar).not.toHaveBeenCalled()
   })
 
@@ -247,5 +248,107 @@ describe("BuscadorDeIdeas", () => {
     expect(filtros).not.toBeNull()
     expect(filtros).not.toHaveAttribute("open")
     expect(screen.getByRole("switch", { name: "Ver ocultas" })).toHaveAttribute("aria-checked", "false")
+  })
+  it("searches again when «Atrás» lands on another phrase", async () => {
+    parametros.actual = new URLSearchParams("q=OMS")
+    responde(busqueda())
+    const { rerender } = await act(async () => render(<BuscadorDeIdeas opciones={OPCIONES} />))
+    parametros.actual = new URLSearchParams("q=soledad")
+    await act(async () => {
+      rerender(<BuscadorDeIdeas opciones={OPCIONES} />)
+    })
+    expect(buscar).toHaveBeenCalledTimes(2)
+    expect(buscar).toHaveBeenLastCalledWith({ frase: "soledad", filtros: {}, verOcultas: false })
+    expect(screen.getByLabelText("¿Qué buscas?")).toHaveValue("soledad")
+  })
+
+  it("keeps the newest search's results when an older answer arrives late", async () => {
+    const pendientes: ((valor: Resultado<{ busqueda: Busqueda }>) => void)[] = []
+    buscar.mockImplementation(
+      () =>
+        new Promise((resolver) => {
+          pendientes.push(resolver)
+        }),
+    )
+    const { rerender } = render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("vieja")
+    parametros.actual = new URLSearchParams("q=nueva")
+    await act(async () => {
+      rerender(<BuscadorDeIdeas opciones={OPCIONES} />)
+    })
+    const [vieja, nueva] = pendientes
+    if (!vieja || !nueva) throw new Error("expected two searches in flight")
+    const conTexto = (texto: string) => busqueda({ resultados: [{ ...RESULTADO, texto }] })
+    await act(async () => {
+      nueva({ ok: true, busqueda: conTexto("La nueva.") })
+    })
+    await act(async () => {
+      vieja({ ok: true, busqueda: conTexto("La vieja.") })
+    })
+    expect(screen.getByRole("link", { name: "La nueva." })).toBeVisible()
+    expect(screen.queryByRole("link", { name: "La vieja." })).not.toBeInTheDocument()
+  })
+
+  it("offers one select per filter, nine in all", () => {
+    const { container } = render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    expect(container.querySelectorAll("select")).toHaveLength(CLAVES_DE_FILTRO.length)
+    expect(CLAVES_DE_FILTRO).toHaveLength(9)
+    for (const clave of CLAVES_DE_FILTRO) {
+      expect(screen.getByLabelText(ETIQUETAS_DE_FILTRO[clave]).tagName).toBe("SELECT")
+    }
+  })
+
+  it("records the opening from the claim's own link and from a middle click", async () => {
+    responde(busqueda())
+    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("soledad")
+    fireEvent.click(screen.getByRole("link", { name: "Soledad en la vejez." }), { metaKey: true })
+    expect(abrir).toHaveBeenCalledTimes(1)
+    for (const nombre of [/^Soledad en la vejez\.$/, /Ver y corregir las etiquetas/, /^Ver en el material$/]) {
+      fireEvent(
+        screen.getByRole("link", { name: nombre }),
+        new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }),
+      )
+    }
+    expect(abrir).toHaveBeenCalledTimes(4)
+    fireEvent(
+      screen.getByRole("link", { name: /^Ver en el material$/ }),
+      new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 2 }),
+    )
+    expect(abrir).toHaveBeenCalledTimes(4)
+  })
+
+  it("never searches twice when the address carries the same phrase with spaces", async () => {
+    responde(busqueda())
+    const { rerender } = render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("foo")
+    parametros.actual = new URLSearchParams("q=%20foo")
+    await act(async () => {
+      rerender(<BuscadorDeIdeas opciones={OPCIONES} />)
+    })
+    expect(buscar).toHaveBeenCalledTimes(1)
+  })
+
+  it("goes back to the examples when «Atrás» lands on the screen without a phrase", async () => {
+    parametros.actual = new URLSearchParams("q=OMS")
+    responde(busqueda())
+    const { rerender } = await act(async () => render(<BuscadorDeIdeas opciones={OPCIONES} />))
+    expect(screen.getByRole("heading", { level: 2, name: "Lo más cercano" })).toBeVisible()
+    parametros.actual = new URLSearchParams()
+    await act(async () => {
+      rerender(<BuscadorDeIdeas opciones={OPCIONES} />)
+    })
+    expect(screen.getByText("Prueba con:")).toBeVisible()
+    expect(screen.queryByRole("heading", { level: 2, name: "Lo más cercano" })).not.toBeInTheDocument()
+    expect(screen.getByLabelText("¿Qué buscas?")).toHaveValue("")
+  })
+
+  it("puts the matching topics right after the heading that takes the focus", async () => {
+    responde(busqueda())
+    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("soledad")
+    const titulo = screen.getByRole("heading", { level: 2, name: "Lo más cercano" })
+    const tema = screen.getByRole("link", { name: "Soledad" })
+    expect(titulo.compareDocumentPosition(tema) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })
