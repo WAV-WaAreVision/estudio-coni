@@ -120,6 +120,7 @@ export type Database = {
           idioma: string | null
           material_id: string
           modelo_vector: string | null
+          palabras: unknown
           parecido_provisorio: number | null
           postura: string | null
           publico: string | null
@@ -146,6 +147,7 @@ export type Database = {
           idioma?: string | null
           material_id: string
           modelo_vector?: string | null
+          palabras?: unknown
           parecido_provisorio?: number | null
           postura?: string | null
           publico?: string | null
@@ -172,6 +174,7 @@ export type Database = {
           idioma?: string | null
           material_id?: string
           modelo_vector?: string | null
+          palabras?: unknown
           parecido_provisorio?: number | null
           postura?: string | null
           publico?: string | null
@@ -687,6 +690,166 @@ export type Database = {
           manual?: string
           nombre?: string
           receta?: string
+        }
+        Relationships: []
+      }
+      busqueda_eventos: {
+        Row: {
+          afirmacion_id: string
+          busqueda_id: string
+          creado_en: string
+          id: string
+          tipo: string
+        }
+        Insert: {
+          afirmacion_id: string
+          busqueda_id: string
+          creado_en?: string
+          id?: string
+          tipo: string
+        }
+        Update: {
+          afirmacion_id?: string
+          busqueda_id?: string
+          creado_en?: string
+          id?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "busqueda_eventos_busqueda_id_afirmacion_id_fkey"
+            columns: ["busqueda_id", "afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "busqueda_resultados"
+            referencedColumns: ["busqueda_id", "afirmacion_id"]
+          },
+        ]
+      }
+      busqueda_resultados: {
+        Row: {
+          afirmacion_id: string
+          bajo_umbral: boolean
+          busqueda_id: string
+          puesto: number
+          puesto_sin_reranker: number
+          puntaje_reranker: number | null
+          similitud: number | null
+          via: string
+        }
+        Insert: {
+          afirmacion_id: string
+          bajo_umbral?: boolean
+          busqueda_id: string
+          puesto: number
+          puesto_sin_reranker: number
+          puntaje_reranker?: number | null
+          similitud?: number | null
+          via: string
+        }
+        Update: {
+          afirmacion_id?: string
+          bajo_umbral?: boolean
+          busqueda_id?: string
+          puesto?: number
+          puesto_sin_reranker?: number
+          puntaje_reranker?: number | null
+          similitud?: number | null
+          via?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "busqueda_resultados_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "afirmaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "busqueda_resultados_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "biblioteca_de_ganchos"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "busqueda_resultados_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "pilares_provisorios"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "busqueda_resultados_busqueda_id_fkey"
+            columns: ["busqueda_id"]
+            isOneToOne: false
+            referencedRelation: "busquedas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      busqueda_terminos: {
+        Row: {
+          creado_en: string
+          id: string
+          modelo: string
+          texto_normalizado: string
+          usado_en: string
+          veces_usado: number
+          vector: string
+        }
+        Insert: {
+          creado_en?: string
+          id?: string
+          modelo: string
+          texto_normalizado: string
+          usado_en?: string
+          veces_usado?: number
+          vector: string
+        }
+        Update: {
+          creado_en?: string
+          id?: string
+          modelo?: string
+          texto_normalizado?: string
+          usado_en?: string
+          veces_usado?: number
+          vector?: string
+        }
+        Relationships: []
+      }
+      busquedas: {
+        Row: {
+          con_reranker: boolean
+          costo_usd: number
+          creada_en: string
+          filtros: Json
+          frase: string | null
+          id: string
+          modo: string
+          motivo_modo: string | null
+          ver_ocultas: boolean
+        }
+        Insert: {
+          con_reranker?: boolean
+          costo_usd?: number
+          creada_en?: string
+          filtros?: Json
+          frase?: string | null
+          id?: string
+          modo: string
+          motivo_modo?: string | null
+          ver_ocultas?: boolean
+        }
+        Update: {
+          con_reranker?: boolean
+          costo_usd?: number
+          creada_en?: string
+          filtros?: Json
+          frase?: string | null
+          id?: string
+          modo?: string
+          motivo_modo?: string | null
+          ver_ocultas?: boolean
         }
         Relationships: []
       }
@@ -3475,6 +3638,7 @@ export type Database = {
           modelo_centroide: string
           nombre: string
           nombre_normalizado: string | null
+          palabras: unknown
         }
         Insert: {
           actualizado_en?: string
@@ -3488,6 +3652,7 @@ export type Database = {
           modelo_centroide: string
           nombre: string
           nombre_normalizado?: string | null
+          palabras?: unknown
         }
         Update: {
           actualizado_en?: string
@@ -3501,6 +3666,7 @@ export type Database = {
           modelo_centroide?: string
           nombre?: string
           nombre_normalizado?: string | null
+          palabras?: unknown
         }
         Relationships: [
           {
@@ -4496,6 +4662,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      anotar_termino: {
+        Args: { p_modelo: string; p_texto: string; p_vector: string }
+        Returns: undefined
+      }
       aplicar_atribucion: {
         Args: { p_decisiones: Json; p_material: string }
         Returns: string[]
@@ -4545,6 +4715,31 @@ export type Database = {
       borrar_autor: { Args: { p_id: string }; Returns: undefined }
       borrar_autores_sueltos_de_atribucion: { Args: never; Returns: number }
       borrar_lo_marcado: { Args: { p_antes: string }; Returns: string[] }
+      buscar_ideas: {
+        Args: {
+          p_filtros?: Json
+          p_texto: string
+          p_vector?: string
+          p_ver_ocultas?: boolean
+        }
+        Returns: {
+          afirmacion_id: string
+          autor_nombre: string
+          evidencia: string
+          material_id: string
+          material_titulo: string
+          oculta: boolean
+          puesto_palabras: number
+          puesto_significado: number
+          puntaje_rrf: number
+          similitud: number
+          tema_id: string
+          tema_nombre: string
+          texto: string
+          tipo: string
+          via: string
+        }[]
+      }
       calibracion_de_territorio: {
         Args: never
         Returns: {
@@ -4935,6 +5130,7 @@ export type Database = {
           idioma: string | null
           material_id: string
           modelo_vector: string | null
+          palabras: unknown
           parecido_provisorio: number | null
           postura: string | null
           publico: string | null
@@ -5582,6 +5778,11 @@ export type Database = {
       olvidar_visitas_clic: { Args: { p_antes_de: string }; Returns: number }
       palabras_de: { Args: { p_texto: string }; Returns: string[] }
       palabras_de_laminas: { Args: { p_laminas: Json }; Returns: string }
+      palabras_de_tema: {
+        Args: { p_alias: string[]; p_nombre: string }
+        Returns: unknown
+      }
+      palabras_sueltas: { Args: { p_texto: string }; Returns: unknown }
       pedir_cambio_de_carrusel: {
         Args: { p_pedido: string; p_pieza: string; p_version: number }
         Returns: {
@@ -5958,6 +6159,13 @@ export type Database = {
           similitud: number
         }[]
       }
+      temas_por_palabras: {
+        Args: { p_texto: string }
+        Returns: {
+          id: string
+          nombre: string
+        }[]
+      }
       tomar_para_publicar: {
         Args: { p_ahora: string; p_arriendo_segundos?: number }
         Returns: {
@@ -6021,6 +6229,10 @@ export type Database = {
       }
       unaccent_inmutable: { Args: { texto: string }; Returns: string }
       unir_temas_a_mano: { Args: { p_a: string; p_b: string }; Returns: string }
+      usar_termino: {
+        Args: { p_modelo: string; p_texto: string }
+        Returns: string
+      }
       usos_de_lista: {
         Args: { p_lista: string; p_red: string }
         Returns: {

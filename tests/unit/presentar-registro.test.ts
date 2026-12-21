@@ -28,6 +28,12 @@ describe("fraseDeBorrado", () => {
     expect(
       fraseDeBorrado({ id: "3", regla: "huella_de_visitas", cantidad: 5, borradoEn: "2026-11-03T06:00:00Z" }, ZONA),
     ).toBe("Se borraron 5 huellas de visitas el 3 de noviembre.")
+    expect(fraseDeBorrado({ id: "6", regla: "busquedas", cantidad: 4, borradoEn: "2026-11-03T06:00:00Z" }, ZONA)).toBe(
+      "Se borraron 4 búsquedas guardadas el 3 de noviembre.",
+    )
+    expect(fraseDeBorrado({ id: "7", regla: "busquedas", cantidad: 1, borradoEn: "2026-11-03T06:00:00Z" }, ZONA)).toBe(
+      "Se borró 1 búsqueda guardada el 3 de noviembre.",
+    )
   })
 
   it("still says something for a rule the code no longer has", () => {

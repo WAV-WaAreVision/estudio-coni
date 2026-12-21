@@ -221,7 +221,10 @@ async function leerEmociones(db: Db, ids: readonly string[]): Promise<EmocionDeI
 }
 
 /** The badges of the ideas a list shows (spec 6c-1), by idea id. */
-export async function leerInsigniasDeIdeas(db: Db, ideas: readonly IdeaLeida[]): Promise<Map<string, Insignias>> {
+export async function leerInsigniasDeIdeas(
+  db: Db,
+  ideas: readonly Pick<IdeaLeida, "id" | "tipo" | "evidencia">[],
+): Promise<Map<string, Insignias>> {
   if (ideas.length === 0) return new Map()
   const [catalogo, emociones] = await Promise.all([
     leerCatalogoDeEtiquetas(db),

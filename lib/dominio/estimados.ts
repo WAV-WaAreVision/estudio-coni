@@ -52,3 +52,9 @@ export const ESTIMADO_CLASIFICAR_USD = 0.1
  * key, so it is set from the first production rounds (real cost in `gastos` where paso = 'taller', plus 50%).
  */
 export const ESTIMADO_COMBINAR_USD = 0.3
+
+/**
+ * What one search reserves with Voyage (change 1-A): the query's embedding plus a rerank of 50 claims, about 3,500
+ * tokens of rerank-3 (US$ 0.0002). The real cost is confirmed afterwards.
+ */
+export const ESTIMADO_BUSQUEDA_USD = 0.0003

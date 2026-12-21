@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { CALIBRACION_INICIAL } from "@/lib/dominio/parecido"
 import { fusionarTemas } from "@/lib/ingesta/temas"
+import { borrarBusquedasViejas } from "@/lib/mantenimiento/busquedas"
 import { type DepsNocturno, mantenimientoNocturno } from "@/lib/mantenimiento/ejecutar"
 import { borrarHuellaDeVisitas } from "@/lib/mantenimiento/huella"
 import { recordarRevisionDeInventario } from "@/lib/mantenimiento/revision-de-inventario"
@@ -22,6 +23,9 @@ vi.mock("@/lib/mantenimiento/pruebas-de-modelo", () => ({
   limpiarPruebasDeModelo: vi.fn(async () => ({ anteriores: 0, candidatas: 0 })),
 }))
 vi.mock("@/lib/mantenimiento/huella", () => ({ borrarHuellaDeVisitas: vi.fn(async () => ({ huellas: 2 })) }))
+vi.mock("@/lib/mantenimiento/busquedas", () => ({
+  borrarBusquedasViejas: vi.fn(async () => ({ busquedas: 3, terminos: 1 })),
+}))
 vi.mock("@/lib/mantenimiento/revision-de-inventario", () => ({
   recordarRevisionDeInventario: vi.fn(async () => "al_dia"),
 }))
@@ -56,7 +60,7 @@ const DEPS: DepsNocturno = {
 }
 
 describe("mantenimientoNocturno", () => {
-  it("runs no LinkedIn email (Coni imports the Excel), deletes the visitor hashes before the backup and checks the yearly review every night", async () => {
+  it("runs no LinkedIn email (Coni imports the Excel), deletes the visitor hashes and old searches before the backup and checks the yearly review every night", async () => {
     const resultado = await mantenimientoNocturno(DEPS)
 
     expect(Object.keys(resultado)).toEqual([
@@ -64,6 +68,7 @@ describe("mantenimientoNocturno", () => {
       "token",
       "linkedin",
       "huella",
+      "busquedas",
       "respaldo",
       "revisionDeInventario",
       "fusiones",
@@ -72,7 +77,9 @@ describe("mantenimientoNocturno", () => {
     expect(resultado.pruebasDeModelo).toEqual({ anteriores: 0, candidatas: 0 })
     expect(resultado.huella).toEqual({ huellas: 2 })
     expect(resultado.revisionDeInventario).toBe("al_dia")
+    expect(resultado.busquedas).toEqual({ busquedas: 3, terminos: 1 })
     expect(borrarHuellaDeVisitas).toHaveBeenCalledWith(DEPS)
+    expect(borrarBusquedasViejas).toHaveBeenCalledWith(DEPS)
     expect(recordarRevisionDeInventario).toHaveBeenCalledWith(DEPS)
   })
 })

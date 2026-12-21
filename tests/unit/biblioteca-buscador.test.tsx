@@ -1,0 +1,378 @@
+import { act, fireEvent, render, screen } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest"
+import type { Resultado } from "@/lib/acciones/resultado"
+import type { Busqueda, ResultadoDeBusqueda } from "@/lib/buscador/buscar"
+import { CLAVES_DE_FILTRO, ETIQUETAS_DE_FILTRO, type OpcionesDeFiltros } from "@/lib/dominio/buscador"
+
+const { buscar, abrir, parametros } = vi.hoisted(() => ({
+  buscar: vi.fn(
+    async (_: unknown): Promise<Resultado<{ busqueda: Busqueda }>> => ({ ok: false, error: "sin preparar" }),
+  ),
+  abrir: vi.fn(async (_: unknown): Promise<Resultado> => ({ ok: true })),
+  parametros: { actual: new URLSearchParams() },
+}))
+vi.mock("@/app/(app)/biblioteca/buscar/acciones", () => ({ buscarAccion: buscar, abrirResultadoAccion: abrir }))
+vi.mock("next/navigation", () => ({ useSearchParams: () => parametros.actual }))
+
+import { BuscadorDeIdeas } from "@/app/(app)/biblioteca/buscar/buscador-de-ideas"
+
+const BUSQUEDA_ID = "00000000-0000-4000-8000-000000000001"
+const IDEA = "00000000-0000-4000-8000-000000000002"
+const MATERIAL = "00000000-0000-4000-8000-000000000003"
+const TEMA = "00000000-0000-4000-8000-000000000004"
+const PILAR = "00000000-0000-4000-8000-000000000005"
+
+const OPCIONES: OpcionesDeFiltros = {
+  pilares: [{ valor: PILAR, etiqueta: "Diagnóstico doble (LinkedIn)", red: "linkedin" }],
+  autores: [],
+  tipo: [{ valor: "dato", etiqueta: "Dato" }],
+  evidencia: [{ valor: "estudio", etiqueta: "Estudio" }],
+  publico: [],
+  dolor: [],
+  emocion: [],
+  gancho: [],
+}
+
+const RESULTADO: ResultadoDeBusqueda = {
+  afirmacionId: IDEA,
+  texto: "Soledad en la vejez.",
+  materialId: MATERIAL,
+  materialTitulo: "Informe OMS",
+  autorNombre: null,
+  temaId: null,
+  temaNombre: null,
+  oculta: true,
+  via: "ambas",
+  insignias: { tipo: "Dato", evidencia: "Estudio", emociones: [] },
+}
+
+const busqueda = (extra: Partial<Busqueda> = {}): Busqueda => ({
+  busquedaId: BUSQUEDA_ID,
+  resultados: [RESULTADO],
+  temas: [{ id: TEMA, nombre: "Soledad" }],
+  modo: "completo",
+  motivo: null,
+  pareceNombre: false,
+  ...extra,
+})
+
+const responde = (b: Busqueda) => buscar.mockResolvedValue({ ok: true, busqueda: b })
+
+async function buscarFrase(frase: string): Promise<void> {
+  fireEvent.change(screen.getByLabelText("¿Qué buscas?"), { target: { value: frase } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }))
+  })
+}
+
+let pushState: MockInstance<History["pushState"]>
+
+beforeEach(() => {
+  parametros.actual = new URLSearchParams()
+  pushState = vi.spyOn(window.history, "pushState").mockImplementation(() => undefined)
+})
+afterEach(() => {
+  pushState.mockRestore()
+  vi.clearAllMocks()
+})
+
+describe("BuscadorDeIdeas", () => {
+  it("asks what she is looking for and offers four examples, without searching", () => {
+    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    expect(screen.getByLabelText("¿Qué buscas?")).toHaveAttribute(
+      "placeholder",
+      "Escribe una idea, un nombre o una sigla",
+    )
+    expect(screen.getByText("Prueba con:")).toBeVisible()
+    for (const ejemplo of ["soledad en personas mayores", "OMS salud mental"]) {
+      expect(screen.getByRole("button", { name: ejemplo })).toBeVisible()
+    }
+    expect(document.querySelector("[aria-live='polite']")).toBeInTheDocument()
+    expect(buscar).not.toHaveBeenCalled()
+  })
+
+  it("searches the phrase with the chosen filters and puts it in the address", async () => {
+    responde(busqueda())
+    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    fireEvent.change(screen.getByLabelText("Red"), { target: { value: "linkedin" } })
+    fireEvent.change(screen.getByLabelText(ETIQUETAS_DE_FILTRO.tipo), { target: { value: "dato" } })
+    fireEvent.click(screen.getByRole("switch", { name: "Ver ocultas" }))
+
+    await buscarFrase("  soledad ")
+
+    expect(buscar).toHaveBeenCalledWith({
+      frase: "soledad",
+      filtros: { red: "linkedin", tipo: "dato" },
+      verOcultas: true,
+    })
+    expect(pushState).toHaveBeenCalledWith(null, "", "/biblioteca/buscar?q=soledad")
+  })
+
+  it("searches an example when she taps it", async () => {
+    responde(busqueda())
+    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "OMS salud mental" }))
+    })
+    expect(buscar).toHaveBeenCalledWith({ frase: "OMS salud mental", filtros: {}, verOcultas: false })
+    expect(screen.getByLabelText("¿Qué buscas?")).toHaveValue("OMS salud mental")
+  })
+
+  it("runs the search in the address when she arrives with one, without pushing it again", async () => {
+    parametros.actual = new URLSearchParams("q=OMS")
+    responde(busqueda())
+    await act(async () => {
+      render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    })
+    expect(buscar).toHaveBeenCalledWith({ frase: "OMS", filtros: {}, verOcultas: false })
+    expect(screen.getByLabelText("¿Qué buscas?")).toHaveValue("OMS")
+    expect(pushState).not.toHaveBeenCalled()
+  })
+
+  it("shows each result with where it comes from, how it arrived, its links, and records the opening", async () => {
+    responde(busqueda())
+    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("soledad")
+
+    expect(screen.getByRole("heading", { level: 2, name: "Lo más cercano" })).toBeVisible()
+    expect(screen.getByRole("link", { name: "Soledad" })).toHaveAttribute("href", `/biblioteca/temas/${TEMA}`)
+    expect(screen.getByRole("link", { name: "Soledad en la vejez." })).toHaveAttribute(
+      "href",
+      `/biblioteca/afirmaciones/${IDEA}`,
+    )
+    expect(screen.getByText("Informe OMS · autor por confirmar · sin tema aún")).toBeVisible()
+    expect(screen.getByText("Por palabra y significado")).toBeVisible()
+    expect(screen.getByText("Oculta")).toBeVisible()
+    const alMaterial = screen.getByRole("link", { name: "Ver en el material" })
+    expect(alMaterial).toHaveAttribute("href", `/biblioteca/materiales/${MATERIAL}#idea-${IDEA}`)
+
+    // A modified click: next/link leaves it to the browser, so no router is needed here.
+    fireEvent.click(alMaterial, { metaKey: true })
+    fireEvent.click(screen.getByRole("link", { name: /Ver y corregir las etiquetas/ }), { metaKey: true })
+    expect(abrir).toHaveBeenCalledTimes(2)
+    expect(abrir).toHaveBeenCalledWith({ busquedaId: BUSQUEDA_ID, afirmacionId: IDEA })
+  })
+
+  it("says why it searched only by words, and when the phrase looked like a name", async () => {
+    responde(busqueda({ modo: "solo_palabras", motivo: "limite", pareceNombre: true }))
+    const { unmount } = render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("Juan Pérez")
+    expect(screen.getByText(/Llegaste al límite del mes: busco solo por palabras/)).toBeVisible()
+    expect(screen.getByRole("link", { name: "Presupuesto" })).toHaveAttribute("href", "/ajustes/presupuesto")
+    expect(
+      screen.getByText("Parece el nombre de una persona: busco igual, pero no guardo lo que escribiste."),
+    ).toBeVisible()
+    unmount()
+
+    responde(busqueda({ modo: "solo_palabras", motivo: "proveedor" }))
+    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("soledad")
+    expect(screen.getByText("Hoy busco solo por palabras: el buscador por significado no responde.")).toBeVisible()
+  })
+
+  it("says when nothing is close enough", async () => {
+    responde(busqueda({ resultados: [], temas: [] }))
+    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("zzz")
+    expect(screen.getByText("No encontré nada suficientemente parecido. Prueba con otras palabras.")).toBeVisible()
+  })
+
+  it("shows the action's error", async () => {
+    buscar.mockResolvedValue({ ok: false, error: "No pude buscar. Inténtalo de nuevo en un rato." })
+    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("soledad")
+    expect(screen.getByRole("alert")).toHaveTextContent("No pude buscar. Inténtalo de nuevo en un rato.")
+  })
+
+  it("never searches an empty phrase", async () => {
+    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("   ")
+    expect(buscar).not.toHaveBeenCalled()
+  })
+  it("moves the focus to the results once her search is back, and keeps it in place when she arrives with one", async () => {
+    responde(busqueda())
+    const { unmount } = render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("soledad")
+    expect(screen.getByRole("heading", { level: 2, name: "Lo más cercano" })).toHaveFocus()
+    unmount()
+
+    parametros.actual = new URLSearchParams("q=OMS")
+    await act(async () => {
+      render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    })
+    expect(screen.getByRole("heading", { level: 2, name: "Lo más cercano" })).not.toHaveFocus()
+  })
+
+  it("says it is searching in a live region and never sends a second search while one runs", async () => {
+    let terminar: (valor: Resultado<{ busqueda: Busqueda }>) => void = () => undefined
+    buscar.mockImplementation(
+      () =>
+        new Promise((resolver) => {
+          terminar = resolver
+        }),
+    )
+    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("soledad")
+    expect(screen.getByText("Buscando en tu biblioteca…").closest("[aria-live='polite']")).not.toBeNull()
+    expect(screen.getByRole("button", { name: "Buscar" })).toHaveAttribute("aria-disabled", "true")
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Buscar" }))
+      const formulario = screen.getByLabelText("¿Qué buscas?").closest("form")
+      if (!formulario) throw new Error("expected the search form")
+      fireEvent.submit(formulario)
+    })
+    expect(buscar).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      terminar({ ok: true, busqueda: busqueda() })
+    })
+    expect(screen.queryByText("Buscando en tu biblioteca…")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Buscar" })).not.toHaveAttribute("aria-disabled")
+  })
+
+  it("announces the notices in the live region", async () => {
+    responde(busqueda({ modo: "solo_palabras", motivo: "sin_llave" }))
+    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("soledad")
+    expect(
+      screen
+        .getByText("Hoy busco solo por palabras: el buscador por significado no responde.")
+        .closest("[aria-live='polite']"),
+    ).not.toBeNull()
+  })
+
+  it("keeps the filters folded under Filtros until she opens them", () => {
+    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    const filtros = screen.getByText("Filtros").closest("details")
+    expect(filtros).not.toBeNull()
+    expect(filtros).not.toHaveAttribute("open")
+    expect(screen.getByRole("switch", { name: "Ver ocultas" })).toHaveAttribute("aria-checked", "false")
+  })
+  it("searches again when «Atrás» lands on another phrase", async () => {
+    parametros.actual = new URLSearchParams("q=OMS")
+    responde(busqueda())
+    const { rerender } = await act(async () => render(<BuscadorDeIdeas opciones={OPCIONES} />))
+    parametros.actual = new URLSearchParams("q=soledad")
+    await act(async () => {
+      rerender(<BuscadorDeIdeas opciones={OPCIONES} />)
+    })
+    expect(buscar).toHaveBeenCalledTimes(2)
+    expect(buscar).toHaveBeenLastCalledWith({ frase: "soledad", filtros: {}, verOcultas: false })
+    expect(screen.getByLabelText("¿Qué buscas?")).toHaveValue("soledad")
+  })
+
+  it("keeps the newest search's results when an older answer arrives late", async () => {
+    const pendientes: ((valor: Resultado<{ busqueda: Busqueda }>) => void)[] = []
+    buscar.mockImplementation(
+      () =>
+        new Promise((resolver) => {
+          pendientes.push(resolver)
+        }),
+    )
+    const { rerender } = render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("vieja")
+    parametros.actual = new URLSearchParams("q=nueva")
+    await act(async () => {
+      rerender(<BuscadorDeIdeas opciones={OPCIONES} />)
+    })
+    const [vieja, nueva] = pendientes
+    if (!vieja || !nueva) throw new Error("expected two searches in flight")
+    const conTexto = (texto: string) => busqueda({ resultados: [{ ...RESULTADO, texto }] })
+    await act(async () => {
+      nueva({ ok: true, busqueda: conTexto("La nueva.") })
+    })
+    await act(async () => {
+      vieja({ ok: true, busqueda: conTexto("La vieja.") })
+    })
+    expect(screen.getByRole("link", { name: "La nueva." })).toBeVisible()
+    expect(screen.queryByRole("link", { name: "La vieja." })).not.toBeInTheDocument()
+  })
+
+  it("offers one select per filter, nine in all", () => {
+    const { container } = render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    expect(container.querySelectorAll("select")).toHaveLength(CLAVES_DE_FILTRO.length)
+    expect(CLAVES_DE_FILTRO).toHaveLength(9)
+    for (const clave of CLAVES_DE_FILTRO) {
+      expect(screen.getByLabelText(ETIQUETAS_DE_FILTRO[clave]).tagName).toBe("SELECT")
+    }
+  })
+
+  it("records the opening from the claim's own link and from a middle click", async () => {
+    responde(busqueda())
+    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("soledad")
+    fireEvent.click(screen.getByRole("link", { name: "Soledad en la vejez." }), { metaKey: true })
+    expect(abrir).toHaveBeenCalledTimes(1)
+    for (const nombre of [/^Soledad en la vejez\.$/, /Ver y corregir las etiquetas/, /^Ver en el material$/]) {
+      fireEvent(
+        screen.getByRole("link", { name: nombre }),
+        new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }),
+      )
+    }
+    expect(abrir).toHaveBeenCalledTimes(4)
+    fireEvent(
+      screen.getByRole("link", { name: /^Ver en el material$/ }),
+      new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 2 }),
+    )
+    expect(abrir).toHaveBeenCalledTimes(4)
+  })
+
+  it("never searches twice when the address carries the same phrase with spaces", async () => {
+    responde(busqueda())
+    const { rerender } = render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("foo")
+    parametros.actual = new URLSearchParams("q=%20foo")
+    await act(async () => {
+      rerender(<BuscadorDeIdeas opciones={OPCIONES} />)
+    })
+    expect(buscar).toHaveBeenCalledTimes(1)
+  })
+
+  it("goes back to the examples when «Atrás» lands on the screen without a phrase", async () => {
+    parametros.actual = new URLSearchParams("q=OMS")
+    responde(busqueda())
+    const { rerender } = await act(async () => render(<BuscadorDeIdeas opciones={OPCIONES} />))
+    expect(screen.getByRole("heading", { level: 2, name: "Lo más cercano" })).toBeVisible()
+    parametros.actual = new URLSearchParams()
+    await act(async () => {
+      rerender(<BuscadorDeIdeas opciones={OPCIONES} />)
+    })
+    expect(screen.getByText("Prueba con:")).toBeVisible()
+    expect(screen.queryByRole("heading", { level: 2, name: "Lo más cercano" })).not.toBeInTheDocument()
+    expect(screen.getByLabelText("¿Qué buscas?")).toHaveValue("")
+  })
+
+  it("puts the matching topics right after the heading that takes the focus", async () => {
+    responde(busqueda())
+    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("soledad")
+    const titulo = screen.getByRole("heading", { level: 2, name: "Lo más cercano" })
+    const tema = screen.getByRole("link", { name: "Soledad" })
+    expect(titulo.compareDocumentPosition(tema) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+  it("takes a phrase that looks like a name out of the address, keeping its results on screen", async () => {
+    const replaceState = vi.spyOn(window.history, "replaceState").mockImplementation(() => undefined)
+    try {
+      responde(busqueda({ pareceNombre: true }))
+      const { rerender } = render(<BuscadorDeIdeas opciones={OPCIONES} />)
+      await buscarFrase("Juan Pérez")
+      expect(replaceState).toHaveBeenCalledWith(null, "", "/biblioteca/buscar")
+
+      parametros.actual = new URLSearchParams()
+      await act(async () => {
+        rerender(<BuscadorDeIdeas opciones={OPCIONES} />)
+      })
+      expect(screen.getByRole("heading", { level: 2, name: "Lo más cercano" })).toBeVisible()
+      expect(screen.getByLabelText("¿Qué buscas?")).toHaveValue("Juan Pérez")
+      expect(buscar).toHaveBeenCalledTimes(1)
+
+      replaceState.mockClear()
+      responde(busqueda())
+      await buscarFrase("soledad")
+      expect(replaceState).not.toHaveBeenCalled()
+    } finally {
+      replaceState.mockRestore()
+    }
+  })
+})

@@ -113,6 +113,8 @@ export default defineConfig({
         DISPARO_DE_PRUEBA: "1",
         // A Trigger key from `.env.local` would make every fake-service address below refused (lib/proveedores/bases.ts).
         TRIGGER_SECRET_KEY: "",
+        // Change 1-A: the E2E searches by words only, as the app does without the key (deviation 11).
+        VOYAGE_API_KEY: "",
         DISPARO_DE_PRUEBA_ARCHIVO: ARCHIVO_DE_DISPAROS,
         ANTHROPIC_BASE_URL: URL_SERVICIOS,
         HEYGEN_BASE_URL: URL_SERVICIOS,
