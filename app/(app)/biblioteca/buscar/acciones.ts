@@ -3,8 +3,8 @@
 import { z } from "zod"
 import { aResultado, type Resultado } from "@/lib/acciones/resultado"
 import { clienteDeServicio, conSesionDeConi } from "@/lib/acciones/servidor"
-import { anotarApertura, type Busqueda, buscarIdeas } from "@/lib/buscador/buscar"
-import { EntradaDeBusqueda, TEXTOS_DEL_BUSCADOR } from "@/lib/dominio/buscador"
+import { anotarApertura, type Busqueda, buscarIdeas, cambiarPerilla } from "@/lib/buscador/buscar"
+import { EntradaDeBusqueda, Perilla, TEXTOS_DEL_BUSCADOR } from "@/lib/dominio/buscador"
 import { Falla } from "@/lib/dominio/falla"
 import { avisosReales } from "@/lib/proveedores/avisos"
 
@@ -39,6 +39,21 @@ export async function abrirResultadoAccion(entrada: unknown): Promise<Resultado>
   return conSesionDeConi("abrirResultadoAccion", Apertura, entrada, (db, datos) =>
     aResultado("abrirResultadoAccion", async () => {
       await anotarApertura(db, datos)
+      return {}
+    }),
+  )
+}
+
+/** Change 1-B: the «Cerca ↔ Explorar» slider, saved in her account on release. */
+export async function cambiarPerillaAccion(valor: unknown): Promise<Resultado> {
+  return conSesionDeConi("cambiarPerillaAccion", Perilla, valor, (db, paso) =>
+    aResultado("cambiarPerillaAccion", async () => {
+      try {
+        await cambiarPerilla(db, paso)
+      } catch (error) {
+        console.error("No pude guardar la perilla del buscador", error)
+        throw new Falla(TEXTOS_DEL_BUSCADOR.perillaError)
+      }
       return {}
     }),
   )

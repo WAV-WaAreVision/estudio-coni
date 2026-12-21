@@ -149,7 +149,7 @@ describe("EntradaDeBusqueda", () => {
   it("trims the phrase and accepts known filters", () => {
     expect(
       EntradaDeBusqueda.parse({ frase: "  soledad ", filtros: { red: "linkedin", tipo: "dato" }, verOcultas: true }),
-    ).toEqual({ frase: "soledad", filtros: { red: "linkedin", tipo: "dato" }, verOcultas: true })
+    ).toEqual({ frase: "soledad", filtros: { red: "linkedin", tipo: "dato" }, verOcultas: true, origen: "frase" })
   })
 
   it("refuses an empty or long phrase, an unknown filter and a malformed value", () => {

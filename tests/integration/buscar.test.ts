@@ -1,7 +1,8 @@
+import { inspect } from "node:util"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { HttpResponse, http } from "msw"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
-import { anotarApertura, buscarIdeas, type DepsBuscar } from "@/lib/buscador/buscar"
+import { anotarApertura, buscarIdeas, cambiarPerilla, type DepsBuscar, leerPerilla } from "@/lib/buscador/buscar"
 import { leerCalibracion } from "@/lib/datos/huellas"
 import { costoDeBusqueda, type EntradaDeBusqueda, normalizarFrase } from "@/lib/dominio/buscador"
 import { notificadorEnMemoria } from "@/lib/proveedores/avisos"
@@ -9,7 +10,7 @@ import { costoReranker, costoVoyage } from "@/lib/proveedores/voyage"
 import type { Database } from "@/lib/supabase/database.types"
 import { servidor } from "../msw"
 import { pool, sinLimiteFijado } from "./db"
-import { afirmacion, reiniciarHuellas, tema, vec } from "./huellas-comun"
+import { afirmacion, reiniciarHuellas, tema, temasDeRelleno, vec } from "./huellas-comun"
 import { clienteDeServicio, credencialesDeServicio, servicioQueFallaEn } from "./servicio"
 import { clienteDeConi } from "./sesion-coni"
 
@@ -25,6 +26,7 @@ async function limpiar(): Promise<void> {
   await pool.query("delete from public.busqueda_terminos")
   await pool.query("delete from public.gastos where paso = 'busqueda'")
   await pool.query("update public.ajustes set tope_mensual_usd = 40")
+  await pool.query("update public.ajustes set perilla_del_buscador = 0.5 where id")
   await reiniciarHuellas()
 }
 
@@ -58,6 +60,7 @@ const entrada = (frase: string, extra: Partial<EntradaDeBusqueda> = {}): Entrada
   frase,
   filtros: {},
   verOcultas: false,
+  origen: "frase",
   ...extra,
 })
 
@@ -347,7 +350,7 @@ describe("buscarIdeas, words only", () => {
     expect(llamoAVoyage).toBe(false)
     expect(await gastosDeBusqueda()).toEqual([])
     expect(error).toHaveBeenCalled()
-    expect(JSON.stringify(error.mock.calls.map((llamada) => llamada.map(String)))).not.toContain("soledad")
+    expect(inspect(error.mock.calls, { depth: null })).not.toContain("soledad")
   })
 })
 
@@ -398,5 +401,211 @@ describe("anotarApertura", () => {
 
     const { rows } = await pool.query("select afirmacion_id, tipo from public.busqueda_eventos")
     expect(rows).toEqual([{ afirmacion_id: id, tipo: "abierto" }])
+  })
+})
+
+async function escenaDeConexiones(vecina = vec({ 0: 0.45, 1: 1 })) {
+  const temaA = await tema("Tema A", vec({ 0: 1, 1: 1 }))
+  const temaB = await tema("Tema B", vec({ 1: 1 }))
+  // Tema B must not be a bridge itself (deviation 15).
+  await temasDeRelleno()
+  const cerca = await afirmacion(vec({ 0: 1, 1: 1 }), { tema: temaA, texto: "Soledad en la vejez." })
+  const lejana = await afirmacion(vecina, { tema: temaB, texto: "Una idea vecina." })
+  return { temaA, temaB, cerca, vecina: lejana }
+}
+
+async function filasDelRegistro(): Promise<Record<string, unknown>[]> {
+  const { rows } = await pool.query(
+    `select afirmacion_id, bloque, puesto, via, similitud, camino, bajo_umbral
+       from public.busqueda_resultados order by bloque, puesto`,
+  )
+  return rows
+}
+
+describe("buscarIdeas, new connections", () => {
+  it("brings a claim of another topic through the nearest topic and logs it in its own block", async () => {
+    const { temaA, cerca, vecina } = await escenaDeConexiones()
+    voyageResponde(vec({ 0: 1 }))
+    const { deps } = preparar()
+
+    const busqueda = await buscarIdeas(deps, entrada("soledad"))
+
+    expect(busqueda.perilla).toBe(0.5)
+    expect(busqueda.resultados.map((r) => r.afirmacionId)).toEqual([cerca])
+    expect(busqueda.conexiones.estado).toBe("listas")
+    expect(busqueda.conexiones.resultados).toEqual([
+      expect.objectContaining({
+        afirmacionId: vecina,
+        texto: "Una idea vecina.",
+        temaNombre: "Tema B",
+        temaPuente: { id: temaA, nombre: "Tema A" },
+        insignias: expect.objectContaining({ tipo: expect.any(String) }),
+      }),
+    ])
+    expect(busqueda.conexiones.resultados[0]).not.toHaveProperty("via")
+
+    const { rows } = await pool.query<{ perilla: number }>("select perilla::float8 as perilla from public.busquedas")
+    expect(rows).toEqual([{ perilla: 0.5 }])
+    const registro = await filasDelRegistro()
+    // One block per claim: the neighbour was a close candidate below the threshold, now logged only as a connection.
+    expect(registro.filter((fila) => fila.afirmacion_id === vecina)).toHaveLength(1)
+    expect(registro).toEqual([
+      expect.objectContaining({ afirmacion_id: cerca, bloque: "cercano", via: "ambas" }),
+      expect.objectContaining({
+        afirmacion_id: vecina,
+        bloque: "conexion",
+        puesto: 1,
+        via: null,
+        similitud: expect.closeTo(0.4104, 3),
+        camino: {
+          tema_puente_id: temaA,
+          tema_puente_nombre: "Tema A",
+          salto1: expect.closeTo(Math.SQRT1_2, 3),
+          salto2: expect.closeTo(0.935, 2),
+          novedad: expect.closeTo(1, 3),
+        },
+      }),
+    ])
+  })
+
+  it("says there are none when nothing clears the floor", async () => {
+    await escenaDeConexiones(vec({ 1: 1 }))
+    voyageResponde(vec({ 0: 1 }))
+    const { deps } = preparar()
+
+    expect((await buscarIdeas(deps, entrada("soledad"))).conexiones).toEqual({ estado: "vacias", resultados: [] })
+  })
+
+  it("runs with Coni's saved step", async () => {
+    await escenaDeConexiones()
+    await pool.query("update public.ajustes set perilla_del_buscador = 1 where id")
+    voyageResponde(vec({ 0: 1 }))
+    const { deps } = preparar()
+
+    expect((await buscarIdeas(deps, entrada("soledad"))).perilla).toBe(1)
+    const { rows } = await pool.query<{ perilla: number }>("select perilla::float8 as perilla from public.busquedas")
+    expect(rows).toEqual([{ perilla: 1 }])
+  })
+
+  it("never asks for connections by words only", async () => {
+    await escenaDeConexiones()
+    let llamadas = 0
+    servidor.use(
+      http.post(URL_RPC("conexiones_nuevas"), () => {
+        llamadas += 1
+        return HttpResponse.json([])
+      }),
+    )
+    const { deps } = preparar({ llaveVoyage: undefined })
+
+    const busqueda = await buscarIdeas(deps, entrada("soledad"))
+
+    expect(llamadas).toBe(0)
+    expect(busqueda.conexiones).toEqual({ estado: "sin_significado", resultados: [] })
+  })
+
+  it("goes on without connections when they fail, and never logs the phrase", async () => {
+    const { cerca, vecina } = await escenaDeConexiones()
+    voyageResponde(vec({ 0: 1 }))
+    servidor.use(
+      http.post(URL_RPC("conexiones_nuevas"), () => HttpResponse.json({ message: "caída" }, { status: 500 })),
+    )
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const { deps } = preparar()
+
+    const busqueda = await buscarIdeas(deps, entrada("soledad"))
+
+    expect(busqueda.resultados.map((r) => r.afirmacionId)).toEqual([cerca])
+    expect(busqueda.conexiones).toEqual({ estado: "error", resultados: [] })
+    expect(error).toHaveBeenCalledWith(
+      "No pude leer las conexiones nuevas; la búsqueda sigue sin ellas",
+      expect.anything(),
+    )
+    expect(inspect(error.mock.calls, { depth: null })).not.toContain("soledad")
+    // The neighbour stays a close candidate below the threshold: with no connections, both are logged as close.
+    expect(await filasDelRegistro()).toEqual([
+      // The test reranker reverses the order it is sent.
+      expect.objectContaining({ afirmacion_id: vecina, bloque: "cercano", bajo_umbral: true }),
+      expect.objectContaining({ afirmacion_id: cerca, bloque: "cercano", bajo_umbral: false }),
+    ])
+    expect(await gastosDeBusqueda()).toEqual([{ estado: "confirmado" }])
+  })
+
+  it("searches at the default step when the slider cannot be read", async () => {
+    const { cerca } = await escenaDeConexiones()
+    await pool.query("update public.ajustes set perilla_del_buscador = 1 where id")
+    voyageResponde(vec({ 0: 1 }))
+    servidor.use(
+      http.get(`${credencialesDeServicio().url}/rest/v1/ajustes`, () =>
+        HttpResponse.json({ message: "caída" }, { status: 500 }),
+      ),
+    )
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const { deps } = preparar()
+
+    const busqueda = await buscarIdeas(deps, entrada("soledad"))
+
+    expect(busqueda.perilla).toBe(0.5)
+    expect(busqueda.resultados.map((r) => r.afirmacionId)).toEqual([cerca])
+    expect(error).toHaveBeenCalledWith(
+      "No pude leer la perilla del buscador; busco con la de siempre",
+      expect.anything(),
+    )
+  })
+
+  it("gives room to connections only when there are some to show", async () => {
+    await pool.query("update public.ajustes set perilla_del_buscador = 1 where id")
+    const temaA = await tema("Tema A", vec({ 0: 1, 1: 1 }))
+    for (let i = 0; i < 22; i += 1) await afirmacion(vec({ 0: 1, 1: 1 }), { tema: temaA, texto: `Soledad ${i}.` })
+    voyageResponde(vec({ 0: 1 }))
+    const { deps } = preparar()
+
+    const sinConexiones = await buscarIdeas(deps, entrada("soledad"))
+    expect(sinConexiones.conexiones.estado).toBe("vacias")
+    expect(sinConexiones.resultados).toHaveLength(20)
+
+    const temaB = await tema("Tema B", vec({ 1: 1 }))
+    await temasDeRelleno()
+    await afirmacion(vec({ 0: 0.45, 1: 1 }), { tema: temaB, texto: "Una idea vecina." })
+    const conConexiones = await buscarIdeas(deps, entrada("soledad"))
+    expect(conConexiones.conexiones.estado).toBe("listas")
+    expect(conConexiones.resultados).toHaveLength(12)
+  })
+
+  it("keeps the whole close block when connections fail", async () => {
+    await pool.query("update public.ajustes set perilla_del_buscador = 1 where id")
+    const temaA = await tema("Tema A", vec({ 0: 1, 1: 1 }))
+    for (let i = 0; i < 22; i += 1) await afirmacion(vec({ 0: 1, 1: 1 }), { tema: temaA, texto: `Soledad ${i}.` })
+    voyageResponde(vec({ 0: 1 }))
+    servidor.use(
+      http.post(URL_RPC("conexiones_nuevas"), () => HttpResponse.json({ message: "caída" }, { status: 500 })),
+    )
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const { deps } = preparar()
+
+    expect((await buscarIdeas(deps, entrada("soledad"))).resultados).toHaveLength(20)
+  })
+})
+
+describe("buscarIdeas, the origin in the log", () => {
+  it("tells a slider re-search apart from a phrase she sent", async () => {
+    voyageResponde(vec({ 0: 1 }))
+    const { deps } = preparar()
+
+    await buscarIdeas(deps, entrada("soledad"))
+    await buscarIdeas(deps, entrada("soledad", { origen: "perilla" }))
+
+    const { rows } = await pool.query("select origen from public.busquedas order by creada_en, id")
+    expect(rows.map((r) => r.origen).toSorted()).toEqual(["frase", "perilla"])
+  })
+})
+
+describe("cambiarPerilla", () => {
+  it("saves one of the five steps in Coni's account and the next read sees it", async () => {
+    await cambiarPerilla(coni, 0.75)
+
+    expect(await leerPerilla(coni)).toBe(0.75)
+    const { rows } = await pool.query<{ p: number }>("select perilla_del_buscador::float8 as p from public.ajustes")
+    expect(rows).toEqual([{ p: 0.75 }])
   })
 })

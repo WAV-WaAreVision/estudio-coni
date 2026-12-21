@@ -1,6 +1,17 @@
 import { expect, test } from "@playwright/test"
 import { bloquearRedExterna, capturar, entrarComo, revisarConAxe } from "./ayudas"
-import { aperturas, DATO, laUltimaBusqueda, OCULTA, sembrarBuscar, TEMA, VISIBLE, vaciarBuscar } from "./buscar-escena"
+import {
+  aperturas,
+  DATO,
+  laUltimaBusqueda,
+  OCULTA,
+  perillaGuardada,
+  perillasDeLasBusquedas,
+  sembrarBuscar,
+  TEMA,
+  VISIBLE,
+  vaciarBuscar,
+} from "./buscar-escena"
 import { CORREO_DEL_MANTENEDOR } from "./entorno"
 
 // Change 1-A on the phone. The run has no VOYAGE_API_KEY, so every search is by words only (deviation 11).
@@ -103,4 +114,28 @@ test("WAV does not reach the search, and nothing is logged", async ({ browser })
   await expect(page.getByText(VISIBLE)).toHaveCount(0)
   expect(await laUltimaBusqueda()).toBeNull()
   await contexto.close()
+})
+
+test("the slider is saved, runs the same phrase again and survives a reload; words only has no connections", async ({
+  page,
+}) => {
+  await page.goto("/biblioteca/buscar?q=soledad")
+  await expect(page.getByRole("link", { name: VISIBLE })).toBeVisible()
+  await expect(page.getByRole("heading", { level: 2, name: "Conexiones nuevas" })).toBeVisible()
+  await expect(page.getByText("Las conexiones nuevas necesitan el buscador por significado.")).toBeVisible()
+  const perilla = page.getByRole("slider", { name: "Cerca ↔ Explorar" })
+  await expect(perilla).toHaveAttribute("aria-valuetext", "paso 3 de 5")
+  await expect.poll(perillasDeLasBusquedas).toEqual([0.5])
+
+  await perilla.focus()
+  await page.keyboard.press("ArrowRight")
+  await expect(perilla).toHaveAttribute("aria-valuetext", "paso 4 de 5")
+  await expect.poll(perillaGuardada).toBe(0.75)
+  await expect.poll(perillasDeLasBusquedas).toEqual([0.5, 0.75])
+  await expect(page.getByRole("link", { name: VISIBLE })).toBeVisible()
+  await capturar(page, "1b-buscar-perilla-celular", { completa: true })
+  expect(await revisarConAxe(page, "buscar con la perilla")).toEqual([])
+
+  await page.reload()
+  await expect(page.getByRole("slider", { name: "Cerca ↔ Explorar" })).toHaveAttribute("aria-valuetext", "paso 4 de 5")
 })

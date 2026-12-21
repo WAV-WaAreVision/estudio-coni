@@ -40,6 +40,17 @@ export const TEXTOS_DEL_BUSCADOR = {
   sinTitulo: "Material sin título",
   filtros: "Filtros",
   cualquiera: "Cualquiera",
+  perilla: "Cerca ↔ Explorar",
+  cerca: "Cerca",
+  explorar: "Explorar",
+  perillaError: "No pude guardar el cambio. Inténtalo de nuevo.",
+  conexiones: "Conexiones nuevas",
+  sinSignificado: "Las conexiones nuevas necesitan el buscador por significado.",
+  sinConexiones: "No encontré conexiones nuevas para esta frase.",
+  tuFrase: "tu frase",
+  estaIdea: "esta idea",
+  caminoAntes: "de tu frase, por el tema ",
+  caminoDespues: ", a esta idea",
 } as const
 
 export const EJEMPLOS_DE_BUSQUEDA = [
@@ -93,10 +104,14 @@ export const ETIQUETAS_DE_FILTRO: Record<ClaveDeFiltro, string> = {
   gancho: NOMBRE_DE_CAMPO.tipo_de_gancho,
 }
 
+/** Deviation 16: a search the slider ran again is logged apart from a phrase she sent. */
+export const ORIGENES_DE_BUSQUEDA = ["frase", "perilla"] as const
+
 export const EntradaDeBusqueda = z.object({
   frase: z.string().trim().min(1).max(LARGO_MAXIMO_DE_FRASE),
   filtros: FiltrosDeBusqueda,
   verOcultas: z.boolean(),
+  origen: z.enum(ORIGENES_DE_BUSQUEDA).default("frase"),
 })
 export type EntradaDeBusqueda = z.infer<typeof EntradaDeBusqueda>
 
@@ -204,18 +219,19 @@ export function conReranker<T extends Candidato>(
 }
 
 /**
- * Decision 8: a claim found only by meaning below the threshold is not shown; one a word found always is. The log
- * keeps every candidate with its final place and the mark.
+ * Decision 8 of 1-A: a claim found only by meaning below the threshold is not shown; one a word found always is. The
+ * log keeps every candidate with its final place and the mark. `cercanos` is the block's size (1-B, decision 8).
  */
 export function loMasCercano<T extends Candidato>(
   ordenados: readonly ConReranker<T>[],
+  cercanos: number = MAXIMO_DE_RESULTADOS,
 ): { mostrados: EnElRegistro<T>[]; registro: EnElRegistro<T>[] } {
   const registro = ordenados.map((ordenado, i) => ({
     ...ordenado,
     puesto: i + 1,
     bajoUmbral: ordenado.via === "significado" && (ordenado.similitud ?? 0) < UMBRAL_DE_SIMILITUD,
   }))
-  return { mostrados: registro.filter((r) => !r.bajoUmbral).slice(0, MAXIMO_DE_RESULTADOS), registro }
+  return { mostrados: registro.filter((r) => !r.bajoUmbral).slice(0, cercanos), registro }
 }
 
 const ETIQUETA_DE_VIA: Record<Via, string> = {
@@ -305,4 +321,80 @@ export function opcionesDeFiltros(
     emocion: vigentes(catalogo.emocion),
     gancho: vigentes(catalogo.gancho),
   }
+}
+
+// Change 1-B (#28), «Conexiones nuevas» and the «Cerca ↔ Explorar» slider.
+// Spec: docs/superpowers/specs/2026-12-21-buscar-1b-design.md.
+
+/** Decisions 3 and 8: provisional, code constants until 1c brings versioned parameters. */
+export const PARAMETROS_PROVISORIOS = { haz: 4, pisoConexiones: 0.4, perilla: 0.5 } as const
+export const PASOS_DE_PERILLA = [0, 0.25, 0.5, 0.75, 1] as const
+export type PasoDePerilla = (typeof PASOS_DE_PERILLA)[number]
+export const Perilla = z.literal(PASOS_DE_PERILLA)
+
+/** The range input moves by index (0 to 4); anything else reads as the default step. */
+export function pasoDeIndice(indice: number): PasoDePerilla {
+  return PASOS_DE_PERILLA[indice] ?? PARAMETROS_PROVISORIOS.perilla
+}
+
+/** What a screen reader says of the slider's value; the ends also say their name. */
+export function pasoDePerilla(perilla: PasoDePerilla): string {
+  const paso = `paso ${PASOS_DE_PERILLA.indexOf(perilla) + 1} de ${PASOS_DE_PERILLA.length}`
+  if (perilla === 0) return `${paso}, ${TEXTOS_DEL_BUSCADOR.cerca}`
+  if (perilla === 1) return `${paso}, ${TEXTOS_DEL_BUSCADOR.explorar}`
+  return paso
+}
+
+/** Decision 8: «Lo más cercano» gives room to «Conexiones nuevas» as the slider goes to Explorar. */
+export function tamanosDeBloques(perilla: PasoDePerilla): { cercanos: number; conexiones: number } {
+  return { cercanos: MAXIMO_DE_RESULTADOS - Math.round(8 * perilla), conexiones: 5 + Math.round(3 * perilla) }
+}
+
+export interface CandidatoDeConexion {
+  afirmacionId: string
+  temaPuente: { id: string; nombre: string }
+  salto1: number
+  salto2: number
+  pertinencia: number
+  novedad: number
+  otroPilar: boolean
+  otroAutor: boolean
+  solida: boolean
+}
+
+export type ConexionElegida<T extends CandidatoDeConexion> = T & { puntaje: number; puesto: number }
+
+/** Spec «lib/dominio/buscador.ts»: null under the relevance floor; else closeness and novelty mixed by the slider. */
+export function puntuarConexion(candidato: CandidatoDeConexion, perilla: PasoDePerilla): number | null {
+  if (candidato.pertinencia < PARAMETROS_PROVISORIOS.pisoConexiones) return null
+  const cercania = 0.5 * candidato.pertinencia + 0.25 * (candidato.salto1 + candidato.salto2)
+  const bonos = 0.05 * (Number(candidato.solida) + Number(candidato.otroPilar) + Number(candidato.otroAutor))
+  return (1 - perilla) * cercania + perilla * candidato.novedad + bonos
+}
+
+/** The best-scored path per claim, without the claims «Lo más cercano» shows, cut to the block's size. */
+export function conexionesNuevas<T extends CandidatoDeConexion>(
+  candidatos: readonly T[],
+  yaMostradas: ReadonlySet<string>,
+  perilla: PasoDePerilla,
+): ConexionElegida<T>[] {
+  const mejores = new Map<string, T & { puntaje: number }>()
+  for (const candidato of candidatos) {
+    if (yaMostradas.has(candidato.afirmacionId)) continue
+    const puntaje = puntuarConexion(candidato, perilla)
+    if (puntaje === null) continue
+    const anterior = mejores.get(candidato.afirmacionId)
+    if (!anterior || puntaje > anterior.puntaje) mejores.set(candidato.afirmacionId, { ...candidato, puntaje })
+  }
+  return [...mejores.values()]
+    .toSorted(
+      (a, b) => b.puntaje - a.puntaje || b.pertinencia - a.pertinencia || a.afirmacionId.localeCompare(b.afirmacionId),
+    )
+    .slice(0, tamanosDeBloques(perilla).conexiones)
+    .map((elegida, i) => ({ ...elegida, puesto: i + 1 }))
+}
+
+/** The path a screen reader hears; the screen shows «tu frase → Tema → esta idea». */
+export function caminoEnPalabras(temaNombre: string): string {
+  return `${TEXTOS_DEL_BUSCADOR.caminoAntes}${temaNombre}${TEXTOS_DEL_BUSCADOR.caminoDespues}`
 }

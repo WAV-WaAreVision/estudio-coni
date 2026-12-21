@@ -1,17 +1,29 @@
-import { act, fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest"
 import type { Resultado } from "@/lib/acciones/resultado"
-import type { Busqueda, ResultadoDeBusqueda } from "@/lib/buscador/buscar"
-import { CLAVES_DE_FILTRO, ETIQUETAS_DE_FILTRO, type OpcionesDeFiltros } from "@/lib/dominio/buscador"
+import type { Busqueda, ConexionDeBusqueda, ResultadoDeBusqueda } from "@/lib/buscador/buscar"
+import { hrefDeTema } from "@/lib/dominio/biblioteca/filtros-de-temas"
+import {
+  CLAVES_DE_FILTRO,
+  caminoEnPalabras,
+  ETIQUETAS_DE_FILTRO,
+  type OpcionesDeFiltros,
+  TEXTOS_DEL_BUSCADOR,
+} from "@/lib/dominio/buscador"
 
-const { buscar, abrir, parametros } = vi.hoisted(() => ({
+const { buscar, abrir, cambiar, parametros } = vi.hoisted(() => ({
   buscar: vi.fn(
     async (_: unknown): Promise<Resultado<{ busqueda: Busqueda }>> => ({ ok: false, error: "sin preparar" }),
   ),
   abrir: vi.fn(async (_: unknown): Promise<Resultado> => ({ ok: true })),
+  cambiar: vi.fn(async (_: unknown): Promise<Resultado> => ({ ok: true })),
   parametros: { actual: new URLSearchParams() },
 }))
-vi.mock("@/app/(app)/biblioteca/buscar/acciones", () => ({ buscarAccion: buscar, abrirResultadoAccion: abrir }))
+vi.mock("@/app/(app)/biblioteca/buscar/acciones", () => ({
+  buscarAccion: buscar,
+  abrirResultadoAccion: abrir,
+  cambiarPerillaAccion: cambiar,
+}))
 vi.mock("next/navigation", () => ({ useSearchParams: () => parametros.actual }))
 
 import { BuscadorDeIdeas } from "@/app/(app)/biblioteca/buscar/buscador-de-ideas"
@@ -46,6 +58,22 @@ const RESULTADO: ResultadoDeBusqueda = {
   insignias: { tipo: "Dato", evidencia: "Estudio", emociones: [] },
 }
 
+const TEMA_PUENTE = "00000000-0000-4000-8000-000000000006"
+const CONEXION_ID = "00000000-0000-4000-8000-000000000007"
+
+const CONEXION: ConexionDeBusqueda = {
+  afirmacionId: CONEXION_ID,
+  texto: "Una idea vecina.",
+  materialId: MATERIAL,
+  materialTitulo: "Otro informe",
+  autorNombre: null,
+  temaId: null,
+  temaNombre: null,
+  oculta: false,
+  insignias: null,
+  temaPuente: { id: TEMA_PUENTE, nombre: "Tema puente" },
+}
+
 const busqueda = (extra: Partial<Busqueda> = {}): Busqueda => ({
   busquedaId: BUSQUEDA_ID,
   resultados: [RESULTADO],
@@ -53,6 +81,8 @@ const busqueda = (extra: Partial<Busqueda> = {}): Busqueda => ({
   modo: "completo",
   motivo: null,
   pareceNombre: false,
+  perilla: 0.5,
+  conexiones: { estado: "vacias", resultados: [] },
   ...extra,
 })
 
@@ -78,7 +108,7 @@ afterEach(() => {
 
 describe("BuscadorDeIdeas", () => {
   it("asks what she is looking for and offers four examples, without searching", () => {
-    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     expect(screen.getByLabelText("¿Qué buscas?")).toHaveAttribute(
       "placeholder",
       "Escribe una idea, un nombre o una sigla",
@@ -93,7 +123,7 @@ describe("BuscadorDeIdeas", () => {
 
   it("searches the phrase with the chosen filters and puts it in the address", async () => {
     responde(busqueda())
-    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     fireEvent.change(screen.getByLabelText("Red"), { target: { value: "linkedin" } })
     fireEvent.change(screen.getByLabelText(ETIQUETAS_DE_FILTRO.tipo), { target: { value: "dato" } })
     fireEvent.click(screen.getByRole("switch", { name: "Ver ocultas" }))
@@ -110,7 +140,7 @@ describe("BuscadorDeIdeas", () => {
 
   it("searches an example when she taps it", async () => {
     responde(busqueda())
-    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "OMS salud mental" }))
     })
@@ -122,7 +152,7 @@ describe("BuscadorDeIdeas", () => {
     parametros.actual = new URLSearchParams("q=OMS")
     responde(busqueda())
     await act(async () => {
-      render(<BuscadorDeIdeas opciones={OPCIONES} />)
+      render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     })
     expect(buscar).toHaveBeenCalledWith({ frase: "OMS", filtros: {}, verOcultas: false })
     expect(screen.getByLabelText("¿Qué buscas?")).toHaveValue("OMS")
@@ -131,7 +161,7 @@ describe("BuscadorDeIdeas", () => {
 
   it("shows each result with where it comes from, how it arrived, its links, and records the opening", async () => {
     responde(busqueda())
-    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     await buscarFrase("soledad")
 
     expect(screen.getByRole("heading", { level: 2, name: "Lo más cercano" })).toBeVisible()
@@ -155,7 +185,7 @@ describe("BuscadorDeIdeas", () => {
 
   it("says why it searched only by words, and when the phrase looked like a name", async () => {
     responde(busqueda({ modo: "solo_palabras", motivo: "limite", pareceNombre: true }))
-    const { unmount } = render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    const { unmount } = render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     await buscarFrase("Juan Pérez")
     expect(screen.getByText(/Llegaste al límite del mes: busco solo por palabras/)).toBeVisible()
     expect(screen.getByRole("link", { name: "Presupuesto" })).toHaveAttribute("href", "/ajustes/presupuesto")
@@ -165,40 +195,40 @@ describe("BuscadorDeIdeas", () => {
     unmount()
 
     responde(busqueda({ modo: "solo_palabras", motivo: "proveedor" }))
-    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     await buscarFrase("soledad")
     expect(screen.getByText("Hoy busco solo por palabras: el buscador por significado no responde.")).toBeVisible()
   })
 
   it("says when nothing is close enough", async () => {
     responde(busqueda({ resultados: [], temas: [] }))
-    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     await buscarFrase("zzz")
     expect(screen.getByText("No encontré nada suficientemente parecido. Prueba con otras palabras.")).toBeVisible()
   })
 
   it("shows the action's error", async () => {
     buscar.mockResolvedValue({ ok: false, error: "No pude buscar. Inténtalo de nuevo en un rato." })
-    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     await buscarFrase("soledad")
     expect(screen.getByRole("alert")).toHaveTextContent("No pude buscar. Inténtalo de nuevo en un rato.")
   })
 
   it("never searches an empty phrase", async () => {
-    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     await buscarFrase("   ")
     expect(buscar).not.toHaveBeenCalled()
   })
   it("moves the focus to the results once her search is back, and keeps it in place when she arrives with one", async () => {
     responde(busqueda())
-    const { unmount } = render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    const { unmount } = render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     await buscarFrase("soledad")
     expect(screen.getByRole("heading", { level: 2, name: "Lo más cercano" })).toHaveFocus()
     unmount()
 
     parametros.actual = new URLSearchParams("q=OMS")
     await act(async () => {
-      render(<BuscadorDeIdeas opciones={OPCIONES} />)
+      render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     })
     expect(screen.getByRole("heading", { level: 2, name: "Lo más cercano" })).not.toHaveFocus()
   })
@@ -211,7 +241,7 @@ describe("BuscadorDeIdeas", () => {
           terminar = resolver
         }),
     )
-    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     await buscarFrase("soledad")
     expect(screen.getByText("Buscando en tu biblioteca…").closest("[aria-live='polite']")).not.toBeNull()
     expect(screen.getByRole("button", { name: "Buscar" })).toHaveAttribute("aria-disabled", "true")
@@ -233,7 +263,7 @@ describe("BuscadorDeIdeas", () => {
 
   it("announces the notices in the live region", async () => {
     responde(busqueda({ modo: "solo_palabras", motivo: "sin_llave" }))
-    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     await buscarFrase("soledad")
     expect(
       screen
@@ -243,7 +273,7 @@ describe("BuscadorDeIdeas", () => {
   })
 
   it("keeps the filters folded under Filtros until she opens them", () => {
-    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     const filtros = screen.getByText("Filtros").closest("details")
     expect(filtros).not.toBeNull()
     expect(filtros).not.toHaveAttribute("open")
@@ -252,10 +282,10 @@ describe("BuscadorDeIdeas", () => {
   it("searches again when «Atrás» lands on another phrase", async () => {
     parametros.actual = new URLSearchParams("q=OMS")
     responde(busqueda())
-    const { rerender } = await act(async () => render(<BuscadorDeIdeas opciones={OPCIONES} />))
+    const { rerender } = await act(async () => render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />))
     parametros.actual = new URLSearchParams("q=soledad")
     await act(async () => {
-      rerender(<BuscadorDeIdeas opciones={OPCIONES} />)
+      rerender(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     })
     expect(buscar).toHaveBeenCalledTimes(2)
     expect(buscar).toHaveBeenLastCalledWith({ frase: "soledad", filtros: {}, verOcultas: false })
@@ -270,11 +300,11 @@ describe("BuscadorDeIdeas", () => {
           pendientes.push(resolver)
         }),
     )
-    const { rerender } = render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    const { rerender } = render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     await buscarFrase("vieja")
     parametros.actual = new URLSearchParams("q=nueva")
     await act(async () => {
-      rerender(<BuscadorDeIdeas opciones={OPCIONES} />)
+      rerender(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     })
     const [vieja, nueva] = pendientes
     if (!vieja || !nueva) throw new Error("expected two searches in flight")
@@ -290,7 +320,7 @@ describe("BuscadorDeIdeas", () => {
   })
 
   it("offers one select per filter, nine in all", () => {
-    const { container } = render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    const { container } = render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     expect(container.querySelectorAll("select")).toHaveLength(CLAVES_DE_FILTRO.length)
     expect(CLAVES_DE_FILTRO).toHaveLength(9)
     for (const clave of CLAVES_DE_FILTRO) {
@@ -300,7 +330,7 @@ describe("BuscadorDeIdeas", () => {
 
   it("records the opening from the claim's own link and from a middle click", async () => {
     responde(busqueda())
-    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     await buscarFrase("soledad")
     fireEvent.click(screen.getByRole("link", { name: "Soledad en la vejez." }), { metaKey: true })
     expect(abrir).toHaveBeenCalledTimes(1)
@@ -320,11 +350,11 @@ describe("BuscadorDeIdeas", () => {
 
   it("never searches twice when the address carries the same phrase with spaces", async () => {
     responde(busqueda())
-    const { rerender } = render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    const { rerender } = render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     await buscarFrase("foo")
     parametros.actual = new URLSearchParams("q=%20foo")
     await act(async () => {
-      rerender(<BuscadorDeIdeas opciones={OPCIONES} />)
+      rerender(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     })
     expect(buscar).toHaveBeenCalledTimes(1)
   })
@@ -332,11 +362,11 @@ describe("BuscadorDeIdeas", () => {
   it("goes back to the examples when «Atrás» lands on the screen without a phrase", async () => {
     parametros.actual = new URLSearchParams("q=OMS")
     responde(busqueda())
-    const { rerender } = await act(async () => render(<BuscadorDeIdeas opciones={OPCIONES} />))
+    const { rerender } = await act(async () => render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />))
     expect(screen.getByRole("heading", { level: 2, name: "Lo más cercano" })).toBeVisible()
     parametros.actual = new URLSearchParams()
     await act(async () => {
-      rerender(<BuscadorDeIdeas opciones={OPCIONES} />)
+      rerender(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     })
     expect(screen.getByText("Prueba con:")).toBeVisible()
     expect(screen.queryByRole("heading", { level: 2, name: "Lo más cercano" })).not.toBeInTheDocument()
@@ -345,7 +375,7 @@ describe("BuscadorDeIdeas", () => {
 
   it("puts the matching topics right after the heading that takes the focus", async () => {
     responde(busqueda())
-    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     await buscarFrase("soledad")
     const titulo = screen.getByRole("heading", { level: 2, name: "Lo más cercano" })
     const tema = screen.getByRole("link", { name: "Soledad" })
@@ -355,13 +385,13 @@ describe("BuscadorDeIdeas", () => {
     const replaceState = vi.spyOn(window.history, "replaceState").mockImplementation(() => undefined)
     try {
       responde(busqueda({ pareceNombre: true }))
-      const { rerender } = render(<BuscadorDeIdeas opciones={OPCIONES} />)
+      const { rerender } = render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
       await buscarFrase("Juan Pérez")
       expect(replaceState).toHaveBeenCalledWith(null, "", "/biblioteca/buscar")
 
       parametros.actual = new URLSearchParams()
       await act(async () => {
-        rerender(<BuscadorDeIdeas opciones={OPCIONES} />)
+        rerender(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
       })
       expect(screen.getByRole("heading", { level: 2, name: "Lo más cercano" })).toBeVisible()
       expect(screen.getByLabelText("¿Qué buscas?")).toHaveValue("Juan Pérez")
@@ -374,5 +404,256 @@ describe("BuscadorDeIdeas", () => {
     } finally {
       replaceState.mockRestore()
     }
+  })
+
+  it("shows «Conexiones nuevas» under «Lo más cercano», with the path through a topic, and records the opening", async () => {
+    responde(busqueda({ conexiones: { estado: "listas", resultados: [CONEXION] } }))
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
+    await buscarFrase("soledad")
+
+    const cercanos = screen.getByRole("heading", { level: 2, name: "Lo más cercano" })
+    const titulo = screen.getByRole("heading", { level: 2, name: "Conexiones nuevas" })
+    expect(cercanos.compareDocumentPosition(titulo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const bloque = within(screen.getByRole("region", { name: "Conexiones nuevas" }))
+    expect(bloque.getByRole("link", { name: "Una idea vecina." })).toBeVisible()
+    // It arrived by neither channel: no channel label on its card.
+    expect(bloque.queryByText(/^Por /)).not.toBeInTheDocument()
+
+    const puente = bloque.getByRole("link", { name: "Tema puente" })
+    expect(puente).toHaveAttribute("href", hrefDeTema(TEMA_PUENTE))
+    const leido = Array.from(puente.parentElement?.childNodes ?? [])
+      .filter((nodo) => !(nodo instanceof Element && nodo.getAttribute("aria-hidden") === "true"))
+      .map((nodo) => nodo.textContent)
+      .join("")
+    expect(leido).toBe(caminoEnPalabras("Tema puente"))
+    expect(puente.parentElement?.textContent).toContain("tu frase → ")
+
+    fireEvent.click(bloque.getByRole("link", { name: "Una idea vecina." }), { metaKey: true })
+    expect(abrir).toHaveBeenCalledWith({ busquedaId: BUSQUEDA_ID, afirmacionId: CONEXION_ID })
+  })
+
+  it("says why there are no connections: words only, or nothing new enough", async () => {
+    responde(
+      busqueda({
+        modo: "solo_palabras",
+        motivo: "sin_llave",
+        conexiones: { estado: "sin_significado", resultados: [] },
+      }),
+    )
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
+    await buscarFrase("soledad")
+    expect(screen.getByText(TEXTOS_DEL_BUSCADOR.sinSignificado)).toBeVisible()
+
+    for (const estado of ["vacias", "error"] as const) {
+      responde(busqueda({ conexiones: { estado, resultados: [] } }))
+      await buscarFrase(`soledad ${estado}`)
+      expect(screen.getByText(TEXTOS_DEL_BUSCADOR.sinConexiones)).toBeVisible()
+    }
+  })
+
+  it("starts the slider at the saved step, named for a screen reader", () => {
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={1} />)
+    const perilla = screen.getByRole("slider", { name: "Cerca ↔ Explorar" })
+    expect(perilla).toHaveAttribute("aria-valuetext", "paso 5 de 5, Explorar")
+    expect(screen.getByText("Cerca")).toBeInTheDocument()
+    expect(screen.getByText("Explorar")).toBeInTheDocument()
+  })
+
+  it("before any search, releasing the slider only saves it", async () => {
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
+    const perilla = screen.getByRole("slider", { name: "Cerca ↔ Explorar" })
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "4" } })
+      fireEvent.pointerUp(perilla)
+    })
+    expect(cambiar).toHaveBeenCalledWith(1)
+    expect(buscar).not.toHaveBeenCalled()
+  })
+
+  it("saves on release and runs the same phrase again, keeping the previous results dimmed meanwhile", async () => {
+    responde(busqueda())
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
+    await buscarFrase("soledad")
+    let responder: (resultado: Resultado<{ busqueda: Busqueda }>) => void = () => undefined
+    buscar.mockImplementationOnce(
+      () =>
+        new Promise((listo) => {
+          responder = listo
+        }),
+    )
+    const perilla = screen.getByRole("slider", { name: "Cerca ↔ Explorar" })
+    expect(perilla).toHaveAttribute("aria-valuetext", "paso 3 de 5")
+
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "3" } })
+      fireEvent.pointerUp(perilla)
+    })
+
+    expect(cambiar).toHaveBeenCalledWith(0.75)
+    expect(perilla).toHaveAttribute("aria-valuetext", "paso 4 de 5")
+    expect(buscar).toHaveBeenCalledTimes(2)
+    expect(buscar).toHaveBeenLastCalledWith(expect.objectContaining({ frase: "soledad" }))
+    expect(screen.getByText("Buscando en tu biblioteca…").closest("[aria-live='polite']")).not.toBeNull()
+    expect(screen.getByRole("link", { name: "Soledad en la vejez." })).toBeVisible()
+    for (const nombre of ["Lo más cercano", "Conexiones nuevas"]) {
+      expect(screen.getByRole("region", { name: nombre })).toHaveAttribute("aria-busy", "true")
+    }
+
+    await act(async () => responder({ ok: true, busqueda: busqueda({ perilla: 0.75 }) }))
+    expect(screen.getByRole("region", { name: "Lo más cercano" })).not.toHaveAttribute("aria-busy")
+    expect(screen.queryByText("Buscando en tu biblioteca…")).not.toBeInTheDocument()
+  })
+
+  it("searches again with the last sent search, marked as the slider's, not with panel changes she has not sent", async () => {
+    responde(busqueda())
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
+    fireEvent.change(screen.getByLabelText("Red"), { target: { value: "linkedin" } })
+    await buscarFrase("soledad")
+    fireEvent.change(screen.getByLabelText(ETIQUETAS_DE_FILTRO.tipo), { target: { value: "dato" } })
+    fireEvent.click(screen.getByRole("switch", { name: "Ver ocultas" }))
+
+    await act(async () => {
+      fireEvent.change(screen.getByRole("slider", { name: "Cerca ↔ Explorar" }), { target: { value: "4" } })
+    })
+
+    expect(buscar).toHaveBeenCalledTimes(2)
+    expect(buscar).toHaveBeenLastCalledWith({
+      frase: "soledad",
+      filtros: { red: "linkedin" },
+      verOcultas: false,
+      origen: "perilla",
+    })
+  })
+
+  it("a key release saves too, and releasing on the saved step saves nothing", async () => {
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
+    const perilla = screen.getByRole("slider", { name: "Cerca ↔ Explorar" })
+    await act(async () => {
+      fireEvent.keyUp(perilla, { key: "Tab" })
+    })
+    expect(cambiar).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "1" } })
+      fireEvent.keyUp(perilla, { key: "ArrowLeft" })
+      fireEvent.keyUp(perilla, { key: "ArrowLeft" })
+    })
+    expect(cambiar).toHaveBeenCalledTimes(1)
+    expect(cambiar).toHaveBeenCalledWith(0.25)
+  })
+
+  it("a failed save says so, puts the slider back and does not search again", async () => {
+    responde(busqueda())
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
+    await buscarFrase("soledad")
+    cambiar.mockResolvedValueOnce({ ok: false, error: TEXTOS_DEL_BUSCADOR.perillaError })
+    const perilla = screen.getByRole("slider", { name: "Cerca ↔ Explorar" })
+
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "0" } })
+      fireEvent.pointerUp(perilla)
+    })
+
+    expect(screen.getByRole("alert")).toHaveTextContent(TEXTOS_DEL_BUSCADOR.perillaError)
+    expect(perilla).toHaveAttribute("aria-valuetext", "paso 3 de 5")
+    expect(buscar).toHaveBeenCalledTimes(1)
+  })
+
+  it("saves a change that comes without a release (screen readers, switch access), and on leaving the slider", async () => {
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
+    const perilla = screen.getByRole("slider", { name: "Cerca ↔ Explorar" })
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "4" } })
+    })
+    expect(cambiar).toHaveBeenLastCalledWith(1)
+
+    await act(async () => {
+      fireEvent.input(perilla, { target: { value: "0" } })
+      fireEvent.blur(perilla)
+    })
+    expect(cambiar).toHaveBeenLastCalledWith(0)
+    expect(cambiar).toHaveBeenCalledTimes(2)
+  })
+
+  it("with two saves in flight, only the last one counts: an older failure arriving late changes nothing", async () => {
+    responde(busqueda())
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
+    await buscarFrase("soledad")
+    let fallarPrimero: (resultado: Resultado) => void = () => undefined
+    cambiar
+      .mockImplementationOnce(
+        () =>
+          new Promise((listo) => {
+            fallarPrimero = listo
+          }),
+      )
+      .mockResolvedValueOnce({ ok: true })
+    const perilla = screen.getByRole("slider", { name: "Cerca ↔ Explorar" })
+
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "3" } })
+      fireEvent.pointerUp(perilla)
+    })
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "4" } })
+      fireEvent.pointerUp(perilla)
+    })
+    await act(async () => fallarPrimero({ ok: false, error: TEXTOS_DEL_BUSCADOR.perillaError }))
+
+    expect(cambiar).toHaveBeenCalledTimes(2)
+    expect(perilla).toHaveAttribute("aria-valuetext", "paso 5 de 5, Explorar")
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(buscar).toHaveBeenCalledTimes(2)
+  })
+
+  it("a failed save goes back to the last step the server confirmed", async () => {
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
+    const perilla = screen.getByRole("slider", { name: "Cerca ↔ Explorar" })
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "3" } })
+    })
+    cambiar.mockResolvedValueOnce({ ok: false, error: TEXTOS_DEL_BUSCADOR.perillaError })
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "4" } })
+    })
+    expect(perilla).toHaveAttribute("aria-valuetext", "paso 4 de 5")
+    expect(screen.getByRole("alert")).toHaveTextContent(TEXTOS_DEL_BUSCADOR.perillaError)
+  })
+
+  it("moving the slider during a search she started keeps the focus on the slider", async () => {
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
+    let responder: (resultado: Resultado<{ busqueda: Busqueda }>) => void = () => undefined
+    buscar.mockImplementationOnce(
+      () =>
+        new Promise((listo) => {
+          responder = listo
+        }),
+    )
+    await buscarFrase("soledad")
+    responde(busqueda())
+    const perilla = screen.getByRole("slider", { name: "Cerca ↔ Explorar" })
+    perilla.focus()
+
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "3" } })
+      fireEvent.pointerUp(perilla)
+    })
+    await act(async () => responder({ ok: true, busqueda: busqueda() }))
+
+    expect(screen.getByRole("heading", { level: 2, name: "Lo más cercano" })).toBeVisible()
+    expect(perilla).toHaveFocus()
+  })
+
+  it("a later search that works clears the slider's error", async () => {
+    responde(busqueda())
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
+    cambiar.mockResolvedValueOnce({ ok: false, error: TEXTOS_DEL_BUSCADOR.perillaError })
+    const perilla = screen.getByRole("slider", { name: "Cerca ↔ Explorar" })
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "0" } })
+    })
+    expect(screen.getByRole("alert")).toHaveTextContent(TEXTOS_DEL_BUSCADOR.perillaError)
+
+    await buscarFrase("soledad")
+    expect(screen.queryByText(TEXTOS_DEL_BUSCADOR.perillaError)).not.toBeInTheDocument()
   })
 })

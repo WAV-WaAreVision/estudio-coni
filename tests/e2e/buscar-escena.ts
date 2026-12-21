@@ -36,6 +36,7 @@ export async function sembrarBuscar(): Promise<{ visible: string; material: stri
 export async function vaciarBuscar(): Promise<void> {
   await pool.query("delete from public.busquedas")
   await pool.query("delete from public.busqueda_terminos")
+  await pool.query("update public.ajustes set perilla_del_buscador = 0.5 where id")
   await reiniciarHuellas()
 }
 
@@ -53,4 +54,17 @@ export async function laUltimaBusqueda(): Promise<{
 export async function aperturas(): Promise<number> {
   const { rows } = await pool.query<{ n: number }>("select count(*)::int as n from public.busqueda_eventos")
   return rows[0]?.n ?? 0
+}
+
+export async function perillaGuardada(): Promise<number | null> {
+  const { rows } = await pool.query<{ p: number }>("select perilla_del_buscador::float8 as p from public.ajustes")
+  return rows[0]?.p ?? null
+}
+
+/** The step each logged search ran with, oldest first. */
+export async function perillasDeLasBusquedas(): Promise<(number | null)[]> {
+  const { rows } = await pool.query<{ p: number | null }>(
+    "select perilla::float8 as p from public.busquedas order by creada_en",
+  )
+  return rows.map((fila) => fila.p)
 }

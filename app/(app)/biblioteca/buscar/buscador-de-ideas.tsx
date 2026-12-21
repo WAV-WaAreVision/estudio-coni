@@ -3,14 +3,24 @@
 import { MagnifyingGlass } from "@phosphor-icons/react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { type FormEvent, Fragment, type MouseEvent, type Ref, useCallback, useEffect, useRef, useState } from "react"
+import {
+  type CSSProperties,
+  type FormEvent,
+  Fragment,
+  type MouseEvent,
+  type Ref,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 import { Boton } from "@/components/ui/boton"
 import { clasesDeBoton } from "@/components/ui/clases-de-boton"
 import { ICONO } from "@/components/ui/icono"
 import { Interruptor } from "@/components/ui/interruptor"
 import { LineaDeError } from "@/components/ui/linea-de-error"
 import { MasOpciones } from "@/components/ui/mas-opciones"
-import type { Busqueda, ResultadoDeBusqueda } from "@/lib/buscador/buscar"
+import type { Busqueda, ConexionDeBusqueda, ResultadoDeBusqueda } from "@/lib/buscador/buscar"
 import { hrefDeAfirmacion } from "@/lib/dominio/biblioteca/etiquetas-de-afirmacion"
 import { hrefDeTema } from "@/lib/dominio/biblioteca/filtros-de-temas"
 import {
@@ -20,12 +30,17 @@ import {
   ETIQUETAS_DE_FILTRO,
   etiquetaDeVia,
   FILTROS_VACIOS,
+  type FiltrosDeBusqueda,
   filtrosDeFormulario,
   hrefDeBusqueda,
   hrefDeIdeaEnMaterial,
   LARGO_MAXIMO_DE_FRASE,
   type OpcionDeFiltro,
   type OpcionesDeFiltros,
+  PASOS_DE_PERILLA,
+  type PasoDePerilla,
+  pasoDeIndice,
+  pasoDePerilla,
   RUTA_DE_BUSCAR,
   RUTA_DE_PRESUPUESTO,
   TEXTOS_DEL_BUSCADOR as T,
@@ -34,13 +49,27 @@ import {
 import { NOMBRE_DE_RED, REDES } from "@/lib/dominio/pilares"
 import { Campo, CLASES_DE_CAMPO } from "../campo"
 import { InsigniasDeIdea } from "../insignias-de-idea"
-import { abrirResultadoAccion, buscarAccion } from "./acciones"
+import { abrirResultadoAccion, buscarAccion, cambiarPerillaAccion } from "./acciones"
+
+/** What a search sent: the slider runs it again as it was, whatever the panel says now. */
+interface Enviada {
+  frase: string
+  filtros: FiltrosDeBusqueda
+  verOcultas: boolean
+}
 
 type Estado =
   | { tipo: "inicio" }
-  | { tipo: "buscando" }
+  // `anterior`: what stays on screen, dimmed, while the slider runs the same phrase again (deviation 10).
+  | { tipo: "buscando"; anterior: Busqueda | null }
   | { tipo: "listo"; busqueda: Busqueda }
   | { tipo: "error"; mensaje: string }
+
+function enPantalla(estado: Estado): Busqueda | null {
+  if (estado.tipo === "listo") return estado.busqueda
+  if (estado.tipo === "buscando") return estado.anterior
+  return null
+}
 
 const ENLACE = "underline underline-offset-4"
 
@@ -75,17 +104,33 @@ function anotarApertura(busquedaId: string | null, afirmacionId: string): void {
 }
 
 /**
- * Biblioteca › Buscar (change 1-A). `?q=` changes only when she searches (deviation 12), so «Atrás» lands on an earlier
- * phrase and searches it again; the filters are not in the address.
+ * Biblioteca › Buscar (changes 1-A and 1-B). `?q=` changes only when she searches (1-A deviation 12), so «Atrás» lands
+ * on an earlier phrase and searches it again; the filters are not in the address. The slider lives in her account.
  */
-export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
+export function BuscadorDeIdeas({
+  opciones,
+  perilla: perillaGuardada,
+}: {
+  opciones: OpcionesDeFiltros
+  perilla: PasoDePerilla
+}) {
   const q = useSearchParams().get("q")
   const [frase, setFrase] = useState(q ?? "")
   const [filtros, setFiltros] = useState<ValoresDeFiltros>(FILTROS_VACIOS)
   const [verOcultas, setVerOcultas] = useState(false)
   const [estado, setEstado] = useState<Estado>({ tipo: "inicio" })
+  const [perilla, setPerilla] = useState<PasoDePerilla>(perillaGuardada)
+  const [errorDePerilla, setErrorDePerilla] = useState<string | null>(null)
+  // The last step asked of the server: releasing on it again saves nothing.
+  const perillaPedida = useRef<PasoDePerilla>(perillaGuardada)
+  // The last step the server confirmed: a failed save goes back to it.
+  const perillaConfirmada = useRef<PasoDePerilla>(perillaGuardada)
+  // Saves take turns like searches: only the latest may put the slider back or search again.
+  const turnoDePerilla = useRef(0)
   // The phrase on screen: a ?q= equal to it is our own pushState, not «Atrás».
   const buscada = useRef<string | null>(null)
+  // Every run takes a turn: only the last one's answer counts, even when two runs share the phrase (the slider).
+  const turno = useRef(0)
   // A name is taken out of the address once the server says so: the bare address that follows is ours, not «Atrás».
   const fueraDeLaDireccion = useRef<string | null>(null)
   // The button reads as disabled while searching, but Enter in the field submits the form too.
@@ -96,21 +141,28 @@ export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
   // «Atrás» reruns with the filters she has now.
   const elegidos = useRef({ filtros, verOcultas })
   elegidos.current = { filtros, verOcultas }
+  // The last search sent from the phrase: the slider repeats it, not filters changed in the panel since.
+  const enviada = useRef<Enviada | null>(null)
 
-  const buscar = useCallback(async (texto: string) => {
+  /** `repetir`: the slider runs a sent search again, keeping the results on screen dimmed meanwhile. */
+  const buscar = useCallback(async (texto: string, repetir: Enviada | null = null) => {
     const limpia = texto.trim()
     if (!limpia) return
+    const pedido: Enviada = repetir ?? {
+      frase: limpia,
+      filtros: filtrosDeFormulario(elegidos.current.filtros),
+      verOcultas: elegidos.current.verOcultas,
+    }
+    if (repetir === null) enviada.current = pedido
+    turno.current += 1
+    const mio = turno.current
     buscada.current = limpia
     fueraDeLaDireccion.current = null
     enCurso.current = true
-    setEstado({ tipo: "buscando" })
+    setEstado((previo) => ({ tipo: "buscando", anterior: repetir ? enPantalla(previo) : null }))
     let siguiente: Estado
     try {
-      const resultado = await buscarAccion({
-        frase: limpia,
-        filtros: filtrosDeFormulario(elegidos.current.filtros),
-        verOcultas: elegidos.current.verOcultas,
-      })
+      const resultado = await buscarAccion(repetir ? { ...pedido, origen: "perilla" } : pedido)
       siguiente = resultado.ok
         ? { tipo: "listo", busqueda: resultado.busqueda }
         : { tipo: "error", mensaje: resultado.error }
@@ -119,13 +171,14 @@ export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
       siguiente = { tipo: "error", mensaje: T.error }
     }
     // A newer search started while this one ran: its answer is the one that counts.
-    if (buscada.current !== limpia) return
+    if (buscada.current !== limpia || turno.current !== mio) return
     enCurso.current = false
     if (siguiente.tipo === "listo" && siguiente.busqueda.pareceNombre) {
       // Spec: a name is never kept; it leaves the browser's history and the requests a reload would send.
       fueraDeLaDireccion.current = limpia
       window.history.replaceState(null, "", RUTA_DE_BUSCAR)
     }
+    if (siguiente.tipo === "listo") setErrorDePerilla(null)
     setEstado(siguiente)
   }, [])
 
@@ -164,6 +217,37 @@ export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
     evento.preventDefault()
     buscarYAnotar(frase)
   }
+
+  /** Decision 9: saved on release; after a search, the same phrase runs again at the new step. */
+  async function soltarPerilla(valor: PasoDePerilla): Promise<void> {
+    if (valor === perillaPedida.current) return
+    perillaPedida.current = valor
+    // She is on the slider: a search still on its way must not pull the focus to the results.
+    enfocarAlTerminar.current = false
+    turnoDePerilla.current += 1
+    const mio = turnoDePerilla.current
+    setErrorDePerilla(null)
+    let rechazo: string | null
+    try {
+      const resultado = await cambiarPerillaAccion(valor)
+      rechazo = resultado.ok ? null : resultado.error
+    } catch (error) {
+      console.error("La perilla no llegó al servidor", error)
+      rechazo = T.perillaError
+    }
+    if (rechazo === null) perillaConfirmada.current = valor
+    // A newer save started while this one ran: its answer is the one that counts.
+    if (turnoDePerilla.current !== mio) return
+    if (rechazo !== null) {
+      perillaPedida.current = perillaConfirmada.current
+      setPerilla(perillaConfirmada.current)
+      setErrorDePerilla(rechazo)
+      return
+    }
+    if (buscada.current && enviada.current) void buscar(buscada.current, enviada.current)
+  }
+
+  const mostrada = enPantalla(estado)
 
   return (
     <div className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start">
@@ -223,6 +307,8 @@ export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
       </search>
 
       <div className="grid gap-4">
+        <PerillaDelBuscador valor={perilla} alMover={setPerilla} alSoltar={(valor) => void soltarPerilla(valor)} />
+        {errorDePerilla ? <LineaDeError>{errorDePerilla}</LineaDeError> : null}
         {estado.tipo === "inicio" ? (
           <div className="grid gap-2">
             <p className="text-meta font-semibold text-apagado">{T.pruebaCon}</p>
@@ -250,8 +336,65 @@ export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
           {estado.tipo === "listo" ? <AvisosDeBusqueda busqueda={estado.busqueda} /> : null}
         </div>
         {estado.tipo === "error" ? <LineaDeError>{estado.mensaje}</LineaDeError> : null}
-        {estado.tipo === "listo" ? <Resultados busqueda={estado.busqueda} refDelTitulo={titulo} /> : null}
+        {mostrada ? (
+          <Resultados busqueda={mostrada} refDelTitulo={titulo} atenuado={estado.tipo === "buscando"} />
+        ) : null}
       </div>
+    </div>
+  )
+}
+
+/** A native range, so keyboard and screen reader work as usual; it moves by index over the five steps. */
+function PerillaDelBuscador({
+  valor,
+  alMover,
+  alSoltar,
+}: {
+  valor: PasoDePerilla
+  alMover: (valor: PasoDePerilla) => void
+  alSoltar: (valor: PasoDePerilla) => void
+}) {
+  const indice = PASOS_DE_PERILLA.indexOf(valor)
+  const leer = (evento: { currentTarget: HTMLInputElement }) => pasoDeIndice(Number(evento.currentTarget.value))
+  const rango = useRef<HTMLInputElement>(null)
+  const soltar = useRef(alSoltar)
+  soltar.current = alSoltar
+  // React's onChange is the input event. The native change event is the commit, and the only one that screen readers,
+  // switch access or a cancelled pointer send: it saves too. Repeats are absorbed by the saved-step guard.
+  useEffect(() => {
+    const input = rango.current
+    if (!input) return
+    const alConfirmar = () => soltar.current(pasoDeIndice(Number(input.value)))
+    input.addEventListener("change", alConfirmar)
+    return () => input.removeEventListener("change", alConfirmar)
+  }, [])
+  return (
+    <div className="grid gap-1">
+      <label htmlFor="perilla-del-buscador" className="text-meta font-semibold text-tinta">
+        {T.perilla}
+      </label>
+      {/* Saved on release (pointer, key, native change or leaving it), not on every step it passes while dragging
+          (deviation 9). */}
+      <input
+        ref={rango}
+        id="perilla-del-buscador"
+        type="range"
+        min={0}
+        max={PASOS_DE_PERILLA.length - 1}
+        step={1}
+        value={indice}
+        aria-valuetext={pasoDePerilla(valor)}
+        onChange={(evento) => alMover(leer(evento))}
+        onPointerUp={(evento) => alSoltar(leer(evento))}
+        onKeyUp={(evento) => alSoltar(leer(evento))}
+        onBlur={(evento) => alSoltar(leer(evento))}
+        className="avance px-2.5"
+        style={{ "--p": `${(indice / (PASOS_DE_PERILLA.length - 1)) * 100}%` } as CSSProperties}
+      />
+      <p aria-hidden="true" className="flex justify-between text-meta text-apagado">
+        <span>{T.cerca}</span>
+        <span>{T.explorar}</span>
+      </p>
     </div>
   )
 }
@@ -276,35 +419,78 @@ function AvisosDeBusqueda({ busqueda }: { busqueda: Busqueda }) {
   )
 }
 
-function Resultados({ busqueda, refDelTitulo }: { busqueda: Busqueda; refDelTitulo: Ref<HTMLHeadingElement> }) {
+// While the slider runs the phrase again, the previous blocks stay on screen, dimmed and marked busy (deviation 10).
+const clasesDeBloque = (atenuado: boolean) => `grid gap-4 ${atenuado ? "opacity-60" : ""}`
+
+function Resultados({
+  busqueda,
+  refDelTitulo,
+  atenuado,
+}: {
+  busqueda: Busqueda
+  refDelTitulo: Ref<HTMLHeadingElement>
+  atenuado: boolean
+}) {
+  const alAbrir = (afirmacionId: string) => () => anotarApertura(busqueda.busquedaId, afirmacionId)
   return (
-    <section aria-labelledby="lo-mas-cercano" className="grid gap-4">
-      <h2 id="lo-mas-cercano" ref={refDelTitulo} tabIndex={-1} className="text-pieza outline-none">
-        {T.titulo}
+    <>
+      <section aria-labelledby="lo-mas-cercano" aria-busy={atenuado || undefined} className={clasesDeBloque(atenuado)}>
+        <h2 id="lo-mas-cercano" ref={refDelTitulo} tabIndex={-1} className="text-pieza outline-none">
+          {T.titulo}
+        </h2>
+        {busqueda.temas.length > 0 ? (
+          <p className="text-cuerpo">
+            {T.temas}{" "}
+            {busqueda.temas.map((tema, i) => (
+              <Fragment key={tema.id}>
+                {i > 0 ? ", " : null}
+                <Link href={hrefDeTema(tema.id)} className={ENLACE}>
+                  {tema.nombre}
+                </Link>
+              </Fragment>
+            ))}
+          </p>
+        ) : null}
+        {busqueda.resultados.length === 0 ? (
+          <p className="text-cuerpo text-apagado">{T.vacio}</p>
+        ) : (
+          <ol className="grid gap-4 xl:grid-cols-2">
+            {busqueda.resultados.map((resultado) => (
+              <li key={resultado.afirmacionId} className="grid">
+                <TarjetaDeResultado resultado={resultado} alAbrir={alAbrir(resultado.afirmacionId)} />
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+      <Conexiones busqueda={busqueda} atenuado={atenuado} alAbrir={alAbrir} />
+    </>
+  )
+}
+
+function Conexiones({
+  busqueda,
+  atenuado,
+  alAbrir,
+}: {
+  busqueda: Busqueda
+  atenuado: boolean
+  alAbrir: (afirmacionId: string) => () => void
+}) {
+  const { estado, resultados } = busqueda.conexiones
+  const vacio = estado === "sin_significado" ? T.sinSignificado : T.sinConexiones
+  return (
+    <section aria-labelledby="conexiones-nuevas" aria-busy={atenuado || undefined} className={clasesDeBloque(atenuado)}>
+      <h2 id="conexiones-nuevas" className="text-pieza">
+        {T.conexiones}
       </h2>
-      {busqueda.temas.length > 0 ? (
-        <p className="text-cuerpo">
-          {T.temas}{" "}
-          {busqueda.temas.map((tema, i) => (
-            <Fragment key={tema.id}>
-              {i > 0 ? ", " : null}
-              <Link href={hrefDeTema(tema.id)} className={ENLACE}>
-                {tema.nombre}
-              </Link>
-            </Fragment>
-          ))}
-        </p>
-      ) : null}
-      {busqueda.resultados.length === 0 ? (
-        <p className="text-cuerpo text-apagado">{T.vacio}</p>
+      {resultados.length === 0 ? (
+        <p className="text-cuerpo text-apagado">{vacio}</p>
       ) : (
         <ol className="grid gap-4 xl:grid-cols-2">
-          {busqueda.resultados.map((resultado) => (
-            <li key={resultado.afirmacionId} className="grid">
-              <TarjetaDeResultado
-                resultado={resultado}
-                alAbrir={() => anotarApertura(busqueda.busquedaId, resultado.afirmacionId)}
-              />
+          {resultados.map((conexion) => (
+            <li key={conexion.afirmacionId} className="grid">
+              <TarjetaDeResultado resultado={conexion} alAbrir={alAbrir(conexion.afirmacionId)} />
             </li>
           ))}
         </ol>
@@ -313,12 +499,20 @@ function Resultados({ busqueda, refDelTitulo }: { busqueda: Busqueda; refDelTitu
   )
 }
 
-function TarjetaDeResultado({ resultado, alAbrir }: { resultado: ResultadoDeBusqueda; alAbrir: () => void }) {
+function TarjetaDeResultado({
+  resultado,
+  alAbrir,
+}: {
+  resultado: ResultadoDeBusqueda | ConexionDeBusqueda
+  alAbrir: () => void
+}) {
   const origen = [
     resultado.materialTitulo ?? T.sinTitulo,
     resultado.autorNombre ?? T.sinAutor,
     resultado.temaNombre ?? T.sinTema,
   ].join(" · ")
+  // A connection arrived by neither channel: its card says the path instead (deviation 4).
+  const via = "via" in resultado ? etiquetaDeVia(resultado.via) : null
   return (
     <article className="grid content-start gap-3 rounded-panel bg-piedra p-4 shadow-relieve">
       <Link
@@ -330,12 +524,15 @@ function TarjetaDeResultado({ resultado, alAbrir }: { resultado: ResultadoDeBusq
         {resultado.texto}
       </Link>
       <p className="text-meta text-apagado">{origen}</p>
-      <p className="flex flex-wrap items-center gap-2 text-meta">
-        <span>{etiquetaDeVia(resultado.via)}</span>
-        {resultado.oculta ? (
-          <span className="rounded-casilla bg-piedra-honda px-2.5 py-1 font-semibold text-tinta">{T.oculta}</span>
-        ) : null}
-      </p>
+      {"temaPuente" in resultado ? <CaminoDeConexion tema={resultado.temaPuente} /> : null}
+      {via || resultado.oculta ? (
+        <p className="flex flex-wrap items-center gap-2 text-meta">
+          {via ? <span>{via}</span> : null}
+          {resultado.oculta ? (
+            <span className="rounded-casilla bg-piedra-honda px-2.5 py-1 font-semibold text-tinta">{T.oculta}</span>
+          ) : null}
+        </p>
+      ) : null}
       {resultado.insignias ? (
         <InsigniasDeIdea afirmacionId={resultado.afirmacionId} insignias={resultado.insignias} alAbrir={alAbrir} />
       ) : null}
@@ -348,5 +545,20 @@ function TarjetaDeResultado({ resultado, alAbrir }: { resultado: ResultadoDeBusq
         {T.verEnElMaterial}
       </Link>
     </article>
+  )
+}
+
+/** The arrows are for the eye; a screen reader hears caminoEnPalabras, with the topic still a link (deviation 12). */
+function CaminoDeConexion({ tema }: { tema: { id: string; nombre: string } }) {
+  return (
+    <p className="text-meta text-apagado">
+      <span aria-hidden="true">{T.tuFrase} → </span>
+      <span className="sr-only">{T.caminoAntes}</span>
+      <Link href={hrefDeTema(tema.id)} className={ENLACE}>
+        {tema.nombre}
+      </Link>
+      <span className="sr-only">{T.caminoDespues}</span>
+      <span aria-hidden="true"> → {T.estaIdea}</span>
+    </p>
   )
 }

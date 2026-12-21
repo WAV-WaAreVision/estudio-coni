@@ -269,6 +269,7 @@ export type Database = {
           meta_cuenta_id: string | null
           meta_token_expira_en: string | null
           motor_semanal_activo: boolean
+          perilla_del_buscador: number
           produccion: Json
           revision_de_inventario_avisada: string | null
           ritmo_interes_instagram: number
@@ -301,6 +302,7 @@ export type Database = {
           meta_cuenta_id?: string | null
           meta_token_expira_en?: string | null
           motor_semanal_activo?: boolean
+          perilla_del_buscador?: number
           produccion?: Json
           revision_de_inventario_avisada?: string | null
           ritmo_interes_instagram?: number
@@ -333,6 +335,7 @@ export type Database = {
           meta_cuenta_id?: string | null
           meta_token_expira_en?: string | null
           motor_semanal_activo?: boolean
+          perilla_del_buscador?: number
           produccion?: Json
           revision_de_inventario_avisada?: string | null
           ritmo_interes_instagram?: number
@@ -729,32 +732,38 @@ export type Database = {
         Row: {
           afirmacion_id: string
           bajo_umbral: boolean
+          bloque: string
           busqueda_id: string
+          camino: Json | null
           puesto: number
-          puesto_sin_reranker: number
+          puesto_sin_reranker: number | null
           puntaje_reranker: number | null
           similitud: number | null
-          via: string
+          via: string | null
         }
         Insert: {
           afirmacion_id: string
           bajo_umbral?: boolean
+          bloque?: string
           busqueda_id: string
+          camino?: Json | null
           puesto: number
-          puesto_sin_reranker: number
+          puesto_sin_reranker?: number | null
           puntaje_reranker?: number | null
           similitud?: number | null
-          via: string
+          via?: string | null
         }
         Update: {
           afirmacion_id?: string
           bajo_umbral?: boolean
+          bloque?: string
           busqueda_id?: string
+          camino?: Json | null
           puesto?: number
-          puesto_sin_reranker?: number
+          puesto_sin_reranker?: number | null
           puntaje_reranker?: number | null
           similitud?: number | null
-          via?: string
+          via?: string | null
         }
         Relationships: [
           {
@@ -827,6 +836,8 @@ export type Database = {
           id: string
           modo: string
           motivo_modo: string | null
+          origen: string
+          perilla: number | null
           ver_ocultas: boolean
         }
         Insert: {
@@ -838,6 +849,8 @@ export type Database = {
           id?: string
           modo: string
           motivo_modo?: string | null
+          origen?: string
+          perilla?: number | null
           ver_ocultas?: boolean
         }
         Update: {
@@ -849,6 +862,8 @@ export type Database = {
           id?: string
           modo?: string
           motivo_modo?: string | null
+          origen?: string
+          perilla?: number | null
           ver_ocultas?: boolean
         }
         Relationships: []
@@ -4807,6 +4822,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      cambiar_perilla_del_buscador: {
+        Args: { p_valor: number }
+        Returns: undefined
+      }
       cambiar_pilares_de_tema: {
         Args: { p_filas: Json; p_tema: string }
         Returns: undefined
@@ -4828,6 +4847,35 @@ export type Database = {
           p_token: string
         }
         Returns: undefined
+      }
+      conexiones_nuevas: {
+        Args: {
+          p_filtros?: Json
+          p_haz?: number
+          p_vector: string
+          p_ver_ocultas?: boolean
+        }
+        Returns: {
+          afirmacion_id: string
+          autor_nombre: string
+          evidencia: string
+          material_id: string
+          material_titulo: string
+          novedad: number
+          oculta: boolean
+          otro_autor: boolean
+          otro_pilar: boolean
+          pertinencia: number
+          salto1: number
+          salto2: number
+          solida: boolean
+          tema_id: string
+          tema_nombre: string
+          tema_puente_id: string
+          tema_puente_nombre: string
+          texto: string
+          tipo: string
+        }[]
       }
       confirmar_costo_material: { Args: { p_id: string }; Returns: undefined }
       confirmar_etiqueta: {
@@ -5531,6 +5579,12 @@ export type Database = {
         }[]
       }
       huella_de_asignaciones: { Args: never; Returns: string }
+      ideas_filtradas: {
+        Args: { p_filtros: Json; p_ver_ocultas: boolean }
+        Returns: {
+          id: string
+        }[]
+      }
       importar_excel_linkedin: {
         Args: {
           p_medido_en: string
@@ -6239,6 +6293,10 @@ export type Database = {
           usos: number
           valor: string
         }[]
+      }
+      validar_filtros_de_busqueda: {
+        Args: { p_filtros: Json }
+        Returns: undefined
       }
       valores_de_vocabulario_validos: {
         Args: { lista: string; valores: Json }
