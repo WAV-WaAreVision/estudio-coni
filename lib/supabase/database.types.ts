@@ -5531,6 +5531,12 @@ export type Database = {
         }[]
       }
       huella_de_asignaciones: { Args: never; Returns: string }
+      ideas_filtradas: {
+        Args: { p_filtros: Json; p_ver_ocultas: boolean }
+        Returns: {
+          id: string
+        }[]
+      }
       importar_excel_linkedin: {
         Args: {
           p_medido_en: string
@@ -6239,6 +6245,10 @@ export type Database = {
           usos: number
           valor: string
         }[]
+      }
+      validar_filtros_de_busqueda: {
+        Args: { p_filtros: Json }
+        Returns: undefined
       }
       valores_de_vocabulario_validos: {
         Args: { lista: string; valores: Json }
