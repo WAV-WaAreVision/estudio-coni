@@ -4829,6 +4829,35 @@ export type Database = {
         }
         Returns: undefined
       }
+      conexiones_nuevas: {
+        Args: {
+          p_filtros?: Json
+          p_haz?: number
+          p_vector: string
+          p_ver_ocultas?: boolean
+        }
+        Returns: {
+          afirmacion_id: string
+          autor_nombre: string
+          evidencia: string
+          material_id: string
+          material_titulo: string
+          novedad: number
+          oculta: boolean
+          otro_autor: boolean
+          otro_pilar: boolean
+          pertinencia: number
+          salto1: number
+          salto2: number
+          solida: boolean
+          tema_id: string
+          tema_nombre: string
+          tema_puente_id: string
+          tema_puente_nombre: string
+          texto: string
+          tipo: string
+        }[]
+      }
       confirmar_costo_material: { Args: { p_id: string }; Returns: undefined }
       confirmar_etiqueta: {
         Args: {
