@@ -1,9 +1,11 @@
 import { z } from "zod"
+import type { PuntajeDeReranker } from "@/lib/dominio/buscador"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import type { ModeloDeHuellas } from "@/lib/dominio/parecido"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
 
-const URL_VOYAGE = "https://api.voyageai.com/v1/embeddings"
+const URL_EMBEDDINGS = "https://api.voyageai.com/v1/embeddings"
+const URL_RERANK = "https://api.voyageai.com/v1/rerank"
 const ESPERA_MS = 60_000
 
 export const DIMENSIONES = 1024
@@ -11,8 +13,19 @@ export const DIMENSIONES = 1024
 // tokens). Check them against the account's plan before trusting an estimate.
 const USD_POR_MILLON_DE_TOKENS: Record<ModeloDeHuellas, number> = { "voyage-3.5": 0.06, "voyage-4": 0.06 }
 
+/** Change 1-A, decision 2: Voyage's recommended reranker. */
+export const MODELO_RERANKER = "rerank-3"
+// docs.voyageai.com/docs/pricing, read 2026-12-21: US$ 0.05 per million tokens, the first 200M free per account.
+const USD_POR_MILLON_RERANKER = 0.05
+
 const Respuesta = z.object({
   data: z.array(z.object({ embedding: z.array(z.number()), index: z.number() })),
+  usage: z.object({ total_tokens: z.number() }),
+})
+
+// The REST answer names the list `data`; `results` is only the Python SDK's name for it.
+const RespuestaDeReranker = z.object({
+  data: z.array(z.object({ index: z.number().int().nonnegative(), relevance_score: z.number() })),
   usage: z.object({ total_tokens: z.number() }),
 })
 
@@ -35,22 +48,20 @@ export function costoVoyagePeorCaso(tokens: number): number {
   return (tokens / 1_000_000) * Math.max(...Object.values(USD_POR_MILLON_DE_TOKENS))
 }
 
-/** Embeds `textos` with Voyage. Cards are `document`; a search text is a `query`. */
-export async function embeber(entrada: {
-  clave: string
-  textos: string[]
-  tipo: "document" | "query"
-  modelo: ModeloDeHuellas
-}): Promise<{ vectores: number[][]; tokens: number }> {
-  const { clave, textos, tipo, modelo } = entrada
+/** Cost in USD of a rerank that used `tokens` tokens (the query counts once per document). */
+export function costoReranker(tokens: number): number {
+  return (tokens / 1_000_000) * USD_POR_MILLON_RERANKER
+}
+
+/** One POST to Voyage with the error mapping of spec 2026-11-07; answers the parsed JSON. */
+async function pedirAVoyage(url: string, clave: string, cuerpo: object, esperaMs: number): Promise<unknown> {
   let respuesta: Response
   try {
-    respuesta = await fetch(URL_VOYAGE, {
+    respuesta = await fetch(url, {
       method: "POST",
       headers: { Authorization: `Bearer ${clave}`, "Content-Type": "application/json" },
-      // Both models default to 1024; asking for it keeps a future default from breaking the vector(1024) columns.
-      body: JSON.stringify({ input: textos, model: modelo, input_type: tipo, output_dimension: DIMENSIONES }),
-      signal: AbortSignal.timeout(ESPERA_MS),
+      body: JSON.stringify(cuerpo),
+      signal: AbortSignal.timeout(esperaMs),
     })
   } catch (error) {
     // Network drops and timeouts are plain errors on purpose: they can be retried. The cause is dropped because
@@ -67,13 +78,31 @@ export async function embeber(entrada: {
     }
     throw esErrorDeConfiguracion(respuesta.status) ? new FallaDeConfiguracion(mensaje) : new Error(mensaje)
   }
-  let datos: unknown
   try {
-    datos = await respuesta.json()
+    return await respuesta.json()
   } catch (error) {
     if (error instanceof SyntaxError) throw new Error("Voyage devolvió una respuesta ilegible.", { cause: error })
     throw error
   }
+}
+
+/** Embeds `textos` with Voyage. Cards are `document`; a search text is a `query`. */
+export async function embeber(entrada: {
+  clave: string
+  textos: string[]
+  tipo: "document" | "query"
+  modelo: ModeloDeHuellas
+  /** A screen search waits less than a background job (change 1-A). */
+  esperaMs?: number
+}): Promise<{ vectores: number[][]; tokens: number }> {
+  const { clave, textos, tipo, modelo, esperaMs = ESPERA_MS } = entrada
+  // Both models default to 1024; asking for it keeps a future default from breaking the vector(1024) columns.
+  const datos = await pedirAVoyage(
+    URL_EMBEDDINGS,
+    clave,
+    { input: textos, model: modelo, input_type: tipo, output_dimension: DIMENSIONES },
+    esperaMs,
+  )
   const leido = Respuesta.safeParse(datos)
   if (!leido.success)
     throw new Error("Voyage devolvió una respuesta con un formato inesperado.", { cause: leido.error })
@@ -85,4 +114,30 @@ export async function embeber(entrada: {
     throw new Error(`Voyage devolvió un vector que no tiene ${DIMENSIONES} dimensiones.`)
   }
   return { vectores, tokens: leido.data.usage.total_tokens }
+}
+
+/** Scores every document against the query with rerank-3 (change 1-A). Long documents are truncated, not refused. */
+export async function reordenar(entrada: {
+  clave: string
+  consulta: string
+  documentos: string[]
+  esperaMs?: number
+}): Promise<{ puntajes: PuntajeDeReranker[]; tokens: number }> {
+  const { clave, consulta, documentos, esperaMs = ESPERA_MS } = entrada
+  const datos = await pedirAVoyage(
+    URL_RERANK,
+    clave,
+    { query: consulta, documents: documentos, model: MODELO_RERANKER, top_k: documentos.length, truncation: true },
+    esperaMs,
+  )
+  const leido = RespuestaDeReranker.safeParse(datos)
+  if (!leido.success)
+    throw new Error("Voyage devolvió una respuesta con un formato inesperado.", { cause: leido.error })
+  if (leido.data.data.some(({ index }) => index >= documentos.length)) {
+    throw new Error("Voyage devolvió un puntaje para un texto que no le mandé.")
+  }
+  return {
+    puntajes: leido.data.data.map(({ index, relevance_score }) => ({ indice: index, puntaje: relevance_score })),
+    tokens: leido.data.usage.total_tokens,
+  }
 }

@@ -1,9 +1,17 @@
 // @vitest-environment node
-import { HttpResponse, http } from "msw"
+import { delay, HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
-import { costoVoyage, costoVoyagePeorCaso, DIMENSIONES, embeber } from "@/lib/proveedores/voyage"
+import {
+  costoReranker,
+  costoVoyage,
+  costoVoyagePeorCaso,
+  DIMENSIONES,
+  embeber,
+  MODELO_RERANKER,
+  reordenar,
+} from "@/lib/proveedores/voyage"
 import { servidor } from "../msw"
 
 const URL_VOYAGE = "https://api.voyageai.com/v1/embeddings"
@@ -124,5 +132,93 @@ describe("costoVoyage", () => {
     expect(costoVoyage(1_000_000, "voyage-4")).toBeCloseTo(0.06, 10)
     expect(costoVoyage(0, "voyage-4")).toBe(0)
     expect(costoVoyagePeorCaso(2_000_000)).toBeCloseTo(0.12, 10)
+  })
+})
+
+const URL_RERANK = "https://api.voyageai.com/v1/rerank"
+
+function reordenarResponde(data: { index: number; relevance_score: number }[], tokens = 300) {
+  const capturas: Record<string, unknown>[] = []
+  servidor.use(
+    http.post(URL_RERANK, async ({ request }) => {
+      capturas.push((await request.json()) as Record<string, unknown>)
+      return HttpResponse.json({ object: "list", data, model: "rerank-3", usage: { total_tokens: tokens } })
+    }),
+  )
+  return capturas
+}
+
+const pedirReorden = () =>
+  reordenar({ clave: CLAVE, consulta: "soledad", documentos: ["uno", "dos", "tres"], esperaMs: 5_000 })
+
+describe("reordenar", () => {
+  it("posts the query and every document to rerank-3 and returns each score by index with the tokens", async () => {
+    const capturas = reordenarResponde([
+      { index: 2, relevance_score: 0.9 },
+      { index: 0, relevance_score: 0.4 },
+      { index: 1, relevance_score: 0.1 },
+    ])
+
+    const r = await pedirReorden()
+
+    expect(MODELO_RERANKER).toBe("rerank-3")
+    expect(capturas).toEqual([
+      { query: "soledad", documents: ["uno", "dos", "tres"], model: "rerank-3", top_k: 3, truncation: true },
+    ])
+    expect(r).toEqual({
+      puntajes: [
+        { indice: 2, puntaje: 0.9 },
+        { indice: 0, puntaje: 0.4 },
+        { indice: 1, puntaje: 0.1 },
+      ],
+      tokens: 300,
+    })
+  })
+
+  it("maps errors as embeber does", async () => {
+    for (const [estado, esperado] of [
+      [401, { motivo: "llave" }],
+      [403, { motivo: "llave" }],
+      [402, { motivo: "pago" }],
+    ] as const) {
+      servidor.use(http.post(URL_RERANK, () => HttpResponse.text("no", { status: estado })))
+      const error = await pedirReorden().catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(PausaDeProveedor)
+      expect(error).toMatchObject(esperado)
+    }
+    servidor.use(http.post(URL_RERANK, () => HttpResponse.text("mal", { status: 400 })))
+    await expect(pedirReorden()).rejects.toBeInstanceOf(FallaDeConfiguracion)
+    servidor.use(http.post(URL_RERANK, () => HttpResponse.text("caido", { status: 500 })))
+    const caido = await pedirReorden().catch((e: unknown) => e)
+    expect(caido).toBeInstanceOf(Error)
+    expect(caido).not.toBeInstanceOf(PausaDeProveedor)
+  })
+
+  it("refuses a score for a document it was not sent and an unexpected shape", async () => {
+    reordenarResponde([{ index: 3, relevance_score: 0.5 }])
+    await expect(pedirReorden()).rejects.toThrow("Voyage devolvió un puntaje para un texto que no le mandé.")
+    servidor.use(http.post(URL_RERANK, () => HttpResponse.json({ results: [] })))
+    await expect(pedirReorden()).rejects.toThrow("Voyage devolvió una respuesta con un formato inesperado.")
+  })
+})
+
+describe("costoReranker", () => {
+  it("charges US$ 0.05 per million tokens", () => {
+    expect(costoReranker(1_000_000)).toBeCloseTo(0.05)
+    expect(costoReranker(3_500)).toBeCloseTo(0.000175)
+  })
+})
+
+describe("esperaMs", () => {
+  it("gives up after the wait it is given", async () => {
+    servidor.use(
+      http.post(URL_VOYAGE, async () => {
+        await delay("infinite")
+        return HttpResponse.json({})
+      }),
+    )
+    await expect(
+      embeber({ clave: CLAVE, textos: ["x"], tipo: "query", modelo: "voyage-3.5", esperaMs: 50 }),
+    ).rejects.toThrow("No pude conectar con Voyage.")
   })
 })
