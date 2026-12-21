@@ -328,6 +328,27 @@ describe("buscarIdeas, words only", () => {
     expect(busqueda.resultados.map((r) => r.afirmacionId)).toEqual([id])
     expect(error).toHaveBeenCalled()
   })
+  it("searches by words, without Voyage and without logging the phrase, when the spend cannot be reserved", async () => {
+    const id = await afirmacion(null, { texto: "La soledad duele." })
+    let llamoAVoyage = false
+    servidor.use(
+      http.post(URL_EMBEDDINGS, () => {
+        llamoAVoyage = true
+        return HttpResponse.text("no debía llamar", { status: 500 })
+      }),
+    )
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const { deps } = preparar({ servicio: () => servicioQueFallaEn("reservar_gasto_general") })
+
+    const busqueda = await buscarIdeas(deps, entrada("soledad"))
+
+    expect(busqueda).toMatchObject({ modo: "solo_palabras", motivo: "proveedor" })
+    expect(busqueda.resultados.map((r) => r.afirmacionId)).toEqual([id])
+    expect(llamoAVoyage).toBe(false)
+    expect(await gastosDeBusqueda()).toEqual([])
+    expect(error).toHaveBeenCalled()
+    expect(JSON.stringify(error.mock.calls.map((llamada) => llamada.map(String)))).not.toContain("soledad")
+  })
 })
 
 describe("buscarIdeas, the rest", () => {

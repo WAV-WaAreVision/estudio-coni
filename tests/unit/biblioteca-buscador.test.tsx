@@ -351,4 +351,28 @@ describe("BuscadorDeIdeas", () => {
     const tema = screen.getByRole("link", { name: "Soledad" })
     expect(titulo.compareDocumentPosition(tema) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
+  it("takes a phrase that looks like a name out of the address, keeping its results on screen", async () => {
+    const replaceState = vi.spyOn(window.history, "replaceState").mockImplementation(() => undefined)
+    try {
+      responde(busqueda({ pareceNombre: true }))
+      const { rerender } = render(<BuscadorDeIdeas opciones={OPCIONES} />)
+      await buscarFrase("Juan Pérez")
+      expect(replaceState).toHaveBeenCalledWith(null, "", "/biblioteca/buscar")
+
+      parametros.actual = new URLSearchParams()
+      await act(async () => {
+        rerender(<BuscadorDeIdeas opciones={OPCIONES} />)
+      })
+      expect(screen.getByRole("heading", { level: 2, name: "Lo más cercano" })).toBeVisible()
+      expect(screen.getByLabelText("¿Qué buscas?")).toHaveValue("Juan Pérez")
+      expect(buscar).toHaveBeenCalledTimes(1)
+
+      replaceState.mockClear()
+      responde(busqueda())
+      await buscarFrase("soledad")
+      expect(replaceState).not.toHaveBeenCalled()
+    } finally {
+      replaceState.mockRestore()
+    }
+  })
 })

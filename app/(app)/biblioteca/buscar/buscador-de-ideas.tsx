@@ -26,6 +26,7 @@ import {
   LARGO_MAXIMO_DE_FRASE,
   type OpcionDeFiltro,
   type OpcionesDeFiltros,
+  RUTA_DE_BUSCAR,
   RUTA_DE_PRESUPUESTO,
   TEXTOS_DEL_BUSCADOR as T,
   type ValoresDeFiltros,
@@ -85,6 +86,8 @@ export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
   const [estado, setEstado] = useState<Estado>({ tipo: "inicio" })
   // The phrase on screen: a ?q= equal to it is our own pushState, not «Atrás».
   const buscada = useRef<string | null>(null)
+  // A name is taken out of the address once the server says so: the bare address that follows is ours, not «Atrás».
+  const fueraDeLaDireccion = useRef<string | null>(null)
   // The button reads as disabled while searching, but Enter in the field submits the form too.
   const enCurso = useRef(false)
   // Only a search she started takes the focus to the results; one run from the address leaves it where it is.
@@ -98,6 +101,7 @@ export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
     const limpia = texto.trim()
     if (!limpia) return
     buscada.current = limpia
+    fueraDeLaDireccion.current = null
     enCurso.current = true
     setEstado({ tipo: "buscando" })
     let siguiente: Estado
@@ -117,6 +121,11 @@ export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
     // A newer search started while this one ran: its answer is the one that counts.
     if (buscada.current !== limpia) return
     enCurso.current = false
+    if (siguiente.tipo === "listo" && siguiente.busqueda.pareceNombre) {
+      // Spec: a name is never kept; it leaves the browser's history and the requests a reload would send.
+      fueraDeLaDireccion.current = limpia
+      window.history.replaceState(null, "", RUTA_DE_BUSCAR)
+    }
     setEstado(siguiente)
   }, [])
 
@@ -124,7 +133,7 @@ export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
     const deLaDireccion = q?.trim() ?? ""
     if (!deLaDireccion) {
       // «Atrás» to the bare screen: back to the examples; an answer still on its way is dropped.
-      if (buscada.current === null) return
+      if (buscada.current === null || fueraDeLaDireccion.current === buscada.current) return
       buscada.current = null
       enCurso.current = false
       setFrase("")

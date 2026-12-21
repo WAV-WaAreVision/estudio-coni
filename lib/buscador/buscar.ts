@@ -213,7 +213,11 @@ async function buscarSignificado(
     }),
     leerCalibracion(servicio),
   ])
-  if (reserva.status === "rejected") throw reserva.reason
+  if (reserva.status === "rejected") {
+    // Without a reservation nothing paid may be called; the words still answer. The phrase stays out of the log.
+    console.error("La búsqueda no pudo reservar el gasto de Voyage; sigue solo por palabras", reserva.reason)
+    return soloPalabras("proveedor")
+  }
   if (reserva.value.limite) return soloPalabras("limite")
   try {
     if (calibracion.status === "rejected") throw calibracion.reason
