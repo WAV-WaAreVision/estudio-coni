@@ -22,7 +22,8 @@ import {
   type Via,
 } from "@/lib/dominio/buscador"
 import { ESTIMADO_BUSQUEDA_USD } from "@/lib/dominio/estimados"
-import { PausaDeProveedor } from "@/lib/dominio/pausas"
+import type { ModeloDeHuellas } from "@/lib/dominio/parecido"
+import { PausaDeProveedor, type ProveedorConPausa } from "@/lib/dominio/pausas"
 import { abrirPausa } from "@/lib/pausas/abrir"
 import type { Notificador } from "@/lib/proveedores/avisos"
 import { costoReranker, costoVoyage, embeber, reordenar } from "@/lib/proveedores/voyage"
@@ -87,116 +88,166 @@ interface Significado {
   /** The phrase's vector as pgvector text, or null in words-only mode. */
   vector: string | null
   motivo: MotivoDeModo | null
-  /** Confirms or releases the reservation once the reranker is done; answers what was charged. */
-  cerrar: (costoRerankUsd: number) => Promise<number>
+  /** What the search cost given the reranker's cost: zero in words-only mode. */
+  costo: (costoRerankUsd: number) => number
+  /** Confirms or releases the reservation; only the first call does anything, so every path can call it. */
+  cerrar: (costoUsd: number) => Promise<void>
 }
 
-const soloPalabras = (motivo: MotivoDeModo): Significado => ({ vector: null, motivo, cerrar: async () => 0 })
+const soloPalabras = (motivo: MotivoDeModo): Significado => ({
+  vector: null,
+  motivo,
+  costo: () => 0,
+  cerrar: async () => undefined,
+})
 
 /** Change 1-A: the 20 closest claims to `frase`, by meaning and by words, and the topics named by its words. */
 export async function buscarIdeas(deps: DepsBuscar, entrada: EntradaDeBusqueda): Promise<Busqueda> {
-  const { frase, filtros, verOcultas } = entrada
-  const esNombre = pareceNombre(frase, await listarAutores(deps.db))
-  const significado = await buscarSignificado(deps, frase, esNombre)
-
-  const { data, error } = await deps.db.rpc("buscar_ideas", {
-    p_texto: frase,
-    p_filtros: filtros,
-    p_ver_ocultas: verOcultas,
-    ...(significado.vector === null ? {} : { p_vector: significado.vector }),
-  })
-  if (error) {
-    // Voyage may already have been paid for the phrase: settle it now instead of leaving the reservation open.
-    await significado.cerrar(0)
-    throw new Error(`No pude buscar en la biblioteca: ${error.message}`, { cause: error })
-  }
-  const filas = z.array(FilaDeBuscarIdeas).parse(data)
-  const candidatos = filas.map((fila, i) => ({
-    afirmacionId: fila.afirmacion_id,
-    via: fila.via,
-    similitud: fila.similitud,
-    puestoSinReranker: i + 1,
-    fila,
-  }))
-
-  const reorden =
-    significado.vector !== null && deps.llaveVoyage && candidatos.length > 0
-      ? await reordenarOSeguir(
-          deps.llaveVoyage,
-          frase,
-          candidatos.map((c) => c.fila.texto),
-        )
-      : null
-  const costoUsd = await significado.cerrar(reorden?.costoUsd ?? 0)
-  const { mostrados, registro } = loMasCercano(conReranker(candidatos, reorden?.puntajes ?? null))
-
-  const [insignias, temas, busquedaId] = await Promise.all([
-    leerInsigniasDeIdeas(
-      deps.db,
-      mostrados.map(({ fila }) => ({ id: fila.afirmacion_id, tipo: fila.tipo, evidencia: fila.evidencia })),
-    ),
-    temasPorPalabras(deps.db, frase),
-    anotarBusqueda(deps.db, {
-      frase: esNombre ? null : frase,
-      entrada,
-      motivo: significado.motivo,
-      conReranker: reorden !== null,
-      costoUsd,
-      registro,
-    }),
+  const { frase } = entrada
+  const [autores, pausas] = await Promise.all([
+    listarAutores(deps.db),
+    // Without a key no pause matters, so it is not read.
+    deps.llaveVoyage ? leerPausasAbiertas(deps.db) : Promise.resolve<ProveedorConPausa[]>([]),
   ])
-
-  return {
-    busquedaId,
-    resultados: mostrados.map(({ fila }) => ({
+  const esNombre = pareceNombre(frase, autores)
+  const significado = await buscarSignificado(deps, frase, esNombre, pausas.includes("voyage"))
+  try {
+    const [filas, temas] = await Promise.all([
+      leerCandidatos(deps.db, entrada, significado.vector),
+      temasPorPalabras(deps.db, frase),
+    ])
+    const candidatos = filas.map((fila, i) => ({
       afirmacionId: fila.afirmacion_id,
-      texto: fila.texto,
-      materialId: fila.material_id,
-      materialTitulo: fila.material_titulo,
-      autorNombre: fila.autor_nombre,
-      temaId: fila.tema_id,
-      temaNombre: fila.tema_nombre,
-      oculta: fila.oculta,
       via: fila.via,
-      insignias: insignias.get(fila.afirmacion_id) ?? null,
-    })),
-    temas,
-    modo: significado.motivo === null ? "completo" : "solo_palabras",
-    motivo: significado.motivo,
-    pareceNombre: esNombre,
+      similitud: fila.similitud,
+      puestoSinReranker: i + 1,
+      fila,
+    }))
+
+    const reorden =
+      significado.vector !== null && deps.llaveVoyage && candidatos.length > 0
+        ? await reordenarOSeguir(
+            deps.llaveVoyage,
+            frase,
+            candidatos.map((c) => c.fila.texto),
+          )
+        : null
+    const costoUsd = significado.costo(reorden?.costoUsd ?? 0)
+    const { mostrados, registro } = loMasCercano(conReranker(candidatos, reorden?.puntajes ?? null))
+
+    const [insignias, , busquedaId] = await Promise.all([
+      leerInsigniasDeIdeas(
+        deps.db,
+        mostrados.map(({ fila }) => ({ id: fila.afirmacion_id, tipo: fila.tipo, evidencia: fila.evidencia })),
+      ),
+      significado.cerrar(costoUsd),
+      anotarBusqueda(deps.db, {
+        frase: esNombre ? null : frase,
+        entrada,
+        motivo: significado.motivo,
+        conReranker: reorden !== null,
+        costoUsd,
+        registro,
+      }),
+    ])
+
+    return {
+      busquedaId,
+      resultados: mostrados.map(({ fila }) => ({
+        afirmacionId: fila.afirmacion_id,
+        texto: fila.texto,
+        materialId: fila.material_id,
+        materialTitulo: fila.material_titulo,
+        autorNombre: fila.autor_nombre,
+        temaId: fila.tema_id,
+        temaNombre: fila.tema_nombre,
+        oculta: fila.oculta,
+        via: fila.via,
+        insignias: insignias.get(fila.afirmacion_id) ?? null,
+      })),
+      temas,
+      modo: significado.motivo === null ? "completo" : "solo_palabras",
+      motivo: significado.motivo,
+      pareceNombre: esNombre,
+    }
+  } finally {
+    // Any failure above (the library, its rows, the badges) still settles what Voyage was paid; a no-op otherwise.
+    await significado.cerrar(significado.costo(0))
   }
 }
 
+async function leerCandidatos(
+  db: Db,
+  entrada: EntradaDeBusqueda,
+  vector: string | null,
+): Promise<z.infer<typeof FilaDeBuscarIdeas>[]> {
+  const { data, error } = await db.rpc("buscar_ideas", {
+    p_texto: entrada.frase,
+    p_filtros: entrada.filtros,
+    p_ver_ocultas: entrada.verOcultas,
+    ...(vector === null ? {} : { p_vector: vector }),
+  })
+  if (error) throw new Error(`No pude buscar en la biblioteca: ${error.message}`, { cause: error })
+  return z.array(FilaDeBuscarIdeas).parse(data)
+}
+
 /** Decision 3 and spec «Modes»: no key, an open pause or the month's limit mean words only, and say which. */
-async function buscarSignificado(deps: DepsBuscar, frase: string, esNombre: boolean): Promise<Significado> {
+async function buscarSignificado(
+  deps: DepsBuscar,
+  frase: string,
+  esNombre: boolean,
+  voyageEnPausa: boolean,
+): Promise<Significado> {
   const llave = deps.llaveVoyage
   if (!llave) return soloPalabras("sin_llave")
-  if ((await leerPausasAbiertas(deps.db)).includes("voyage")) return soloPalabras("proveedor")
+  if (voyageEnPausa) return soloPalabras("proveedor")
   const servicio = deps.servicio()
   const clave = `busqueda:${randomUUID()}`
-  const reserva = await reservarGastoGeneral(servicio, {
-    proveedor: "voyage",
-    paso: "busqueda",
-    estimadoUsd: ESTIMADO_BUSQUEDA_USD,
-    clave,
-    ahora: deps.ahora(),
-  })
-  if (reserva.limite) return soloPalabras("limite")
+  const [reserva, calibracion] = await Promise.allSettled([
+    reservarGastoGeneral(servicio, {
+      proveedor: "voyage",
+      paso: "busqueda",
+      estimadoUsd: ESTIMADO_BUSQUEDA_USD,
+      clave,
+      ahora: deps.ahora(),
+    }),
+    leerCalibracion(servicio),
+  ])
+  if (reserva.status === "rejected") throw reserva.reason
+  if (reserva.value.limite) return soloPalabras("limite")
   try {
-    const { vector, costoUsd } = await vectorDeLaFrase(servicio, llave, frase, esNombre)
+    if (calibracion.status === "rejected") throw calibracion.reason
+    const { vector, costoUsd } = await vectorDeLaFrase(servicio, llave, frase, esNombre, calibracion.value.modelo)
+    let cerrado = false
     return {
       vector,
       motivo: null,
-      cerrar: (costoRerankUsd) => cerrarGasto(servicio, clave, costoDeBusqueda(costoUsd, costoRerankUsd)),
+      costo: (costoRerankUsd) => costoDeBusqueda(costoUsd, costoRerankUsd),
+      cerrar: async (total) => {
+        if (cerrado) return
+        cerrado = true
+        await cerrarGasto(servicio, clave, total)
+      },
     }
   } catch (error) {
     console.error("La búsqueda no pudo pedirle el significado a Voyage; sigue solo por palabras", error)
-    await liberarGasto(servicio, clave)
+    await sinFallar("No pude liberar la reserva de la búsqueda", () => liberarGasto(servicio, clave))
     // Deviation 6: a rejected key here may be only Vercel's, so it does not stop ingestion in Trigger.
     if (error instanceof PausaDeProveedor && error.motivo !== "llave") {
-      await abrirPausa({ db: servicio, avisos: deps.avisos() }, error)
+      await sinFallar("No pude abrir la pausa de Voyage desde la búsqueda", () =>
+        abrirPausa({ db: servicio, avisos: deps.avisos() }, error),
+      )
     }
     return soloPalabras("proveedor")
+  }
+}
+
+/** The words-only fallback must not fail on its own bookkeeping: a failure is logged for WAV and the search goes on. */
+async function sinFallar(contexto: string, paso: () => Promise<unknown>): Promise<void> {
+  try {
+    await paso()
+  } catch (error) {
+    console.error(contexto, error)
   }
 }
 
@@ -205,8 +256,8 @@ async function vectorDeLaFrase(
   llave: string,
   frase: string,
   esNombre: boolean,
+  modelo: ModeloDeHuellas,
 ): Promise<{ vector: string; costoUsd: number }> {
-  const { modelo } = await leerCalibracion(servicio)
   const normalizada = normalizarFrase(frase)
   if (!esNombre) {
     const { data, error } = await servicio.rpc("usar_termino", { p_texto: normalizada, p_modelo: modelo })
@@ -251,7 +302,7 @@ async function reordenarOSeguir(
 }
 
 /** A cost of zero (a cached phrase and no rerank) releases the reservation instead of confirming it. */
-async function cerrarGasto(servicio: Db, clave: string, costoUsd: number): Promise<number> {
+async function cerrarGasto(servicio: Db, clave: string, costoUsd: number): Promise<void> {
   try {
     if (costoUsd > 0) await confirmarGasto(servicio, clave, costoUsd)
     else await liberarGasto(servicio, clave)
@@ -259,12 +310,15 @@ async function cerrarGasto(servicio: Db, clave: string, costoUsd: number): Promi
     // The search already happened: an open reservation is swept by the nightly `gastos` step.
     console.error(`No pude cerrar el gasto ${clave} de la búsqueda`, error)
   }
-  return costoUsd
 }
 
 async function temasPorPalabras(db: Db, frase: string): Promise<{ id: string; nombre: string }[]> {
   const { data, error } = await db.rpc("temas_por_palabras", { p_texto: frase })
-  if (error) throw new Error(`No pude leer los temas de la búsqueda: ${error.message}`, { cause: error })
+  if (error) {
+    // The topics are a side line: without them the claims are still worth showing.
+    console.error("No pude leer los temas de la búsqueda", error)
+    return []
+  }
   return data.map(({ id, nombre }) => ({ id, nombre }))
 }
 

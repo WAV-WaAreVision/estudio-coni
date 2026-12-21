@@ -2,14 +2,15 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { HttpResponse, http } from "msw"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { anotarApertura, buscarIdeas, type DepsBuscar } from "@/lib/buscador/buscar"
-import { costoDeBusqueda, type EntradaDeBusqueda } from "@/lib/dominio/buscador"
+import { leerCalibracion } from "@/lib/datos/huellas"
+import { costoDeBusqueda, type EntradaDeBusqueda, normalizarFrase } from "@/lib/dominio/buscador"
 import { notificadorEnMemoria } from "@/lib/proveedores/avisos"
 import { costoReranker, costoVoyage } from "@/lib/proveedores/voyage"
 import type { Database } from "@/lib/supabase/database.types"
 import { servidor } from "../msw"
 import { pool, sinLimiteFijado } from "./db"
 import { afirmacion, reiniciarHuellas, tema, vec } from "./huellas-comun"
-import { clienteDeServicio, credencialesDeServicio } from "./servicio"
+import { clienteDeServicio, credencialesDeServicio, servicioQueFallaEn } from "./servicio"
 import { clienteDeConi } from "./sesion-coni"
 
 const URL_EMBEDDINGS = "https://api.voyageai.com/v1/embeddings"
@@ -94,6 +95,20 @@ async function gastosDeBusqueda(): Promise<{ estado: string }[]> {
   return rows
 }
 
+const URL_RPC = (funcion: string) => `${credencialesDeServicio().url}/rest/v1/rpc/${funcion}`
+
+/** Caches `vector` for `frase` under the vigente model, as an earlier search would have. */
+async function frasePrevia(frase: string, vector: readonly number[]): Promise<void> {
+  const servicio = clienteDeServicio()
+  const { modelo } = await leerCalibracion(servicio)
+  const { error } = await servicio.rpc("anotar_termino", {
+    p_texto: normalizarFrase(frase),
+    p_vector: JSON.stringify(vector),
+    p_modelo: modelo,
+  })
+  if (error) throw new Error(error.message)
+}
+
 describe("buscarIdeas, full mode", () => {
   it("embeds, fuses, reranks, drops what only meaning found below the threshold, charges and logs", async () => {
     const cerca = await afirmacion(vec({ 0: 1 }), { texto: "Soledad en la vejez." })
@@ -163,26 +178,64 @@ describe("buscarIdeas, full mode", () => {
 
   it("still settles the paid embedding when the library cannot be searched", async () => {
     voyageResponde(vec({ 0: 1 }))
-    servidor.use(
-      http.post(`${credencialesDeServicio().url}/rest/v1/rpc/buscar_ideas`, () =>
-        HttpResponse.json({ message: "caída" }, { status: 500 }),
-      ),
-    )
+    servidor.use(http.post(URL_RPC("buscar_ideas"), () => HttpResponse.json({ message: "caída" }, { status: 500 })))
     const { deps } = preparar()
 
     await expect(buscarIdeas(deps, entrada("soledad"))).rejects.toThrow("No pude buscar en la biblioteca")
     expect(await gastosDeBusqueda()).toEqual([{ estado: "confirmado" }])
   })
 
-  it("does not keep a phrase that looks like a person's name", async () => {
-    voyageResponde(vec({ 0: 1 }))
+  it("neither reads nor keeps the vector of a phrase that looks like a person's name", async () => {
+    const frase = "lo que dijo Juan Pérez sobre la culpa"
+    await frasePrevia(frase, vec({ 3: 1 }))
+    const pedidos = voyageResponde(vec({ 0: 1 }))
     const { deps } = preparar()
 
-    const busqueda = await buscarIdeas(deps, entrada("lo que dijo Juan Pérez sobre la culpa"))
+    const busqueda = await buscarIdeas(deps, entrada(frase))
 
     expect(busqueda.pareceNombre).toBe(true)
+    expect(pedidos.embeddings).toBe(1)
     expect(await laBusqueda()).toMatchObject({ frase: null, modo: "completo" })
-    expect((await pool.query("select 1 from public.busqueda_terminos")).rowCount).toBe(0)
+    const { rows } = await pool.query("select veces_usado from public.busqueda_terminos")
+    expect(rows).toEqual([{ veces_usado: 1 }])
+  })
+
+  it("releases the reservation when the phrase was cached and the reranker fails", async () => {
+    await afirmacion(vec({ 0: 1 }), { texto: "Soledad en la vejez." })
+    await frasePrevia("soledad", vec({ 0: 1 }))
+    const pedidos = voyageResponde(vec({ 0: 1 }))
+    servidor.use(http.post(URL_RERANK, () => HttpResponse.text("caído", { status: 500 })))
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const { deps } = preparar()
+
+    expect(await buscarIdeas(deps, entrada("soledad"))).toMatchObject({ modo: "completo" })
+    expect(pedidos.embeddings).toBe(0)
+    expect(await laBusqueda()).toMatchObject({ con_reranker: false, costo_usd: 0 })
+    expect(await gastosDeBusqueda()).toEqual([{ estado: "liberado" }])
+  })
+
+  it("settles the spend once when the library answers rows it cannot read", async () => {
+    voyageResponde(vec({ 0: 1 }))
+    servidor.use(http.post(URL_RPC("buscar_ideas"), () => HttpResponse.json([{ afirmacion_id: 1 }])))
+    const { deps } = preparar()
+
+    await expect(buscarIdeas(deps, entrada("soledad"))).rejects.toThrow()
+    expect(await gastosDeBusqueda()).toEqual([{ estado: "confirmado" }])
+  })
+
+  it("still answers without topics when the topics cannot be read", async () => {
+    const id = await afirmacion(null, { texto: "La soledad duele." })
+    servidor.use(
+      http.post(URL_RPC("temas_por_palabras"), () => HttpResponse.json({ message: "caída" }, { status: 500 })),
+    )
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const { deps } = preparar({ llaveVoyage: undefined })
+
+    const busqueda = await buscarIdeas(deps, entrada("soledad"))
+
+    expect(busqueda.temas).toEqual([])
+    expect(busqueda.resultados.map((r) => r.afirmacionId)).toEqual([id])
+    expect(error).toHaveBeenCalled()
   })
 })
 
@@ -215,6 +268,8 @@ describe("buscarIdeas, words only", () => {
     const { deps } = preparar()
 
     expect(await buscarIdeas(deps, entrada("soledad"))).toMatchObject({ modo: "solo_palabras", motivo: "limite" })
+    expect(await gastosDeBusqueda()).toEqual([])
+    expect(await laBusqueda()).toMatchObject({ modo: "solo_palabras", motivo_modo: "limite", costo_usd: 0 })
   })
 
   it("opens Voyage's pause on a 402 and releases the reservation", async () => {
@@ -231,13 +286,47 @@ describe("buscarIdeas, words only", () => {
     expect(await gastosDeBusqueda()).toEqual([{ estado: "liberado" }])
   })
 
-  it("does not pause Voyage when only the app's key is rejected", async () => {
-    servidor.use(http.post(URL_EMBEDDINGS, () => HttpResponse.text("no", { status: 401 })))
+  it.each([401, 403])("does not pause Voyage when only the app's key is rejected (%i)", async (estado) => {
+    servidor.use(http.post(URL_EMBEDDINGS, () => HttpResponse.text("no", { status: estado })))
     vi.spyOn(console, "error").mockImplementation(() => undefined)
     const { deps } = preparar()
 
     expect(await buscarIdeas(deps, entrada("soledad"))).toMatchObject({ modo: "solo_palabras", motivo: "proveedor" })
     expect((await pool.query("select 1 from public.pausas_de_proveedor")).rowCount).toBe(0)
+    expect(await gastosDeBusqueda()).toEqual([{ estado: "liberado" }])
+  })
+
+  it("still searches by words when the email to WAV about the pause fails", async () => {
+    const id = await afirmacion(null, { texto: "La soledad duele." })
+    servidor.use(http.post(URL_EMBEDDINGS, () => HttpResponse.text("pago", { status: 402 })))
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const avisos = {
+      ...notificadorEnMemoria(),
+      aWav: async () => {
+        throw new Error("Resend caído")
+      },
+    }
+    const { deps } = preparar({ avisos: () => avisos })
+
+    const busqueda = await buscarIdeas(deps, entrada("soledad"))
+
+    expect(busqueda).toMatchObject({ modo: "solo_palabras", motivo: "proveedor" })
+    expect(busqueda.resultados.map((r) => r.afirmacionId)).toEqual([id])
+    expect(await gastosDeBusqueda()).toEqual([{ estado: "liberado" }])
+    expect(error).toHaveBeenCalled()
+  })
+
+  it("still searches by words when the reservation cannot be released", async () => {
+    const id = await afirmacion(null, { texto: "La soledad duele." })
+    servidor.use(http.post(URL_EMBEDDINGS, () => HttpResponse.text("caído", { status: 500 })))
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const { deps } = preparar({ servicio: () => servicioQueFallaEn("liberar_gasto") })
+
+    const busqueda = await buscarIdeas(deps, entrada("soledad"))
+
+    expect(busqueda).toMatchObject({ modo: "solo_palabras", motivo: "proveedor" })
+    expect(busqueda.resultados.map((r) => r.afirmacionId)).toEqual([id])
+    expect(error).toHaveBeenCalled()
   })
 })
 
