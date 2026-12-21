@@ -454,7 +454,7 @@ describe("BuscadorDeIdeas", () => {
   it("starts the slider at the saved step, named for a screen reader", () => {
     render(<BuscadorDeIdeas opciones={OPCIONES} perilla={1} />)
     const perilla = screen.getByRole("slider", { name: "Cerca ↔ Explorar" })
-    expect(perilla).toHaveAttribute("aria-valuetext", "paso 5 de 5")
+    expect(perilla).toHaveAttribute("aria-valuetext", "paso 5 de 5, Explorar")
     expect(screen.getByText("Cerca")).toBeInTheDocument()
     expect(screen.getByText("Explorar")).toBeInTheDocument()
   })
@@ -579,7 +579,7 @@ describe("BuscadorDeIdeas", () => {
     await act(async () => fallarPrimero({ ok: false, error: TEXTOS_DEL_BUSCADOR.perillaError }))
 
     expect(cambiar).toHaveBeenCalledTimes(2)
-    expect(perilla).toHaveAttribute("aria-valuetext", expect.stringContaining("paso 5 de 5"))
+    expect(perilla).toHaveAttribute("aria-valuetext", "paso 5 de 5, Explorar")
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
     expect(buscar).toHaveBeenCalledTimes(2)
   })

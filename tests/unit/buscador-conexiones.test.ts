@@ -38,13 +38,15 @@ const candidato = (n: number): Candidato => ({
 })
 
 describe("the slider", () => {
-  it("has five steps, starts in the middle and reads as «paso N de 5»", () => {
+  it("has five steps, starts in the middle and reads as «paso N de 5», naming the ends", () => {
     expect(PASOS_DE_PERILLA).toEqual([0, 0.25, 0.5, 0.75, 1])
     expect(PARAMETROS_PROVISORIOS).toEqual({ haz: 4, pisoConexiones: 0.4, perilla: 0.5 })
     expect(Perilla.safeParse(0.75).success).toBe(true)
     expect(Perilla.safeParse(0.6).success).toBe(false)
-    expect(pasoDePerilla(0)).toBe("paso 1 de 5")
+    expect(pasoDePerilla(0)).toBe("paso 1 de 5, Cerca")
     expect(pasoDePerilla(0.5)).toBe("paso 3 de 5")
+    expect(pasoDePerilla(0.75)).toBe("paso 4 de 5")
+    expect(pasoDePerilla(1)).toBe("paso 5 de 5, Explorar")
     expect(pasoDeIndice(4)).toBe(1)
     expect(pasoDeIndice(9)).toBe(0.5)
   })

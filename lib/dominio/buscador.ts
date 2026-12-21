@@ -333,9 +333,12 @@ export function pasoDeIndice(indice: number): PasoDePerilla {
   return PASOS_DE_PERILLA[indice] ?? PARAMETROS_PROVISORIOS.perilla
 }
 
-/** What a screen reader says of the slider's value. */
+/** What a screen reader says of the slider's value; the ends also say their name. */
 export function pasoDePerilla(perilla: PasoDePerilla): string {
-  return `paso ${PASOS_DE_PERILLA.indexOf(perilla) + 1} de ${PASOS_DE_PERILLA.length}`
+  const paso = `paso ${PASOS_DE_PERILLA.indexOf(perilla) + 1} de ${PASOS_DE_PERILLA.length}`
+  if (perilla === 0) return `${paso}, ${TEXTOS_DEL_BUSCADOR.cerca}`
+  if (perilla === 1) return `${paso}, ${TEXTOS_DEL_BUSCADOR.explorar}`
+  return paso
 }
 
 /** Decision 8: «Lo más cercano» gives room to «Conexiones nuevas» as the slider goes to Explorar. */
