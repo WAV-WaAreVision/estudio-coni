@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { delay, HttpResponse, http } from "msw"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
 import {
@@ -192,6 +192,7 @@ describe("reordenar", () => {
     const caido = await pedirReorden().catch((e: unknown) => e)
     expect(caido).toBeInstanceOf(Error)
     expect(caido).not.toBeInstanceOf(PausaDeProveedor)
+    expect(caido).not.toBeInstanceOf(FallaDeConfiguracion)
   })
 
   it("refuses a score for a document it was not sent and an unexpected shape", async () => {
@@ -220,5 +221,69 @@ describe("esperaMs", () => {
     await expect(
       embeber({ clave: CLAVE, textos: ["x"], tipo: "query", modelo: "voyage-3.5", esperaMs: 50 }),
     ).rejects.toThrow("No pude conectar con Voyage.")
+  })
+})
+
+describe("reordenar sin documentos", () => {
+  it("answers no scores and no tokens without calling Voyage", async () => {
+    let llamadas = 0
+    servidor.use(
+      http.post(URL_RERANK, () => {
+        llamadas += 1
+        return HttpResponse.json({})
+      }),
+    )
+    await expect(reordenar({ clave: CLAVE, consulta: "soledad", documentos: [] })).resolves.toEqual({
+      puntajes: [],
+      tokens: 0,
+    })
+    expect(llamadas).toBe(0)
+  })
+})
+
+describe("esperas de Voyage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("gives up a rerank after the wait it is given", async () => {
+    servidor.use(
+      http.post(URL_RERANK, async () => {
+        await delay("infinite")
+        return HttpResponse.json({})
+      }),
+    )
+    await expect(reordenar({ clave: CLAVE, consulta: "soledad", documentos: ["uno"], esperaMs: 50 })).rejects.toThrow(
+      "No pude conectar con Voyage.",
+    )
+  })
+
+  it("treats a body that stops arriving like a dropped connection", async () => {
+    servidor.use(
+      http.post(
+        URL_RERANK,
+        () =>
+          new HttpResponse(
+            new ReadableStream({
+              start(controlador) {
+                controlador.enqueue(new TextEncoder().encode('{"data": ['))
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    )
+    const error = await reordenar({ clave: CLAVE, consulta: "soledad", documentos: ["uno"], esperaMs: 50 }).catch(
+      (e: unknown) => e,
+    )
+    expect(error).toBeInstanceOf(Error)
+    expect(error).toMatchObject({ message: "No pude conectar con Voyage." })
+  })
+
+  it("keeps embeber's default wait at 60 seconds", async () => {
+    const espera = vi.spyOn(AbortSignal, "timeout")
+    responder([vector()])
+    await embeber({ clave: CLAVE, textos: ["x"], tipo: "query", modelo: "voyage-3.5" })
+    expect(espera).toHaveBeenCalledWith(60_000)
   })
 })

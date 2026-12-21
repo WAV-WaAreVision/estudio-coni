@@ -110,26 +110,63 @@ export function normalizarFrase(frase: string): string {
     .replace(/\s+/g, " ")
 }
 
-const PALABRA_DE_NOMBRE = /^\p{Lu}[\p{Ll}'’-]+$/u
+// A capitalised word: «Pérez», «Jean-Paul», «O'Higgins», «McDonald», «MacArthur». All-caps acronyms never match.
+const PALABRA_DE_NOMBRE = /^(?:Ma?c(?=\p{Lu})|\p{Lu}['’](?=\p{Lu}))?\p{Lu}\p{Ll}+(?:[-'’]\p{Lu}?\p{Ll}+)*$/u
 const BORDES = /^[^\p{L}]+|[^\p{L}]+$/gu
+
+const palabrasDe = (texto: string): string[] =>
+  normalizarFrase(texto)
+    .split(" ")
+    .map((palabra) => palabra.replace(BORDES, ""))
+    .filter((palabra) => palabra !== "")
+
+/** True when `tramo` (normalised words) appears word for word, in order, inside `nombre`. */
+function estaDentro(tramo: readonly string[], nombre: readonly string[]): boolean {
+  for (let inicio = 0; inicio + tramo.length <= nombre.length; inicio++) {
+    if (tramo.every((palabra, i) => nombre[inicio + i] === palabra)) return true
+  }
+  return false
+}
+
+/** Cuts every span of two or more words that belongs to a known name out of a capitalised run. */
+function sinNombresConocidos(tramo: readonly string[], conocidos: readonly string[][]): string[][] {
+  const restos: string[][] = [[]]
+  let i = 0
+  while (i < tramo.length) {
+    let largo = 0
+    for (let fin = tramo.length; fin >= i + 2 && largo === 0; fin--) {
+      const tramito = tramo.slice(i, fin)
+      if (conocidos.some((nombre) => estaDentro(tramito, nombre))) largo = fin - i
+    }
+    if (largo > 0) {
+      restos.push([])
+      i += largo
+    } else {
+      restos.at(-1)?.push(tramo[i] ?? "")
+      i += 1
+    }
+  }
+  return restos
+}
 
 /**
  * Decision 6 (A4): two or more capitalised words in a row that are not a Biblioteca author's name or alias. One
- * capitalised word (the start of a sentence) and all-caps acronyms do not count.
+ * capitalised word (the start of a sentence) and all-caps acronyms do not count. Known names are cut out of a run
+ * first, so «Según Brené Brown» is not a person when Brené Brown is an author. An unknown title-case pair is flagged
+ * even when it is a topic («Depresión Postparto»): not keeping a phrase costs less than keeping a name.
  */
 export function pareceNombre(frase: string, autores: readonly { nombre: string; alias: readonly string[] }[]): boolean {
-  const conocidos = autores.flatMap((autor) => [autor.nombre, ...autor.alias]).map(normalizarFrase)
+  const conocidos = autores.flatMap((autor) => [autor.nombre, ...autor.alias]).map(palabrasDe)
   const tramos: string[][] = [[]]
   for (const cruda of frase.split(/\s+/)) {
     const palabra = cruda.replace(BORDES, "")
-    if (PALABRA_DE_NOMBRE.test(palabra)) tramos.at(-1)?.push(palabra)
+    if (PALABRA_DE_NOMBRE.test(palabra)) tramos.at(-1)?.push(normalizarFrase(palabra))
     else tramos.push([])
   }
-  return tramos.some((tramo) => {
-    if (tramo.length < 2) return false
-    const nombre = normalizarFrase(tramo.join(" "))
-    return !conocidos.some((conocido) => conocido.includes(nombre))
-  })
+  return tramos
+    .filter((tramo) => tramo.length >= 2)
+    .flatMap((tramo) => sinNombresConocidos(tramo, conocidos))
+    .some((resto) => resto.length >= 2)
 }
 
 export interface Candidato {

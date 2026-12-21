@@ -46,6 +46,23 @@ describe("pareceNombre", () => {
     expect(pareceNombre("(María José) y el burnout", AUTORES)).toBe(true)
   })
 
+  it("sees compound, apostrophe and Mc surnames", () => {
+    expect(pareceNombre("la libertad en Jean-Paul Sartre", AUTORES)).toBe(true)
+    expect(pareceNombre("lo que escribe Ana McDonald", AUTORES)).toBe(true)
+    expect(pareceNombre("cartas de Pedro O'Higgins", AUTORES)).toBe(true)
+  })
+
+  it("leaves out a known author inside a longer capitalised run, not an unknown person", () => {
+    expect(pareceNombre("Según Brené Brown", AUTORES)).toBe(false)
+    expect(pareceNombre("Brené Brown Dice", AUTORES)).toBe(false)
+    expect(pareceNombre("Juan Pérez habló", AUTORES)).toBe(true)
+    expect(pareceNombre("Juan Pérez y Brené Brown", AUTORES)).toBe(true)
+  })
+
+  it("flags an unknown title-case pair even if it is a topic, on purpose (privacy first)", () => {
+    expect(pareceNombre("Depresión Postparto", AUTORES)).toBe(true)
+  })
+
   it("lets a single capitalised word, an acronym or a known author through", () => {
     expect(pareceNombre("Soledad en personas mayores", AUTORES)).toBe(false)
     expect(pareceNombre("OMS salud mental", AUTORES)).toBe(false)

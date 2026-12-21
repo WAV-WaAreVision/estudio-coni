@@ -53,23 +53,45 @@ export function costoReranker(tokens: number): number {
   return (tokens / 1_000_000) * USD_POR_MILLON_RERANKER
 }
 
+const esCorte = (error: unknown): boolean =>
+  error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")
+
+/**
+ * Network drops and timeouts are plain errors on purpose: they can be retried. The cause keeps only the error's name
+ * because the error may carry the request headers.
+ */
+function sinConexion(error: unknown): Error {
+  return new Error("No pude conectar con Voyage.", { cause: error instanceof Error ? error.name : undefined })
+}
+
 /** One POST to Voyage with the error mapping of spec 2026-11-07; answers the parsed JSON. */
 async function pedirAVoyage(url: string, clave: string, cuerpo: object, esperaMs: number): Promise<unknown> {
+  const senal = AbortSignal.timeout(esperaMs)
   let respuesta: Response
   try {
     respuesta = await fetch(url, {
       method: "POST",
       headers: { Authorization: `Bearer ${clave}`, "Content-Type": "application/json" },
       body: JSON.stringify(cuerpo),
-      signal: AbortSignal.timeout(esperaMs),
+      signal: senal,
     })
   } catch (error) {
-    // Network drops and timeouts are plain errors on purpose: they can be retried. The cause is dropped because
-    // it may carry the request headers.
-    throw new Error("No pude conectar con Voyage.", { cause: error instanceof Error ? error.name : undefined })
+    throw sinConexion(error)
   }
+  // The wait covers the body too: a body that stops arriving is a dropped connection, not a hang.
+  const leer = <T>(lectura: Promise<T>): Promise<T> =>
+    Promise.race([
+      lectura,
+      new Promise<never>((_, rechazar) => {
+        if (senal.aborted) rechazar(senal.reason)
+        senal.addEventListener("abort", () => rechazar(senal.reason), { once: true })
+      }),
+    ]).catch((error: unknown) => {
+      if (esCorte(error)) throw sinConexion(error)
+      throw error
+    })
   if (!respuesta.ok) {
-    const detalle = sinLlave(await respuesta.text(), clave).slice(0, 300)
+    const detalle = sinLlave(await leer(respuesta.text()), clave).slice(0, 300)
     const mensaje = `Voyage respondió HTTP ${respuesta.status}: ${detalle || "sin detalle"}`
     // Spec 2026-11-07, decision 1 (402 kept although https://docs.voyageai.com/docs/error-codes lists none, plan A3).
     if (respuesta.status === 402) throw new PausaDeProveedor("voyage", "pago", mensaje, 402)
@@ -79,7 +101,7 @@ async function pedirAVoyage(url: string, clave: string, cuerpo: object, esperaMs
     throw esErrorDeConfiguracion(respuesta.status) ? new FallaDeConfiguracion(mensaje) : new Error(mensaje)
   }
   try {
-    return await respuesta.json()
+    return await leer(respuesta.json())
   } catch (error) {
     if (error instanceof SyntaxError) throw new Error("Voyage devolvió una respuesta ilegible.", { cause: error })
     throw error
@@ -124,6 +146,8 @@ export async function reordenar(entrada: {
   esperaMs?: number
 }): Promise<{ puntajes: PuntajeDeReranker[]; tokens: number }> {
   const { clave, consulta, documentos, esperaMs = ESPERA_MS } = entrada
+  // Nothing to order: no call and nothing to pay.
+  if (documentos.length === 0) return { puntajes: [], tokens: 0 }
   const datos = await pedirAVoyage(
     URL_RERANK,
     clave,
