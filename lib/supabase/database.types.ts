@@ -120,6 +120,7 @@ export type Database = {
           idioma: string | null
           material_id: string
           modelo_vector: string | null
+          palabras: unknown
           parecido_provisorio: number | null
           postura: string | null
           publico: string | null
@@ -146,6 +147,7 @@ export type Database = {
           idioma?: string | null
           material_id: string
           modelo_vector?: string | null
+          palabras?: unknown
           parecido_provisorio?: number | null
           postura?: string | null
           publico?: string | null
@@ -172,6 +174,7 @@ export type Database = {
           idioma?: string | null
           material_id?: string
           modelo_vector?: string | null
+          palabras?: unknown
           parecido_provisorio?: number | null
           postura?: string | null
           publico?: string | null
@@ -3475,6 +3478,7 @@ export type Database = {
           modelo_centroide: string
           nombre: string
           nombre_normalizado: string | null
+          palabras: unknown
         }
         Insert: {
           actualizado_en?: string
@@ -3488,6 +3492,7 @@ export type Database = {
           modelo_centroide: string
           nombre: string
           nombre_normalizado?: string | null
+          palabras?: unknown
         }
         Update: {
           actualizado_en?: string
@@ -3501,6 +3506,7 @@ export type Database = {
           modelo_centroide?: string
           nombre?: string
           nombre_normalizado?: string | null
+          palabras?: unknown
         }
         Relationships: [
           {
@@ -4545,6 +4551,31 @@ export type Database = {
       borrar_autor: { Args: { p_id: string }; Returns: undefined }
       borrar_autores_sueltos_de_atribucion: { Args: never; Returns: number }
       borrar_lo_marcado: { Args: { p_antes: string }; Returns: string[] }
+      buscar_ideas: {
+        Args: {
+          p_filtros?: Json
+          p_texto: string
+          p_vector?: string
+          p_ver_ocultas?: boolean
+        }
+        Returns: {
+          afirmacion_id: string
+          autor_nombre: string
+          evidencia: string
+          material_id: string
+          material_titulo: string
+          oculta: boolean
+          puesto_palabras: number
+          puesto_significado: number
+          puntaje_rrf: number
+          similitud: number
+          tema_id: string
+          tema_nombre: string
+          texto: string
+          tipo: string
+          via: string
+        }[]
+      }
       calibracion_de_territorio: {
         Args: never
         Returns: {
@@ -4935,6 +4966,7 @@ export type Database = {
           idioma: string | null
           material_id: string
           modelo_vector: string | null
+          palabras: unknown
           parecido_provisorio: number | null
           postura: string | null
           publico: string | null
@@ -5582,6 +5614,11 @@ export type Database = {
       olvidar_visitas_clic: { Args: { p_antes_de: string }; Returns: number }
       palabras_de: { Args: { p_texto: string }; Returns: string[] }
       palabras_de_laminas: { Args: { p_laminas: Json }; Returns: string }
+      palabras_de_tema: {
+        Args: { p_alias: string[]; p_nombre: string }
+        Returns: unknown
+      }
+      palabras_sueltas: { Args: { p_texto: string }; Returns: unknown }
       pedir_cambio_de_carrusel: {
         Args: { p_pedido: string; p_pieza: string; p_version: number }
         Returns: {
@@ -5956,6 +5993,13 @@ export type Database = {
           a: string
           b: string
           similitud: number
+        }[]
+      }
+      temas_por_palabras: {
+        Args: { p_texto: string }
+        Returns: {
+          id: string
+          nombre: string
         }[]
       }
       tomar_para_publicar: {
