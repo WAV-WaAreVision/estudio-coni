@@ -13,14 +13,18 @@ export function InsigniasDeIdea({
   afirmacionId,
   insignias,
   desde,
+  alAbrir,
 }: {
   afirmacionId: string
   insignias: Insignias
   desde?: string
+  /** Change 1-A: the search records that she opened the claim. */
+  alAbrir?: () => void
 }) {
   return (
     <Link
       href={hrefDeAfirmacion(afirmacionId, desde)}
+      onClick={alAbrir}
       className="flex min-h-objetivo w-fit flex-wrap items-center gap-2 rounded-control"
     >
       <span className="sr-only">Ver y corregir las etiquetas:</span> <span className={INSIGNIA}>{insignias.tipo}</span>{" "}
