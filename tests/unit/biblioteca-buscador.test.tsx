@@ -597,4 +597,42 @@ describe("BuscadorDeIdeas", () => {
     expect(perilla).toHaveAttribute("aria-valuetext", "paso 4 de 5")
     expect(screen.getByRole("alert")).toHaveTextContent(TEXTOS_DEL_BUSCADOR.perillaError)
   })
+
+  it("moving the slider during a search she started keeps the focus on the slider", async () => {
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
+    let responder: (resultado: Resultado<{ busqueda: Busqueda }>) => void = () => undefined
+    buscar.mockImplementationOnce(
+      () =>
+        new Promise((listo) => {
+          responder = listo
+        }),
+    )
+    await buscarFrase("soledad")
+    responde(busqueda())
+    const perilla = screen.getByRole("slider", { name: "Cerca ↔ Explorar" })
+    perilla.focus()
+
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "3" } })
+      fireEvent.pointerUp(perilla)
+    })
+    await act(async () => responder({ ok: true, busqueda: busqueda() }))
+
+    expect(screen.getByRole("heading", { level: 2, name: "Lo más cercano" })).toBeVisible()
+    expect(perilla).toHaveFocus()
+  })
+
+  it("a later search that works clears the slider's error", async () => {
+    responde(busqueda())
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
+    cambiar.mockResolvedValueOnce({ ok: false, error: TEXTOS_DEL_BUSCADOR.perillaError })
+    const perilla = screen.getByRole("slider", { name: "Cerca ↔ Explorar" })
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "0" } })
+    })
+    expect(screen.getByRole("alert")).toHaveTextContent(TEXTOS_DEL_BUSCADOR.perillaError)
+
+    await buscarFrase("soledad")
+    expect(screen.queryByText(TEXTOS_DEL_BUSCADOR.perillaError)).not.toBeInTheDocument()
+  })
 })

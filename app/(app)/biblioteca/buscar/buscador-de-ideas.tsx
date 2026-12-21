@@ -165,6 +165,7 @@ export function BuscadorDeIdeas({
       fueraDeLaDireccion.current = limpia
       window.history.replaceState(null, "", RUTA_DE_BUSCAR)
     }
+    if (siguiente.tipo === "listo") setErrorDePerilla(null)
     setEstado(siguiente)
   }, [])
 
@@ -208,6 +209,8 @@ export function BuscadorDeIdeas({
   async function soltarPerilla(valor: PasoDePerilla): Promise<void> {
     if (valor === perillaPedida.current) return
     perillaPedida.current = valor
+    // She is on the slider: a search still on its way must not pull the focus to the results.
+    enfocarAlTerminar.current = false
     turnoDePerilla.current += 1
     const mio = turnoDePerilla.current
     setErrorDePerilla(null)
