@@ -1,5 +1,7 @@
 -- Change 1-B (#28), decision 1: the «Cerca ↔ Explorar» slider lives in Coni's account, and each search logs the step
 -- it ran with and the block of each result. Coni reads ajustes through «coni y wav leen ajustes».
+-- numeric(3, 2) rounds before the check runs (0.749 is stored as 0.75), so cambiar_perilla_del_buscador validates the
+-- raw value first and refuses anything that is not exactly a step.
 alter table public.ajustes
   add column perilla_del_buscador numeric(3, 2) not null default 0.5
     constraint perilla_del_buscador_en_pasos check (perilla_del_buscador in (0, 0.25, 0.5, 0.75, 1));

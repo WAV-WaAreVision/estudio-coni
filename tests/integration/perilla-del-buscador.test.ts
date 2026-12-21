@@ -51,6 +51,17 @@ describe("ajustes.perilla_del_buscador", () => {
     })
   })
 
+  it("lets WAV read the slider but not move it", async () => {
+    await como(comoMantenedor, async (c) => {
+      expect(await perilla(c)).toBe(0.5)
+      const { rowCount } = await c.query("update public.ajustes set perilla_del_buscador = 0.75 where id")
+      expect(rowCount).toBe(0)
+    })
+    await como(comoConi, async (c) => {
+      expect(await perilla(c)).toBe(0.5)
+    })
+  })
+
   it("is for Coni only", async () => {
     await como(comoMantenedor, async (c) => {
       const error = await fallaCon(c, "select public.cambiar_perilla_del_buscador(0.25)")
