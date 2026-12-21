@@ -77,7 +77,7 @@ describe("conexiones_nuevas, the two hops", () => {
         otro_autor: false,
         solida: false,
       })
-      expect(fila?.salto1).toBeCloseTo(0.7071, 3)
+      expect(fila?.salto1).toBeCloseTo(Math.SQRT1_2, 3)
       expect(fila?.salto2).toBeCloseTo(0.9701, 3)
       expect(fila?.pertinencia).toBeCloseTo(0.5145, 3)
       expect(fila?.novedad).toBeCloseTo(1, 4)
@@ -87,10 +87,10 @@ describe("conexiones_nuevas, the two hops", () => {
   it("never returns a claim of its own bridge topic, provisional topics included", async () => {
     const { temaA } = await escena()
     const provisoria = await afirmacion(vec({ 0: 1, 1: 0.9 }), { texto: "Idea provisoria del tema A." })
-    await pool.query("update public.afirmaciones set tema_provisorio_id = $2, parecido_provisorio = 0.8 where id = $1", [
-      provisoria,
-      temaA,
-    ])
+    await pool.query(
+      "update public.afirmaciones set tema_provisorio_id = $2, parecido_provisorio = 0.8 where id = $1",
+      [provisoria, temaA],
+    )
     await como(comoConi, async (c) => {
       const filas = await conexiones(c)
       expect(filas.length).toBeGreaterThan(0)
@@ -255,10 +255,11 @@ describe("conexiones_nuevas, the guards", () => {
   it("refuses a beam outside 3 to 5, a wrong vector and a wrong filter", async () => {
     await como(comoConi, async (c) => {
       for (const haz of [2, 6]) {
-        const error = await fallaCon(c, "select * from public.conexiones_nuevas($1::extensions.vector, '{}', false, $2)", [
-          texto(FRASE),
-          haz,
-        ])
+        const error = await fallaCon(
+          c,
+          "select * from public.conexiones_nuevas($1::extensions.vector, '{}', false, $2)",
+          [texto(FRASE), haz],
+        )
         expect([error.code, error.message]).toEqual(["22023", "haz_invalido"])
       }
       for (const vector of ["[1,0,0]", null]) {

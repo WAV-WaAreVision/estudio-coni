@@ -28,7 +28,13 @@ async function busqueda(c: pg.PoolClient, valor: string): Promise<string> {
   return rows[0]?.id ?? ""
 }
 
-const CAMINO = JSON.stringify({ tema_puente_id: "t", tema_puente_nombre: "Tema A", salto1: 0.7, salto2: 0.9, novedad: 1 })
+const CAMINO = JSON.stringify({
+  tema_puente_id: "t",
+  tema_puente_nombre: "Tema A",
+  salto1: 0.7,
+  salto2: 0.9,
+  novedad: 1,
+})
 
 describe("ajustes.perilla_del_buscador", () => {
   it("starts in the middle and moves only to one of the five steps", async () => {

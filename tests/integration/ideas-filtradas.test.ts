@@ -51,7 +51,14 @@ describe("validar_filtros_de_busqueda", () => {
       await c.query("select public.validar_filtros_de_busqueda($1::jsonb)", [
         JSON.stringify({ red: "linkedin", tipo: "dato", autor_id: "c0000000-0000-4000-8000-000000000001" }),
       ])
-      for (const malo of [[], { color: "rojo" }, { red: "tiktok" }, { pilar_id: "no" }, { tipo: "Dato" }, { tipo: 3 }]) {
+      for (const malo of [
+        [],
+        { color: "rojo" },
+        { red: "tiktok" },
+        { pilar_id: "no" },
+        { tipo: "Dato" },
+        { tipo: 3 },
+      ]) {
         const error = await fallaCon(c, "select public.validar_filtros_de_busqueda($1::jsonb)", [JSON.stringify(malo)])
         expect([error.code, error.message]).toEqual(["22023", "filtro_invalido"])
       }
