@@ -1,8 +1,15 @@
-import { act, fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest"
 import type { Resultado } from "@/lib/acciones/resultado"
-import type { Busqueda, ResultadoDeBusqueda } from "@/lib/buscador/buscar"
-import { CLAVES_DE_FILTRO, ETIQUETAS_DE_FILTRO, type OpcionesDeFiltros } from "@/lib/dominio/buscador"
+import type { Busqueda, ConexionDeBusqueda, ResultadoDeBusqueda } from "@/lib/buscador/buscar"
+import { hrefDeTema } from "@/lib/dominio/biblioteca/filtros-de-temas"
+import {
+  CLAVES_DE_FILTRO,
+  caminoEnPalabras,
+  ETIQUETAS_DE_FILTRO,
+  type OpcionesDeFiltros,
+  TEXTOS_DEL_BUSCADOR,
+} from "@/lib/dominio/buscador"
 
 const { buscar, abrir, parametros } = vi.hoisted(() => ({
   buscar: vi.fn(
@@ -44,6 +51,22 @@ const RESULTADO: ResultadoDeBusqueda = {
   oculta: true,
   via: "ambas",
   insignias: { tipo: "Dato", evidencia: "Estudio", emociones: [] },
+}
+
+const TEMA_PUENTE = "00000000-0000-4000-8000-000000000006"
+const CONEXION_ID = "00000000-0000-4000-8000-000000000007"
+
+const CONEXION: ConexionDeBusqueda = {
+  afirmacionId: CONEXION_ID,
+  texto: "Una idea vecina.",
+  materialId: MATERIAL,
+  materialTitulo: "Otro informe",
+  autorNombre: null,
+  temaId: null,
+  temaNombre: null,
+  oculta: false,
+  insignias: null,
+  temaPuente: { id: TEMA_PUENTE, nombre: "Tema puente" },
 }
 
 const busqueda = (extra: Partial<Busqueda> = {}): Busqueda => ({
@@ -375,6 +398,51 @@ describe("BuscadorDeIdeas", () => {
       expect(replaceState).not.toHaveBeenCalled()
     } finally {
       replaceState.mockRestore()
+    }
+  })
+
+  it("shows «Conexiones nuevas» under «Lo más cercano», with the path through a topic, and records the opening", async () => {
+    responde(busqueda({ conexiones: { estado: "listas", resultados: [CONEXION] } }))
+    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("soledad")
+
+    const cercanos = screen.getByRole("heading", { level: 2, name: "Lo más cercano" })
+    const titulo = screen.getByRole("heading", { level: 2, name: "Conexiones nuevas" })
+    expect(cercanos.compareDocumentPosition(titulo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const bloque = within(screen.getByRole("region", { name: "Conexiones nuevas" }))
+    expect(bloque.getByRole("link", { name: "Una idea vecina." })).toBeVisible()
+    // It arrived by neither channel: no channel label on its card.
+    expect(bloque.queryByText(/^Por /)).not.toBeInTheDocument()
+
+    const puente = bloque.getByRole("link", { name: "Tema puente" })
+    expect(puente).toHaveAttribute("href", hrefDeTema(TEMA_PUENTE))
+    const leido = Array.from(puente.parentElement?.childNodes ?? [])
+      .filter((nodo) => !(nodo instanceof Element && nodo.getAttribute("aria-hidden") === "true"))
+      .map((nodo) => nodo.textContent)
+      .join("")
+    expect(leido).toBe(caminoEnPalabras("Tema puente"))
+    expect(puente.parentElement?.textContent).toContain("tu frase → ")
+
+    fireEvent.click(bloque.getByRole("link", { name: "Una idea vecina." }), { metaKey: true })
+    expect(abrir).toHaveBeenCalledWith({ busquedaId: BUSQUEDA_ID, afirmacionId: CONEXION_ID })
+  })
+
+  it("says why there are no connections: words only, or nothing new enough", async () => {
+    responde(
+      busqueda({
+        modo: "solo_palabras",
+        motivo: "sin_llave",
+        conexiones: { estado: "sin_significado", resultados: [] },
+      }),
+    )
+    render(<BuscadorDeIdeas opciones={OPCIONES} />)
+    await buscarFrase("soledad")
+    expect(screen.getByText(TEXTOS_DEL_BUSCADOR.sinSignificado)).toBeVisible()
+
+    for (const estado of ["vacias", "error"] as const) {
+      responde(busqueda({ conexiones: { estado, resultados: [] } }))
+      await buscarFrase(`soledad ${estado}`)
+      expect(screen.getByText(TEXTOS_DEL_BUSCADOR.sinConexiones)).toBeVisible()
     }
   })
 })

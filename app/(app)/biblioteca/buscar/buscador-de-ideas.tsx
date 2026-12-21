@@ -10,7 +10,7 @@ import { ICONO } from "@/components/ui/icono"
 import { Interruptor } from "@/components/ui/interruptor"
 import { LineaDeError } from "@/components/ui/linea-de-error"
 import { MasOpciones } from "@/components/ui/mas-opciones"
-import type { Busqueda, ResultadoDeBusqueda } from "@/lib/buscador/buscar"
+import type { Busqueda, ConexionDeBusqueda, ResultadoDeBusqueda } from "@/lib/buscador/buscar"
 import { hrefDeAfirmacion } from "@/lib/dominio/biblioteca/etiquetas-de-afirmacion"
 import { hrefDeTema } from "@/lib/dominio/biblioteca/filtros-de-temas"
 import {
@@ -250,7 +250,9 @@ export function BuscadorDeIdeas({ opciones }: { opciones: OpcionesDeFiltros }) {
           {estado.tipo === "listo" ? <AvisosDeBusqueda busqueda={estado.busqueda} /> : null}
         </div>
         {estado.tipo === "error" ? <LineaDeError>{estado.mensaje}</LineaDeError> : null}
-        {estado.tipo === "listo" ? <Resultados busqueda={estado.busqueda} refDelTitulo={titulo} /> : null}
+        {estado.tipo === "listo" ? (
+          <Resultados busqueda={estado.busqueda} refDelTitulo={titulo} atenuado={false} />
+        ) : null}
       </div>
     </div>
   )
@@ -276,35 +278,78 @@ function AvisosDeBusqueda({ busqueda }: { busqueda: Busqueda }) {
   )
 }
 
-function Resultados({ busqueda, refDelTitulo }: { busqueda: Busqueda; refDelTitulo: Ref<HTMLHeadingElement> }) {
+// While the slider runs the phrase again, the previous blocks stay on screen, dimmed and marked busy (deviation 10).
+const clasesDeBloque = (atenuado: boolean) => `grid gap-4 ${atenuado ? "opacity-60" : ""}`
+
+function Resultados({
+  busqueda,
+  refDelTitulo,
+  atenuado,
+}: {
+  busqueda: Busqueda
+  refDelTitulo: Ref<HTMLHeadingElement>
+  atenuado: boolean
+}) {
+  const alAbrir = (afirmacionId: string) => () => anotarApertura(busqueda.busquedaId, afirmacionId)
   return (
-    <section aria-labelledby="lo-mas-cercano" className="grid gap-4">
-      <h2 id="lo-mas-cercano" ref={refDelTitulo} tabIndex={-1} className="text-pieza outline-none">
-        {T.titulo}
+    <>
+      <section aria-labelledby="lo-mas-cercano" aria-busy={atenuado || undefined} className={clasesDeBloque(atenuado)}>
+        <h2 id="lo-mas-cercano" ref={refDelTitulo} tabIndex={-1} className="text-pieza outline-none">
+          {T.titulo}
+        </h2>
+        {busqueda.temas.length > 0 ? (
+          <p className="text-cuerpo">
+            {T.temas}{" "}
+            {busqueda.temas.map((tema, i) => (
+              <Fragment key={tema.id}>
+                {i > 0 ? ", " : null}
+                <Link href={hrefDeTema(tema.id)} className={ENLACE}>
+                  {tema.nombre}
+                </Link>
+              </Fragment>
+            ))}
+          </p>
+        ) : null}
+        {busqueda.resultados.length === 0 ? (
+          <p className="text-cuerpo text-apagado">{T.vacio}</p>
+        ) : (
+          <ol className="grid gap-4 xl:grid-cols-2">
+            {busqueda.resultados.map((resultado) => (
+              <li key={resultado.afirmacionId} className="grid">
+                <TarjetaDeResultado resultado={resultado} alAbrir={alAbrir(resultado.afirmacionId)} />
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+      <Conexiones busqueda={busqueda} atenuado={atenuado} alAbrir={alAbrir} />
+    </>
+  )
+}
+
+function Conexiones({
+  busqueda,
+  atenuado,
+  alAbrir,
+}: {
+  busqueda: Busqueda
+  atenuado: boolean
+  alAbrir: (afirmacionId: string) => () => void
+}) {
+  const { estado, resultados } = busqueda.conexiones
+  const vacio = estado === "sin_significado" ? T.sinSignificado : T.sinConexiones
+  return (
+    <section aria-labelledby="conexiones-nuevas" aria-busy={atenuado || undefined} className={clasesDeBloque(atenuado)}>
+      <h2 id="conexiones-nuevas" className="text-pieza">
+        {T.conexiones}
       </h2>
-      {busqueda.temas.length > 0 ? (
-        <p className="text-cuerpo">
-          {T.temas}{" "}
-          {busqueda.temas.map((tema, i) => (
-            <Fragment key={tema.id}>
-              {i > 0 ? ", " : null}
-              <Link href={hrefDeTema(tema.id)} className={ENLACE}>
-                {tema.nombre}
-              </Link>
-            </Fragment>
-          ))}
-        </p>
-      ) : null}
-      {busqueda.resultados.length === 0 ? (
-        <p className="text-cuerpo text-apagado">{T.vacio}</p>
+      {resultados.length === 0 ? (
+        <p className="text-cuerpo text-apagado">{vacio}</p>
       ) : (
         <ol className="grid gap-4 xl:grid-cols-2">
-          {busqueda.resultados.map((resultado) => (
-            <li key={resultado.afirmacionId} className="grid">
-              <TarjetaDeResultado
-                resultado={resultado}
-                alAbrir={() => anotarApertura(busqueda.busquedaId, resultado.afirmacionId)}
-              />
+          {resultados.map((conexion) => (
+            <li key={conexion.afirmacionId} className="grid">
+              <TarjetaDeResultado resultado={conexion} alAbrir={alAbrir(conexion.afirmacionId)} />
             </li>
           ))}
         </ol>
@@ -313,12 +358,20 @@ function Resultados({ busqueda, refDelTitulo }: { busqueda: Busqueda; refDelTitu
   )
 }
 
-function TarjetaDeResultado({ resultado, alAbrir }: { resultado: ResultadoDeBusqueda; alAbrir: () => void }) {
+function TarjetaDeResultado({
+  resultado,
+  alAbrir,
+}: {
+  resultado: ResultadoDeBusqueda | ConexionDeBusqueda
+  alAbrir: () => void
+}) {
   const origen = [
     resultado.materialTitulo ?? T.sinTitulo,
     resultado.autorNombre ?? T.sinAutor,
     resultado.temaNombre ?? T.sinTema,
   ].join(" · ")
+  // A connection arrived by neither channel: its card says the path instead (deviation 4).
+  const via = "via" in resultado ? etiquetaDeVia(resultado.via) : null
   return (
     <article className="grid content-start gap-3 rounded-panel bg-piedra p-4 shadow-relieve">
       <Link
@@ -330,12 +383,15 @@ function TarjetaDeResultado({ resultado, alAbrir }: { resultado: ResultadoDeBusq
         {resultado.texto}
       </Link>
       <p className="text-meta text-apagado">{origen}</p>
-      <p className="flex flex-wrap items-center gap-2 text-meta">
-        <span>{etiquetaDeVia(resultado.via)}</span>
-        {resultado.oculta ? (
-          <span className="rounded-casilla bg-piedra-honda px-2.5 py-1 font-semibold text-tinta">{T.oculta}</span>
-        ) : null}
-      </p>
+      {"temaPuente" in resultado ? <CaminoDeConexion tema={resultado.temaPuente} /> : null}
+      {via || resultado.oculta ? (
+        <p className="flex flex-wrap items-center gap-2 text-meta">
+          {via ? <span>{via}</span> : null}
+          {resultado.oculta ? (
+            <span className="rounded-casilla bg-piedra-honda px-2.5 py-1 font-semibold text-tinta">{T.oculta}</span>
+          ) : null}
+        </p>
+      ) : null}
       {resultado.insignias ? (
         <InsigniasDeIdea afirmacionId={resultado.afirmacionId} insignias={resultado.insignias} alAbrir={alAbrir} />
       ) : null}
@@ -348,5 +404,20 @@ function TarjetaDeResultado({ resultado, alAbrir }: { resultado: ResultadoDeBusq
         {T.verEnElMaterial}
       </Link>
     </article>
+  )
+}
+
+/** The arrows are for the eye; a screen reader hears caminoEnPalabras, with the topic still a link (deviation 12). */
+function CaminoDeConexion({ tema }: { tema: { id: string; nombre: string } }) {
+  return (
+    <p className="text-meta text-apagado">
+      <span aria-hidden="true">{T.tuFrase} → </span>
+      <span className="sr-only">{T.caminoAntes}</span>
+      <Link href={hrefDeTema(tema.id)} className={ENLACE}>
+        {tema.nombre}
+      </Link>
+      <span className="sr-only">{T.caminoDespues}</span>
+      <span aria-hidden="true"> → {T.estaIdea}</span>
+    </p>
   )
 }
