@@ -504,6 +504,27 @@ describe("BuscadorDeIdeas", () => {
     expect(screen.queryByText("Buscando en tu biblioteca…")).not.toBeInTheDocument()
   })
 
+  it("searches again with the last sent search, marked as the slider's, not with panel changes she has not sent", async () => {
+    responde(busqueda())
+    render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
+    fireEvent.change(screen.getByLabelText("Red"), { target: { value: "linkedin" } })
+    await buscarFrase("soledad")
+    fireEvent.change(screen.getByLabelText(ETIQUETAS_DE_FILTRO.tipo), { target: { value: "dato" } })
+    fireEvent.click(screen.getByRole("switch", { name: "Ver ocultas" }))
+
+    await act(async () => {
+      fireEvent.change(screen.getByRole("slider", { name: "Cerca ↔ Explorar" }), { target: { value: "4" } })
+    })
+
+    expect(buscar).toHaveBeenCalledTimes(2)
+    expect(buscar).toHaveBeenLastCalledWith({
+      frase: "soledad",
+      filtros: { red: "linkedin" },
+      verOcultas: false,
+      origen: "perilla",
+    })
+  })
+
   it("a key release saves too, and releasing on the saved step saves nothing", async () => {
     render(<BuscadorDeIdeas opciones={OPCIONES} perilla={0.5} />)
     const perilla = screen.getByRole("slider", { name: "Cerca ↔ Explorar" })

@@ -30,6 +30,7 @@ import {
   ETIQUETAS_DE_FILTRO,
   etiquetaDeVia,
   FILTROS_VACIOS,
+  type FiltrosDeBusqueda,
   filtrosDeFormulario,
   hrefDeBusqueda,
   hrefDeIdeaEnMaterial,
@@ -49,6 +50,13 @@ import { NOMBRE_DE_RED, REDES } from "@/lib/dominio/pilares"
 import { Campo, CLASES_DE_CAMPO } from "../campo"
 import { InsigniasDeIdea } from "../insignias-de-idea"
 import { abrirResultadoAccion, buscarAccion, cambiarPerillaAccion } from "./acciones"
+
+/** What a search sent: the slider runs it again as it was, whatever the panel says now. */
+interface Enviada {
+  frase: string
+  filtros: FiltrosDeBusqueda
+  verOcultas: boolean
+}
 
 type Estado =
   | { tipo: "inicio" }
@@ -133,23 +141,28 @@ export function BuscadorDeIdeas({
   // «Atrás» reruns with the filters she has now.
   const elegidos = useRef({ filtros, verOcultas })
   elegidos.current = { filtros, verOcultas }
+  // The last search sent from the phrase: the slider repeats it, not filters changed in the panel since.
+  const enviada = useRef<Enviada | null>(null)
 
-  const buscar = useCallback(async (texto: string, conservar = false) => {
+  /** `repetir`: the slider runs a sent search again, keeping the results on screen dimmed meanwhile. */
+  const buscar = useCallback(async (texto: string, repetir: Enviada | null = null) => {
     const limpia = texto.trim()
     if (!limpia) return
+    const pedido: Enviada = repetir ?? {
+      frase: limpia,
+      filtros: filtrosDeFormulario(elegidos.current.filtros),
+      verOcultas: elegidos.current.verOcultas,
+    }
+    if (repetir === null) enviada.current = pedido
     turno.current += 1
     const mio = turno.current
     buscada.current = limpia
     fueraDeLaDireccion.current = null
     enCurso.current = true
-    setEstado((previo) => ({ tipo: "buscando", anterior: conservar ? enPantalla(previo) : null }))
+    setEstado((previo) => ({ tipo: "buscando", anterior: repetir ? enPantalla(previo) : null }))
     let siguiente: Estado
     try {
-      const resultado = await buscarAccion({
-        frase: limpia,
-        filtros: filtrosDeFormulario(elegidos.current.filtros),
-        verOcultas: elegidos.current.verOcultas,
-      })
+      const resultado = await buscarAccion(repetir ? { ...pedido, origen: "perilla" } : pedido)
       siguiente = resultado.ok
         ? { tipo: "listo", busqueda: resultado.busqueda }
         : { tipo: "error", mensaje: resultado.error }
@@ -231,7 +244,7 @@ export function BuscadorDeIdeas({
       setErrorDePerilla(rechazo)
       return
     }
-    if (buscada.current) void buscar(buscada.current, true)
+    if (buscada.current && enviada.current) void buscar(buscada.current, enviada.current)
   }
 
   const mostrada = enPantalla(estado)
