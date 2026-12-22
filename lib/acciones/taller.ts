@@ -4,7 +4,7 @@ import { leerPresupuesto } from "@/lib/datos/pantallas"
 import { exigirSinPausa } from "@/lib/datos/pausas"
 import { ESTIMADO_COMBINAR_USD } from "@/lib/dominio/estimados"
 import { Falla } from "@/lib/dominio/falla"
-import { type MotivoDeDescarte, validarSeleccion } from "@/lib/dominio/taller/seleccion"
+import { type EntradaDelTaller, type MotivoDeDescarte, validarSeleccion } from "@/lib/dominio/taller/seleccion"
 import { TEXTO_LIMITE } from "@/lib/presupuesto/limite"
 import type { Database } from "@/lib/supabase/database.types"
 import { exigirConi } from "./biblioteca"
@@ -69,7 +69,7 @@ export function combinar(
   deps: DepsTaller,
   entrada: {
     temas: string[]
-    entrada: "temas" | "idea" | "taller"
+    entrada: EntradaDelTaller
     ideaOrigen: string | null
     /** The suggestion the Taller's address carried (change 21b); the RPC records it and marks it combinada. */
     sugerenciaId?: string | null

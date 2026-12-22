@@ -56,6 +56,9 @@ describe("routes", () => {
     expect(rutaDelTaller([A, B], { entrada: "temas", ideaOrigen: null })).toBe(
       `/biblioteca/taller?temas=${A},${B}&desde=temas`,
     )
+    expect(rutaDelTaller([A, B], { entrada: "buscador", ideaOrigen: null })).toBe(
+      `/biblioteca/taller?temas=${A},${B}&desde=buscador`,
+    )
     expect(rutaDelTaller([A, B], { entrada: "taller", ideaOrigen: null })).toBe(`/biblioteca/taller?temas=${A},${B}`)
     // An idea deleted since (idea_origen on delete set null) leaves nothing to carry.
     expect(rutaDelTaller([A, B], { entrada: "idea", ideaOrigen: null })).toBe(`/biblioteca/taller?temas=${A},${B}`)
@@ -73,6 +76,8 @@ describe("origenDeLaDireccion", () => {
   it("knows the bank card, the Temas list and the Taller itself", () => {
     expect(origenDeLaDireccion({ idea: A })).toEqual({ entrada: "idea", ideaOrigen: A })
     expect(origenDeLaDireccion({ desde: "temas" })).toEqual({ entrada: "temas", ideaOrigen: null })
+    expect(origenDeLaDireccion({ desde: "buscador" })).toEqual({ entrada: "buscador", ideaOrigen: null })
+    expect(origenDeLaDireccion({ desde: "otra" })).toEqual({ entrada: "taller", ideaOrigen: null })
     expect(origenDeLaDireccion({ idea: "basura" })).toEqual({ entrada: "taller", ideaOrigen: null })
     expect(origenDeLaDireccion({})).toEqual({ entrada: "taller", ideaOrigen: null })
   })

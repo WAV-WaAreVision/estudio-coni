@@ -71,6 +71,7 @@ export function rutaDelTaller(temas: readonly string[], origen?: OrigenDelTaller
   const ruta = `${RUTA_DEL_TALLER}?temas=${temas.join(",")}`
   if (origen?.entrada === "idea" && origen.ideaOrigen) return `${ruta}&idea=${origen.ideaOrigen}`
   if (origen?.entrada === "temas") return `${ruta}&desde=temas`
+  if (origen?.entrada === "buscador") return `${ruta}&desde=buscador`
   return ruta
 }
 
@@ -96,10 +97,10 @@ export function sugerenciaQueCalza(
   return sugerencia?.temas.every((t) => elegidos.includes(t)) ? sugerencia.id : null
 }
 
-export const ENTRADAS_DEL_TALLER = ["temas", "idea", "taller"] as const
+export const ENTRADAS_DEL_TALLER = ["temas", "idea", "taller", "buscador"] as const
 export type EntradaDelTaller = (typeof ENTRADAS_DEL_TALLER)[number]
 
-/** Where she came from: `?idea=<id>` from a bank card, `?desde=temas` from the Temas list, else the Taller. */
+/** Where she came from: `?idea=<id>` from a bank card, `?desde=temas` from the Temas list, `?desde=buscador` from a saved connection, else the Taller. */
 export function origenDeLaDireccion(params: Record<string, string | string[] | undefined>): {
   entrada: EntradaDelTaller
   ideaOrigen: string | null
@@ -107,6 +108,7 @@ export function origenDeLaDireccion(params: Record<string, string | string[] | u
   const idea = typeof params.idea === "string" ? params.idea.toLowerCase() : ""
   if (UUID.test(idea)) return { entrada: "idea", ideaOrigen: idea }
   if (params.desde === "temas") return { entrada: "temas", ideaOrigen: null }
+  if (params.desde === "buscador") return { entrada: "buscador", ideaOrigen: null }
   return { entrada: "taller", ideaOrigen: null }
 }
 

@@ -180,7 +180,7 @@ export async function leerCombinacion(db: Db, id: string, ahora: number): Promis
     rondas,
     enCurso: ultima ? rondaEnCurso(ultima.estado) : false,
     origen: {
-      // The table also takes the Taller's future doors (buscador, cerebro, sugerencia): they read as the Taller.
+      // The table also takes the Taller's future doors (cerebro, sugerencia): they read as the Taller.
       entrada: ENTRADAS_DEL_TALLER.find((e) => e === data.entrada) ?? "taller",
       ideaOrigen: data.idea_origen,
     },

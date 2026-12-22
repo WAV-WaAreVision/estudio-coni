@@ -14,7 +14,7 @@ import {
   reaccionar,
   reintentar,
 } from "@/lib/acciones/taller"
-import { MOTIVOS_DE_DESCARTE, RUTA_DEL_TALLER } from "@/lib/dominio/taller/seleccion"
+import { ENTRADAS_DEL_TALLER, MOTIVOS_DE_DESCARTE, RUTA_DEL_TALLER } from "@/lib/dominio/taller/seleccion"
 import type { Database } from "@/lib/supabase/database.types"
 
 function deps(db: SupabaseClient<Database>): DepsTaller {
@@ -25,7 +25,7 @@ const Id = z.uuid()
 
 const Combinacion = z.object({
   temas: z.array(Id).min(1).max(4),
-  entrada: z.enum(["temas", "idea", "taller"]),
+  entrada: z.enum(ENTRADAS_DEL_TALLER),
   ideaOrigen: Id.nullable(),
   sugerenciaId: Id.nullable().optional(),
 })
