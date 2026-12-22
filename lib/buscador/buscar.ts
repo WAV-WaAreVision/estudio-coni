@@ -228,7 +228,11 @@ export async function buscarIdeas(deps: DepsBuscar, entrada: EntradaDeBusqueda):
         registro: registro.filter((r) => !comoConexion.has(r.afirmacionId)),
         conexiones: elegidas,
       }),
-      leerEstadoDeGuardado(deps.db, ids),
+      // Saving is a convenience: a failed read leaves the cards unsavable instead of breaking the search.
+      leerEstadoDeGuardado(deps.db, ids).catch((error: unknown) => {
+        console.error("No pude leer el estado de guardado; las tarjetas salen sin guardar", error)
+        return new Map<string, EstadoDeGuardado>()
+      }),
     ])
 
     return {

@@ -92,7 +92,10 @@ function puenteVigente(
   return ganadores.get(puente.fusionado_en) ?? { id: puente.fusionado_en, nombre: puente.nombre }
 }
 
-/** For the cards of a search: whose author is confirmed (only those can be saved) and where each is already saved. */
+/**
+ * For the cards of a search: whose author is confirmed (only those can be saved) and where each is already saved.
+ * The caller passes only live claims (material not on its way out).
+ */
 export async function leerEstadoDeGuardado(db: Db, ids: readonly string[]): Promise<Map<string, EstadoDeGuardado>> {
   if (ids.length === 0) return new Map()
   const [autores, guardadas] = await Promise.all([

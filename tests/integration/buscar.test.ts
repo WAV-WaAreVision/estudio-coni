@@ -654,4 +654,26 @@ describe("saving from a search", () => {
       expect.objectContaining({ afirmacionId: idea, autorConfirmado: false, guardadaEn: [] }),
     ])
   })
+
+  it("still answers, with nothing savable, when the saved-state read fails", async () => {
+    await afirmacion(null, { texto: "La soledad pesa en primavera." })
+    servidor.use(
+      http.get(`${credencialesDeServicio().url}/rest/v1/afirmaciones`, ({ request }) =>
+        new URL(request.url).searchParams.get("select") === "id,autor_id"
+          ? HttpResponse.json({ message: "caído" }, { status: 500 })
+          : undefined,
+      ),
+    )
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const { deps } = preparar({ llaveVoyage: undefined })
+
+    const busqueda = await buscarIdeas(deps, entrada("soledad pesa"))
+
+    expect(busqueda.resultados.length).toBeGreaterThan(0)
+    for (const r of busqueda.resultados) expect(r).toMatchObject({ autorConfirmado: false, guardadaEn: [] })
+    expect(error).toHaveBeenCalledWith(
+      "No pude leer el estado de guardado; las tarjetas salen sin guardar",
+      expect.anything(),
+    )
+  })
 })
