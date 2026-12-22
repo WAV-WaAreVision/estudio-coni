@@ -75,6 +75,7 @@ describe("collection actions", () => {
       error: "solicitud",
     })
     expect(lib.agregarAColeccion).not.toHaveBeenCalled()
+    expect(revalidatePath).not.toHaveBeenCalled()
   })
 
   it("passes a refusal through without refreshing", async () => {
@@ -88,6 +89,9 @@ describe("collection actions", () => {
   it("takes an idea out and deletes a collection", async () => {
     expect(await quitarDeColeccionAccion({ coleccionId: A, afirmacionId: B })).toEqual({ ok: true })
     expect(await borrarColeccionAccion({ coleccionId: A })).toEqual({ ok: true })
+    expect(lib.quitarDeColeccion).toHaveBeenCalledWith({ db: DB }, { coleccionId: A, afirmacionId: B })
     expect(lib.borrarColeccion).toHaveBeenCalledWith({ db: DB }, { coleccionId: A })
+    expect(revalidatePath).toHaveBeenCalledWith("/biblioteca/colecciones", "layout")
+    expect(revalidatePath).toHaveBeenCalledWith("/biblioteca/buscar")
   })
 })
