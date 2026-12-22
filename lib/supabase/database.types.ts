@@ -1059,6 +1059,91 @@ export type Database = {
         }
         Relationships: []
       }
+      coleccion_afirmaciones: {
+        Row: {
+          afirmacion_id: string
+          agregada_en: string
+          coleccion_id: string
+          tema_puente_id: string | null
+        }
+        Insert: {
+          afirmacion_id: string
+          agregada_en?: string
+          coleccion_id: string
+          tema_puente_id?: string | null
+        }
+        Update: {
+          afirmacion_id?: string
+          agregada_en?: string
+          coleccion_id?: string
+          tema_puente_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coleccion_afirmaciones_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "afirmaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coleccion_afirmaciones_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "biblioteca_de_ganchos"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "coleccion_afirmaciones_afirmacion_id_fkey"
+            columns: ["afirmacion_id"]
+            isOneToOne: false
+            referencedRelation: "pilares_provisorios"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "coleccion_afirmaciones_coleccion_id_fkey"
+            columns: ["coleccion_id"]
+            isOneToOne: false
+            referencedRelation: "colecciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coleccion_afirmaciones_tema_puente_id_fkey"
+            columns: ["tema_puente_id"]
+            isOneToOne: false
+            referencedRelation: "temas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coleccion_afirmaciones_tema_puente_id_fkey"
+            columns: ["tema_puente_id"]
+            isOneToOne: false
+            referencedRelation: "temas_resumen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      colecciones: {
+        Row: {
+          actualizada_en: string
+          creada_en: string
+          id: string
+          nombre: string
+        }
+        Insert: {
+          actualizada_en?: string
+          creada_en?: string
+          id?: string
+          nombre: string
+        }
+        Update: {
+          actualizada_en?: string
+          creada_en?: string
+          id?: string
+          nombre?: string
+        }
+        Relationships: []
+      }
       combinaciones: {
         Row: {
           creada_en: string
