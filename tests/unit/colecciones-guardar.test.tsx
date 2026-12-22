@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const IDEA = "11111111-2222-4333-8444-555555555555"
@@ -129,5 +129,82 @@ describe("GuardarEnColeccion", () => {
   it("starts saying where it already is", () => {
     render(<GuardarEnColeccion {...base} guardadaEn={[UNA]} />)
     expect(screen.getByRole("status")).toHaveTextContent("Guardada en Para el lunes")
+  })
+
+  it("keeps the status mounted and changes only its words, so a screen reader hears the save", async () => {
+    render(<GuardarEnColeccion {...base} />)
+    const estado = screen.getByRole("status")
+    expect(estado).toHaveTextContent("")
+    fireEvent.click(screen.getByRole("button", { name: "Guardar en colección" }))
+    fireEvent.click(screen.getByRole("button", { name: "Para el lunes" }))
+    await waitFor(() => expect(estado).toHaveTextContent("Guardada en Para el lunes"))
+    expect(screen.getByRole("status")).toBe(estado)
+  })
+
+  it("follows the collections the page brings after a refresh", () => {
+    const { rerender } = render(<GuardarEnColeccion {...base} guardadaEn={[UNA]} />)
+    expect(screen.getByRole("status")).toHaveTextContent("Guardada en Para el lunes")
+    rerender(<GuardarEnColeccion {...base} guardadaEn={[{ id: UNA.id, nombre: "Para el martes" }]} />)
+    expect(screen.getByRole("status")).toHaveTextContent("Guardada en Para el martes")
+  })
+
+  it("gives the focus back to the button after a save", async () => {
+    render(<GuardarEnColeccion {...base} />)
+    const abrir = screen.getByRole("button", { name: "Guardar en colección" })
+    fireEvent.click(abrir)
+    fireEvent.click(screen.getByRole("button", { name: "Para el lunes" }))
+    await waitFor(() => expect(abrir).toHaveAttribute("aria-expanded", "false"))
+    expect(abrir).toHaveFocus()
+  })
+
+  it("does not save twice while the first save is on its way", async () => {
+    let terminar: (r: Respuesta) => void = () => {}
+    agregarAColeccionAccion.mockImplementationOnce(
+      () =>
+        new Promise<Respuesta>((resolver) => {
+          terminar = resolver
+        }),
+    )
+    render(<GuardarEnColeccion {...base} />)
+    fireEvent.click(screen.getByRole("button", { name: "Guardar en colección" }))
+    const opcion = screen.getByRole("button", { name: "Para el lunes" })
+    fireEvent.click(opcion)
+    await waitFor(() => expect(opcion).toHaveAttribute("aria-disabled", "true"))
+    fireEvent.click(opcion)
+    expect(agregarAColeccionAccion).toHaveBeenCalledTimes(1)
+    await act(async () => terminar({ ok: true, coleccion: UNA, yaEstaba: false }))
+  })
+
+  it("keeps the picker open after a refusal", async () => {
+    agregarAColeccionAccion.mockResolvedValueOnce({ ok: false, error: "Ya tienes una colección con ese nombre." })
+    render(<GuardarEnColeccion {...base} />)
+    const abrir = screen.getByRole("button", { name: "Guardar en colección" })
+    fireEvent.click(abrir)
+    fireEvent.click(screen.getByRole("button", { name: "Para el lunes" }))
+    await screen.findByRole("alert")
+    expect(screen.getByRole("list", { name: "Colecciones" })).toBeVisible()
+    expect(abrir).toHaveAttribute("aria-expanded", "true")
+  })
+
+  it("groups the new name with its limit, and points the button at the picker only while open", () => {
+    render(<GuardarEnColeccion {...base} />)
+    const abrir = screen.getByRole("button", { name: "Guardar en colección" })
+    expect(abrir).not.toHaveAttribute("aria-controls")
+    fireEvent.click(abrir)
+    const controlado = abrir.getAttribute("aria-controls")
+    expect(controlado).not.toBeNull()
+    expect(document.getElementById(controlado ?? "")).not.toBeNull()
+    const grupo = screen.getByRole("group", { name: "Nueva colección" })
+    expect(within(grupo).getByLabelText("Nombre de la colección")).toHaveAccessibleDescription("Hasta 120 caracteres.")
+    expect(within(grupo).getByRole("button", { name: "Guardar" })).toBeVisible()
+  })
+
+  it("closes with Escape even when the focus is on the page, as after a Safari tap", () => {
+    render(<GuardarEnColeccion {...base} />)
+    const abrir = screen.getByRole("button", { name: "Guardar en colección" })
+    fireEvent.click(abrir)
+    fireEvent.keyDown(document.body, { key: "Escape" })
+    expect(screen.queryByRole("list", { name: "Colecciones" })).toBeNull()
+    expect(abrir).toHaveFocus()
   })
 })

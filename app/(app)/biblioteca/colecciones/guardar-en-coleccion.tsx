@@ -1,13 +1,13 @@
 "use client"
 
 import { BookmarkSimple } from "@phosphor-icons/react"
-import { type FormEvent, type KeyboardEvent, useId, useRef, useState } from "react"
+import { type FormEvent, useEffect, useId, useRef, useState } from "react"
 import { Boton } from "@/components/ui/boton"
 import { ICONO } from "@/components/ui/icono"
 import { LineaDeError } from "@/components/ui/linea-de-error"
 import { useAccion } from "@/components/use-accion"
 import { type ColeccionBreve, LARGO_MAXIMO_DEL_NOMBRE, TEXTOS_DE_COLECCIONES as T } from "@/lib/dominio/colecciones"
-import { CLASES_DE_CAMPO } from "../campo"
+import { Campo, CLASES_DE_CAMPO } from "../campo"
 import { agregarAColeccionAccion } from "./acciones"
 
 interface PropiedadesDeGuardar {
@@ -34,22 +34,33 @@ function nombreValido(nombre: string): boolean {
 /** The card's save control: an inline picker of her collections plus a new name (deviation 5: buttons, not a listbox). */
 export function GuardarEnColeccion(props: PropiedadesDeGuardar) {
   const id = useId()
+  const idDelPanel = `${id}-elegir`
+  const idDelNombre = `${id}-nombre`
   const boton = useRef<HTMLButtonElement>(null)
   const [abierto, setAbierto] = useState(false)
   const [nombreNuevo, setNombreNuevo] = useState("")
+  // What this card just did; otherwise what the page says (it follows a refresh instead of a copy of the first props).
+  const [recien, setRecien] = useState<string | null>(null)
   const primera = props.guardadaEn[0]
-  const [aviso, setAviso] = useState<string | null>(primera ? T.guardadaEn(primera.nombre) : null)
+  const aviso = recien ?? (primera ? T.guardadaEn(primera.nombre) : null)
   const { pendiente, error, ejecutar } = useAccion()
+
+  useEffect(() => {
+    if (!abierto) return
+    // On the document, not the picker: Safari does not focus a button on a tap, so after one the focus is on the body.
+    const alPulsar = (evento: KeyboardEvent) => {
+      if (evento.key !== "Escape") return
+      setAbierto(false)
+      boton.current?.focus()
+    }
+    document.addEventListener("keydown", alPulsar)
+    return () => document.removeEventListener("keydown", alPulsar)
+  }, [abierto])
 
   if (!props.autorConfirmado) return <p className="text-meta text-apagado">{T.confirmaElAutor}</p>
 
   const nombreLimpio = nombreNuevo.trim()
   const puedeCrear = nombreValido(nombreLimpio)
-
-  function cerrar(): void {
-    setAbierto(false)
-    boton.current?.focus()
-  }
 
   function guardar(destino: Destino): void {
     if (pendiente) return
@@ -62,9 +73,10 @@ export function GuardarEnColeccion(props: PropiedadesDeGuardar) {
           busquedaId: props.busquedaId,
         }),
       ({ coleccion, yaEstaba }) => {
-        setAviso(yaEstaba ? T.yaEstaba : T.guardadaEn(coleccion.nombre))
+        setRecien(yaEstaba ? T.yaEstaba : T.guardadaEn(coleccion.nombre))
         setNombreNuevo("")
-        cerrar()
+        setAbierto(false)
+        boton.current?.focus()
       },
     )
   }
@@ -75,21 +87,14 @@ export function GuardarEnColeccion(props: PropiedadesDeGuardar) {
     guardar({ nombreNuevo: nombreLimpio })
   }
 
-  function alTeclear(evento: KeyboardEvent<HTMLDivElement>): void {
-    if (evento.key !== "Escape" || !abierto) return
-    evento.stopPropagation()
-    cerrar()
-  }
-
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Escape is caught here for every control inside the picker.
-    <div className="grid justify-items-start gap-2" onKeyDown={alTeclear}>
+    <div className="grid justify-items-start gap-2">
       <Boton
         ref={boton}
         variante="secundario"
         tamano="chico"
         aria-expanded={abierto}
-        aria-controls={`${id}-elegir`}
+        aria-controls={abierto ? idDelPanel : undefined}
         cargando={pendiente}
         onClick={() => setAbierto((antes) => !antes)}
         icono={<BookmarkSimple aria-hidden="true" size={ICONO.medio} />}
@@ -97,7 +102,7 @@ export function GuardarEnColeccion(props: PropiedadesDeGuardar) {
         {T.guardarEnColeccion}
       </Boton>
       {abierto ? (
-        <div id={`${id}-elegir`} className="grid w-full gap-3 rounded-panel bg-piedra-honda p-3 shadow-hundido">
+        <div id={idDelPanel} className="grid w-full gap-3 rounded-panel bg-piedra-honda p-3 shadow-hundido">
           {props.colecciones.length > 0 ? (
             <ul aria-label={T.colecciones} className="grid gap-1">
               {props.colecciones.map((coleccion) => (
@@ -113,25 +118,28 @@ export function GuardarEnColeccion(props: PropiedadesDeGuardar) {
               ))}
             </ul>
           ) : null}
-          <form onSubmit={alEnviar} className="grid gap-2">
-            <p className="text-meta font-semibold">{T.nuevaColeccion}</p>
-            <label htmlFor={`${id}-nombre`} className="text-meta">
-              {T.nombreDeLaColeccion}
-            </label>
-            <input
-              id={`${id}-nombre`}
-              className={CLASES_DE_CAMPO}
-              value={nombreNuevo}
-              autoComplete="off"
-              onChange={(evento) => setNombreNuevo(evento.target.value)}
-            />
-            <Boton type="submit" variante="secundario" tamano="chico" deshabilitado={!puedeCrear || pendiente}>
-              {T.guardar}
-            </Boton>
+          <form onSubmit={alEnviar}>
+            <fieldset className="grid gap-2">
+              <legend className="mb-2 text-meta font-semibold">{T.nuevaColeccion}</legend>
+              <Campo id={idDelNombre} etiqueta={T.nombreDeLaColeccion} ayuda={T.largoMaximo}>
+                <input
+                  id={idDelNombre}
+                  className={CLASES_DE_CAMPO}
+                  value={nombreNuevo}
+                  autoComplete="off"
+                  aria-describedby={`${idDelNombre}-ayuda`}
+                  onChange={(evento) => setNombreNuevo(evento.target.value)}
+                />
+              </Campo>
+              <Boton type="submit" variante="secundario" tamano="chico" deshabilitado={!puedeCrear || pendiente}>
+                {T.guardar}
+              </Boton>
+            </fieldset>
           </form>
         </div>
       ) : null}
-      {aviso && !abierto ? <output className="text-meta font-semibold">{aviso}</output> : null}
+      {/* Always mounted (a live region that appears with its text is often not announced); empty, it takes no gap. */}
+      <output className="text-meta font-semibold empty:sr-only">{abierto ? null : aviso}</output>
       {error ? <LineaDeError>{error}</LineaDeError> : null}
     </div>
   )

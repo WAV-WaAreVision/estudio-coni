@@ -39,6 +39,7 @@ describe("colecciones", () => {
 
   it("says its sentences with the name, and no dash anywhere", () => {
     expect(TEXTOS_DE_COLECCIONES.guardadaEn("Para el lunes")).toBe("Guardada en Para el lunes")
+    expect(TEXTOS_DE_COLECCIONES.largoMaximo).toBe("Hasta 120 caracteres.")
     expect(TEXTOS_DE_COLECCIONES.preguntaDeBorrado("Para el lunes")).toBe(
       "¿Borrar “Para el lunes”? Las ideas siguen en tu biblioteca.",
     )

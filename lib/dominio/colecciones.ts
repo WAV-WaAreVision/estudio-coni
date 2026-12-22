@@ -61,6 +61,7 @@ export const TEXTOS_DE_COLECCIONES = {
   guardarEnColeccion: "Guardar en colección",
   nuevaColeccion: "Nueva colección",
   nombreDeLaColeccion: "Nombre de la colección",
+  largoMaximo: `Hasta ${LARGO_MAXIMO_DEL_NOMBRE} caracteres.`,
   guardar: "Guardar",
   guardadaEn: (nombre: string) => `Guardada en ${nombre}`,
   yaEstaba: "Ya estaba en esta colección",
