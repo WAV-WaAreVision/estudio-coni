@@ -56,6 +56,8 @@ const RESULTADO: ResultadoDeBusqueda = {
   oculta: true,
   via: "ambas",
   insignias: { tipo: "Dato", evidencia: "Estudio", emociones: [] },
+  autorConfirmado: true,
+  guardadaEn: [],
 }
 
 const TEMA_PUENTE = "00000000-0000-4000-8000-000000000006"
@@ -71,6 +73,8 @@ const CONEXION: ConexionDeBusqueda = {
   temaNombre: null,
   oculta: false,
   insignias: null,
+  autorConfirmado: true,
+  guardadaEn: [],
   temaPuente: { id: TEMA_PUENTE, nombre: "Tema puente" },
 }
 
