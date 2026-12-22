@@ -145,6 +145,10 @@ describe("colecciones and coleccion_afirmaciones", () => {
       await c.query("delete from public.afirmaciones where id = $1", [b])
       expect(await idsEn(c, id)).toEqual([a])
 
+      await c.query("delete from public.colecciones where id = $1", [id])
+      expect(await idsEn(c, id)).toEqual([])
+      expect(await idsEn(c, otra)).toEqual([d])
+
       // The cascade from a deleted material also moves the collection's date.
       await atrasar(c, otra, comoPostgres)
       await c.query(
@@ -154,7 +158,6 @@ describe("colecciones and coleccion_afirmaciones", () => {
       expect(await idsEn(c, otra)).toEqual([])
       expect(await actualizada(c, otra)).toBe(await ahora(c))
 
-      await c.query("delete from public.colecciones where id = $1", [id])
       expect(await cuantas(c, "coleccion_afirmaciones")).toBe(0)
       expect(await cuantas(c, "colecciones")).toBe(1)
     })
