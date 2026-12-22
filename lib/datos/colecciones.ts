@@ -19,6 +19,7 @@ export async function listarColecciones(db: Db): Promise<ResumenDeColeccion[]> {
     .from("colecciones")
     .select("id, nombre, actualizada_en, coleccion_afirmaciones ( afirmaciones ( materiales ( borrar_desde ) ) )")
     .order("actualizada_en", { ascending: false })
+    .order("id")
   if (error) throw new Error(`No pude leer las colecciones: ${error.message}`, { cause: error })
   return data.map((c) => ({
     id: c.id,
@@ -60,8 +61,13 @@ export async function leerColeccion(db: Db, id: string): Promise<DetalleDeColecc
         agregadaEn: g.agregada_en,
       }
     })
-    .sort((a, b) => b.agregadaEn.localeCompare(a.agregadaEn))
+    .sort((a, b) => b.agregadaEn.localeCompare(a.agregadaEn) || porId(a.afirmacionId, b.afirmacionId))
   return { id: data.id, nombre: data.nombre, actualizadaEn: data.actualizada_en, ideas }
+}
+
+/** The order Postgres gives uuids, so a tie reads the same every time. */
+function porId(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0
 }
 
 /**
@@ -110,5 +116,6 @@ export async function leerEstadoDeGuardado(db: Db, ids: readonly string[]): Prom
   )
   for (const g of guardadas.data)
     estado.get(g.afirmacion_id)?.guardadaEn.push({ id: g.colecciones.id, nombre: g.colecciones.nombre })
+  for (const { guardadaEn } of estado.values()) guardadaEn.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"))
   return estado
 }

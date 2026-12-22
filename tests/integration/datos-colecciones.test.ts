@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { leerColeccion, leerEstadoDeGuardado, listarColecciones } from "@/lib/datos/colecciones"
@@ -87,6 +88,18 @@ describe("listarColecciones", () => {
     expect(await listarColecciones(wav)).toEqual([])
   })
 
+  it("breaks ties on the date by id, whatever order the rows were written in", async () => {
+    const ids = Array.from({ length: 5 }, () => randomUUID()).sort()
+    for (const id of [...ids].reverse()) {
+      await pool.query("insert into public.colecciones (id, nombre, actualizada_en) values ($1, $2, $3)", [
+        id,
+        `Empate ${id}`,
+        "2026-12-01T00:00:00Z",
+      ])
+    }
+    expect((await listarColecciones(coni)).map((c) => c.id)).toEqual(ids)
+  })
+
   it("still counts a saved idea that lost its author later", async () => {
     const a = await afirmacion(null, { texto: "Sin autor ahora" })
     const id = await coleccion("Huérfanas")
@@ -118,6 +131,15 @@ describe("leerColeccion", () => {
     })
     expect(await leerColeccion(coni, "00000000-0000-4000-8000-000000000000")).toBeNull()
     expect(await leerColeccion(wav, id)).toBeNull()
+  })
+
+  it("breaks ties on the date by claim id, whatever order they were saved in", async () => {
+    const ideas: string[] = []
+    for (let i = 0; i < 5; i++) ideas.push(await afirmacion(null, { texto: `Empate ${i}` }))
+    const id = await coleccion("Empates")
+    const enOrden = [...ideas].sort()
+    for (const idea of [...enOrden].reverse()) await guardar(id, idea, null, "2026-12-01T00:00:00Z")
+    expect((await leerColeccion(coni, id))?.ideas.map((i) => i.afirmacionId)).toEqual(enOrden)
   })
 
   it("leaves out the ideas whose material is on its way out", async () => {
@@ -162,5 +184,16 @@ describe("leerEstadoDeGuardado", () => {
     expect(estado.get(a)).toEqual({ autorConfirmado: true, guardadaEn: [{ id, nombre: "Una" }] })
     expect(estado.get(b)).toEqual({ autorConfirmado: false, guardadaEn: [] })
     expect((await leerEstadoDeGuardado(coni, [])).size).toBe(0)
+  })
+
+  it("lists the collections that hold a claim by name", async () => {
+    const a = await afirmacion(null)
+    const nombres = ["Zeta", "Alfa", "Media"]
+    for (const nombre of nombres) await guardar(await coleccion(nombre), a, null, "2026-12-01T00:00:00Z")
+    expect((await leerEstadoDeGuardado(coni, [a])).get(a)?.guardadaEn.map((c) => c.nombre)).toEqual([
+      "Alfa",
+      "Media",
+      "Zeta",
+    ])
   })
 })
