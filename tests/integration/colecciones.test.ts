@@ -1,6 +1,17 @@
 import type pg from "pg"
 import { afterAll, beforeEach, describe, expect, it } from "vitest"
-import { asumir, como, comoConi, comoMantenedor, comoOtra, comoPostgres, comoServicio, fallaCon, pool } from "./db"
+import {
+  asumir,
+  como,
+  comoConi,
+  comoMantenedor,
+  comoOtra,
+  comoPostgres,
+  comoServicio,
+  fallaCon,
+  pool,
+  type Sesion,
+} from "./db"
 import { afirmacion, reiniciarHuellas, tema, vec } from "./huellas-comun"
 
 async function limpiar(): Promise<void> {
@@ -43,10 +54,23 @@ async function actualizada(c: pg.PoolClient, id: string): Promise<string> {
   return rows[0]?.t.toISOString() ?? ""
 }
 
-async function atrasar(c: pg.PoolClient, id: string): Promise<void> {
+async function atrasar(c: pg.PoolClient, id: string, vuelta: Sesion = comoConi): Promise<void> {
   await asumir(c, comoPostgres)
   await c.query("update public.colecciones set actualizada_en = $2 where id = $1", [id, ANTES])
-  await asumir(c, comoConi)
+  await asumir(c, vuelta)
+}
+
+async function ahora(c: pg.PoolClient): Promise<string> {
+  const { rows } = await c.query<{ t: Date }>("select now() as t")
+  return rows[0]?.t.toISOString() ?? "sin hora"
+}
+
+async function idsEn(c: pg.PoolClient, coleccionId: string): Promise<string[]> {
+  const { rows } = await c.query<{ afirmacion_id: string }>(
+    "select afirmacion_id from public.coleccion_afirmaciones where coleccion_id = $1",
+    [coleccionId],
+  )
+  return rows.map((fila) => fila.afirmacion_id)
 }
 
 describe("colecciones and coleccion_afirmaciones", () => {
@@ -119,10 +143,17 @@ describe("colecciones and coleccion_afirmaciones", () => {
       )
       expect(rows).toEqual([{ tema_puente_id: null }])
       await c.query("delete from public.afirmaciones where id = $1", [b])
+      expect(await idsEn(c, id)).toEqual([a])
+
+      // The cascade from a deleted material also moves the collection's date.
+      await atrasar(c, otra, comoPostgres)
       await c.query(
         "delete from public.materiales where id = (select material_id from public.afirmaciones where id = $1)",
         [d],
       )
+      expect(await idsEn(c, otra)).toEqual([])
+      expect(await actualizada(c, otra)).toBe(await ahora(c))
+
       await c.query("delete from public.colecciones where id = $1", [id])
       expect(await cuantas(c, "coleccion_afirmaciones")).toBe(0)
       expect(await cuantas(c, "colecciones")).toBe(1)
@@ -135,17 +166,17 @@ describe("colecciones and coleccion_afirmaciones", () => {
       const id = await coleccion(c, "Una")
       await atrasar(c, id)
       await guardar(c, id, idea)
-      expect(await actualizada(c, id)).not.toBe(new Date(ANTES).toISOString())
+      expect(await actualizada(c, id)).toBe(await ahora(c))
 
       await atrasar(c, id)
       await c.query("delete from public.coleccion_afirmaciones where coleccion_id = $1", [id])
-      expect(await actualizada(c, id)).not.toBe(new Date(ANTES).toISOString())
+      expect(await actualizada(c, id)).toBe(await ahora(c))
 
       await atrasar(c, id)
       await c.query("update public.colecciones set nombre = 'Una' where id = $1", [id])
       expect(await actualizada(c, id)).toBe(new Date(ANTES).toISOString())
       await c.query("update public.colecciones set nombre = 'Dos' where id = $1", [id])
-      expect(await actualizada(c, id)).not.toBe(new Date(ANTES).toISOString())
+      expect(await actualizada(c, id)).toBe(await ahora(c))
     })
   })
 
@@ -177,6 +208,14 @@ describe("colecciones and coleccion_afirmaciones", () => {
         expect(await cuantas(c, "colecciones")).toBe(0)
         expect(await cuantas(c, "coleccion_afirmaciones")).toBe(0)
         expect((await fallaCon(c, "insert into public.colecciones (nombre) values ('Mía')")).code).toBe("42501")
+        const guardarAjena = "insert into public.coleccion_afirmaciones (coleccion_id, afirmacion_id) values ($1, $2)"
+        expect((await fallaCon(c, guardarAjena, [id, idea])).code).toBe("42501")
+        // RLS hides her rows, so these deletes touch nothing instead of failing.
+        await c.query("delete from public.coleccion_afirmaciones")
+        await c.query("delete from public.colecciones")
+        await asumir(c, comoPostgres)
+        expect(await cuantas(c, "colecciones")).toBe(1)
+        expect(await cuantas(c, "coleccion_afirmaciones")).toBe(1)
       }
       await asumir(c, comoPostgres)
       await c.query("set local role anon")

@@ -29,6 +29,8 @@ begin
 end $$;
 revoke execute on function public.coleccion_sin_por_confirmar() from public, anon, authenticated;
 
+-- A saved idea can still lose its author later (confirmar_voz with rol 'publico' sets autor_id null), so every
+-- read of coleccion_afirmaciones must left join autores and show it as por confirmar, never inner join.
 create trigger coleccion_sin_por_confirmar
   before insert on public.coleccion_afirmaciones
   for each row execute function public.coleccion_sin_por_confirmar();
