@@ -1,0 +1,249 @@
+import type { SupabaseClient } from "@supabase/supabase-js"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import { agregarAColeccion, borrarColeccion, quitarDeColeccion, renombrarColeccion } from "@/lib/acciones/colecciones"
+import { ERROR_GENERICO } from "@/lib/acciones/resultado"
+import { LARGO_MAXIMO_DEL_NOMBRE, TEXTOS_DE_COLECCIONES as T } from "@/lib/dominio/colecciones"
+import type { Database } from "@/lib/supabase/database.types"
+import { pool } from "./db"
+import { afirmacion, reiniciarHuellas, tema, vec } from "./huellas-comun"
+import { clienteDeConi, clienteDelMantenedor } from "./sesion-coni"
+
+let coni: SupabaseClient<Database>
+let wav: SupabaseClient<Database>
+const SOLO_CONI = "Esta app es solo para Coni."
+
+async function limpiar(): Promise<void> {
+  await pool.query("delete from public.colecciones")
+  await pool.query("delete from public.busquedas")
+  await reiniciarHuellas()
+}
+
+async function coleccion(nombre: string): Promise<string> {
+  const { rows } = await pool.query<{ id: string }>(
+    "insert into public.colecciones (nombre) values ($1) returning id",
+    [nombre],
+  )
+  return rows[0]?.id ?? ""
+}
+
+const guardadas = async (afirmacionId: string) =>
+  (
+    await pool.query<{ nombre: string; tema_puente_id: string | null }>(
+      `select c.nombre, g.tema_puente_id from public.coleccion_afirmaciones g
+         join public.colecciones c on c.id = g.coleccion_id where g.afirmacion_id = $1`,
+      [afirmacionId],
+    )
+  ).rows
+
+const eventos = async () =>
+  (await pool.query<{ tipo: string }>("select tipo from public.busqueda_eventos order by creado_en")).rows.map(
+    (f) => f.tipo,
+  )
+
+async function busquedaCon(afirmacionId: string): Promise<string> {
+  const { rows } = await pool.query<{ id: string }>(
+    `insert into public.busquedas (frase, filtros, ver_ocultas, modo, motivo_modo, con_reranker, costo_usd)
+     values ('soledad', '{}', false, 'completo', null, true, 0.0002) returning id`,
+  )
+  const id = rows[0]?.id ?? ""
+  await pool.query(
+    `insert into public.busqueda_resultados
+       (busqueda_id, afirmacion_id, puesto, puesto_sin_reranker, via, similitud, puntaje_reranker, bajo_umbral)
+     values ($1, $2, 1, 2, 'ambas', 0.8, 0.9, false)`,
+    [id, afirmacionId],
+  )
+  return id
+}
+
+beforeAll(async () => {
+  coni = await clienteDeConi()
+  wav = await clienteDelMantenedor()
+})
+beforeEach(limpiar)
+afterEach(() => vi.restoreAllMocks())
+afterAll(async () => {
+  await limpiar()
+  await pool.end()
+})
+
+describe("agregarAColeccion", () => {
+  it("saves into an existing collection with the bridge topic and records «guardado» for the search", async () => {
+    const idea = await afirmacion(null)
+    const puente = await tema("Puente", vec({ 5: 1 }))
+    const id = await coleccion("Para el lunes")
+    const busquedaId = await busquedaCon(idea)
+    expect(
+      await agregarAColeccion({ db: coni }, { coleccionId: id, afirmacionId: idea, temaPuenteId: puente, busquedaId }),
+    ).toEqual({ ok: true, coleccion: { id, nombre: "Para el lunes" }, yaEstaba: false })
+    expect(await guardadas(idea)).toEqual([{ nombre: "Para el lunes", tema_puente_id: puente }])
+    expect(await eventos()).toEqual(["guardado"])
+  })
+
+  it("creates a collection with a new name and saves into it", async () => {
+    const idea = await afirmacion(null)
+    const r = await agregarAColeccion({ db: coni }, { nombreNuevo: "Para el lunes", afirmacionId: idea })
+    expect(r).toMatchObject({ ok: true, coleccion: { nombre: "Para el lunes" }, yaEstaba: false })
+    expect(await guardadas(idea)).toEqual([{ nombre: "Para el lunes", tema_puente_id: null }])
+  })
+
+  it("says it was already there, records nothing, and keeps one row", async () => {
+    const idea = await afirmacion(null)
+    const id = await coleccion("Una")
+    const busquedaId = await busquedaCon(idea)
+    await agregarAColeccion({ db: coni }, { coleccionId: id, afirmacionId: idea })
+    expect(await agregarAColeccion({ db: coni }, { coleccionId: id, afirmacionId: idea, busquedaId })).toEqual({
+      ok: true,
+      coleccion: { id, nombre: "Una" },
+      yaEstaba: true,
+    })
+    expect(await guardadas(idea)).toHaveLength(1)
+    expect(await eventos()).toEqual([])
+  })
+
+  it("refuses an idea whose author is still to confirm, and leaves no empty new collection behind", async () => {
+    const idea = await afirmacion(null)
+    await pool.query("update public.afirmaciones set autor_id = null where id = $1", [idea])
+    expect(await agregarAColeccion({ db: coni }, { nombreNuevo: "Nueva", afirmacionId: idea })).toEqual({
+      ok: false,
+      error: T.autorPorConfirmar,
+    })
+    expect((await pool.query("select 1 from public.colecciones")).rowCount).toBe(0)
+  })
+
+  it("refuses a new name she already uses, whatever its case and spaces", async () => {
+    const idea = await afirmacion(null)
+    await coleccion("Para el lunes")
+    expect(await agregarAColeccion({ db: coni }, { nombreNuevo: "para el LUNES", afirmacionId: idea })).toEqual({
+      ok: false,
+      error: T.nombreRepetido,
+    })
+  })
+
+  it("keeps the save when the search event cannot be recorded, and logs the ids only", async () => {
+    const idea = await afirmacion(null)
+    const otra = await afirmacion(null)
+    const id = await coleccion("Una")
+    const busquedaId = await busquedaCon(otra)
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    expect(await agregarAColeccion({ db: coni }, { coleccionId: id, afirmacionId: idea, busquedaId })).toMatchObject({
+      ok: true,
+      yaEstaba: false,
+    })
+    expect(await guardadas(idea)).toHaveLength(1)
+    expect(log).toHaveBeenCalledWith("No pude anotar que guardaste un resultado", {
+      busquedaId,
+      afirmacionId: idea,
+      codigo: "23503",
+    })
+    expect(JSON.stringify(log.mock.calls)).not.toContain("soledad")
+  })
+
+  it("answers «No se pudo guardar» for a collection that no longer exists, and logs it", async () => {
+    const idea = await afirmacion(null)
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    expect(
+      await agregarAColeccion(
+        { db: coni },
+        { coleccionId: "00000000-0000-4000-8000-000000000000", afirmacionId: idea },
+      ),
+    ).toEqual({ ok: false, error: T.noSePudoGuardar })
+    expect(log).toHaveBeenCalled()
+  })
+
+  it("is only for Coni", async () => {
+    const idea = await afirmacion(null)
+    expect(await agregarAColeccion({ db: wav }, { nombreNuevo: "X", afirmacionId: idea })).toEqual({
+      ok: false,
+      error: SOLO_CONI,
+    })
+  })
+})
+
+describe("quitar, renombrar and borrar", () => {
+  it("take an idea out, rename with the same uniqueness rule, and delete; a missing collection is fine", async () => {
+    const idea = await afirmacion(null)
+    const id = await coleccion("Una")
+    await coleccion("Otra")
+    await agregarAColeccion({ db: coni }, { coleccionId: id, afirmacionId: idea })
+
+    expect(await quitarDeColeccion({ db: coni }, { coleccionId: id, afirmacionId: idea })).toEqual({ ok: true })
+    expect(await guardadas(idea)).toEqual([])
+
+    expect(await renombrarColeccion({ db: coni }, { coleccionId: id, nombre: " otra " })).toEqual({
+      ok: false,
+      error: T.nombreRepetido,
+    })
+    expect(await renombrarColeccion({ db: coni }, { coleccionId: id, nombre: "Para el lunes" })).toEqual({ ok: true })
+
+    expect(await borrarColeccion({ db: coni }, { coleccionId: id })).toEqual({ ok: true })
+    expect(await borrarColeccion({ db: coni }, { coleccionId: id })).toEqual({ ok: true })
+    expect((await pool.query("select nombre from public.colecciones")).rows).toEqual([{ nombre: "Otra" }])
+    expect(await borrarColeccion({ db: wav }, { coleccionId: id })).toEqual({ ok: false, error: SOLO_CONI })
+  })
+})
+
+describe("the name she typed", () => {
+  it("is stored as the app reads it: tabs, newlines and no-break spaces around it do not make a new name", async () => {
+    const idea = await afirmacion(null)
+    expect(await agregarAColeccion({ db: coni }, { nombreNuevo: "\tFoo\n", afirmacionId: idea })).toMatchObject({
+      ok: true,
+      coleccion: { nombre: "Foo" },
+    })
+    expect(await agregarAColeccion({ db: coni }, { nombreNuevo: "Foo", afirmacionId: idea })).toEqual({
+      ok: false,
+      error: T.nombreRepetido,
+    })
+    const id = await coleccion("Otra")
+    expect(await renombrarColeccion({ db: coni }, { coleccionId: id, nombre: "\u00a0foo\t" })).toEqual({
+      ok: false,
+      error: T.nombreRepetido,
+    })
+    expect(await renombrarColeccion({ db: coni }, { coleccionId: id, nombre: "\nBar\u00a0" })).toEqual({ ok: true })
+    expect((await pool.query("select nombre from public.colecciones order by nombre")).rows).toEqual([
+      { nombre: "Bar" },
+      { nombre: "Foo" },
+    ])
+  })
+
+  it("counts characters, not code units: 120 emoji save and 121 are refused before anything is written", async () => {
+    const idea = await afirmacion(null)
+    const largo = "🌱".repeat(LARGO_MAXIMO_DEL_NOMBRE)
+    expect(await agregarAColeccion({ db: coni }, { nombreNuevo: largo, afirmacionId: idea })).toMatchObject({
+      ok: true,
+      coleccion: { nombre: largo },
+    })
+    const id = await coleccion("ñ".repeat(LARGO_MAXIMO_DEL_NOMBRE))
+    expect(
+      await renombrarColeccion({ db: coni }, { coleccionId: id, nombre: "ñ".repeat(LARGO_MAXIMO_DEL_NOMBRE) }),
+    ).toEqual({ ok: true })
+
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const escrituras = vi.spyOn(coni, "from")
+    const demasiado = `${largo}🌱`
+    expect(await agregarAColeccion({ db: coni }, { nombreNuevo: demasiado, afirmacionId: idea })).toEqual({
+      ok: false,
+      error: ERROR_GENERICO,
+    })
+    expect(await renombrarColeccion({ db: coni }, { coleccionId: id, nombre: demasiado })).toEqual({
+      ok: false,
+      error: ERROR_GENERICO,
+    })
+    expect(escrituras).not.toHaveBeenCalled()
+    expect((await pool.query("select count(*)::int as n from public.colecciones")).rows).toEqual([{ n: 2 }])
+  })
+})
+
+describe("the «guardado» event", () => {
+  it("is not recorded for a save that does not come from a search", async () => {
+    const idea = await afirmacion(null)
+    const id = await coleccion("Una")
+    await busquedaCon(idea)
+    expect(
+      await agregarAColeccion({ db: coni }, { coleccionId: id, afirmacionId: idea, busquedaId: null }),
+    ).toMatchObject({
+      ok: true,
+      yaEstaba: false,
+    })
+    expect(await eventos()).toEqual([])
+  })
+})
