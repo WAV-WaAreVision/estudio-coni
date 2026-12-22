@@ -10,6 +10,20 @@ import { clienteDeConi, clienteDelMantenedor } from "./sesion-coni"
 
 let coni: SupabaseClient<Database>
 let wav: SupabaseClient<Database>
+/** Coni's client whose next request to `ruta` with `metodo` answers a server error, to reach the unhappy branches. */
+let averiado: SupabaseClient<Database>
+let falla: { metodo: string; ruta: string } | null = null
+const conFallas: typeof fetch = async (entrada, init) => {
+  const metodo = init?.method ?? "GET"
+  if (falla && metodo === falla.metodo && String(entrada).includes(falla.ruta)) {
+    falla = null
+    return new Response(JSON.stringify({ code: "XX000", message: "caída simulada", details: null, hint: null }), {
+      status: 500,
+      headers: { "content-type": "application/json" },
+    })
+  }
+  return fetch(entrada, init)
+}
 const SOLO_CONI = "Esta app es solo para Coni."
 
 async function limpiar(): Promise<void> {
@@ -58,9 +72,13 @@ async function busquedaCon(afirmacionId: string): Promise<string> {
 beforeAll(async () => {
   coni = await clienteDeConi()
   wav = await clienteDelMantenedor()
+  averiado = await clienteDeConi({ fetch: conFallas })
 })
 beforeEach(limpiar)
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  falla = null
+})
 afterAll(async () => {
   await limpiar()
   await pool.end()
@@ -245,5 +263,74 @@ describe("the «guardado» event", () => {
       yaEstaba: false,
     })
     expect(await eventos()).toEqual([])
+  })
+})
+
+describe("a save that goes wrong", () => {
+  it("still saves the idea when its bridge topic is gone, without the bridge", async () => {
+    const idea = await afirmacion(null)
+    const id = await coleccion("Una")
+    expect(
+      await agregarAColeccion(
+        { db: coni },
+        { coleccionId: id, afirmacionId: idea, temaPuenteId: "00000000-0000-4000-8000-0000000000aa" },
+      ),
+    ).toEqual({ ok: true, coleccion: { id, nombre: "Una" }, yaEstaba: false })
+    expect(await guardadas(idea)).toEqual([{ nombre: "Una", tema_puente_id: null }])
+  })
+
+  it("takes the new collection back when the idea cannot go in", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    expect(
+      await agregarAColeccion(
+        { db: coni },
+        { nombreNuevo: "Nueva", afirmacionId: "00000000-0000-4000-8000-0000000000bb" },
+      ),
+    ).toEqual({ ok: false, error: T.noSePudoGuardar })
+    expect((await pool.query("select 1 from public.colecciones")).rowCount).toBe(0)
+    expect(log).toHaveBeenCalledWith(
+      "No pude guardar la idea en la colección",
+      expect.objectContaining({ codigo: "23503" }),
+    )
+  })
+
+  it("logs the id and code when even taking the new collection back fails, and answers «No se pudo guardar»", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    falla = { metodo: "DELETE", ruta: "/rest/v1/colecciones" }
+    expect(
+      await agregarAColeccion(
+        { db: averiado },
+        { nombreNuevo: "Nueva", afirmacionId: "00000000-0000-4000-8000-0000000000bb" },
+      ),
+    ).toEqual({ ok: false, error: T.noSePudoGuardar })
+    const { rows } = await pool.query<{ id: string }>("select id from public.colecciones")
+    expect(log).toHaveBeenCalledWith("No pude deshacer la colección nueva", {
+      coleccionId: rows[0]?.id,
+      codigo: "XX000",
+    })
+  })
+
+  it("answers «No se pudo guardar» when the new collection cannot be created, logging the code only", async () => {
+    const idea = await afirmacion(null)
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    falla = { metodo: "POST", ruta: "/rest/v1/colecciones" }
+    expect(await agregarAColeccion({ db: averiado }, { nombreNuevo: "Nueva", afirmacionId: idea })).toEqual({
+      ok: false,
+      error: T.noSePudoGuardar,
+    })
+    expect(log).toHaveBeenCalledWith("No pude crear la colección", { codigo: "XX000" })
+    expect(JSON.stringify(log.mock.calls)).not.toContain("Nueva")
+  })
+
+  it("answers «No se pudo guardar» when the collection cannot be read, logging its id and the code", async () => {
+    const idea = await afirmacion(null)
+    const id = await coleccion("Una")
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    falla = { metodo: "GET", ruta: "/rest/v1/colecciones" }
+    expect(await agregarAColeccion({ db: averiado }, { coleccionId: id, afirmacionId: idea })).toEqual({
+      ok: false,
+      error: T.noSePudoGuardar,
+    })
+    expect(log).toHaveBeenCalledWith("No pude leer la colección donde guardar", { coleccionId: id, codigo: "XX000" })
   })
 })

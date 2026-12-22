@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js"
+import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
 import { type ColeccionBreve, NombreDeColeccion, TEXTOS_DE_COLECCIONES as T } from "@/lib/dominio/colecciones"
 import { Falla } from "@/lib/dominio/falla"
@@ -9,6 +9,9 @@ import { aResultado, type Resultado } from "./resultado"
 type Db = SupabaseClient<Database>
 
 const REPETIDA = "23505"
+const CLAVE_FORANEA = "23503"
+const NO_ES_EL_ESTADO = "22023"
+const FK_DEL_PUENTE = "coleccion_afirmaciones_tema_puente_id_fkey"
 
 const Id = z.uuid()
 
@@ -35,7 +38,10 @@ function leer<E extends z.ZodType>(esquema: E, entrada: z.input<E>): z.output<E>
 
 async function leerColeccionBreve(db: Db, id: string): Promise<ColeccionBreve> {
   const { data, error } = await db.from("colecciones").select("id, nombre").eq("id", id).maybeSingle()
-  if (error) throw new Error(`No pude leer la colección ${id}: ${error.message}`, { cause: error })
+  if (error) {
+    console.error("No pude leer la colección donde guardar", { coleccionId: id, codigo: error.code })
+    throw new Falla(T.noSePudoGuardar)
+  }
   if (!data) {
     console.error("No encontré la colección donde guardar", { coleccionId: id })
     throw new Falla(T.noSePudoGuardar)
@@ -46,7 +52,11 @@ async function leerColeccionBreve(db: Db, id: string): Promise<ColeccionBreve> {
 async function crearColeccion(db: Db, nombre: string): Promise<ColeccionBreve> {
   const { data, error } = await db.from("colecciones").insert({ nombre }).select("id, nombre").single()
   if (error?.code === REPETIDA) throw new Falla(T.nombreRepetido)
-  if (error) throw new Error(`No pude crear la colección: ${error.message}`, { cause: error })
+  if (error) {
+    // The code only: the message may carry the name she typed.
+    console.error("No pude crear la colección", { codigo: error.code })
+    throw new Falla(T.noSePudoGuardar)
+  }
   return data
 }
 
@@ -65,6 +75,26 @@ async function anotarGuardado(db: Db, busquedaId: string, afirmacionId: string):
     console.error("No pude anotar que guardaste un resultado", { busquedaId, afirmacionId, codigo: error.code })
 }
 
+function esElPuenteQueYaNoEsta(error: PostgrestError): boolean {
+  return (
+    error.code === CLAVE_FORANEA &&
+    (error.message.includes(FK_DEL_PUENTE) || (error.details ?? "").includes("(tema_puente_id)"))
+  )
+}
+
+/** A bridge topic deleted between the search and the save does not stop the idea: it goes in alone. */
+async function insertarIdea(
+  db: Db,
+  coleccionId: string,
+  afirmacionId: string,
+  temaPuenteId: string | null,
+): Promise<PostgrestError | null> {
+  const fila = { coleccion_id: coleccionId, afirmacion_id: afirmacionId, tema_puente_id: temaPuenteId }
+  const { error } = await db.from("coleccion_afirmaciones").insert(fila)
+  if (error === null || temaPuenteId === null || !esElPuenteQueYaNoEsta(error)) return error
+  return (await db.from("coleccion_afirmaciones").insert({ ...fila, tema_puente_id: null })).error
+}
+
 export function agregarAColeccion(
   deps: { db: Db },
   entrada: z.input<typeof AgregarAColeccion>,
@@ -76,16 +106,13 @@ export function agregarAColeccion(
       e.nombreNuevo !== undefined
         ? await crearColeccion(deps.db, e.nombreNuevo)
         : await leerColeccionBreve(deps.db, e.coleccionId ?? "")
-    const { error } = await deps.db.from("coleccion_afirmaciones").insert({
-      coleccion_id: coleccion.id,
-      afirmacion_id: e.afirmacionId,
-      tema_puente_id: e.temaPuenteId ?? null,
-    })
+    const error = await insertarIdea(deps.db, coleccion.id, e.afirmacionId, e.temaPuenteId ?? null)
     if (error) {
-      // A new collection is empty, so a duplicate can only come from an existing one.
-      if (e.nombreNuevo !== undefined) await deshacerColeccionNueva(deps.db, coleccion.id)
+      // A duplicate proves the collection already holds the idea: nothing to take back.
       if (error.code === REPETIDA) return { coleccion, yaEstaba: true }
-      if (error.message === "autor_por_confirmar") throw new Falla(T.autorPorConfirmar)
+      if (e.nombreNuevo !== undefined) await deshacerColeccionNueva(deps.db, coleccion.id)
+      if (error.code === NO_ES_EL_ESTADO && error.message === "autor_por_confirmar")
+        throw new Falla(T.autorPorConfirmar)
       console.error("No pude guardar la idea en la colección", {
         coleccionId: coleccion.id,
         afirmacionId: e.afirmacionId,
