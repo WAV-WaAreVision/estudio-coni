@@ -20,7 +20,7 @@ export default async function PaginaDeColeccion({ params }: { params: Promise<{ 
       <h1 className="text-pantalla">Biblioteca</h1>
       <NavDeBiblioteca actual="colecciones" />
       <div className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start lg:gap-8">
-        <div className="hidden lg:sticky lg:top-24 lg:block lg:-m-3 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:p-3">
+        <div className="hidden lg:sticky lg:top-24 lg:block lg:-m-4 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:p-4">
           <ListaDeColecciones
             colecciones={colecciones}
             actual={coleccion.id}
