@@ -32,8 +32,12 @@ export async function sembrarBuscar(): Promise<{ visible: string; material: stri
   return { visible, material }
 }
 
-/** The search log (results and openings cascade), the cached phrases, and the claims and topics of the scene. */
+/**
+ * The collections (their ideas cascade), the search log (results and openings cascade), the cached phrases, and the
+ * claims and topics of the scene.
+ */
 export async function vaciarBuscar(): Promise<void> {
+  await pool.query("delete from public.colecciones")
   await pool.query("delete from public.busquedas")
   await pool.query("delete from public.busqueda_terminos")
   await pool.query("update public.ajustes set perilla_del_buscador = 0.5 where id")

@@ -9,6 +9,22 @@ const SUGERENCIA = "44444444-4444-4444-8444-444444444444"
 const TALLER = { entrada: "taller", ideaOrigen: null } as const
 
 describe("SeleccionDeTemas", () => {
+  it("keeps desde=buscador in the links when the combination came from the search", () => {
+    render(
+      <SeleccionDeTemas
+        elegidos={[A, B]}
+        disponibles={[A, B, C]}
+        busqueda=""
+        origen={{ entrada: "buscador", ideaOrigen: null }}
+        sugerencia={null}
+      />,
+    )
+    expect(screen.getByRole("link", { name: "Pareja" })).toHaveAttribute(
+      "href",
+      `/biblioteca/taller?temas=${A.id},${B.id},${C.id}&desde=buscador`,
+    )
+  })
+
   it("keeps the suggestion when she adds a third topic or searches", () => {
     const { container } = render(
       <SeleccionDeTemas

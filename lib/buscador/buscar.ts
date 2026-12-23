@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
 import { leerInsigniasDeIdeas } from "@/lib/datos/afirmaciones"
 import { listarAutores } from "@/lib/datos/biblioteca"
+import { leerEstadoDeGuardado } from "@/lib/datos/colecciones"
 import { leerCalibracion } from "@/lib/datos/huellas"
 import { leerPausasAbiertas } from "@/lib/datos/pausas"
 import { confirmarGasto, liberarGasto, reservarGastoGeneral } from "@/lib/datos/repositorio"
@@ -28,6 +29,7 @@ import {
   VIAS,
   type Via,
 } from "@/lib/dominio/buscador"
+import type { ColeccionBreve, EstadoDeGuardado } from "@/lib/dominio/colecciones"
 import { ESTIMADO_BUSQUEDA_USD } from "@/lib/dominio/estimados"
 import type { ModeloDeHuellas } from "@/lib/dominio/parecido"
 import { PausaDeProveedor, type ProveedorConPausa } from "@/lib/dominio/pausas"
@@ -63,6 +65,10 @@ export interface ResultadoDeBusqueda {
   oculta: boolean
   via: Via
   insignias: Insignias | null
+  /** Only an idea with a confirmed author can go into a collection (change 1-C); null when it could not be read. */
+  autorConfirmado: boolean | null
+  /** The collections that already hold it. */
+  guardadaEn: ColeccionBreve[]
 }
 
 /** A connection arrived by neither channel: it says the topic it came through instead (deviation 4). */
@@ -201,7 +207,8 @@ export async function buscarIdeas(deps: DepsBuscar, entrada: EntradaDeBusqueda):
     // One block per claim (deviation 3): a connection leaves the close log.
     const comoConexion = new Set(elegidas.map((e) => e.afirmacionId))
 
-    const [insignias, , busquedaId] = await Promise.all([
+    const ids = [...mostrados, ...elegidas].map(({ fila }) => fila.afirmacion_id)
+    const [insignias, , busquedaId, guardado] = await Promise.all([
       leerInsigniasDeIdeas(
         deps.db,
         [...mostrados, ...elegidas].map(({ fila }) => ({
@@ -221,14 +228,19 @@ export async function buscarIdeas(deps: DepsBuscar, entrada: EntradaDeBusqueda):
         registro: registro.filter((r) => !comoConexion.has(r.afirmacionId)),
         conexiones: elegidas,
       }),
+      // Saving is a convenience: a failed read leaves the cards without the save instead of breaking the search.
+      leerEstadoDeGuardado(deps.db, ids).catch((error: unknown) => {
+        console.error("No pude leer el estado de guardado; las tarjetas salen sin guardar", error)
+        return null
+      }),
     ])
 
     return {
       busquedaId,
-      resultados: mostrados.map(({ fila }) => ({ ...paraMostrar(fila, insignias), via: fila.via })),
+      resultados: mostrados.map(({ fila }) => ({ ...paraMostrar(fila, insignias, guardado), via: fila.via })),
       conexiones: {
         estado: lectura.estado === "leidas" ? (elegidas.length > 0 ? "listas" : "vacias") : lectura.estado,
-        resultados: elegidas.map(({ fila, temaPuente }) => ({ ...paraMostrar(fila, insignias), temaPuente })),
+        resultados: elegidas.map(({ fila, temaPuente }) => ({ ...paraMostrar(fila, insignias, guardado), temaPuente })),
       },
       perilla,
       temas,
@@ -242,7 +254,14 @@ export async function buscarIdeas(deps: DepsBuscar, entrada: EntradaDeBusqueda):
   }
 }
 
-function paraMostrar(fila: FilaParaMostrar, insignias: Map<string, Insignias>): Omit<ResultadoDeBusqueda, "via"> {
+function paraMostrar(
+  fila: FilaParaMostrar,
+  insignias: Map<string, Insignias>,
+  guardado: Map<string, EstadoDeGuardado> | null,
+): Omit<ResultadoDeBusqueda, "via"> {
+  // A failed read (null) says nothing about the author; a claim deleted between the search and a read that worked is
+  // missing from the map, and it cannot be saved.
+  const estado = guardado?.get(fila.afirmacion_id)
   return {
     afirmacionId: fila.afirmacion_id,
     texto: fila.texto,
@@ -253,6 +272,8 @@ function paraMostrar(fila: FilaParaMostrar, insignias: Map<string, Insignias>): 
     temaNombre: fila.tema_nombre,
     oculta: fila.oculta,
     insignias: insignias.get(fila.afirmacion_id) ?? null,
+    autorConfirmado: guardado === null ? null : (estado?.autorConfirmado ?? false),
+    guardadaEn: estado?.guardadaEn ?? [],
   }
 }
 

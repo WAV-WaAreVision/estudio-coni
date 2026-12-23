@@ -22,6 +22,7 @@ const TOKENS_DE_RERANK = 4_000
 let coni: SupabaseClient<Database>
 
 async function limpiar(): Promise<void> {
+  await pool.query("delete from public.colecciones")
   await pool.query("delete from public.busquedas")
   await pool.query("delete from public.busqueda_terminos")
   await pool.query("delete from public.gastos where paso = 'busqueda'")
@@ -607,5 +608,72 @@ describe("cambiarPerilla", () => {
     expect(await leerPerilla(coni)).toBe(0.75)
     const { rows } = await pool.query<{ p: number }>("select perilla_del_buscador::float8 as p from public.ajustes")
     expect(rows).toEqual([{ p: 0.75 }])
+  })
+})
+
+describe("saving from a search", () => {
+  it("tells which results have a confirmed author and in which collections each already is", async () => {
+    const confirmada = await afirmacion(null, { texto: "La soledad pesa en invierno." })
+    const sinAutor = await afirmacion(null, { texto: "La soledad pesa en verano." })
+    await pool.query("update public.afirmaciones set autor_id = null where id = $1", [sinAutor])
+    const { rows } = await pool.query<{ id: string }>(
+      "insert into public.colecciones (nombre) values ('Para el lunes') returning id",
+    )
+    const coleccion = rows[0]?.id ?? ""
+    await pool.query("insert into public.coleccion_afirmaciones (coleccion_id, afirmacion_id) values ($1, $2)", [
+      coleccion,
+      confirmada,
+    ])
+    const { deps } = preparar({ llaveVoyage: undefined })
+    const busqueda = await buscarIdeas(deps, entrada("soledad pesa"))
+    expect(busqueda.resultados).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          afirmacionId: confirmada,
+          autorConfirmado: true,
+          guardadaEn: [{ id: coleccion, nombre: "Para el lunes" }],
+        }),
+        expect.objectContaining({ afirmacionId: sinAutor, autorConfirmado: false, guardadaEn: [] }),
+      ]),
+    )
+  })
+
+  it("treats a claim gone between the search and the saved-state read as not savable", async () => {
+    const idea = await afirmacion(null, { texto: "La soledad pesa en otoño." })
+    // The claim is deleted after the search found it: the read of authors no longer returns it.
+    servidor.use(
+      http.get(`${credencialesDeServicio().url}/rest/v1/afirmaciones`, ({ request }) =>
+        new URL(request.url).searchParams.get("select") === "id,autor_id" ? HttpResponse.json([]) : undefined,
+      ),
+    )
+    const { deps } = preparar({ llaveVoyage: undefined })
+
+    const busqueda = await buscarIdeas(deps, entrada("soledad pesa"))
+
+    expect(busqueda.resultados).toEqual([
+      expect.objectContaining({ afirmacionId: idea, autorConfirmado: false, guardadaEn: [] }),
+    ])
+  })
+
+  it("still answers, with nothing savable, when the saved-state read fails", async () => {
+    await afirmacion(null, { texto: "La soledad pesa en primavera." })
+    servidor.use(
+      http.get(`${credencialesDeServicio().url}/rest/v1/afirmaciones`, ({ request }) =>
+        new URL(request.url).searchParams.get("select") === "id,autor_id"
+          ? HttpResponse.json({ message: "caído" }, { status: 500 })
+          : undefined,
+      ),
+    )
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const { deps } = preparar({ llaveVoyage: undefined })
+
+    const busqueda = await buscarIdeas(deps, entrada("soledad pesa"))
+
+    expect(busqueda.resultados.length).toBeGreaterThan(0)
+    for (const r of busqueda.resultados) expect(r).toMatchObject({ autorConfirmado: null, guardadaEn: [] })
+    expect(error).toHaveBeenCalledWith(
+      "No pude leer el estado de guardado; las tarjetas salen sin guardar",
+      expect.anything(),
+    )
   })
 })

@@ -87,7 +87,7 @@ describe("busquedas, busqueda_resultados and busqueda_eventos", () => {
           tipo,
         ])
       expect((await evento(otra, "abierto")).message).toMatch(/foreign key/)
-      expect((await evento(idea, "guardado")).message).toMatch(/busqueda_eventos_tipo_check/)
+      expect((await evento(idea, "compartido")).message).toMatch(/busqueda_eventos_tipo_check/)
     })
   })
 

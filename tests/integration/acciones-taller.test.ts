@@ -41,6 +41,14 @@ describe("combinar", () => {
     expect(claveTaller(rows[0]?.id, 1)).toBe(`taller:${rows[0]?.id}:1`)
   })
 
+  it("records the search as the door when the combination comes from it", async () => {
+    const { impostor, tdah } = await sembrarPar()
+    const r = await combinar(deps(coni), { temas: [impostor, tdah], entrada: "buscador", ideaOrigen: null })
+    expect(r).toMatchObject({ ok: true })
+    const { rows } = await pool.query<{ entrada: string }>("select entrada from public.combinaciones")
+    expect(rows.map((f) => f.entrada)).toEqual(["buscador"])
+  })
+
   it("refuses one topic with plain words and starts nothing", async () => {
     const { impostor } = await sembrarPar()
     const d = deps(coni)

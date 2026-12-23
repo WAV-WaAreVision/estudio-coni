@@ -46,8 +46,10 @@ import {
   TEXTOS_DEL_BUSCADOR as T,
   type ValoresDeFiltros,
 } from "@/lib/dominio/buscador"
+import { type ColeccionBreve, rutaParaCombinar, TEXTOS_DE_COLECCIONES } from "@/lib/dominio/colecciones"
 import { NOMBRE_DE_RED, REDES } from "@/lib/dominio/pilares"
 import { Campo, CLASES_DE_CAMPO } from "../campo"
+import { GuardarEnColeccion } from "../colecciones/guardar-en-coleccion"
 import { InsigniasDeIdea } from "../insignias-de-idea"
 import { abrirResultadoAccion, buscarAccion, cambiarPerillaAccion } from "./acciones"
 
@@ -104,13 +106,15 @@ function anotarApertura(busquedaId: string | null, afirmacionId: string): void {
 }
 
 /**
- * Biblioteca › Buscar (changes 1-A and 1-B). `?q=` changes only when she searches (1-A deviation 12), so «Atrás» lands
+ * Biblioteca › Buscar (changes 1-A, 1-B and 1-C). `?q=` changes only when she searches (1-A deviation 12), so «Atrás» lands
  * on an earlier phrase and searches it again; the filters are not in the address. The slider lives in her account.
  */
 export function BuscadorDeIdeas({
+  colecciones,
   opciones,
   perilla: perillaGuardada,
 }: {
+  colecciones: readonly ColeccionBreve[]
   opciones: OpcionesDeFiltros
   perilla: PasoDePerilla
 }) {
@@ -337,7 +341,12 @@ export function BuscadorDeIdeas({
         </div>
         {estado.tipo === "error" ? <LineaDeError>{estado.mensaje}</LineaDeError> : null}
         {mostrada ? (
-          <Resultados busqueda={mostrada} refDelTitulo={titulo} atenuado={estado.tipo === "buscando"} />
+          <Resultados
+            busqueda={mostrada}
+            colecciones={colecciones}
+            refDelTitulo={titulo}
+            atenuado={estado.tipo === "buscando"}
+          />
         ) : null}
       </div>
     </div>
@@ -424,10 +433,12 @@ const clasesDeBloque = (atenuado: boolean) => `grid gap-4 ${atenuado ? "opacity-
 
 function Resultados({
   busqueda,
+  colecciones,
   refDelTitulo,
   atenuado,
 }: {
   busqueda: Busqueda
+  colecciones: readonly ColeccionBreve[]
   refDelTitulo: Ref<HTMLHeadingElement>
   atenuado: boolean
 }) {
@@ -457,23 +468,30 @@ function Resultados({
           <ol className="grid gap-4 xl:grid-cols-2">
             {busqueda.resultados.map((resultado) => (
               <li key={resultado.afirmacionId} className="grid">
-                <TarjetaDeResultado resultado={resultado} alAbrir={alAbrir(resultado.afirmacionId)} />
+                <TarjetaDeResultado
+                  resultado={resultado}
+                  colecciones={colecciones}
+                  busquedaId={busqueda.busquedaId}
+                  alAbrir={alAbrir(resultado.afirmacionId)}
+                />
               </li>
             ))}
           </ol>
         )}
       </section>
-      <Conexiones busqueda={busqueda} atenuado={atenuado} alAbrir={alAbrir} />
+      <Conexiones busqueda={busqueda} colecciones={colecciones} atenuado={atenuado} alAbrir={alAbrir} />
     </>
   )
 }
 
 function Conexiones({
   busqueda,
+  colecciones,
   atenuado,
   alAbrir,
 }: {
   busqueda: Busqueda
+  colecciones: readonly ColeccionBreve[]
   atenuado: boolean
   alAbrir: (afirmacionId: string) => () => void
 }) {
@@ -490,7 +508,12 @@ function Conexiones({
         <ol className="grid gap-4 xl:grid-cols-2">
           {resultados.map((conexion) => (
             <li key={conexion.afirmacionId} className="grid">
-              <TarjetaDeResultado resultado={conexion} alAbrir={alAbrir(conexion.afirmacionId)} />
+              <TarjetaDeResultado
+                resultado={conexion}
+                colecciones={colecciones}
+                busquedaId={busqueda.busquedaId}
+                alAbrir={alAbrir(conexion.afirmacionId)}
+              />
             </li>
           ))}
         </ol>
@@ -501,11 +524,16 @@ function Conexiones({
 
 function TarjetaDeResultado({
   resultado,
+  colecciones,
+  busquedaId,
   alAbrir,
 }: {
   resultado: ResultadoDeBusqueda | ConexionDeBusqueda
+  colecciones: readonly ColeccionBreve[]
+  busquedaId: string | null
   alAbrir: () => void
 }) {
+  const temaPuenteId = "temaPuente" in resultado ? resultado.temaPuente.id : null
   const origen = [
     resultado.materialTitulo ?? T.sinTitulo,
     resultado.autorNombre ?? T.sinAutor,
@@ -544,7 +572,26 @@ function TarjetaDeResultado({
       >
         {T.verEnElMaterial}
       </Link>
+      {temaPuenteId ? <EnlaceParaCombinar temaPuenteId={temaPuenteId} temaId={resultado.temaId} /> : null}
+      <GuardarEnColeccion
+        afirmacionId={resultado.afirmacionId}
+        autorConfirmado={resultado.autorConfirmado}
+        guardadaEn={resultado.guardadaEn}
+        colecciones={colecciones}
+        temaPuenteId={temaPuenteId}
+        busquedaId={busquedaId}
+      />
     </article>
+  )
+}
+
+function EnlaceParaCombinar(idea: { temaPuenteId: string; temaId: string | null }) {
+  const ruta = rutaParaCombinar(idea)
+  if (ruta === null) return null
+  return (
+    <Link href={ruta} className={clasesDeBoton({ variante: "callado" })}>
+      {TEXTOS_DE_COLECCIONES.combinarEnElTaller}
+    </Link>
   )
 }
 

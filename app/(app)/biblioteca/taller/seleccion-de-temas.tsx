@@ -9,7 +9,7 @@ import { Campo, CLASES_DE_CAMPO } from "../campo"
 /** The origin's parameters, carried through every link and the search so the picking does not lose it. */
 function parametrosDeOrigen(origen: { entrada: EntradaDelTaller; ideaOrigen: string | null }): [string, string][] {
   if (origen.entrada === "idea" && origen.ideaOrigen !== null) return [["idea", origen.ideaOrigen]]
-  if (origen.entrada === "temas") return [["desde", "temas"]]
+  if (origen.entrada === "temas" || origen.entrada === "buscador") return [["desde", origen.entrada]]
   return []
 }
 
