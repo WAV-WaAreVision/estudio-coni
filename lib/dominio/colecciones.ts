@@ -11,6 +11,15 @@ export function rutaDeColeccion(id: string): string {
 
 export const NombreDeColeccion = z.string().trim().min(1).max(LARGO_MAXIMO_DEL_NOMBRE)
 
+/**
+ * What a name field accepts as she types: trimmed, measured in characters (code points). A `maxLength` counts UTF-16
+ * units and would cut a valid name of emoji.
+ */
+export function nombreDeColeccionValido(nombre: string): boolean {
+  const largo = [...nombre.trim()].length
+  return largo > 0 && largo <= LARGO_MAXIMO_DEL_NOMBRE
+}
+
 export interface ColeccionBreve {
   id: string
   nombre: string

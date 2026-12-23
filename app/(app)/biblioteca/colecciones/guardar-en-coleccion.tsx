@@ -6,7 +6,7 @@ import { Boton } from "@/components/ui/boton"
 import { ICONO } from "@/components/ui/icono"
 import { LineaDeError } from "@/components/ui/linea-de-error"
 import { useAccion } from "@/components/use-accion"
-import { type ColeccionBreve, LARGO_MAXIMO_DEL_NOMBRE, TEXTOS_DE_COLECCIONES as T } from "@/lib/dominio/colecciones"
+import { type ColeccionBreve, nombreDeColeccionValido, TEXTOS_DE_COLECCIONES as T } from "@/lib/dominio/colecciones"
 import { Campo, CLASES_DE_CAMPO } from "../campo"
 import { agregarAColeccionAccion } from "./acciones"
 
@@ -22,15 +22,6 @@ interface PropiedadesDeGuardar {
 }
 
 type Destino = { coleccionId: string } | { nombreNuevo: string }
-
-/**
- * Measured in characters (code points) like the app and the database do. A `maxLength` counts UTF-16 units and would
- * cut a name of 60 emoji that is valid.
- */
-function nombreValido(nombre: string): boolean {
-  const largo = [...nombre].length
-  return largo > 0 && largo <= LARGO_MAXIMO_DEL_NOMBRE
-}
 
 /** The card's save control: an inline picker of her collections plus a new name (deviation 5: buttons, not a listbox). */
 export function GuardarEnColeccion(props: PropiedadesDeGuardar) {
@@ -62,7 +53,7 @@ export function GuardarEnColeccion(props: PropiedadesDeGuardar) {
   if (!props.autorConfirmado) return <p className="text-meta text-apagado">{T.confirmaElAutor}</p>
 
   const nombreLimpio = nombreNuevo.trim()
-  const puedeCrear = nombreValido(nombreLimpio)
+  const puedeCrear = nombreDeColeccionValido(nombreLimpio)
 
   function guardar(destino: Destino): void {
     if (pendiente) return
