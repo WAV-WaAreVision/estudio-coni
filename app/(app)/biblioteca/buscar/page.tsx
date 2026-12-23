@@ -1,7 +1,7 @@
 import { Suspense } from "react"
 import { leerPerilla } from "@/lib/buscador/buscar"
 import { listarAutores } from "@/lib/datos/biblioteca"
-import { listarColecciones } from "@/lib/datos/colecciones"
+import { listarColeccionesBreves } from "@/lib/datos/colecciones"
 import { leerPilares } from "@/lib/datos/pilares"
 import { leerCatalogoDeEtiquetas } from "@/lib/datos/vocabulario"
 import { opcionesDeFiltros } from "@/lib/dominio/buscador"
@@ -12,9 +12,9 @@ import { NavDeBiblioteca } from "../nav-de-biblioteca"
 import { BuscadorDeIdeas } from "./buscador-de-ideas"
 
 /** Saving is secondary to searching: a failed read leaves the picker with only «Nueva colección», logged for WAV. */
-async function coleccionesParaGuardar(db: Parameters<typeof listarColecciones>[0]): Promise<ColeccionBreve[]> {
+async function coleccionesParaGuardar(db: Parameters<typeof listarColeccionesBreves>[0]): Promise<ColeccionBreve[]> {
   try {
-    return (await listarColecciones(db)).map(({ id, nombre }) => ({ id, nombre }))
+    return await listarColeccionesBreves(db)
   } catch (error) {
     console.error("No pude leer las colecciones para Buscar", error)
     return []

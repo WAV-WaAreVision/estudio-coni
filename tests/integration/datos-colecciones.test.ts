@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
-import { leerColeccion, leerEstadoDeGuardado, listarColecciones } from "@/lib/datos/colecciones"
+import {
+  leerColeccion,
+  leerEstadoDeGuardado,
+  listarColecciones,
+  listarColeccionesBreves,
+} from "@/lib/datos/colecciones"
 import type { Database } from "@/lib/supabase/database.types"
 import { pool } from "./db"
 import { afirmacion, reiniciarHuellas, tema, vec } from "./huellas-comun"
@@ -106,6 +111,29 @@ describe("listarColecciones", () => {
     await guardar(id, a, null, "2026-12-01T00:00:00Z")
     await perderAutor(a)
     expect((await listarColecciones(coni)).map((c) => [c.nombre, c.ideas])).toEqual([["Huérfanas", 1]])
+  })
+})
+
+describe("listarColeccionesBreves", () => {
+  it("lists id and name only, newest change first with ties by id, and nothing for WAV", async () => {
+    const vieja = await coleccion("Vieja")
+    const nueva = await coleccion("Nueva")
+    const ids = Array.from({ length: 2 }, () => randomUUID()).sort()
+    for (const id of [...ids].reverse()) {
+      await pool.query("insert into public.colecciones (id, nombre, actualizada_en) values ($1, $2, $3)", [
+        id,
+        `Empate ${id}`,
+        "2026-12-02T00:00:00Z",
+      ])
+    }
+    await fechar(vieja, "2026-11-01T00:00:00Z")
+    await fechar(nueva, "2026-12-03T00:00:00Z")
+    expect(await listarColeccionesBreves(coni)).toEqual([
+      { id: nueva, nombre: "Nueva" },
+      ...ids.map((id) => ({ id, nombre: `Empate ${id}` })),
+      { id: vieja, nombre: "Vieja" },
+    ])
+    expect(await listarColeccionesBreves(wav)).toEqual([])
   })
 })
 

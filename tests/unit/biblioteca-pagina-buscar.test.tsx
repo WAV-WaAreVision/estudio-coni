@@ -2,7 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest"
 
 const { colecciones } = vi.hoisted(() => ({
-  colecciones: { listarColecciones: vi.fn(async (..._: unknown[]): Promise<unknown[]> => []) },
+  colecciones: {
+    listarColecciones: vi.fn(async (..._: unknown[]): Promise<unknown[]> => []),
+    listarColeccionesBreves: vi.fn(async (..._: unknown[]): Promise<unknown[]> => []),
+  },
 }))
 vi.mock("@/lib/sesion/coni", () => ({ exigirConi: async () => ({ db: {} }) }))
 vi.mock("@/lib/datos/vocabulario", () => ({ leerCatalogoDeEtiquetas: async () => ({}) }))
@@ -54,17 +57,16 @@ afterEach(() => {
 })
 
 describe("the Buscar page", () => {
-  it("hands the picker her collections, by id and name only", async () => {
-    colecciones.listarColecciones.mockResolvedValueOnce([
-      { id: "c-1", nombre: "Vejez", actualizadaEn: "2026-12-22T10:00:00Z", ideas: 3 },
-    ])
+  it("hands the picker her collections from the brief read, never the one that counts saved ideas", async () => {
+    colecciones.listarColeccionesBreves.mockResolvedValueOnce([{ id: "c-1", nombre: "Vejez" }])
     expect((await buscador())?.props.colecciones).toEqual([{ id: "c-1", nombre: "Vejez" }])
-    expect(colecciones.listarColecciones).toHaveBeenCalledTimes(1)
+    expect(colecciones.listarColeccionesBreves).toHaveBeenCalledTimes(1)
+    expect(colecciones.listarColecciones).not.toHaveBeenCalled()
   })
 
   it("still draws Buscar with no collections to offer when they cannot be read, and logs why", async () => {
     const falla = new Error("No pude leer las colecciones")
-    colecciones.listarColecciones.mockRejectedValueOnce(falla)
+    colecciones.listarColeccionesBreves.mockRejectedValueOnce(falla)
     expect((await buscador())?.props.colecciones).toEqual([])
     expect(consola).toHaveBeenCalledWith(expect.any(String), falla)
   })

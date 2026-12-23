@@ -29,6 +29,17 @@ export async function listarColecciones(db: Db): Promise<ResumenDeColeccion[]> {
   }))
 }
 
+/** For the picker in Buscar: id and name only, in the list's order, so it does not read every saved idea to count. */
+export async function listarColeccionesBreves(db: Db): Promise<ColeccionBreve[]> {
+  const { data, error } = await db
+    .from("colecciones")
+    .select("id, nombre")
+    .order("actualizada_en", { ascending: false })
+    .order("id")
+  if (error) throw new Error(`No pude leer los nombres de las colecciones: ${error.message}`, { cause: error })
+  return data
+}
+
 /** One collection with its ideas newest first, or null when it is not hers or no longer exists. */
 export async function leerColeccion(db: Db, id: string): Promise<DetalleDeColeccion | null> {
   const { data, error } = await db
