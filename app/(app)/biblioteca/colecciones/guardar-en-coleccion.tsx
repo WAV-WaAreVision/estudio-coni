@@ -12,7 +12,8 @@ import { agregarAColeccionAccion } from "./acciones"
 
 interface PropiedadesDeGuardar {
   afirmacionId: string
-  autorConfirmado: boolean
+  /** null: it could not be read, so the card offers nothing rather than a wrong «Confirma el autor». */
+  autorConfirmado: boolean | null
   guardadaEn: readonly ColeccionBreve[]
   colecciones: readonly ColeccionBreve[]
   /** A connection's bridge topic, kept with the saved idea for «Combinar en el Taller». */
@@ -57,6 +58,7 @@ export function GuardarEnColeccion(props: PropiedadesDeGuardar) {
     return () => document.removeEventListener("keydown", alPulsar)
   }, [abierto])
 
+  if (props.autorConfirmado === null) return null
   if (!props.autorConfirmado) return <p className="text-meta text-apagado">{T.confirmaElAutor}</p>
 
   const nombreLimpio = nombreNuevo.trim()

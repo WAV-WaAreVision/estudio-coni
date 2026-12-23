@@ -42,6 +42,11 @@ describe("GuardarEnColeccion", () => {
     expect(screen.queryByRole("button", { name: "Guardar en colección" })).toBeNull()
   })
 
+  it("draws nothing when whether the author is confirmed could not be read", () => {
+    const { container } = render(<GuardarEnColeccion {...base} autorConfirmado={null} />)
+    expect(container).toBeEmptyDOMElement()
+  })
+
   it("saves into a chosen collection with the bridge and the search, and says where", async () => {
     render(<GuardarEnColeccion {...base} />)
     const abrir = screen.getByRole("button", { name: "Guardar en colección" })

@@ -670,7 +670,7 @@ describe("saving from a search", () => {
     const busqueda = await buscarIdeas(deps, entrada("soledad pesa"))
 
     expect(busqueda.resultados.length).toBeGreaterThan(0)
-    for (const r of busqueda.resultados) expect(r).toMatchObject({ autorConfirmado: false, guardadaEn: [] })
+    for (const r of busqueda.resultados) expect(r).toMatchObject({ autorConfirmado: null, guardadaEn: [] })
     expect(error).toHaveBeenCalledWith(
       "No pude leer el estado de guardado; las tarjetas salen sin guardar",
       expect.anything(),

@@ -65,8 +65,8 @@ export interface ResultadoDeBusqueda {
   oculta: boolean
   via: Via
   insignias: Insignias | null
-  /** Only an idea with a confirmed author can go into a collection (change 1-C). */
-  autorConfirmado: boolean
+  /** Only an idea with a confirmed author can go into a collection (change 1-C); null when it could not be read. */
+  autorConfirmado: boolean | null
   /** The collections that already hold it. */
   guardadaEn: ColeccionBreve[]
 }
@@ -228,10 +228,10 @@ export async function buscarIdeas(deps: DepsBuscar, entrada: EntradaDeBusqueda):
         registro: registro.filter((r) => !comoConexion.has(r.afirmacionId)),
         conexiones: elegidas,
       }),
-      // Saving is a convenience: a failed read leaves the cards unsavable instead of breaking the search.
+      // Saving is a convenience: a failed read leaves the cards without the save instead of breaking the search.
       leerEstadoDeGuardado(deps.db, ids).catch((error: unknown) => {
         console.error("No pude leer el estado de guardado; las tarjetas salen sin guardar", error)
-        return new Map<string, EstadoDeGuardado>()
+        return null
       }),
     ])
 
@@ -257,10 +257,11 @@ export async function buscarIdeas(deps: DepsBuscar, entrada: EntradaDeBusqueda):
 function paraMostrar(
   fila: FilaParaMostrar,
   insignias: Map<string, Insignias>,
-  guardado: Map<string, EstadoDeGuardado>,
+  guardado: Map<string, EstadoDeGuardado> | null,
 ): Omit<ResultadoDeBusqueda, "via"> {
-  // A claim deleted between the search and this read is missing from the map: it cannot be saved.
-  const estado = guardado.get(fila.afirmacion_id)
+  // A failed read (null) says nothing about the author; a claim deleted between the search and a read that worked is
+  // missing from the map, and it cannot be saved.
+  const estado = guardado?.get(fila.afirmacion_id)
   return {
     afirmacionId: fila.afirmacion_id,
     texto: fila.texto,
@@ -271,7 +272,7 @@ function paraMostrar(
     temaNombre: fila.tema_nombre,
     oculta: fila.oculta,
     insignias: insignias.get(fila.afirmacion_id) ?? null,
-    autorConfirmado: estado?.autorConfirmado ?? false,
+    autorConfirmado: guardado === null ? null : (estado?.autorConfirmado ?? false),
     guardadaEn: estado?.guardadaEn ?? [],
   }
 }

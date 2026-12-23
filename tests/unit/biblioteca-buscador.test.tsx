@@ -737,4 +737,70 @@ describe("BuscadorDeIdeas", () => {
     await buscarFrase("soledad")
     expect(screen.queryByRole("link", { name: "Combinar en el Taller" })).toBeNull()
   })
+
+  it("after the slider searches again, a save carries the new search, not the first one", async () => {
+    const COLECCION = { id: "00000000-0000-4000-8000-000000000009", nombre: "Vejez" }
+    const SEGUNDA = "00000000-0000-4000-8000-00000000000a"
+    vi.mocked(agregarAColeccionAccion).mockResolvedValue({ ok: true, coleccion: COLECCION, yaEstaba: false })
+    responde(busqueda())
+    render(<BuscadorDeIdeas colecciones={[COLECCION]} opciones={OPCIONES} perilla={0.5} />)
+    await buscarFrase("soledad")
+    responde(busqueda({ busquedaId: SEGUNDA, perilla: 0.75 }))
+    const perilla = screen.getByRole("slider", { name: "Cerca ↔ Explorar" })
+    await act(async () => {
+      fireEvent.change(perilla, { target: { value: "3" } })
+      fireEvent.pointerUp(perilla)
+    })
+    expect(buscar).toHaveBeenCalledTimes(2)
+    fireEvent.click(screen.getByRole("button", { name: "Guardar en colección" }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Vejez" }))
+    })
+    expect(agregarAColeccionAccion).toHaveBeenCalledWith(expect.objectContaining({ busquedaId: SEGUNDA }))
+  })
+
+  it("a new search with other ideas keeps nothing of what the previous one saved", async () => {
+    const COLECCION = { id: "00000000-0000-4000-8000-000000000009", nombre: "Vejez" }
+    const OTRA = "00000000-0000-4000-8000-00000000000b"
+    vi.mocked(agregarAColeccionAccion).mockResolvedValue({ ok: true, coleccion: COLECCION, yaEstaba: false })
+    responde(busqueda())
+    render(<BuscadorDeIdeas colecciones={[COLECCION]} opciones={OPCIONES} perilla={0.5} />)
+    await buscarFrase("soledad")
+    fireEvent.click(screen.getByRole("button", { name: "Guardar en colección" }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Vejez" }))
+    })
+    expect(screen.getByText("Guardada en Vejez")).toBeVisible()
+
+    responde(busqueda({ resultados: [{ ...RESULTADO, afirmacionId: OTRA, texto: "Otra idea." }] }))
+    await buscarFrase("duelo")
+    expect(screen.getByRole("link", { name: "Otra idea." })).toBeVisible()
+    expect(screen.queryByText("Guardada en Vejez")).toBeNull()
+  })
+
+  it("saves a close result without a bridge topic", async () => {
+    const COLECCION = { id: "00000000-0000-4000-8000-000000000009", nombre: "Vejez" }
+    vi.mocked(agregarAColeccionAccion).mockResolvedValue({ ok: true, coleccion: COLECCION, yaEstaba: false })
+    responde(busqueda())
+    render(<BuscadorDeIdeas colecciones={[COLECCION]} opciones={OPCIONES} perilla={0.5} />)
+    await buscarFrase("soledad")
+    fireEvent.click(screen.getByRole("button", { name: "Guardar en colección" }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Vejez" }))
+    })
+    expect(agregarAColeccionAccion).toHaveBeenCalledWith({
+      coleccionId: COLECCION.id,
+      afirmacionId: IDEA,
+      temaPuenteId: null,
+      busquedaId: BUSQUEDA_ID,
+    })
+  })
+
+  it("leaves the save out of a card whose author state could not be read", async () => {
+    responde(busqueda({ resultados: [{ ...RESULTADO, autorConfirmado: null }] }))
+    render(<BuscadorDeIdeas colecciones={[]} opciones={OPCIONES} perilla={0.5} />)
+    await buscarFrase("soledad")
+    expect(screen.queryByRole("button", { name: "Guardar en colección" })).toBeNull()
+    expect(screen.queryByText("Confirma el autor para guardarla")).toBeNull()
+  })
 })
