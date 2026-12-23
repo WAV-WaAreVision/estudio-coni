@@ -12,13 +12,16 @@ let coni: SupabaseClient<Database>
 let wav: SupabaseClient<Database>
 /** Coni's client whose next request to `ruta` with `metodo` answers a server error, to reach the unhappy branches. */
 let averiado: SupabaseClient<Database>
-let falla: { metodo: string; ruta: string } | null = null
+type ErrorDePostgrest = { code: string; message: string; details: string | null; hint: string | null }
+const CAIDA: ErrorDePostgrest = { code: "XX000", message: "caída simulada", details: null, hint: null }
+let falla: { metodo: string; ruta: string; error?: ErrorDePostgrest } | null = null
 const conFallas: typeof fetch = async (entrada, init) => {
   const metodo = init?.method ?? "GET"
   if (falla && metodo === falla.metodo && String(entrada).includes(falla.ruta)) {
+    const error = falla.error ?? CAIDA
     falla = null
-    return new Response(JSON.stringify({ code: "XX000", message: "caída simulada", details: null, hint: null }), {
-      status: 500,
+    return new Response(JSON.stringify(error), {
+      status: error.code === "XX000" ? 500 : 400,
       headers: { "content-type": "application/json" },
     })
   }
@@ -332,5 +335,46 @@ describe("a save that goes wrong", () => {
       error: T.noSePudoGuardar,
     })
     expect(log).toHaveBeenCalledWith("No pude leer la colección donde guardar", { coleccionId: id, codigo: "XX000" })
+  })
+})
+
+describe("a write that fails with the row in the error", () => {
+  const NOMBRE = "Secreto del lunes"
+  /** What Postgres answers when a check fails: the message and details quote the row, her name included. */
+  const conLaFila: ErrorDePostgrest = {
+    code: "23514",
+    message: `new row for relation "colecciones" violates check constraint, failing row contains (${NOMBRE})`,
+    details: `Failing row contains (00000000-0000-4000-8000-0000000000cc, ${NOMBRE}, 2026-12-22).`,
+    hint: null,
+  }
+
+  /** Everything a log line carries, errors unfolded with their message, stack and causes. */
+  function textoDelLog(llamadas: unknown[][]): string {
+    const desplegar = (valor: unknown): unknown =>
+      valor instanceof Error
+        ? { ...valor, message: valor.message, stack: valor.stack, cause: desplegar(valor.cause) }
+        : valor
+    return JSON.stringify(llamadas.map((args) => args.map(desplegar)))
+  }
+
+  it.each([
+    ["renombrarColeccion", "PATCH", "/rest/v1/colecciones"],
+    ["quitarDeColeccion", "DELETE", "/rest/v1/coleccion_afirmaciones"],
+    ["borrarColeccion", "DELETE", "/rest/v1/colecciones"],
+  ] as const)("%s logs the collection id and the code, never the name", async (accion, metodo, ruta) => {
+    const idea = await afirmacion(null)
+    const id = await coleccion(NOMBRE)
+    await agregarAColeccion({ db: coni }, { coleccionId: id, afirmacionId: idea })
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    falla = { metodo, ruta, error: conLaFila }
+    const resultado =
+      accion === "renombrarColeccion"
+        ? await renombrarColeccion({ db: averiado }, { coleccionId: id, nombre: NOMBRE })
+        : accion === "quitarDeColeccion"
+          ? await quitarDeColeccion({ db: averiado }, { coleccionId: id, afirmacionId: idea })
+          : await borrarColeccion({ db: averiado }, { coleccionId: id })
+    expect(resultado).toEqual({ ok: false, error: ERROR_GENERICO })
+    expect(log).toHaveBeenCalledWith(expect.any(String), { coleccionId: id, codigo: "23514" })
+    expect(textoDelLog(log.mock.calls)).not.toContain(NOMBRE)
   })
 })

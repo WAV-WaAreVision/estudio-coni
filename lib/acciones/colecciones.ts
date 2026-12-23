@@ -125,6 +125,15 @@ export function agregarAColeccion(
   })
 }
 
+/**
+ * A failed write on a collection, for WAV: its id and the code only. Postgres can quote the row in the message and
+ * details (a check's «Failing row contains (...)»), her collection's name included, so the raw error goes nowhere.
+ */
+function fallaDeEscritura(que: string, coleccionId: string, error: PostgrestError): never {
+  console.error(`No pude ${que} la colección`, { coleccionId, codigo: error.code })
+  throw new Error(`No pude ${que} la colección ${coleccionId} (código ${error.code})`)
+}
+
 export function quitarDeColeccion(deps: { db: Db }, entrada: z.input<typeof QuitarDeColeccion>): Promise<Resultado> {
   return aResultado("quitarDeColeccion", async () => {
     const e = leer(QuitarDeColeccion, entrada)
@@ -134,7 +143,7 @@ export function quitarDeColeccion(deps: { db: Db }, entrada: z.input<typeof Quit
       .delete()
       .eq("coleccion_id", e.coleccionId)
       .eq("afirmacion_id", e.afirmacionId)
-    if (error) throw new Error(`No pude quitar la idea ${e.afirmacionId}: ${error.message}`, { cause: error })
+    if (error) fallaDeEscritura("quitar una idea de", e.coleccionId, error)
     return {}
   })
 }
@@ -145,7 +154,7 @@ export function renombrarColeccion(deps: { db: Db }, entrada: z.input<typeof Ren
     await exigirConi(deps.db)
     const { error } = await deps.db.from("colecciones").update({ nombre: e.nombre }).eq("id", e.coleccionId)
     if (error?.code === REPETIDA) throw new Falla(T.nombreRepetido)
-    if (error) throw new Error(`No pude renombrar la colección ${e.coleccionId}: ${error.message}`, { cause: error })
+    if (error) fallaDeEscritura("renombrar", e.coleccionId, error)
     return {}
   })
 }
@@ -155,7 +164,7 @@ export function borrarColeccion(deps: { db: Db }, entrada: z.input<typeof Borrar
     const e = leer(BorrarColeccion, entrada)
     await exigirConi(deps.db)
     const { error } = await deps.db.from("colecciones").delete().eq("id", e.coleccionId)
-    if (error) throw new Error(`No pude borrar la colección ${e.coleccionId}: ${error.message}`, { cause: error })
+    if (error) fallaDeEscritura("borrar", e.coleccionId, error)
     return {}
   })
 }
