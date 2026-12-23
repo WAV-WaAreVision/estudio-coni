@@ -46,28 +46,28 @@ export function ListaDeColecciones({
         {T.vacia}
       </Link>
     )
-  return (
-    <nav aria-label={T.colecciones}>
-      <ul className={LISTA[disposicion]}>
-        {colecciones.map((coleccion) => {
-          const abierta = coleccion.id === actual
-          return (
-            <li key={coleccion.id} className="grid">
-              <Link
-                href={rutaDeColeccion(coleccion.id)}
-                aria-current={abierta ? "page" : undefined}
-                className={clasesDeFila(disposicion, abierta)}
-              >
-                <span className="text-cuerpo font-semibold break-words">{coleccion.nombre}</span>
-                <span className="text-meta text-apagado">
-                  {ideasEnPalabras(coleccion.ideas)} ·{" "}
-                  {subidoHace(coleccion.actualizadaEn, ahora, ZONA_DE_LA_BIBLIOTECA)}
-                </span>
-              </Link>
-            </li>
-          )
-        })}
-      </ul>
-    </nav>
+  const lista = (
+    <ul className={LISTA[disposicion]}>
+      {colecciones.map((coleccion) => {
+        const abierta = coleccion.id === actual
+        return (
+          <li key={coleccion.id} className="grid">
+            <Link
+              href={rutaDeColeccion(coleccion.id)}
+              // The Biblioteca's tab is already the "page": this row is the current item of the list.
+              aria-current={abierta ? "true" : undefined}
+              className={clasesDeFila(disposicion, abierta)}
+            >
+              <span className="text-cuerpo font-semibold break-words">{coleccion.nombre}</span>
+              <span className="text-meta text-apagado">
+                {ideasEnPalabras(coleccion.ideas)} · {subidoHace(coleccion.actualizadaEn, ahora, ZONA_DE_LA_BIBLIOTECA)}
+              </span>
+            </Link>
+          </li>
+        )
+      })}
+    </ul>
   )
+  // Alone on its page the tab already says «Colecciones»; beside a collection the list is a way between them.
+  return disposicion === "columna" ? <nav aria-label={T.colecciones}>{lista}</nav> : lista
 }

@@ -1,11 +1,11 @@
-import { render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }))
 vi.mock("@/app/(app)/biblioteca/colecciones/acciones", () => ({
   renombrarColeccionAccion: vi.fn(),
   borrarColeccionAccion: vi.fn(),
-  quitarDeColeccionAccion: vi.fn(),
+  quitarDeColeccionAccion: vi.fn(async () => ({ ok: true })),
 }))
 
 import { ColeccionAbierta } from "@/app/(app)/biblioteca/colecciones/detalle-de-coleccion"
@@ -50,8 +50,9 @@ function coleccion(ideas: IdeaGuardada[]): DetalleDeColeccion {
 describe("ListaDeColecciones", () => {
   it("links each collection with its name, its ideas and its last change", () => {
     render(<ListaDeColecciones colecciones={resumenes} actual={null} ahora={AHORA} disposicion="grilla" />)
-    const nav = screen.getByRole("navigation", { name: "Colecciones" })
-    const enlaces = within(nav).getAllByRole("link")
+    // Alone on its page the tab already names it: a plain list, not a second «Colecciones» navigation.
+    expect(screen.queryByRole("navigation")).toBeNull()
+    const enlaces = within(screen.getByRole("list")).getAllByRole("link")
     expect(enlaces.map((e) => e.getAttribute("href"))).toEqual([
       `/biblioteca/colecciones/${UNA}`,
       `/biblioteca/colecciones/${OTRA}`,
@@ -62,9 +63,11 @@ describe("ListaDeColecciones", () => {
     expect(enlaces[0]).not.toHaveAttribute("aria-current")
   })
 
-  it("marks the open collection beside its detail", () => {
+  it("marks the open collection beside its detail, inside a «Colecciones» navigation", () => {
     render(<ListaDeColecciones colecciones={resumenes} actual={OTRA} ahora={AHORA} disposicion="columna" />)
-    expect(screen.getByRole("link", { name: /Ética/ })).toHaveAttribute("aria-current", "page")
+    expect(screen.getByRole("navigation", { name: "Colecciones" })).toBeVisible()
+    // The Biblioteca's tab is already the "page"; the row is the current item of this list.
+    expect(screen.getByRole("link", { name: /Ética/ })).toHaveAttribute("aria-current", "true")
     expect(screen.getByRole("link", { name: /Para el lunes/ })).not.toHaveAttribute("aria-current")
   })
 
@@ -74,7 +77,7 @@ describe("ListaDeColecciones", () => {
       "href",
       "/biblioteca/buscar",
     )
-    expect(screen.queryByRole("navigation")).toBeNull()
+    expect(screen.queryByRole("list")).toBeNull()
   })
 })
 
@@ -137,6 +140,12 @@ describe("ColeccionAbierta", () => {
       `/biblioteca/taller?temas=${PUENTE},${TEMA}&desde=buscador`,
     )
     expect(within(sinTema).queryByRole("link", { name: "Combinar en el Taller" })).toBeNull()
+  })
+
+  it("leaves the focus on the collection's title once an idea is taken out", async () => {
+    render(<ColeccionAbierta coleccion={coleccion([idea()])} />)
+    fireEvent.click(screen.getByRole("button", { name: "Quitar" }))
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Para el lunes" })).toHaveFocus())
   })
 
   it("sends her to Buscar when the collection is empty", () => {

@@ -24,34 +24,77 @@ function useFocoAlCerrar(abierto: boolean) {
   return { boton, devolverFoco: () => setDevolver(true) }
 }
 
+type Panel = "renombrar" | "borrar" | null
+
+interface PropiedadesDeAcciones {
+  coleccionId: string
+  nombre: string
+}
+
+/** Rename and delete side by side, one panel open at a time: opening one closes the other. */
+export function AccionesDeColeccion({ coleccionId, nombre }: PropiedadesDeAcciones) {
+  const [abierto, setAbierto] = useState<Panel>(null)
+  const cerrar = () => setAbierto(null)
+  return (
+    <div className="flex flex-wrap items-start gap-3">
+      <RenombrarColeccion
+        coleccionId={coleccionId}
+        nombre={nombre}
+        abierto={abierto === "renombrar"}
+        alAbrir={() => setAbierto("renombrar")}
+        alCerrar={cerrar}
+      />
+      <BorrarColeccion
+        coleccionId={coleccionId}
+        nombre={nombre}
+        abierto={abierto === "borrar"}
+        alAbrir={() => setAbierto("borrar")}
+        alCerrar={cerrar}
+      />
+    </div>
+  )
+}
+
+interface PropiedadesDePanel extends PropiedadesDeAcciones {
+  abierto: boolean
+  alAbrir: () => void
+  alCerrar: () => void
+}
+
 /** Rename in line: the same field rules as «Nueva colección» (characters, not UTF-16 units; no maxLength). */
-export function RenombrarColeccion({ coleccionId, nombre }: { coleccionId: string; nombre: string }) {
+function RenombrarColeccion({ coleccionId, nombre, abierto, alAbrir, alCerrar }: PropiedadesDePanel) {
   const id = `${useId()}-nombre`
-  const [editando, setEditando] = useState(false)
+  const campo = useRef<HTMLInputElement>(null)
   const [valor, setValor] = useState(nombre)
-  const { boton, devolverFoco } = useFocoAlCerrar(editando)
+  const { boton, devolverFoco } = useFocoAlCerrar(abierto)
   const { pendiente, error, ejecutar, limpiarError } = useAccion()
   const limpio = valor.trim()
   const valido = nombreDeColeccionValido(limpio)
 
+  useEffect(() => {
+    if (abierto) campo.current?.focus()
+  }, [abierto])
+
   function abrir(): void {
     setValor(nombre)
-    setEditando(true)
+    limpiarError()
+    alAbrir()
   }
 
   function cerrar(): void {
     limpiarError()
-    setEditando(false)
+    alCerrar()
     devolverFoco()
   }
 
   function alEnviar(evento: FormEvent<HTMLFormElement>): void {
     evento.preventDefault()
     if (!valido || pendiente) return
-    ejecutar(() => renombrarColeccionAccion({ coleccionId, nombre: limpio }), cerrar)
+    if (limpio === nombre) cerrar()
+    else ejecutar(() => renombrarColeccionAccion({ coleccionId, nombre: limpio }), cerrar)
   }
 
-  if (!editando)
+  if (!abierto)
     return (
       <Boton ref={boton} variante="callado" onClick={abrir}>
         {T.renombrar}
@@ -61,6 +104,7 @@ export function RenombrarColeccion({ coleccionId, nombre }: { coleccionId: strin
     <form onSubmit={alEnviar} className="grid w-full max-w-md gap-3">
       <Campo id={id} etiqueta={T.nombreDeLaColeccion} ayuda={T.largoMaximo}>
         <input
+          ref={campo}
           id={id}
           className={CLASES_DE_CAMPO}
           value={valor}
@@ -83,11 +127,10 @@ export function RenombrarColeccion({ coleccionId, nombre }: { coleccionId: strin
 }
 
 /** Delete with the question in line, in place of the button (no modal); then back to the list. */
-export function BorrarColeccion({ coleccionId, nombre }: { coleccionId: string; nombre: string }) {
+function BorrarColeccion({ coleccionId, nombre, abierto, alAbrir, alCerrar }: PropiedadesDePanel) {
   // What started the trip: a tap inside it does not end the watch (useIrA).
   const zona = useRef<HTMLDivElement>(null)
-  const [preguntando, setPreguntando] = useState(false)
-  const { boton, devolverFoco } = useFocoAlCerrar(preguntando)
+  const { boton, devolverFoco } = useFocoAlCerrar(abierto)
   const { pendiente, error, ejecutar, limpiarError } = useAccion()
   const { ir, yendo, error: errorAlIr } = useIrA()
 
@@ -101,7 +144,7 @@ export function BorrarColeccion({ coleccionId, nombre }: { coleccionId: string; 
 
   return (
     <div ref={zona} className="grid justify-items-start gap-2">
-      {preguntando ? (
+      {abierto ? (
         <ConfirmacionEnLinea
           trato="destructivo"
           pregunta={T.preguntaDeBorrado(nombre)}
@@ -114,12 +157,19 @@ export function BorrarColeccion({ coleccionId, nombre }: { coleccionId: string; 
           alConfirmar={confirmar}
           alVolver={() => {
             limpiarError()
-            setPreguntando(false)
+            alCerrar()
             devolverFoco()
           }}
         />
       ) : (
-        <Boton ref={boton} variante="callado" onClick={() => setPreguntando(true)}>
+        <Boton
+          ref={boton}
+          variante="callado"
+          onClick={() => {
+            limpiarError()
+            alAbrir()
+          }}
+        >
           {T.borrar}
         </Boton>
       )}
@@ -127,7 +177,19 @@ export function BorrarColeccion({ coleccionId, nombre }: { coleccionId: string; 
   )
 }
 
-export function QuitarDeColeccion({ coleccionId, afirmacionId }: { coleccionId: string; afirmacionId: string }) {
+/**
+ * The idea's card goes away with the refresh, and the focus with it: it waits on the collection's title (`idDelTitulo`,
+ * focusable with tabIndex -1) instead of falling to the page.
+ */
+export function QuitarDeColeccion({
+  coleccionId,
+  afirmacionId,
+  idDelTitulo,
+}: {
+  coleccionId: string
+  afirmacionId: string
+  idDelTitulo: string
+}) {
   const { pendiente, error, ejecutar } = useAccion()
   return (
     <div className="grid justify-items-start gap-2">
@@ -136,7 +198,10 @@ export function QuitarDeColeccion({ coleccionId, afirmacionId }: { coleccionId: 
         cargando={pendiente}
         onClick={() => {
           if (pendiente) return
-          ejecutar(() => quitarDeColeccionAccion({ coleccionId, afirmacionId }))
+          ejecutar(
+            () => quitarDeColeccionAccion({ coleccionId, afirmacionId }),
+            () => document.getElementById(idDelTitulo)?.focus(),
+          )
         }}
       >
         {T.quitar}

@@ -9,20 +9,19 @@ import {
   TEXTOS_DE_COLECCIONES as T,
 } from "@/lib/dominio/colecciones"
 import { cn } from "@/lib/utils"
-import { BorrarColeccion, QuitarDeColeccion, RenombrarColeccion } from "./gestion-de-coleccion"
+import { AccionesDeColeccion, QuitarDeColeccion } from "./gestion-de-coleccion"
+
+const ID_DEL_TITULO = "coleccion-abierta"
 
 /** One collection: its name with rename and delete, then its ideas newest first, drawn like Buscar's cards. */
 export function ColeccionAbierta({ coleccion }: { coleccion: DetalleDeColeccion }) {
   return (
-    <section aria-labelledby="coleccion-abierta" className="grid gap-5">
+    <section aria-labelledby={ID_DEL_TITULO} className="grid gap-5">
       <div className="grid gap-3">
-        <h2 id="coleccion-abierta" className="text-pieza break-words">
+        <h2 id={ID_DEL_TITULO} tabIndex={-1} className="text-pieza break-words outline-none">
           {coleccion.nombre}
         </h2>
-        <div className="flex flex-wrap items-start gap-3">
-          <RenombrarColeccion coleccionId={coleccion.id} nombre={coleccion.nombre} />
-          <BorrarColeccion coleccionId={coleccion.id} nombre={coleccion.nombre} />
-        </div>
+        <AccionesDeColeccion coleccionId={coleccion.id} nombre={coleccion.nombre} />
       </div>
       {coleccion.ideas.length === 0 ? (
         <Link href={RUTA_DE_BUSCAR} className={cn(clasesDeBoton({ variante: "callado" }), "w-fit")}>
@@ -69,7 +68,7 @@ function TarjetaGuardada({ coleccionId, idea }: { coleccionId: string; idea: Ide
           {T.combinarEnElTaller}
         </Link>
       ) : null}
-      <QuitarDeColeccion coleccionId={coleccionId} afirmacionId={idea.afirmacionId} />
+      <QuitarDeColeccion coleccionId={coleccionId} afirmacionId={idea.afirmacionId} idDelTitulo={ID_DEL_TITULO} />
     </article>
   )
 }
