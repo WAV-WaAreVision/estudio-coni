@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
 
 test.afterEach(() => vaciarBuscar())
 
-test("the seven tabs fit; from 1024 the form sits beside the results, from 1280 the results take two columns; nothing scrolls sideways", async ({
+test("the eight tabs fit; from 1024 the form sits beside the results, from 1280 the results take two columns; nothing scrolls sideways", async ({
   page,
 }) => {
   const hallazgos: string[] = []
@@ -31,7 +31,7 @@ test("the seven tabs fit; from 1024 the form sits beside the results, from 1280 
         await expect(pestanas.getByRole("link", { name: nombre }), `${nombre} a ${ancho}`).toBeInViewport({ ratio: 1 })
       }
     } else {
-      // At 768 the seven tabs do not fit one row: they slide inside their track (Pestanas `compacta`), which never
+      // At 768 the eight tabs do not fit one row: they slide inside their track (Pestanas `compacta`), which never
       // pushes the page sideways. The last one is reached by sliding the track.
       await ganchos.scrollIntoViewIfNeeded()
       await expect(ganchos, `Ganchos a ${ancho} tras deslizar`).toBeInViewport({ ratio: 1 })
