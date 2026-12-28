@@ -86,6 +86,44 @@ describe("revisarParesDeDebate", () => {
   })
 })
 
+describe("a verdict Claude misspells", () => {
+  const enviado = (veredicto: string, b = "i2") => ({
+    a: "i1",
+    b,
+    veredicto,
+    razon: "Una razón.",
+    dependeDe: [],
+    seguro: true,
+  })
+
+  it.each([
+    ["No comparables", "no_comparables"],
+    ["no comparable", "no_comparables"],
+    ["no_comparable", "no_comparables"],
+    ["Contradicen", "contradicen"],
+    ["contradice", "contradicen"],
+    [" matiza ", "matizan"],
+    ["coincide", "coinciden"],
+  ])("reads «%s» as %s", async (crudo, esperado) => {
+    responder([enviado(crudo)])
+    const { veredictos } = await revisarParesDeDebate({ cliente: cliente(), ...LOTE })
+    expect(veredictos.map((v) => v.veredicto)).toEqual([esperado])
+  })
+
+  it("costs only its own pair when it is unknown, which stays pending", async () => {
+    const lote = {
+      ideas: [...LOTE.ideas, idea("uuid-4")],
+      pares: [...LOTE.pares, { a: "uuid-1", b: "uuid-4" }],
+    }
+    responder([enviado("coinciden"), enviado("No comparables", "i3"), enviado("discrepan", "i4")])
+    const { veredictos } = await revisarParesDeDebate({ cliente: cliente(), ...lote })
+    expect(veredictos.map((v) => [v.b, v.veredicto])).toEqual([
+      ["uuid-2", "coinciden"],
+      ["uuid-3", "no_comparables"],
+    ])
+  })
+})
+
 describe("VERSION_DE_DEBATES", () => {
   it("is the hash of the guide", () => {
     expect(VERSION_DE_DEBATES).toMatch(/^[0-9a-f]{64}$/)

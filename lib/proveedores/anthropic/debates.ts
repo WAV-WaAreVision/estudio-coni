@@ -3,7 +3,7 @@ import type Anthropic from "@anthropic-ai/sdk"
 import { z } from "zod"
 import { type IdeaDeDebate, leerVeredictos, VEREDICTOS_DE_DEBATE, type VeredictoDePar } from "@/lib/dominio/debates"
 import { sinCierre } from "@/lib/ingesta/texto-seguro"
-import { pedirJson, type UsoClaude } from "./nucleo"
+import { enumTolerante, pedirJson, type UsoClaude } from "./nucleo"
 
 const GUIA_DE_DEBATES = `Comparas ideas de distintos autores en la base de conocimiento de Coni del Rosario, Psicóloga-Coach PUC de Chile, para encontrar dónde de verdad no están de acuerdo.
 
@@ -25,12 +25,26 @@ Hablar del mismo asunto no es un debate. Si dudas entre un debate ("contradicen"
 /** Stored with each verdict (`debate_pares.version_prompt`). */
 export const VERSION_DE_DEBATES = createHash("sha256").update(GUIA_DE_DEBATES).digest("hex")
 
+/** The API does not enforce enums. An unknown value reads null and costs its own pair only, never a default verdict. */
+const veredicto = enumTolerante(VEREDICTOS_DE_DEBATE, {
+  sinonimos: {
+    contradice: "contradicen",
+    matiza: "matizan",
+    coincide: "coinciden",
+    "no comparables": "no_comparables",
+    "no comparable": "no_comparables",
+    no_comparable: "no_comparables",
+  },
+})
+  .nullable()
+  .catch(null)
+
 const SalidaDebates = z.object({
   pares: z.array(
     z.object({
       a: z.string(),
       b: z.string(),
-      veredicto: z.enum(VEREDICTOS_DE_DEBATE),
+      veredicto,
       // No length limits here: a failing value would travel in the error's cause, and the reader cuts them anyway.
       razon: z.string(),
       dependeDe: z.array(z.string()),
@@ -69,6 +83,8 @@ export async function revisarParesDeDebate(
   })
   const largo = new Map([...idsCortos(entrada.ideas)].map(([id, corto]) => [corto, id]))
   // An id Claude made up matches no pair that was sent, so the reader drops it.
-  const conIds = salida.pares.map((v) => ({ ...v, a: largo.get(v.a) ?? v.a, b: largo.get(v.b) ?? v.b }))
+  const conIds = salida.pares.flatMap((v) =>
+    v.veredicto === null ? [] : [{ ...v, veredicto: v.veredicto, a: largo.get(v.a) ?? v.a, b: largo.get(v.b) ?? v.b }],
+  )
   return { veredictos: leerVeredictos(entrada.pares, conIds), uso, modelo }
 }
