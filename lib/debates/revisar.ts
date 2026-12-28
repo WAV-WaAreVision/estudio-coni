@@ -175,6 +175,8 @@ export async function revisarLotes(
     clave: () => `debates:${crypto.randomUUID()}`,
     verificar: async () => {},
   }
+  // The nightly client retries, and a retried call can be billed twice while only one is counted.
+  const claude = deps.claude.withOptions({ maxRetries: 0 })
   for (const lote of lotes) {
     if (topeUsd !== null && resultado.costoUsd + lote.estimadoUsd > topeUsd) {
       resultado.tope = true
@@ -188,7 +190,7 @@ export async function revisarLotes(
         // A call that timed out may have been billed: it counts as its estimate.
         cobroDeFalla: (error) => (quizaCobrada(error) ? lote.estimadoUsd : costoDeFallaDeClaude(error)),
         llamar: async () => {
-          const { veredictos, uso, modelo } = await revisarParesDeDebate({ cliente: deps.claude, ...lote })
+          const { veredictos, uso, modelo } = await revisarParesDeDebate({ cliente: claude, ...lote })
           const realUsd = costoClaude(uso, modeloQueCobra(modelo))
           return { datos: { veredictos, modelo, realUsd }, realUsd }
         },

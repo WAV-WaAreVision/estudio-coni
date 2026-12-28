@@ -219,6 +219,26 @@ describe("revisarDebatesDeLaNoche", () => {
     expect(await revisarDebatesDeLaNoche(depsDeDebates())).toMatchObject({ lotes: 4, guardados: 100 })
     expect(await revisarDebatesDeLaNoche(depsDeDebates())).toMatchObject({ lotes: 1, guardados: 3 })
   })
+
+  it("never lets the SDK send a paid request twice, although the nightly client retries", async () => {
+    await unaContraVarias(1)
+    let pedidos = 0
+    servidor.use(
+      http.post("https://api.anthropic.com/v1/messages", async () => {
+        pedidos += 1
+        await delay(500)
+        return HttpResponse.json({})
+      }),
+    )
+    const claude = new Anthropic({ apiKey: "sk-ant-clave-de-prueba", maxRetries: 1, timeout: 50 })
+
+    await expect(revisarDebatesDeLaNoche({ ...depsDeDebates(), claude })).rejects.toBeInstanceOf(
+      Anthropic.APIConnectionTimeoutError,
+    )
+
+    expect(pedidos).toBe(1)
+    expect((await gastos()).map((g) => g.estado)).toEqual(["confirmado"])
+  })
 })
 
 describe("borrarParesDeDebate", () => {
