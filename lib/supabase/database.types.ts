@@ -251,6 +251,7 @@ export type Database = {
           avatar_visto_en: string | null
           avisos_resumen: boolean
           avisos_urgentes: boolean
+          debates_nocturnos_activo: boolean
           destinos_por_defecto: string[]
           dias_publicacion: number[]
           enlaces: Json
@@ -284,6 +285,7 @@ export type Database = {
           avatar_visto_en?: string | null
           avisos_resumen?: boolean
           avisos_urgentes?: boolean
+          debates_nocturnos_activo?: boolean
           destinos_por_defecto?: string[]
           dias_publicacion?: number[]
           enlaces?: Json
@@ -317,6 +319,7 @@ export type Database = {
           avatar_visto_en?: string | null
           avisos_resumen?: boolean
           avisos_urgentes?: boolean
+          debates_nocturnos_activo?: boolean
           destinos_por_defecto?: string[]
           dias_publicacion?: number[]
           enlaces?: Json
@@ -1284,6 +1287,97 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "versiones_de_vocabulario"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      debate_pares: {
+        Row: {
+          afirmacion_a: string
+          afirmacion_b: string
+          depende_de: string[]
+          huella_a: string
+          huella_b: string
+          mismo_tema: boolean
+          modelo: string
+          razon: string
+          revisado_en: string
+          seguro: boolean
+          similitud: number
+          veredicto: string
+          version_prompt: string
+        }
+        Insert: {
+          afirmacion_a: string
+          afirmacion_b: string
+          depende_de?: string[]
+          huella_a: string
+          huella_b: string
+          mismo_tema: boolean
+          modelo: string
+          razon: string
+          revisado_en?: string
+          seguro: boolean
+          similitud: number
+          veredicto: string
+          version_prompt: string
+        }
+        Update: {
+          afirmacion_a?: string
+          afirmacion_b?: string
+          depende_de?: string[]
+          huella_a?: string
+          huella_b?: string
+          mismo_tema?: boolean
+          modelo?: string
+          razon?: string
+          revisado_en?: string
+          seguro?: boolean
+          similitud?: number
+          veredicto?: string
+          version_prompt?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "debate_pares_afirmacion_a_fkey"
+            columns: ["afirmacion_a"]
+            isOneToOne: false
+            referencedRelation: "afirmaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "debate_pares_afirmacion_a_fkey"
+            columns: ["afirmacion_a"]
+            isOneToOne: false
+            referencedRelation: "biblioteca_de_ganchos"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "debate_pares_afirmacion_a_fkey"
+            columns: ["afirmacion_a"]
+            isOneToOne: false
+            referencedRelation: "pilares_provisorios"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "debate_pares_afirmacion_b_fkey"
+            columns: ["afirmacion_b"]
+            isOneToOne: false
+            referencedRelation: "afirmaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "debate_pares_afirmacion_b_fkey"
+            columns: ["afirmacion_b"]
+            isOneToOne: false
+            referencedRelation: "biblioteca_de_ganchos"
+            referencedColumns: ["afirmacion_id"]
+          },
+          {
+            foreignKeyName: "debate_pares_afirmacion_b_fkey"
+            columns: ["afirmacion_b"]
+            isOneToOne: false
+            referencedRelation: "pilares_provisorios"
+            referencedColumns: ["afirmacion_id"]
           },
         ]
       }
@@ -5632,6 +5726,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      guardar_pares_de_debate: { Args: { p_pares: Json }; Returns: Json }
       guardar_secreto: {
         Args: { p_nombre: string; p_valor: string }
         Returns: undefined
@@ -5664,6 +5759,10 @@ export type Database = {
         }[]
       }
       huella_de_asignaciones: { Args: never; Returns: string }
+      huella_de_debate: {
+        Args: { p_postura: string; p_texto: string }
+        Returns: string
+      }
       ideas_filtradas: {
         Args: { p_filtros: Json; p_ver_ocultas: boolean }
         Returns: {
@@ -5922,6 +6021,10 @@ export type Database = {
         Returns: unknown
       }
       palabras_sueltas: { Args: { p_texto: string }; Returns: unknown }
+      pares_para_debate: {
+        Args: { p_limite?: number; p_umbral: number }
+        Returns: Json
+      }
       pedir_cambio_de_carrusel: {
         Args: { p_pedido: string; p_pieza: string; p_version: number }
         Returns: {
