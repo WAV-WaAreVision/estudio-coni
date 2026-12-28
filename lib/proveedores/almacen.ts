@@ -1,4 +1,8 @@
 import { createHash } from "node:crypto"
+import { createWriteStream } from "node:fs"
+import { writeFile } from "node:fs/promises"
+import { Readable } from "node:stream"
+import { pipeline } from "node:stream/promises"
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -15,6 +19,8 @@ import { exigirEnv } from "@/lib/env"
 export interface Almacen {
   subir(clave: string, datos: Uint8Array, tipo: string): Promise<void>
   bajar(clave: string): Promise<Uint8Array>
+  /** Streams the object to a file of this machine: a video of 2 GB does not fit in the worker's memory. */
+  bajarAArchivo(clave: string, ruta: string): Promise<void>
   /** Deleting an object that is not there is not an error, like S3. */
   borrar(clave: string): Promise<void>
   /** `descargarComo` makes the link answer as a download with that file name instead of playing in the browser. */
@@ -63,11 +69,11 @@ export const EXTENSIONES_DE_MATERIAL = new Set([
   "webp",
   "heic",
 ])
-const ORDEN_MAXIMO = 20
+const ORDEN_MAXIMO = 200
 const UUID_DE_MATERIAL = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const CLAVE_DE_MATERIAL = new RegExp(
-  `^${PREFIJO_DE_MATERIALES}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/original(-(0[1-9]|1\\d|20))?\\.(${[...EXTENSIONES_DE_MATERIAL].join("|")})$`,
+  `^${PREFIJO_DE_MATERIALES}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/original(-(0[1-9]|[1-9]\\d|1\\d\\d|200))?\\.(${[...EXTENSIONES_DE_MATERIAL].join("|")})$`,
 )
 
 /** True only for what `claveMaterial` can return: nothing else may be uploaded through a presigned URL. */
@@ -153,6 +159,11 @@ export function almacenEnMemoria(): AlmacenEnMemoria {
       const objeto = objetos.get(clave)
       if (!objeto) throw noExiste(clave)
       return new Uint8Array(objeto.datos)
+    },
+    async bajarAArchivo(clave, ruta) {
+      const objeto = objetos.get(clave)
+      if (!objeto) throw noExiste(clave)
+      await writeFile(ruta, objeto.datos)
     },
     async borrar(clave) {
       objetos.delete(clave)
@@ -273,7 +284,7 @@ export function clavePdfDeCarrusel(piezaId: string, carruselId: string, corridaI
   return `${carpetaDeCarrusel(piezaId, carruselId, corridaId)}/carrusel.pdf`
 }
 
-/** The original of a material; the images of a multi-image material carry their order (1..20) as two digits. */
+/** The original of a material; the images of a multi-image material carry their order (1..200), at least two digits. */
 export function claveMaterial(materialId: string, extension: string, orden?: number): string {
   if (!UUID.test(materialId)) throw new FallaDeConfiguracion(`El id del material no es un UUID: ${materialId}`)
   const ext = extension.toLowerCase()
@@ -359,6 +370,13 @@ export function almacenR2(opciones: OpcionesR2): Almacen {
         const { Body: cuerpo } = await cliente.send(new GetObjectCommand({ Bucket: balde, Key: clave }))
         if (!cuerpo) throw noExiste(clave)
         return cuerpo.transformToByteArray()
+      }),
+    bajarAArchivo: (clave, ruta) =>
+      envolver("bajar", clave, async () => {
+        const { Body: cuerpo } = await cliente.send(new GetObjectCommand({ Bucket: balde, Key: clave }))
+        if (!cuerpo) throw noExiste(clave)
+        if (!(cuerpo instanceof Readable)) throw new Error("R2 no devolvió un flujo de Node.")
+        await pipeline(cuerpo, createWriteStream(ruta))
       }),
     existe: async (clave) => {
       try {

@@ -163,21 +163,18 @@ describe("almacenEnMemoria.urlDeSubida", () => {
     ).resolves.toContain("materiales/")
   })
 
-  it.each(Array.from({ length: 20 }, (_, i) => i + 1))(
-    "accepts the key claveMaterial gives for image %i",
-    async (orden) => {
-      await expect(
-        almacenEnMemoria().urlDeSubida(claveMaterial(MATERIAL, "jpg", orden), 600, "image/jpeg"),
-      ).resolves.toContain("materiales/")
-    },
-  )
+  it.each([1, 9, 10, 20, 21, 99, 100, 199, 200])("accepts the key claveMaterial gives for image %i", async (orden) => {
+    await expect(
+      almacenEnMemoria().urlDeSubida(claveMaterial(MATERIAL, "jpg", orden), 600, "image/jpeg"),
+    ).resolves.toContain("materiales/")
+  })
 
   it.each([
     "materiales/../x",
     "materiales/anything",
     `materiales/${MATERIAL}/otro.pdf`,
     `materiales/${MATERIAL}/original.exe`,
-    `materiales/${MATERIAL}/original-21.jpg`,
+    `materiales/${MATERIAL}/original-201.jpg`,
     `materiales/${MATERIAL}/original-1.jpg`,
     `materiales/${MATERIAL}/original.pdf/x`,
   ])("refuses the key %s, which claveMaterial never produces", async (clave) => {
@@ -199,7 +196,7 @@ describe("claveMaterial", () => {
     expect(claveMaterial(MATERIAL, "heic", 20)).toBe(`materiales/${MATERIAL}/original-20.heic`)
   })
 
-  it.each([0, 21, 1.5, -1])("refuses an order of %s", (orden) => {
+  it.each([0, 201, 1.5, -1])("refuses an order of %s", (orden) => {
     expect(() => claveMaterial(MATERIAL, "jpg", orden)).toThrow(FallaDeConfiguracion)
   })
 

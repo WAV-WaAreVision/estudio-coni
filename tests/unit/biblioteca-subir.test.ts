@@ -55,15 +55,15 @@ describe("leerEntrada: types with one file", () => {
 })
 
 describe("leerEntrada: images", () => {
-  it("accepts from one to twenty images", () => {
+  it("accepts from one to two hundred images", () => {
     expect(leerEntrada({ ...base, tipo: "imagen", archivos: [archivo("a.jpg")] }).ok).toBe(true)
-    const veinte = Array.from({ length: MAXIMO_DE_IMAGENES }, (_, i) => archivo(`${i}.png`))
-    expect(leerEntrada({ ...base, tipo: "imagen", archivos: veinte }).ok).toBe(true)
+    const maximo = Array.from({ length: MAXIMO_DE_IMAGENES }, (_, i) => archivo(`${i}.png`))
+    expect(leerEntrada({ ...base, tipo: "imagen", archivos: maximo }).ok).toBe(true)
   })
 
-  it("refuses twenty one images and none", () => {
-    const veintiuna = Array.from({ length: MAXIMO_DE_IMAGENES + 1 }, (_, i) => archivo(`${i}.png`))
-    expect(error({ ...base, tipo: "imagen", archivos: veintiuna })).toBe("Puedes subir hasta 20 imágenes.")
+  it("refuses two hundred and one images and none", () => {
+    const demasiadas = Array.from({ length: MAXIMO_DE_IMAGENES + 1 }, (_, i) => archivo(`${i}.png`))
+    expect(error({ ...base, tipo: "imagen", archivos: demasiadas })).toBe("Puedes subir hasta 200 imágenes.")
     expect(error({ ...base, tipo: "imagen", archivos: [] })).toBe("Falta el archivo.")
   })
 
