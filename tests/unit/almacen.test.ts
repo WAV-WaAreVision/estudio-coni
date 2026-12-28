@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto"
 import { describe, expect, it } from "vitest"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
+import { EDAD_DE_ABANDONO_MS } from "@/lib/mantenimiento/materiales-abandonados"
 import {
   almacenEnMemoria,
   claveAudio,
@@ -11,6 +12,7 @@ import {
   claveVideo,
   claveVozAprobada,
   EXTENSIONES_DE_MATERIAL,
+  VIGENCIA_DE_SUBIDA_S,
 } from "@/lib/proveedores/almacen"
 
 const PIEZA = "11111111-2222-4333-8444-555555555555"
@@ -150,11 +152,21 @@ describe("almacenEnMemoria.urlDeSubida", () => {
     expect(almacen.obtener(clave)?.tipo).toBe("application/pdf")
   })
 
-  it("refuses a key outside materiales/ and an expiry over one hour", async () => {
+  it("refuses a key outside materiales/ and an expiry over the longest upload", async () => {
     const almacen = almacenEnMemoria()
     await expect(almacen.urlDeSubida("voces/a.mp3", 600, "audio/mpeg")).rejects.toThrow(FallaDeConfiguracion)
-    await expect(almacen.urlDeSubida(claveMaterial(MATERIAL, "pdf"), 3601, "application/pdf")).rejects.toThrow()
+    await expect(
+      almacen.urlDeSubida(claveMaterial(MATERIAL, "pdf"), VIGENCIA_DE_SUBIDA_S + 1, "application/pdf"),
+    ).rejects.toThrow()
     await expect(almacen.urlDeSubida(claveMaterial(MATERIAL, "pdf"), 0, "application/pdf")).rejects.toThrow()
+  })
+
+  it("lasts for 200 photos of 8 MB at 1 Mb/s, and ends well before the sweep of abandoned uploads", async () => {
+    const segundosA1Mbps = (200 * 8 * 8_000_000) / 1_000_000
+    expect(VIGENCIA_DE_SUBIDA_S).toBeGreaterThan(segundosA1Mbps)
+    expect(VIGENCIA_DE_SUBIDA_S * 1000).toBeLessThanOrEqual(EDAD_DE_ABANDONO_MS - 2 * 60 * 60 * 1000)
+    const foto = claveMaterial(MATERIAL, "jpg", 200)
+    await expect(almacenEnMemoria().urlDeSubida(foto, VIGENCIA_DE_SUBIDA_S, "image/jpeg")).resolves.toContain(foto)
   })
 
   it.each([...EXTENSIONES_DE_MATERIAL])("accepts the key claveMaterial gives for .%s", async (extension) => {
@@ -163,21 +175,18 @@ describe("almacenEnMemoria.urlDeSubida", () => {
     ).resolves.toContain("materiales/")
   })
 
-  it.each(Array.from({ length: 20 }, (_, i) => i + 1))(
-    "accepts the key claveMaterial gives for image %i",
-    async (orden) => {
-      await expect(
-        almacenEnMemoria().urlDeSubida(claveMaterial(MATERIAL, "jpg", orden), 600, "image/jpeg"),
-      ).resolves.toContain("materiales/")
-    },
-  )
+  it.each([1, 9, 10, 20, 21, 99, 100, 199, 200])("accepts the key claveMaterial gives for image %i", async (orden) => {
+    await expect(
+      almacenEnMemoria().urlDeSubida(claveMaterial(MATERIAL, "jpg", orden), 600, "image/jpeg"),
+    ).resolves.toContain("materiales/")
+  })
 
   it.each([
     "materiales/../x",
     "materiales/anything",
     `materiales/${MATERIAL}/otro.pdf`,
     `materiales/${MATERIAL}/original.exe`,
-    `materiales/${MATERIAL}/original-21.jpg`,
+    `materiales/${MATERIAL}/original-201.jpg`,
     `materiales/${MATERIAL}/original-1.jpg`,
     `materiales/${MATERIAL}/original.pdf/x`,
   ])("refuses the key %s, which claveMaterial never produces", async (clave) => {
@@ -199,7 +208,7 @@ describe("claveMaterial", () => {
     expect(claveMaterial(MATERIAL, "heic", 20)).toBe(`materiales/${MATERIAL}/original-20.heic`)
   })
 
-  it.each([0, 21, 1.5, -1])("refuses an order of %s", (orden) => {
+  it.each([0, 201, 1.5, -1])("refuses an order of %s", (orden) => {
     expect(() => claveMaterial(MATERIAL, "jpg", orden)).toThrow(FallaDeConfiguracion)
   })
 

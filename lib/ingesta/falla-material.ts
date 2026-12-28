@@ -64,12 +64,12 @@ export interface DepsFallaMaterial {
 }
 
 /**
- * The `onFailure` of `procesar-material`: the retries are over, so the material says why in words Coni can read and
+ * The `onFailure` of `procesar-material` and `procesar-material-de-lote` (`tarea` says which): the retries are over, so the material says why in words Coni can read and
  * WAV gets the technical detail. A provider pause emails WAV once per pause instead.
  */
 export async function alFallarMaterial(
   deps: DepsFallaMaterial,
-  entrada: { materialId: string; corrida: string; error: unknown },
+  entrada: { materialId: string; corrida: string; tarea: string; error: unknown },
 ): Promise<void> {
   const { data, error } = await deps.db
     .from("materiales")
@@ -88,7 +88,7 @@ export async function alFallarMaterial(
     return
   }
   await deps.avisos.aWav(
-    "Falló procesar-material",
+    `Falló ${entrada.tarea}`,
     [`Corrida: ${entrada.corrida}`, `Material: ${entrada.materialId}`, detalleTecnico(entrada.error)].join("\n"),
   )
 }

@@ -9,8 +9,10 @@ import {
   AsignacionDeFuente,
   AutorNuevo,
   asignarFuente,
+  BusquedaDeRepetidos,
   borrarAutor,
   borrarMaterial,
+  buscarRepetidos,
   CambioDeIdea,
   CambioDePilares,
   ConfirmacionDeVoz,
@@ -19,6 +21,7 @@ import {
   confirmarVoz,
   crearAutor,
   crearFuente,
+  crearLote,
   crearMaterial,
   type DepsBiblioteca,
   type DepsSubir,
@@ -29,6 +32,8 @@ import {
   editarFuente,
   editarMaterial,
   FuenteNueva,
+  LoteNuevo,
+  leerPantallaDelMaterial,
   ocultarIdea,
   recuperarAutor,
   recuperarMaterial,
@@ -79,7 +84,6 @@ function depsDeSubir(db: DepsSubir["db"]): DepsSubir {
     db,
     disparar: disparosDeBibliotecaDeLaApp(),
     nuevoId: randomUUID,
-    ahora: () => new Date(),
     // Resolved on use, like depsDeBiblioteca: a link needs no R2 variable to be created.
     almacen: {
       urlDeSubida: (clave, segundos, tipo) => almacenReal().urlDeSubida(clave, segundos, tipo),
@@ -109,6 +113,22 @@ export async function reprocesarMaterialAccion(materialId: string) {
       reprocesarMaterial(depsDeBiblioteca(db), d.materialId),
     ),
   )
+}
+
+export async function leerPantallaAccion(materialId: string) {
+  return refrescar(
+    await conSesionDeConi("leerPantallaDelMaterial", SobreMaterial, { materialId }, (db, d) =>
+      leerPantallaDelMaterial(depsDeBiblioteca(db), d.materialId),
+    ),
+  )
+}
+
+export async function buscarRepetidosAccion(busqueda: z.input<typeof BusquedaDeRepetidos>) {
+  return conSesionDeConi("buscarRepetidos", BusquedaDeRepetidos, busqueda, (db, d) => buscarRepetidos({ db }, d))
+}
+
+export async function crearLoteAccion(lote: z.input<typeof LoteNuevo>) {
+  return conSesionDeConi("crearLote", LoteNuevo, lote, (db, d) => crearLote({ db }, d))
 }
 
 export async function editarMaterialAccion(edicion: z.input<typeof EdicionDeMaterial>) {

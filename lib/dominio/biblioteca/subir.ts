@@ -5,7 +5,7 @@ import { ETIQUETA_DE_TIPO, ROLES, type Rol, TIPOS_DE_MATERIAL, type TipoDeMateri
 import { esPodcast, esYoutube, idDeVideo } from "./youtube"
 
 export const TAMANO_MAXIMO_BYTES = 2 * 1024 ** 3
-export const MAXIMO_DE_IMAGENES = 20
+export const MAXIMO_DE_IMAGENES = 200
 const MAXIMO_DE_TEXTO_PEGADO = 200_000
 
 export const ERROR_SOLICITUD = "No entendí esa solicitud. Vuelve a abrir la pantalla."
@@ -14,6 +14,7 @@ export const PESA_DEMASIADO = `Ese archivo pesa más de ${TAMANO_MAXIMO}.`
 export const FALTA_EL_ARCHIVO = "No encontré el archivo que subiste. Inténtalo de nuevo."
 export const GUARDADO_SIN_INICIAR =
   "El material quedó guardado, pero no pude iniciar su procesamiento. Toca Reintentar en un rato."
+export const YA_LO_SUBISTE = "Ese material ya estaba en tu Biblioteca, así que no lo subí de nuevo."
 export const NO_ENCONTRE = "No encontré ese material."
 export const DEMASIADAS_IMAGENES = `Puedes subir hasta ${MAXIMO_DE_IMAGENES} imágenes.`
 const SIN_MARCAS_DE_TIEMPO =
@@ -86,9 +87,11 @@ const direccionWeb = z.string().refine((texto) => {
   }
 }, "Ese link no parece una dirección web válida.")
 
+/** Text copied from a PDF can carry a NUL character, which Postgres refuses and nobody sees. */
+const textoLibre = z.string().overwrite((texto) => texto.replaceAll("\0", ""))
+
 const textoOpcional = (maximo: number) =>
-  z
-    .string()
+  textoLibre
     .max(maximo, "Ese texto es demasiado largo.")
     .optional()
     .transform((texto) => (texto?.trim() ? texto.trim() : null))
@@ -96,6 +99,12 @@ const textoOpcional = (maximo: number) =>
 const archivoDeclarado = z.object({
   nombre: z.string().min(1).max(255),
   tamano: z.number().int().min(1, "Ese archivo está vacío.").max(TAMANO_MAXIMO_BYTES, PESA_DEMASIADO),
+  /** SHA-256 worked out in her browser; without it the file is not compared with the others. */
+  huella: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .nullable()
+    .default(null),
 })
 
 const esquemaBase = z.object({
@@ -104,11 +113,16 @@ const esquemaBase = z.object({
   autorId: z.uuid("Elige el autor."),
   rol: z.enum(ROLES, "Elige quién es para ti."),
   declaracion: z.literal(true, "Marca que el material no contiene datos de pacientes."),
-  url: z.string().optional(),
-  textoPegado: z.string().max(MAXIMO_DE_TEXTO_PEGADO, "Ese texto es demasiado largo.").optional(),
-  referencia: z.string().optional(),
+  url: textoLibre.optional(),
+  textoPegado: textoLibre.max(MAXIMO_DE_TEXTO_PEGADO, "Ese texto es demasiado largo.").optional(),
+  referencia: textoLibre.optional(),
   archivos: z.array(archivoDeclarado),
   fuenteId: z.uuid().nullable().default(null),
+  /** 8a-1: the folder it came in, and what she answered on it. */
+  loteId: z.uuid().nullable().default(null),
+  subirIgual: z.boolean().default(false),
+  avisoRevisado: z.boolean().default(false),
+  leerPantalla: z.boolean().default(false),
 })
 
 function exigirArchivos(
@@ -190,9 +204,13 @@ export interface DatosDeCreacion {
   textoPegado: string | null
   /** A reference only for videos and images: it is stored and never fetched. */
   referencia: string | null
-  archivos: { nombre: string; tamano: number }[]
+  archivos: { nombre: string; tamano: number; huella: string | null }[]
   /** The event she chose (change 5b-1), or null. */
   fuenteId: string | null
+  loteId: string | null
+  subirIgual: boolean
+  avisoRevisado: boolean
+  leerPantalla: boolean
 }
 
 export type EntradaLeida = { ok: true; datos: DatosDeCreacion } | { ok: false; error: string }

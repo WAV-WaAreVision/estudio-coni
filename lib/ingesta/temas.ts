@@ -95,6 +95,17 @@ export async function recalcularTema(db: Db, temaId: string): Promise<void> {
   if (error) throw falloDeBase("No pude recalcular el tema", error)
 }
 
+/** After a failure: every topic it can, and what it cannot goes to the log, so the first error is the one that rises. */
+async function recalcularTrasFalla(db: Db, temaIds: Iterable<string>): Promise<void> {
+  for (const temaId of temaIds) {
+    try {
+      await recalcularTema(db, temaId)
+    } catch (error) {
+      console.error(`El tema ${temaId} quedó sin recalcular: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+}
+
 export interface ResultadoAsignacion {
   asignadas: number
   pendientes: number
@@ -121,31 +132,44 @@ export async function asignarATemas(
     for (const fila of data) if (fila.vector) afirmaciones.push({ id: fila.id, vector: fila.vector })
   }
   let asignadas = 0
-  // One by one: each claim moves the centroid the next one is measured against.
-  for (const afirmacion of afirmaciones) {
-    const { data: cercano, error } = await db.rpc("tema_mas_cercano", {
-      p_vector: afirmacion.vector,
-      p_umbral: calibracion.tema,
-    })
-    if (error) throw falloDeBase("No pude buscar el tema más cercano", error)
-    const mejor = cercano[0]
-    if (!mejor) continue
-    const { data: tema, error: errorTema } = await db.from("temas").select("centroide").eq("id", mejor.tema_id).single()
-    if (errorTema) throw falloDeBase("No pude leer el centroide del tema", errorTema)
-    const n = await contarAfirmaciones(db, mejor.tema_id)
-    const nuevo = centroideIncremental(parsearVector(tema.centroide), n, parsearVector(afirmacion.vector))
-    const { error: errorCentroide } = await db
-      .from("temas")
-      .update({
-        centroide: textoDeVector(nuevo),
-        modelo_centroide: calibracion.modelo,
-        actualizado_en: new Date().toISOString(),
+  const tocados = new Set<string>()
+  try {
+    // One by one: each claim moves the centroid the next one is measured against.
+    for (const afirmacion of afirmaciones) {
+      const { data: cercano, error } = await db.rpc("tema_mas_cercano", {
+        p_vector: afirmacion.vector,
+        p_umbral: calibracion.tema,
       })
-      .eq("id", mejor.tema_id)
-    if (errorCentroide) throw falloDeBase("No pude mover el centroide", errorCentroide)
-    await asignarAfirmaciones(db, mejor.tema_id, [afirmacion.id])
-    asignadas += 1
+      if (error) throw falloDeBase("No pude buscar el tema más cercano", error)
+      const mejor = cercano[0]
+      if (!mejor) continue
+      const { data: tema, error: errorTema } = await db
+        .from("temas")
+        .select("centroide")
+        .eq("id", mejor.tema_id)
+        .single()
+      if (errorTema) throw falloDeBase("No pude leer el centroide del tema", errorTema)
+      const n = await contarAfirmaciones(db, mejor.tema_id)
+      tocados.add(mejor.tema_id)
+      const nuevo = centroideIncremental(parsearVector(tema.centroide), n, parsearVector(afirmacion.vector))
+      const { error: errorCentroide } = await db
+        .from("temas")
+        .update({
+          centroide: textoDeVector(nuevo),
+          modelo_centroide: calibracion.modelo,
+          actualizado_en: new Date().toISOString(),
+        })
+        .eq("id", mejor.tema_id)
+      if (errorCentroide) throw falloDeBase("No pude mover el centroide", errorCentroide)
+      await asignarAfirmaciones(db, mejor.tema_id, [afirmacion.id])
+      asignadas += 1
+    }
+  } catch (error) {
+    await recalcularTrasFalla(db, tocados)
+    throw error
   }
+  // Two materials ending together read and wrote the same centroid: the database works out the true mean, one by one.
+  for (const temaId of tocados) await recalcularTema(db, temaId)
   return { asignadas, pendientes: afirmacionIds.length - asignadas }
 }
 

@@ -423,7 +423,7 @@ describe("errores", () => {
 
     await alFallarMaterial(
       { db: clienteDeServicio(), avisos },
-      { materialId: id, corrida: "run_2", error: new Error("ECONNRESET") },
+      { materialId: id, corrida: "run_2", tarea: "procesar-material-de-lote", error: new Error("ECONNRESET") },
     )
 
     const fila = await material(id)
@@ -443,7 +443,10 @@ describe("errores", () => {
       400,
     )
 
-    await alFallarMaterial({ db: clienteDeServicio(), avisos }, { materialId: id, corrida: "run_m", error })
+    await alFallarMaterial(
+      { db: clienteDeServicio(), avisos },
+      { materialId: id, corrida: "run_m", tarea: "procesar-material-de-lote", error },
+    )
 
     expect(await material(id)).toMatchObject({
       estado: "fallido",
@@ -462,7 +465,7 @@ describe("errores", () => {
 
     await alFallarMaterial(
       { db: clienteDeServicio(), avisos: notificadorEnMemoria() },
-      { materialId: id, corrida: "run_p", error: new Error("push") },
+      { materialId: id, corrida: "run_p", tarea: "procesar-material-de-lote", error: new Error("push") },
     )
 
     expect((await material(id)).motivo_fallo).toBe("La Biblioteca está en pausa. Ya le avisamos a WAV.")
@@ -475,7 +478,7 @@ describe("errores", () => {
 
     await alFallarMaterial(
       { db: clienteDeServicio(), avisos: notificadorEnMemoria() },
-      { materialId: id, corrida: "run_lim", error: new Error("push") },
+      { materialId: id, corrida: "run_lim", tarea: "procesar-material-de-lote", error: new Error("push") },
     )
 
     expect(await material(id)).toMatchObject({ estado: "fallido", motivo_fallo: TEXTO_LIMITE })
@@ -489,7 +492,7 @@ describe("errores", () => {
 
     await alFallarMaterial(
       { db: clienteDeServicio(), avisos: notificadorEnMemoria() },
-      { materialId: id, corrida: "run_3", error: new Error("tarde") },
+      { materialId: id, corrida: "run_3", tarea: "procesar-material-de-lote", error: new Error("tarde") },
     )
 
     expect((await material(id)).estado).toBe("listo")
@@ -656,7 +659,12 @@ describe("material borrado", () => {
 
     await alFallarMaterial(
       { db: clienteDeServicio(), avisos },
-      { materialId: crypto.randomUUID(), corrida: "run_9", error: new Error("tarde") },
+      {
+        materialId: crypto.randomUUID(),
+        corrida: "run_9",
+        tarea: "procesar-material-de-lote",
+        error: new Error("tarde"),
+      },
     )
 
     expect(avisos.aWavEnviados).toEqual([])

@@ -1,4 +1,5 @@
 import { Falla } from "@/lib/dominio/falla"
+import { paraElRegistro } from "./registro"
 
 /** What every Server Action answers: Next redacts thrown messages, so errors travel as values. */
 export type Resultado<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string }
@@ -16,7 +17,7 @@ export async function aResultado<T extends object>(nombre: string, trabajo: () =
     return { ok: true, ...(await trabajo()) }
   } catch (error) {
     if (error instanceof Falla) return { ok: false, error: error.message }
-    console.error(`La acción ${nombre} falló`, error)
+    console.error(`La acción ${nombre} falló`, paraElRegistro(error))
     return { ok: false, error: ERROR_GENERICO }
   }
 }

@@ -24,6 +24,20 @@ function error(entrada: unknown): string {
   return resultado.error
 }
 
+describe("leerEntrada: NUL characters", () => {
+  it("takes them out of every text the database will keep", () => {
+    const post = leerEntrada({ ...base, tipo: "post", titulo: "A\0pego", textoPegado: "Ho\0la", archivos: [] })
+    expect(post).toMatchObject({ ok: true, datos: { titulo: "Apego", textoPegado: "Hola" } })
+    const link = leerEntrada({ ...base, tipo: "link", url: "https://ejemplo.cl/no\0ta", archivos: [] })
+    expect(link).toMatchObject({ ok: true, datos: { url: "https://ejemplo.cl/nota" } })
+    const video = { ...base, tipo: "video", referencia: "https://ejemplo.cl/v\0", archivos: [archivo("a.mp4")] }
+    expect(leerEntrada(video)).toMatchObject({ ok: true, datos: { referencia: "https://ejemplo.cl/v" } })
+  })
+  it("counts a text made only of them as missing", () => {
+    expect(error({ ...base, tipo: "post", textoPegado: "\0", archivos: [] })).toBe("Falta el texto del post.")
+  })
+})
+
 describe("leerEntrada: types with one file", () => {
   it.each([
     ["documento", "tesis.PDF"],
@@ -55,15 +69,15 @@ describe("leerEntrada: types with one file", () => {
 })
 
 describe("leerEntrada: images", () => {
-  it("accepts from one to twenty images", () => {
+  it("accepts from one to two hundred images", () => {
     expect(leerEntrada({ ...base, tipo: "imagen", archivos: [archivo("a.jpg")] }).ok).toBe(true)
-    const veinte = Array.from({ length: MAXIMO_DE_IMAGENES }, (_, i) => archivo(`${i}.png`))
-    expect(leerEntrada({ ...base, tipo: "imagen", archivos: veinte }).ok).toBe(true)
+    const maximo = Array.from({ length: MAXIMO_DE_IMAGENES }, (_, i) => archivo(`${i}.png`))
+    expect(leerEntrada({ ...base, tipo: "imagen", archivos: maximo }).ok).toBe(true)
   })
 
-  it("refuses twenty one images and none", () => {
-    const veintiuna = Array.from({ length: MAXIMO_DE_IMAGENES + 1 }, (_, i) => archivo(`${i}.png`))
-    expect(error({ ...base, tipo: "imagen", archivos: veintiuna })).toBe("Puedes subir hasta 20 imágenes.")
+  it("refuses two hundred and one images and none", () => {
+    const demasiadas = Array.from({ length: MAXIMO_DE_IMAGENES + 1 }, (_, i) => archivo(`${i}.png`))
+    expect(error({ ...base, tipo: "imagen", archivos: demasiadas })).toBe("Puedes subir hasta 200 imágenes.")
     expect(error({ ...base, tipo: "imagen", archivos: [] })).toBe("Falta el archivo.")
   })
 

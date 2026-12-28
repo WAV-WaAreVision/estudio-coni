@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { promisify } from "node:util"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
-import { buscarFfmpeg, buscarFfprobe, sondear } from "@/lib/video/ffmpeg"
+import { buscarFfmpeg } from "@/lib/video/ffmpeg"
 
 const ejecutar = promisify(execFile)
 
@@ -21,6 +21,8 @@ export interface LineaDePantalla {
 
 const ANCHO_FOTOGRAMA = 720
 const ESPERA_FFMPEG_MS = 5 * 60_000
+// The whole video is decoded once: an hour of it takes far longer than one frame.
+const ESPERA_DEL_VIDEO_MS = 15 * 60_000
 const SALIDA_MAXIMA_BYTES = 64 * 1024 * 1024
 
 // Difference hash: 9x8 gray samples give 8x8 comparisons between horizontal neighbours.
@@ -40,6 +42,23 @@ export const SIMILITUD_MINIMA_DE_LINEA = 0.85
 
 // Memory bound: every frame is held as a JPEG, so a long video is sampled more sparsely instead of read whole.
 export const MAXIMO_FOTOGRAMAS = 600
+
+// Sampling this far apart, the keyframes are enough: decoding only them took 34 times less on a long video.
+const INTERVALO_DE_SOLO_CLAVES = 5
+
+/** ffmpeg did not finish with the video in the time it is given: another try would end the same way. */
+export class FotogramasSinTiempo extends Error {
+  constructor(causa: unknown) {
+    super("ffmpeg no alcanzó a sacar los fotogramas del video.", { cause: causa })
+    this.name = "FotogramasSinTiempo"
+  }
+}
+
+/** Node also kills a process that writes too much, and says so in `code`. */
+function seAcaboElTiempo(error: unknown): boolean {
+  if (!(error instanceof Error) || !("killed" in error) || error.killed !== true) return false
+  return !("code" in error && error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")
+}
 
 /** Seconds between frames: the requested one, widened so the video yields at most MAXIMO_FOTOGRAMAS. */
 export function intervaloDeMuestreo(duracion: number, cadaSegundos: number): number {
@@ -77,32 +96,38 @@ async function enCarpetaTemporal<T>(trabajo: (carpeta: string) => Promise<T>): P
   }
 }
 
-/** One JPEG every `cadaSegundos` seconds, 720 px wide. */
+/**
+ * One JPEG every `cadaSegundos` seconds, 720 px wide. From only the keyframes, the picture of an instant is the last
+ * keyframe; the last one is held until the end (`tpad`), or a video with sparse keyframes would lose its final frames.
+ */
 export async function extraerFotogramas(
-  video: Uint8Array,
-  opciones: { cadaSegundos: number; ffmpeg?: string },
+  archivo: string,
+  opciones: { cadaSegundos: number; duracion: number; ffmpeg?: string; esperaMs?: number },
 ): Promise<Fotograma[]> {
   const ffmpeg = await elegirFfmpeg(opciones.ffmpeg)
-  const { duracion } = await sondear({ ffprobe: await buscarFfprobe(ffmpeg), bytes: video })
-  const cada = intervaloDeMuestreo(duracion, opciones.cadaSegundos)
+  const cada = intervaloDeMuestreo(opciones.duracion, opciones.cadaSegundos)
+  const soloClaves = cada >= INTERVALO_DE_SOLO_CLAVES
   return enCarpetaTemporal(async (carpeta) => {
-    await writeFile(join(carpeta, "video.mp4"), video)
     await ejecutar(
       ffmpeg,
       [
         "-hide_banner",
         "-v",
         "error",
+        ...(soloClaves ? ["-skip_frame", "nokey"] : []),
         "-i",
-        "video.mp4",
+        archivo,
         "-vf",
-        `fps=1/${cada},scale=${ANCHO_FOTOGRAMA}:-2`,
+        `${soloClaves ? "tpad=stop=-1:stop_mode=clone," : ""}fps=1/${cada},scale=${ANCHO_FOTOGRAMA}:-2`,
+        ...(soloClaves ? ["-t", String(opciones.duracion)] : []),
         "-q:v",
         "4",
         "cuadro-%05d.jpg",
       ],
-      { cwd: carpeta, timeout: ESPERA_FFMPEG_MS },
-    )
+      { cwd: carpeta, timeout: opciones.esperaMs ?? ESPERA_DEL_VIDEO_MS },
+    ).catch((error: unknown) => {
+      throw seAcaboElTiempo(error) ? new FotogramasSinTiempo(error) : error
+    })
     const archivos = (await readdir(carpeta)).filter((nombre) => nombre.startsWith("cuadro-")).sort()
     return Promise.all(
       archivos.map(async (archivo, indice) => ({
@@ -111,6 +136,24 @@ export async function extraerFotogramas(
       })),
     )
   })
+}
+
+/**
+ * At most `maximo` frames (two or more), spread over the time of the video and not over the list: what is on screen at
+ * each even instant, once. A stretch that changes every second cannot push out the slides of the rest.
+ */
+export function repartir<T extends { segundo: number }>(
+  fotogramas: readonly T[],
+  { duracion, maximo }: { duracion: number; maximo: number },
+): T[] {
+  if (fotogramas.length <= maximo) return [...fotogramas]
+  const elegidos = new Set<T>()
+  for (let i = 0; i < maximo; i++) {
+    const instante = (i * duracion) / (maximo - 1)
+    const visible = fotogramas.findLast((f) => f.segundo <= instante)
+    if (visible) elegidos.add(visible)
+  }
+  return [...elegidos]
 }
 
 export interface HashesDeFotograma {

@@ -3,6 +3,7 @@ import { JSDOM } from "jsdom"
 import mammoth from "mammoth"
 import { extractText, getDocumentProxy } from "unpdf"
 import { Falla } from "@/lib/dominio/falla"
+import { MAXIMO_PAGINAS_PDF } from "@/lib/dominio/material-de-lote/paginas"
 
 export type PaginaExtraida = { pagina: number | null; texto: string }
 
@@ -13,8 +14,6 @@ export class SinTexto extends Falla {
     this.name = "SinTexto"
   }
 }
-
-export const MAXIMO_PAGINAS_PDF = 300
 
 /** The file is too big to process in one go: Coni sees this as-is. */
 export class DemasiadoLargo extends Falla {

@@ -12,6 +12,9 @@ const MARGEN_FINAL_MS = 5 * 60 * 1000
  */
 export const LLAMADA_A_CLAUDE_MS = 5 * 60 * 1000
 
+/** Reading a video's screen: taking its frames out, comparing them, and at least one group of them read. */
+export const PANTALLA_DE_VIDEO_MS = 20 * 60 * 1000
+
 /** The run handed the material to a new one (change 5c); what it paid stays in the store for that run to reuse. */
 export class SigueEnOtraCorrida extends Error {
   constructor() {

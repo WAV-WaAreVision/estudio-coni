@@ -1,16 +1,10 @@
 // @vitest-environment node
+
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import {
-  DemasiadoLargo,
-  extraerArticulo,
-  extraerDocx,
-  extraerPdf,
-  extraerTexto,
-  MAXIMO_PAGINAS_PDF,
-  SinTexto,
-} from "@/lib/ingesta/extraer"
+import { MAXIMO_PAGINAS_PDF } from "@/lib/dominio/material-de-lote/paginas"
+import { DemasiadoLargo, extraerArticulo, extraerDocx, extraerPdf, extraerTexto, SinTexto } from "@/lib/ingesta/extraer"
 
 const leer = (nombre: string) => new Uint8Array(readFileSync(join(process.cwd(), "tests/fixtures/ingesta", nombre)))
 const leerTexto = (nombre: string) => readFileSync(join(process.cwd(), "tests/fixtures/ingesta", nombre), "utf8")

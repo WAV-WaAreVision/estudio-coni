@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { confirmarMaterial, crearMaterial, type DepsSubir, descartarMaterial } from "@/lib/acciones/biblioteca"
 import { ERROR_GENERICO } from "@/lib/acciones/resultado"
 import { TAMANO_MAXIMO_BYTES } from "@/lib/dominio/biblioteca/subir"
-import { almacenEnMemoria } from "@/lib/proveedores/almacen"
+import { almacenEnMemoria, VIGENCIA_DE_SUBIDA_S } from "@/lib/proveedores/almacen"
 import type { Database } from "@/lib/supabase/database.types"
 import { CONI, MANTENEDOR, pool } from "./db"
 import { clienteDeConi, clienteDelMantenedor } from "./sesion-coni"
@@ -14,7 +14,6 @@ type Db = SupabaseClient<Database>
 type Fila = Record<string, unknown>
 
 const SUFIJO = randomUUID().slice(0, 8)
-const AHORA = new Date("2026-11-03T12:00:00.000Z")
 const SOLO_CONI = "Esta app es solo para Coni."
 const GUARDADO_SIN_INICIAR =
   "El material quedó guardado, pero no pude iniciar su procesamiento. Toca Reintentar en un rato."
@@ -35,6 +34,7 @@ function deps(db: Db, extra: Partial<DepsSubir> = {}): DepsSubir {
       async material(materialId, intento) {
         disparos.push({ materialId, intento })
       },
+      materialDeLote: async () => {},
     },
     // Every id handed out is cleaned up, also one a refused call should never have used.
     nuevoId: () => {
@@ -42,7 +42,6 @@ function deps(db: Db, extra: Partial<DepsSubir> = {}): DepsSubir {
       creados.push(id)
       return id
     },
-    ahora: () => AHORA,
     ...extra,
   }
 }
@@ -52,6 +51,7 @@ const base = () => ({ autorId: autor, rol: "referente", declaracion: true })
 async function crearOk(db: Db, entrada: Record<string, unknown>) {
   const resultado = await crearMaterial(deps(db), { ...base(), ...entrada })
   if (!resultado.ok) throw new Error(`crearMaterial falló: ${resultado.error}`)
+  if (resultado.estado !== "creado") throw new Error("crearMaterial encontró un repetido")
   return resultado
 }
 
@@ -112,7 +112,7 @@ describe("crearMaterial", () => {
       origen_url: null,
       texto_pegado: null,
     })
-    expect(new Date(material?.declaracion_sin_pacientes_en as Date).toISOString()).toBe(AHORA.toISOString())
+    expect(Date.now() - new Date(material?.declaracion_sin_pacientes_en as Date).getTime()).toBeLessThan(60_000)
     expect(resultado.subidas).toEqual([
       {
         orden: 1,
@@ -120,6 +120,16 @@ describe("crearMaterial", () => {
         tipoContenido: "application/pdf",
       },
     ])
+  })
+
+  it("takes the NUL characters out of a pasted text and its title, which the database refuses", async () => {
+    const { materialId } = await crearOk(coni, {
+      tipo: "post",
+      titulo: "Ape\u0000go",
+      textoPegado: "Hola\u0000 a todas",
+      archivos: [],
+    })
+    expect(await fila(materialId)).toMatchObject({ titulo: "Apego", texto_pegado: "Hola a todas" })
   })
 
   it("stores a link as its address and needs no upload", async () => {
@@ -271,29 +281,25 @@ describe("crearMaterial", () => {
     expect(await cuantosCon(titulo)).toBe(0)
   })
 
-  it("deletes the row when the images cannot be saved, and answers the generic notice", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined)
-    const titulo = `Sin imágenes ${SUFIJO}`
-    const sinImagenes = new Proxy(coni, {
-      get(destino, propiedad) {
-        if (propiedad === "from") {
-          return (tabla: keyof Database["public"]["Tables"]) =>
-            tabla === "materiales_archivos"
-              ? { insert: async () => ({ data: null, error: { message: "caído", code: "XX000" } }) }
-              : destino.from(tabla)
-        }
-        const valor: unknown = Reflect.get(destino, propiedad)
-        return typeof valor === "function" ? valor.bind(destino) : valor
+  it("leaves no row when one of its images cannot be saved", async () => {
+    const id = randomUUID()
+    creados.push(id)
+    const { error } = await coni.rpc("registrar_material", {
+      p_id: id,
+      p_datos: {
+        tipo: "imagen",
+        autor_id: autor,
+        rol: "referente",
+        declaracion: true,
+        archivo_clave: `materiales/${id}/original-01.jpg`,
       },
+      p_archivos: [
+        { orden: 1, archivo_clave: `materiales/${id}/original-01.jpg` },
+        { orden: 2, archivo_clave: "materiales/otra-carpeta/original-02.jpg" },
+      ],
     })
-    const resultado = await crearMaterial(deps(sinImagenes), {
-      ...base(),
-      titulo,
-      tipo: "imagen",
-      archivos: [{ nombre: "a.jpg", tamano: 4 }],
-    })
-    expect(resultado).toEqual({ ok: false, error: ERROR_GENERICO })
-    expect(await cuantosCon(titulo)).toBe(0)
+    expect(error?.code).toBe("23514")
+    expect(await fila(id)).toBeNull()
   })
 })
 
@@ -320,6 +326,8 @@ describe("confirmarMaterial", () => {
         { nombre: "b.jpg", tamano: 1 },
       ],
     })
+    // Both links last for the whole group: the last file starts long after the first.
+    for (const { url } of creado.subidas) expect(url).toContain(`subida=${VIGENCIA_DE_SUBIDA_S}&`)
     almacen.simularSubida(creado.subidas[0]?.url ?? "", new Uint8Array([1]))
 
     expect(await confirmarMaterial(deps(coni), creado.materialId)).toEqual({ ok: false, error: FALTA_EL_ARCHIVO })
@@ -333,6 +341,16 @@ describe("confirmarMaterial", () => {
     expect(await confirmarMaterial(deps(coni), creado.materialId)).toEqual({ ok: false, error: FALTA_EL_ARCHIVO })
     expect(disparos).toEqual([])
     expect(await fila(creado.materialId)).toBeNull()
+  })
+
+  it("keeps a material already confirmed when a second confirmation does not find its file", async () => {
+    const creado = await crearOk(coni, { tipo: "documento", archivos: [{ nombre: "a.pdf", tamano: 4 }] })
+    almacen.simularSubida(creado.subidas[0]?.url ?? "", new Uint8Array([1]))
+    expect(await confirmarMaterial(deps(coni), creado.materialId)).toEqual({ ok: true })
+    await almacen.borrarCarpeta(creado.materialId)
+    expect(await confirmarMaterial(deps(coni), creado.materialId)).toEqual({ ok: false, error: FALTA_EL_ARCHIVO })
+    expect(await fila(creado.materialId)).toMatchObject({ estado: "procesando" })
+    expect(disparos).toHaveLength(1)
   })
 
   it("deletes the material when the file in the store is empty", async () => {
@@ -434,6 +452,7 @@ describe("confirmarMaterial", () => {
         material: async () => {
           throw new Error("Trigger caído")
         },
+        materialDeLote: async () => {},
       },
     })
 
@@ -486,6 +505,15 @@ describe("descartarMaterial", () => {
     expect(await descartarMaterial(sinBorrar, creado.materialId)).toEqual({ ok: true })
     expect(await fila(creado.materialId)).toBeNull()
     expect(error).toHaveBeenCalledWith(expect.stringContaining(creado.materialId), expect.any(Error))
+  })
+
+  it("never deletes a confirmed material nor its files, though it is still procesando", async () => {
+    const creado = await crearOk(coni, { tipo: "documento", archivos: [{ nombre: "a.pdf", tamano: 4 }] })
+    almacen.simularSubida(creado.subidas[0]?.url ?? "", new Uint8Array([1]))
+    expect(await confirmarMaterial(deps(coni), creado.materialId)).toEqual({ ok: true })
+    expect(await descartarMaterial(deps(coni), creado.materialId)).toEqual({ ok: true })
+    expect(await fila(creado.materialId)).toMatchObject({ estado: "procesando" })
+    expect(enLaCarpeta(creado.materialId)).toHaveLength(1)
   })
 
   it("never deletes a material that is ready", async () => {

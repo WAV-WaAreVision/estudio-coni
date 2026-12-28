@@ -134,11 +134,11 @@ describe("juntarArchivos", () => {
     ).toEqual(["a.jpg", "b.png", "c.heic"])
   })
 
-  it("keeps twenty images and says it takes no more", () => {
-    const diecinueve = Array.from({ length: 19 }, (_, i) => archivo(`${i}.jpg`))
-    const juntas = juntarArchivos(diecinueve, [archivo("x.jpg"), archivo("y.jpg")])
-    expect(juntas.archivos).toHaveLength(20)
-    expect(juntas.error).toBe("Puedes subir hasta 20 imágenes.")
+  it("keeps two hundred images and says it takes no more", () => {
+    const casiTodas = Array.from({ length: 199 }, (_, i) => archivo(`${i}.jpg`))
+    const juntas = juntarArchivos(casiTodas, [archivo("x.jpg"), archivo("y.jpg")])
+    expect(juntas.archivos).toHaveLength(200)
+    expect(juntas.error).toBe("Puedes subir hasta 200 imágenes.")
   })
 
   it("drops a file over 2 GB and says so", () => {
@@ -154,15 +154,15 @@ describe("juntarArchivos", () => {
     })
   })
 
-  it("keeps twenty images and says both problems when the pick is too many and one is over 2 GB", () => {
-    const diecinueve = Array.from({ length: 19 }, (_, i) => archivo(`${i}.jpg`))
-    const juntas = juntarArchivos(diecinueve, [
+  it("keeps two hundred images and says both problems when the pick is too many and one is over 2 GB", () => {
+    const casiTodas = Array.from({ length: 199 }, (_, i) => archivo(`${i}.jpg`))
+    const juntas = juntarArchivos(casiTodas, [
       archivo("x.jpg"),
       archivo("enorme.jpg", TAMANO_MAXIMO_BYTES + 1),
       archivo("y.jpg"),
     ])
-    expect(juntas.archivos.map((a) => a.name)).toEqual([...diecinueve.map((a) => a.name), "x.jpg"])
-    expect(juntas.error).toBe("Puedes subir hasta 20 imágenes. Ese archivo pesa más de 2 GB.")
+    expect(juntas.archivos.map((a) => a.name)).toEqual([...casiTodas.map((a) => a.name), "x.jpg"])
+    expect(juntas.error).toBe("Puedes subir hasta 200 imágenes. Ese archivo pesa más de 2 GB.")
   })
 })
 

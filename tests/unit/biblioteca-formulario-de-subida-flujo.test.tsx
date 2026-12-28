@@ -1,8 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 type R = { ok: true } | { ok: false; error: string }
-type Creado = { ok: true; materialId: string; subidas: unknown[] } | { ok: false; error: string }
+type Creado =
+  | { ok: true; estado: "creado"; materialId: string; subidas: unknown[] }
+  | { ok: true; estado: "repetido"; repetidos: Repetido[] }
+  | { ok: false; error: string }
 type Pedido = { alAvanzar?: (hechos: number, total: number) => void }
 
 const {
@@ -13,7 +16,10 @@ const {
   crearFuenteAccion,
   subirArchivos,
   push,
+  huellaDe,
+  HUELLA,
 } = vi.hoisted(() => ({
+  HUELLA: "a".repeat(64),
   crearMaterialAccion: vi.fn(async (..._: unknown[]): Promise<Creado> => ({ ok: false, error: "sin preparar" })),
   confirmarMaterialAccion: vi.fn(async (..._: unknown[]): Promise<R> => ({ ok: true })),
   descartarMaterialAccion: vi.fn(async (..._: unknown[]): Promise<R> => ({ ok: true })),
@@ -21,6 +27,7 @@ const {
   crearFuenteAccion: vi.fn(),
   subirArchivos: vi.fn(async (_: Pedido): Promise<void> => undefined),
   push: vi.fn(),
+  huellaDe: vi.fn(async (_: File): Promise<string> => "a".repeat(64)),
 }))
 vi.mock("@/app/(app)/biblioteca/acciones", () => ({
   crearMaterialAccion,
@@ -33,6 +40,7 @@ vi.mock("@/app/(app)/biblioteca/subir/subida-cliente", async (importOriginal) =>
   ...(await importOriginal<typeof import("@/app/(app)/biblioteca/subir/subida-cliente")>()),
   subirArchivos,
 }))
+vi.mock("@/lib/navegador/huella", () => ({ abrirHuellas: () => ({ de: huellaDe, cerrar: () => {} }) }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn() }) }))
 
 import { FormularioDeSubida } from "@/app/(app)/biblioteca/subir/formulario-de-subida"
@@ -41,6 +49,7 @@ import { TEXTOS_DEL_BORRADOR } from "@/components/borrador-recuperado"
 import { ERROR_GENERICO, ERROR_SESION_VENCIDA } from "@/lib/acciones/resultado"
 import { FALTA_EL_ARCHIVO, GUARDADO_SIN_INICIAR, NO_ENCONTRE } from "@/lib/dominio/biblioteca/subir"
 import { claveDeBorrador } from "@/lib/dominio/borrador"
+import type { Repetido } from "@/lib/dominio/material-de-lote/repetidos"
 
 const ID = "11111111-2222-4333-8444-555555555555"
 const OTRO_ID = "22222222-2222-4333-8444-555555555555"
@@ -56,22 +65,26 @@ function elegirArchivos(archivos: File[]) {
   fireEvent.change(input, { target: { files: archivos } })
 }
 
-function conUnPdf(): { pdf: File; unmount: () => void } {
-  const { unmount } = render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
+function conUnPdf() {
+  const { unmount, rerender } = render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
   const pdf = new File(["%PDF-1.4"], "tesis.pdf", { type: "application/pdf" })
   elegirArchivos([pdf])
   fireEvent.change(screen.getByLabelText("Autor"), { target: { value: "Daniela" } })
   fireEvent.click(screen.getByRole("button", { name: "Daniela Ruiz, investigadora" }))
   fireEvent.click(screen.getByRole("radio", { name: "Estudio o libro" }))
   fireEvent.click(screen.getByRole("checkbox", { name: "Este material no contiene datos de pacientes" }))
-  return { pdf, unmount }
+  return { pdf, unmount, rerender }
 }
+
+// jsdom has no object URLs; the thumbnails of the images need one.
+Object.assign(URL, { createObjectURL: () => "blob:foto", revokeObjectURL: () => {} })
 
 const subir = () => fireEvent.click(screen.getByRole("button", { name: "Subir" }))
 
 beforeEach(() => {
   vi.clearAllMocks()
-  crearMaterialAccion.mockResolvedValue({ ok: true, materialId: ID, subidas: SUBIDAS })
+  huellaDe.mockImplementation(async () => HUELLA)
+  crearMaterialAccion.mockResolvedValue({ ok: true, estado: "creado", materialId: ID, subidas: SUBIDAS })
 })
 
 describe("FormularioDeSubida: the upload", () => {
@@ -87,14 +100,99 @@ describe("FormularioDeSubida: the upload", () => {
       fuenteId: null,
       rol: "evidencia",
       declaracion: true,
+      leerPantalla: false,
+      subirIgual: false,
       url: "",
       textoPegado: "",
       referencia: "",
-      archivos: [{ nombre: "tesis.pdf", tamano: pdf.size }],
+      archivos: [{ nombre: "tesis.pdf", tamano: pdf.size, huella: HUELLA }],
     })
     expect(subirArchivos).toHaveBeenCalledWith(expect.objectContaining({ subidas: SUBIDAS, archivos: [pdf] }))
     expect(confirmarMaterialAccion).toHaveBeenCalledWith(ID)
     expect(descartarMaterialAccion).not.toHaveBeenCalled()
+  })
+
+  describe("when it was already there", () => {
+    const previo = (huella: string): Repetido => ({
+      huella,
+      enlace: null,
+      material_id: OTRO_ID,
+      titulo: "Tesis de apego",
+      estado: "listo",
+      subido_en: "2026-12-03T15:00:00Z",
+    })
+    const AVISO = "Ya lo subiste el 3 de diciembre como «Tesis de apego»."
+
+    beforeEach(() => {
+      crearMaterialAccion.mockResolvedValueOnce({ ok: true, estado: "repetido", repetidos: [previo(HUELLA)] })
+      // Only the date is faked: the year of the notice depends on what «today» is.
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-28T15:00:00Z") })
+      onTestFinished(() => void vi.useRealTimers())
+    })
+
+    it("says so in a region that was already there, and sends it only after «Subir igual»", async () => {
+      conUnPdf()
+      const regiones = [...document.querySelectorAll('[aria-live="polite"]')]
+      subir()
+      const aviso = await screen.findByText(AVISO)
+      expect(regiones).toContain(aviso.closest("[aria-live]"))
+      expect(screen.queryByRole("button", { name: "Quitar las repetidas" })).toBeNull()
+      expect(subirArchivos).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole("button", { name: "Subir igual" }))
+      expect(screen.getByRole("button", { name: "Subir" })).toHaveFocus()
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/biblioteca?subido=1"))
+      expect(crearMaterialAccion).toHaveBeenLastCalledWith(expect.objectContaining({ subirIgual: true }))
+    })
+
+    it.each([
+      ["the file", () => elegirArchivos([new File(["otro"], "otra.pdf")])],
+      ["the title", () => fireEvent.change(screen.getByLabelText(/Título/), { target: { value: "Otro" } })],
+    ])("forgets the notice when she changes %s", async (_, cambiar) => {
+      conUnPdf()
+      subir()
+      await screen.findByText(AVISO)
+      cambiar()
+      expect(screen.queryByText(AVISO)).toBeNull()
+      expect(screen.queryByRole("button", { name: "Subir igual" })).toBeNull()
+    })
+
+    it("does not send it anyway while the Biblioteca is paused", async () => {
+      const { rerender } = conUnPdf()
+      subir()
+      await screen.findByText(AVISO)
+      rerender(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} pausa="En pausa." />)
+      const igual = screen.getByRole("button", { name: "Subir igual" })
+      expect(igual).toHaveAttribute("aria-disabled", "true")
+      expect(igual).toHaveAccessibleDescription("En pausa.")
+      fireEvent.click(igual)
+      expect(crearMaterialAccion).toHaveBeenCalledTimes(1)
+    })
+
+    it("names the photos that were already there and takes only those out", async () => {
+      conUnPdf()
+      const fotos = ["uno.png", "dos.png", "tres.png"].map((nombre) => new File([nombre], nombre))
+      huellaDe.mockImplementation(async ({ name }) => (name === "dos.png" ? HUELLA : name.charAt(0).repeat(64)))
+      elegirArchivos(fotos)
+      subir()
+      expect(await screen.findByText("Ya subiste 1 de estas 3 fotos: dos.png.")).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole("button", { name: "Quitar las repetidas" }))
+      expect(screen.queryByText(/Ya subiste/)).toBeNull()
+      expect(screen.getByRole("button", { name: "Subir" })).toHaveFocus()
+      subir()
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/biblioteca?subido=1"))
+      expect(subirArchivos).toHaveBeenCalledWith(expect.objectContaining({ archivos: [fotos[0], fotos[2]] }))
+      expect(crearMaterialAccion).toHaveBeenLastCalledWith(expect.objectContaining({ subirIgual: false }))
+    })
+
+    it("offers no way to take them out when every photo was there", async () => {
+      conUnPdf()
+      elegirArchivos([new File(["a"], "uno.png"), new File(["a"], "dos.png")])
+      subir()
+      expect(await screen.findByText("Ya subiste estas 2 fotos.")).toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: "Quitar las repetidas" })).toBeNull()
+      expect(screen.getByRole("button", { name: "Subir igual" })).toBeInTheDocument()
+    })
   })
 
   it("sends the event she chose with the material", async () => {
@@ -251,14 +349,14 @@ describe("FormularioDeSubida: the upload", () => {
 
     const otro = new File(["%PDF-1.7 otro"], "otra-tesis.pdf", { type: "application/pdf" })
     elegirArchivos([otro])
-    crearMaterialAccion.mockResolvedValueOnce({ ok: true, materialId: OTRO_ID, subidas: SUBIDAS })
+    crearMaterialAccion.mockResolvedValueOnce({ ok: true, estado: "creado", materialId: OTRO_ID, subidas: SUBIDAS })
     subir()
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/biblioteca?subido=1"))
     expect(descartarMaterialAccion).toHaveBeenCalledWith(ID)
     expect(crearMaterialAccion).toHaveBeenCalledTimes(2)
     expect(crearMaterialAccion).toHaveBeenLastCalledWith(
-      expect.objectContaining({ archivos: [{ nombre: "otra-tesis.pdf", tamano: otro.size }] }),
+      expect.objectContaining({ archivos: [{ nombre: "otra-tesis.pdf", tamano: otro.size, huella: HUELLA }] }),
     )
     expect(subirArchivos).toHaveBeenLastCalledWith(expect.objectContaining({ archivos: [otro] }))
     expect(confirmarMaterialAccion.mock.calls).toEqual([[ID], [OTRO_ID]])
@@ -271,7 +369,7 @@ describe("FormularioDeSubida: the upload", () => {
     expect(await screen.findByText(ERROR_GENERICO)).toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText(/Título/), { target: { value: "Tesis sobre el apego" } })
-    crearMaterialAccion.mockResolvedValueOnce({ ok: true, materialId: OTRO_ID, subidas: SUBIDAS })
+    crearMaterialAccion.mockResolvedValueOnce({ ok: true, estado: "creado", materialId: OTRO_ID, subidas: SUBIDAS })
     subir()
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/biblioteca?subido=1"))
@@ -290,7 +388,7 @@ describe("FormularioDeSubida: the upload", () => {
     expect(await screen.findByText(ERROR_GENERICO)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole("radio", { name: "Referente" }))
-    crearMaterialAccion.mockResolvedValueOnce({ ok: true, materialId: OTRO_ID, subidas: SUBIDAS })
+    crearMaterialAccion.mockResolvedValueOnce({ ok: true, estado: "creado", materialId: OTRO_ID, subidas: SUBIDAS })
     subir()
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/biblioteca?subido=1"))
@@ -360,7 +458,7 @@ describe("FormularioDeSubida, drafts (28d)", () => {
   })
 
   it("clears both drafts once the material is saved", async () => {
-    crearMaterialAccion.mockResolvedValue({ ok: true, materialId: ID, subidas: [] })
+    crearMaterialAccion.mockResolvedValue({ ok: true, estado: "creado", materialId: ID, subidas: [] })
     render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
     llenarYoutube()
     window.dispatchEvent(new Event("pagehide"))
@@ -373,7 +471,7 @@ describe("FormularioDeSubida, drafts (28d)", () => {
   })
 
   it("clears both drafts when the material is kept but could not start", async () => {
-    crearMaterialAccion.mockResolvedValue({ ok: true, materialId: ID, subidas: [] })
+    crearMaterialAccion.mockResolvedValue({ ok: true, estado: "creado", materialId: ID, subidas: [] })
     confirmarMaterialAccion.mockResolvedValueOnce({ ok: false, error: GUARDADO_SIN_INICIAR })
     render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
     llenarYoutube()
@@ -386,7 +484,7 @@ describe("FormularioDeSubida, drafts (28d)", () => {
   })
 
   it("keeps what she typed after Subir as the next draft, on an empty form", async () => {
-    crearMaterialAccion.mockResolvedValue({ ok: true, materialId: ID, subidas: [] })
+    crearMaterialAccion.mockResolvedValue({ ok: true, estado: "creado", materialId: ID, subidas: [] })
     let soltar: (resultado: R) => void = () => undefined
     confirmarMaterialAccion.mockImplementationOnce(
       () =>

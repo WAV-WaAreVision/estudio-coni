@@ -183,9 +183,13 @@ describe("el costo estimado, sin compuerta", () => {
       expect(scribe.n).toBe(0)
       expect(await gastos(id)).toEqual([])
       const avisos = notificadorEnMemoria()
-      await alFallarMaterial({ db: (await deps(almacen)).db, avisos }, { materialId: id, corrida: "run_x", error })
+      await alFallarMaterial(
+        { db: (await deps(almacen)).db, avisos },
+        { materialId: id, corrida: "run_x", tarea: "procesar-material-de-lote", error },
+      )
       // A configuration failure is for WAV: Coni reads the generic notice and WAV's email carries the detail.
       expect(await material(id)).toMatchObject({ estado: "fallido", motivo_fallo: MOTIVO_GENERICO })
+      expect(avisos.aWavEnviados.map((a) => a.asunto)).toEqual(["Falló procesar-material-de-lote"])
       expect(avisos.aWavEnviados.map((a) => a.detalle).join("\n")).toContain("Falta la fila de ajustes")
     })
 

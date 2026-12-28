@@ -160,6 +160,8 @@ export interface MaterialLeido extends Omit<MaterialDeLista, "tema" | "vocesPorC
   origen_url: string | null
   /** Change 5c: what Gemini did not transcribe; null when it missed nothing or the material is not a Gemini one. */
   minutos_faltantes: MinutosFaltantes | null
+  /** 8a-1: the screen of a video was read, or she asked for it. */
+  leer_pantalla: boolean
 }
 
 /** One material with its author and its card (null while it has none, or when the card cannot be read). */
@@ -182,7 +184,7 @@ export async function leerMaterialConFicha(
   const { data, error } = await db
     .from("materiales")
     .select(
-      `${COLUMNAS}, idioma_original, origen_url, minutos_faltantes, autores ( nombre, credencial ), fichas ( resumen, ideas_clave, citas, fuente ), fuentes ( ${COLUMNAS_DE_FUENTE} )`,
+      `${COLUMNAS}, idioma_original, origen_url, minutos_faltantes, leer_pantalla, autores ( nombre, credencial ), fichas ( resumen, ideas_clave, citas, fuente ), fuentes ( ${COLUMNAS_DE_FUENTE} )`,
     )
     .eq("id", id)
     .is("borrar_desde", null)

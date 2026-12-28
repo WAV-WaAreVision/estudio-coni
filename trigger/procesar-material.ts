@@ -9,19 +9,41 @@ import { decisionSinRepetirCobro } from "@/lib/produccion/reintentos"
 /** A billed failure (refusal, cut, an answer out of schema) is never paid again: Coni retries the material herself. */
 export const reintentoDeMaterial = ({ error }: { error: unknown }) => decisionSinRepetirCobro(error)
 
-export const procesarMaterialTask = schemaTask({
-  id: "procesar-material",
+/** Shared with `procesar-material-de-lote`: the same work, in another queue. */
+export const CONFIGURACION_DE_MATERIAL = {
   schema: z.object({ materialId: z.string().uuid() }),
-  // Two materials at a time: each one holds a video or a PDF in memory and calls paid providers.
-  queue: { concurrencyLimit: 2 },
-  // A video of an hour is transcribed and read frame by frame: longer than the 900 s of the config.
+  // 2 GB of memory for ffmpeg and up to 600 frames; the video itself stays on the machine's 10 GB disk.
+  machine: "medium-1x",
+  // An hour of audio is transcribed and read chunk by chunk: longer than the 900 s of the config.
   maxDuration: 1800,
   catchError: reintentoDeMaterial,
-  // Once the retries are over: the material says why, in words Coni can read, and WAV is told.
-  onFailure: ({ payload, error, ctx }) =>
-    alFallarMaterial(depsFalla(), { materialId: payload.materialId, corrida: ctx.run.id, error }),
-  run: async ({ materialId }, { ctx }) =>
-    procesarMaterial(await depsProcesar(ctx.run.id, (id) => seguirEnOtraCorrida(id, ctx.run.id)), materialId),
+} as const
+
+/** Once the retries are over: the material says why, in words Coni can read, and WAV is told. */
+export const fallarMaterial = ({
+  payload,
+  error,
+  ctx,
+}: {
+  payload: { materialId: string }
+  error: unknown
+  ctx: { run: { id: string }; task: { id: string } }
+}) => alFallarMaterial(depsFalla(), { materialId: payload.materialId, corrida: ctx.run.id, tarea: ctx.task.id, error })
+
+export async function correrMaterial(
+  materialId: string,
+  corrida: string,
+  seguir: (materialId: string, corrida: string) => Promise<void>,
+) {
+  return procesarMaterial(await depsProcesar(corrida, (id) => seguir(id, corrida)), materialId)
+}
+
+export const procesarMaterialTask = schemaTask({
+  ...CONFIGURACION_DE_MATERIAL,
+  id: "procesar-material",
+  queue: { concurrencyLimit: 2 },
+  onFailure: fallarMaterial,
+  run: ({ materialId }, { ctx }) => correrMaterial(materialId, ctx.run.id, seguirEnOtraCorrida),
 })
 
 /**
