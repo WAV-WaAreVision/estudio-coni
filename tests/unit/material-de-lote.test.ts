@@ -1,0 +1,156 @@
+import { describe, expect, it } from "vitest"
+import { agrupar } from "@/lib/dominio/material-de-lote/agrupar"
+import { clasificarArchivo, DEL_SISTEMA, MUY_PESADO, NO_LO_LEO, VACIO } from "@/lib/dominio/material-de-lote/clasificar"
+import { enlaceNormalizado } from "@/lib/dominio/material-de-lote/enlace-normalizado"
+import { estimarLote, type Medida, type Tarifas } from "@/lib/dominio/material-de-lote/estimar"
+import {
+  rutValido,
+  senalEnNombre,
+  senalEnTexto,
+  textoDeSenal,
+} from "@/lib/dominio/material-de-lote/senales-de-paciente"
+
+describe("enlaceNormalizado", () => {
+  it.each([
+    ["https://www.youtube.com/watch?v=abcdefghij1&t=30s", "youtube:abcdefghij1"],
+    ["https://youtu.be/abcdefghij1?si=xyz", "youtube:abcdefghij1"],
+    ["https://open.spotify.com/intl-es/episode/4rOoJ6Egrf8K2IrywzwOMk?si=1", "spotify:4rOoJ6Egrf8K2IrywzwOMk"],
+    ["https://podcasts.apple.com/cl/podcast/x/id123?i=1000456", "apple:1000456"],
+    ["https://WWW.Ejemplo.cl/nota/?utm_source=x&b=2&a=1#fin", "ejemplo.cl/nota?a=1&b=2"],
+  ])("writes %s as %s", (direccion, esperado) => {
+    expect(enlaceNormalizado(direccion)).toBe(esperado)
+  })
+  it("answers null for a text that is no web address", () => {
+    expect(enlaceNormalizado("hola")).toBeNull()
+    expect(enlaceNormalizado("ftp://ejemplo.cl/a")).toBeNull()
+  })
+})
+
+describe("clasificarArchivo", () => {
+  it.each([
+    [{ ruta: "charla/.DS_Store", tamano: 9 }, DEL_SISTEMA],
+    [{ ruta: "charla/.git/a.pdf", tamano: 9 }, DEL_SISTEMA],
+    [{ ruta: "Thumbs.db", tamano: 9 }, DEL_SISTEMA],
+    [{ ruta: "a.pdf", tamano: 0 }, VACIO],
+    [{ ruta: "a.key", tamano: 9 }, NO_LO_LEO],
+    [{ ruta: "a.mov", tamano: 3 * 1024 ** 3 }, MUY_PESADO],
+  ])("leaves out %o", (archivo, razon) => {
+    expect(clasificarArchivo(archivo)).toEqual({ entra: false, razon })
+  })
+  it("reads the type from the extension in any case", () => {
+    expect(clasificarArchivo({ ruta: "x/IMG_1.HEIC", tamano: 9 })).toEqual({ entra: true, tipo: "imagen" })
+  })
+})
+
+describe("agrupar", () => {
+  const foto = (ruta: string) => ({ ruta, tamano: 1, tipo: "imagen" as const })
+  it("joins the images of one subfolder in natural order and keeps the rest apart", () => {
+    const grupos = agrupar([
+      foto("charla/fotos/10.jpg"),
+      foto("charla/fotos/2.jpg"),
+      foto("charla/otras/1.jpg"),
+      { ruta: "charla/video.final.mp4", tamano: 1, tipo: "video" as const },
+    ])
+    expect(grupos.map((g) => [g.titulo, g.archivos.map((a) => a.ruta)])).toEqual([
+      ["fotos", ["charla/fotos/2.jpg", "charla/fotos/10.jpg"]],
+      ["otras", ["charla/otras/1.jpg"]],
+      ["video.final", ["charla/video.final.mp4"]],
+    ])
+  })
+  it("splits more than 200 images in parts", () => {
+    const grupos = agrupar(Array.from({ length: 201 }, (_, i) => foto(`f/${i}.jpg`)))
+    expect(grupos.map((g) => [g.titulo, g.archivos.length])).toEqual([
+      ["f (parte 1 de 2)", 200],
+      ["f (parte 2 de 2)", 1],
+    ])
+  })
+})
+
+describe("señales de paciente", () => {
+  const hoja = (texto: string) => [{ pagina: 3, texto }]
+  it("checks the digit of a RUT", () => {
+    expect(rutValido("12.345.678", "5")).toBe(true)
+    expect(rutValido("12.345.678", "6")).toBe(false)
+    expect(rutValido("10000013", "K")).toBe(true)
+  })
+  it("holds a document with a valid RUT and says only where", () => {
+    const senal = senalEnTexto(hoja("Rut: 12.345.678-5"))
+    expect(senal).toEqual({ tipo: "rut", pagina: 3 })
+    expect(senal && textoDeSenal(senal)).toBe("Tiene un RUT en la página 3.")
+  })
+  it("does not hold a range of pages or a number with a wrong digit", () => {
+    expect(senalEnTexto(hoja("Revista 1234567-8, pp. 12345678-9"))).toBeNull()
+  })
+  it("does not hold a book that explains what an anamnesis is", () => {
+    expect(
+      senalEnTexto(hoja("La anamnesis es la primera etapa. En la ficha clínica se anota el nombre: siempre.")),
+    ).toBeNull()
+  })
+  it("holds a clinical record: the term next to a person's data", () => {
+    const senal = senalEnTexto(hoja("FICHA CLÍNICA\nNombre: Juana Pérez\nEdad: 34"))
+    expect(senal).toEqual({ tipo: "termino", termino: "ficha clinica", pagina: 3 })
+    expect(senal && textoDeSenal(senal)).toBe("Dice «ficha clínica» junto a los datos de una persona en la página 3.")
+  })
+  it("does not join a term with data that is far away", () => {
+    expect(senalEnTexto(hoja(`Anamnesis.${" x".repeat(400)} Nombre: Juana Pérez`))).toBeNull()
+  })
+  it("holds a file by its name", () => {
+    expect(senalEnNombre("Informe_Psicológico_JP.pdf")).toEqual({ tipo: "nombre_de_archivo" })
+    expect(senalEnNombre("sesion paciente 3.m4a")).toEqual({ tipo: "nombre_de_archivo" })
+    expect(senalEnNombre("charla-adolescencia.mp4")).toBeNull()
+  })
+})
+
+describe("estimarLote", () => {
+  const tarifas: Tarifas = {
+    transcripcionPorHora: 0.22,
+    porGrupoDeImagenes: 0.13,
+    porTramo: { min: 0.01, max: 0.07 },
+    ficha: { min: 0.02, max: 0.27 },
+    vocesMaximo: 0.05,
+  }
+  const medida = (cambios: Partial<Medida>): Medida => ({
+    tipo: "documento",
+    rol: "referente",
+    caracteres: null,
+    segundos: null,
+    bytes: 1_000_000,
+    imagenes: 0,
+    leerPantalla: false,
+    ...cambios,
+  })
+  it("prices a document by its chunks", () => {
+    const { min, max } = estimarLote(tarifas, [medida({ caracteres: 24_001 })])
+    expect(min).toBeCloseTo(0.03)
+    expect(max).toBeCloseTo(0.21)
+  })
+  it("prices 45 images as three groups", () => {
+    const { desglose } = estimarLote(tarifas, [medida({ tipo: "imagen", imagenes: 45 })])
+    expect(desglose.imagenes.min).toBeCloseTo(0.4)
+    expect(desglose.imagenes.max).toBeCloseTo(0.39 + 4 * 0.07)
+  })
+  it("adds the screen of a video to its speech only when she asked for it", () => {
+    const hora = { tipo: "video" as const, segundos: 3600 }
+    const sin = estimarLote(tarifas, [medida(hora)])
+    const con = estimarLote(tarifas, [medida({ ...hora, leerPantalla: true })])
+    expect(sin.min).toBeCloseTo(0.22 + 5 * 0.01)
+    expect(sin.max).toBeCloseTo(0.22 + 0.05 + 5 * 0.07)
+    expect(sin.pantallaSiNoHabla).toBeCloseTo(10 * 0.13)
+    expect(con.max).toBeCloseTo(0.22 + 0.05 + 5 * 0.07 + 10 * 0.13)
+    expect(con.pantallaSiNoHabla).toBe(0)
+    const reel = estimarLote(tarifas, [medida({ ...hora, segundos: 30, leerPantalla: true })])
+    expect(reel.max).toBeLessThan(0.4)
+  })
+  it("widens the range of an audio without duration and counts it", () => {
+    const { min, max, sinDuracion } = estimarLote(tarifas, [medida({ tipo: "audio", bytes: 28_800_000 })])
+    expect(sinDuracion).toBe(1)
+    expect(min).toBeLessThan(0.02)
+    expect(max).toBeGreaterThan(0.22)
+  })
+  it("prices strategy by its card", () => {
+    expect(estimarLote(tarifas, [medida({ rol: "estrategia", caracteres: 90_000 })])).toMatchObject({
+      min: 0.02,
+      max: 0.27,
+    })
+  })
+})

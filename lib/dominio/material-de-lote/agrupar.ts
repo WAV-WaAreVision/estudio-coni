@@ -1,0 +1,44 @@
+import { type ArchivoDeCarpeta, carpetaDe, nombreDe, type TipoEnLote } from "./clasificar"
+
+export const IMAGENES_POR_MATERIAL = 200
+
+export interface MaterialPropuesto<A extends ArchivoDeCarpeta> {
+  /** Stable while the list does not change: the key of the row on the screen. */
+  id: string
+  tipo: TipoEnLote
+  titulo: string
+  archivos: A[]
+}
+
+const orden = new Intl.Collator("es", { numeric: true, sensitivity: "base" })
+const sinExtension = (nombre: string) => nombre.replace(/\.[^.]+$/, "")
+const LARGO_DE_TITULO = 200
+
+/** The images of one subfolder are one material, in the natural order of their names; every other file is its own. */
+export function agrupar<A extends ArchivoDeCarpeta & { tipo: TipoEnLote }>(
+  archivos: readonly A[],
+): MaterialPropuesto<A>[] {
+  const sueltos: MaterialPropuesto<A>[] = []
+  const porCarpeta = new Map<string, A[]>()
+  for (const archivo of archivos) {
+    if (archivo.tipo === "imagen") {
+      const carpeta = carpetaDe(archivo.ruta)
+      porCarpeta.set(carpeta, [...(porCarpeta.get(carpeta) ?? []), archivo])
+    } else {
+      const titulo = sinExtension(nombreDe(archivo.ruta)).slice(0, LARGO_DE_TITULO)
+      sueltos.push({ id: archivo.ruta, tipo: archivo.tipo, titulo, archivos: [archivo] })
+    }
+  }
+  const imagenes = [...porCarpeta].flatMap(([carpeta, lista]) => {
+    const ordenadas = [...lista].sort((a, b) => orden.compare(a.ruta, b.ruta))
+    const partes = Math.ceil(ordenadas.length / IMAGENES_POR_MATERIAL)
+    const base = (carpeta === "" ? "Imágenes" : nombreDe(carpeta)).slice(0, LARGO_DE_TITULO - 20)
+    return Array.from({ length: partes }, (_, parte) => ({
+      id: `${carpeta}/#${parte + 1}`,
+      tipo: "imagen" as const,
+      titulo: partes === 1 ? base : `${base} (parte ${parte + 1} de ${partes})`,
+      archivos: ordenadas.slice(parte * IMAGENES_POR_MATERIAL, (parte + 1) * IMAGENES_POR_MATERIAL),
+    }))
+  })
+  return [...sueltos, ...imagenes].sort((a, b) => orden.compare(a.id, b.id))
+}
