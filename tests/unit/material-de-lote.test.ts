@@ -121,9 +121,9 @@ describe("señales de paciente", () => {
     expect(senalEnTexto(hoja("La anamnesis y el motivo de\nconsulta son la primera etapa."))).toBeNull()
   })
   it("measures the window from where a split term ends", () => {
-    const hasta = (relleno: number) => senalEnTexto(hoja(`ficha \n clinica${"x".repeat(relleno)} a@b.cl`))
-    expect(hasta(293)).toMatchObject({ termino: "ficha clinica" })
-    expect(hasta(295)).toBeNull()
+    const hasta = (relleno: number) => senalEnTexto(hoja(`ficha \n clinica${"x".repeat(relleno)} 9 8765 4321`))
+    expect(hasta(288)).toMatchObject({ termino: "ficha clinica" })
+    expect(hasta(289)).toBeNull()
   })
   it("reads about 1 MB of text quickly", () => {
     const libro = "La anamnesis y la ficha \n clínica.   ".repeat(27_000)
@@ -140,6 +140,90 @@ describe("señales de paciente", () => {
     "informe psicologico.pdf".normalize("NFD"),
   ])("holds the file name %j", (nombre) => {
     expect(senalEnNombre(nombre)).toEqual({ tipo: "nombre_de_archivo" })
+  })
+  describe("a RUT however it is written", () => {
+    it.each([
+      "Juana_12345678-5.pdf",
+      "12345678-5_informe.pdf",
+      "RUT12.345.678-5",
+      "12.345.678-5Nombre",
+      "ficha.12345678-5.pdf",
+      "juana.12.345.678-5.pdf",
+    ])("is found in %j, as a name and as text", (nombre) => {
+      expect(senalEnNombre(nombre)).toEqual({ tipo: "nombre_de_archivo" })
+      if (!nombre.startsWith("ficha.") && !nombre.startsWith("juana.")) {
+        expect(senalEnTexto(hoja(nombre))).toEqual({ tipo: "rut", pagina: 3 })
+      }
+    })
+    it.each(["\u2010", "\u2011", "\u2012", "\u2013", "\u2014", "\u2015", "\u2212"])(
+      "is found with the hyphen %j",
+      (guion) => {
+        expect(senalEnTexto(hoja(`12.345.678${guion}5`))).toEqual({ tipo: "rut", pagina: 3 })
+        expect(senalEnNombre(`12345678${guion}5.pdf`)).toEqual({ tipo: "nombre_de_archivo" })
+      },
+    )
+    it.each(["ISBN 978-956-7654-12-3", "ISBN 9789561234567-8", "12345678-90", "112345678-5"])(
+      "is not seen in %j",
+      (texto) => {
+        expect(senalEnTexto(hoja(texto))).toBeNull()
+        expect(senalEnNombre(`${texto}.pdf`)).toBeNull()
+      },
+    )
+  })
+
+  it.each([
+    "9 8765 4321",
+    "Teléfono: 987654321",
+    "Fono 987654321",
+    "Celular: 987654321",
+    "Cel. 987654321",
+    "TEL.: 987654321",
+    "Teléfono de contacto: 22345678",
+    "+56-9-8765-4321",
+    "(56) 9 8765 4321",
+    "+56 2 2345 6789",
+    "+56987654321",
+    "Fecha de nacimiento: 12 de marzo de 1985",
+    "Fecha nacimiento: 12/03/1985",
+    "Fecha Nac.: 12-03-85",
+    "F. Nac 12.03.1985",
+    "Nombre: Juana",
+    "Nombres: Juana",
+    "Nombre y apellido: Juana Soto",
+    "NOMBRE Y APELLIDOS: JUANA SOTO",
+    "Nombres y apellidos:\nJuana Soto",
+    "Nombre completo: María de los Ángeles",
+    "Nombre: de la Fuente, Juana",
+    "Paciente: J. Pérez",
+    "Paciente: J.P.",
+    "Nombre: Juana Edad: 34",
+    "E-mail: ana@example.com",
+    "Correo electrónico:\nana@example.com",
+    "Mail ana@example.com",
+  ])("holds a term next to %j", (dato) => {
+    expect(senalEnTexto(hoja(`Anamnesis\n${dato}`))).toMatchObject({ termino: "anamnesis" })
+  })
+
+  it.each([
+    "ana@example.com",
+    "987654321",
+    "ISBN 9569 8765 4321",
+    "ISBN 978569 87654321",
+    "12 de marzo de 1985",
+    "Nombre: ______\nEdad: ____",
+    "Nombre:\nEdad: 34",
+    "Nombre:\nFecha de nacimiento:",
+    "Nombre:\nDirección particular:",
+    "Nombre:   Edad:   Sexo:",
+    "Nombre: el nombre del autor",
+    "Paciente: No sé qué me pasa.",
+    "Paciente: Me siento mal.",
+  ])("does not hold a term next to %j", (dato) => {
+    expect(senalEnTexto(hoja(`Anamnesis\n${dato}`))).toBeNull()
+  })
+
+  it("holds a file whose name separates the words with dots", () => {
+    expect(senalEnNombre("ficha.clinica.juana.pdf")).toEqual({ tipo: "nombre_de_archivo" })
   })
   it("holds a file by its name", () => {
     expect(senalEnNombre("Informe_Psicológico_JP.pdf")).toEqual({ tipo: "nombre_de_archivo" })
