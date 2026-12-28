@@ -1,0 +1,77 @@
+import type { Resultado } from "@/lib/acciones/resultado"
+import { extensionDe } from "@/lib/dominio/biblioteca/subir"
+import { clasificarArchivo, nombreDe } from "@/lib/dominio/material-de-lote/clasificar"
+import type { Revisado } from "@/lib/dominio/material-de-lote/propuesta"
+import type { Repetido } from "@/lib/dominio/material-de-lote/repetidos"
+import { senalEnNombre, senalEnTexto } from "@/lib/dominio/material-de-lote/senales-de-paciente"
+import type { DocumentoLeido } from "./leer-documento"
+
+export interface ArchivoRevisado extends Revisado {
+  archivo: File
+}
+
+export interface HerramientasDeRevision {
+  huella: (archivo: Blob) => Promise<string>
+  leer: (archivo: Blob, extension: string) => Promise<DocumentoLeido>
+  duracion: (archivo: Blob, tipo: "audio" | "video") => Promise<number | null>
+  repetidos: (huellas: string[]) => Promise<Resultado<{ repetidos: Repetido[] }>>
+  alAvanzar: (hechos: number, total: number) => void
+}
+
+export const ESTA_DOS_VECES = "Está dos veces en la carpeta."
+export const NO_PUDE_LEERLO = "No pude leerlo desde tu computador."
+const HUELLAS_POR_CONSULTA = 500
+
+const rutaDe = (archivo: File) => archivo.webkitRelativePath || archivo.name
+
+async function revisarUno(archivo: File, h: HerramientasDeRevision): Promise<ArchivoRevisado> {
+  const ruta = rutaDe(archivo)
+  const nada = { huella: null, caracteres: null, segundos: null, senal: null, previo: null }
+  const base = { archivo, ruta, tamano: archivo.size, ...nada }
+  const clase = clasificarArchivo({ ruta, tamano: archivo.size })
+  if (!clase.entra) return { ...base, tipo: null, fuera: clase.razon }
+  const { tipo } = clase
+  let senal = senalEnNombre(nombreDe(ruta))
+  let caracteres: number | null = null
+  if (tipo === "documento") {
+    const leido = await h.leer(archivo, extensionDe(archivo.name))
+    if (!leido.ok) return { ...base, tipo, fuera: leido.razon }
+    caracteres = leido.caracteres
+    senal = senalEnTexto(leido.hojas) ?? senal
+  }
+  const segundos = tipo === "audio" || tipo === "video" ? await h.duracion(archivo, tipo) : null
+  try {
+    return { ...base, tipo, fuera: null, caracteres, segundos, senal, huella: await h.huella(archivo) }
+  } catch (error) {
+    console.error("No pude calcular la huella de un archivo de la carpeta", error)
+    return { ...base, tipo, fuera: NO_PUDE_LEERLO }
+  }
+}
+
+/** Everything the review knows of each file, one at a time and all on her computer but the search of fingerprints. */
+export async function revisarCarpeta(
+  archivos: readonly File[],
+  herramientas: HerramientasDeRevision,
+): Promise<Resultado<{ archivos: ArchivoRevisado[] }>> {
+  const revisados: ArchivoRevisado[] = []
+  const vistas = new Set<string>()
+  herramientas.alAvanzar(0, archivos.length)
+  for (const [indice, archivo] of archivos.entries()) {
+    const revisado = await revisarUno(archivo, herramientas)
+    const { huella } = revisado
+    revisados.push(huella !== null && vistas.has(huella) ? { ...revisado, fuera: ESTA_DOS_VECES } : revisado)
+    if (huella !== null) vistas.add(huella)
+    herramientas.alAvanzar(indice + 1, archivos.length)
+  }
+  const previos = new Map<string, Repetido>()
+  const huellas = [...vistas]
+  for (let desde = 0; desde < huellas.length; desde += HUELLAS_POR_CONSULTA) {
+    const respuesta = await herramientas.repetidos(huellas.slice(desde, desde + HUELLAS_POR_CONSULTA))
+    if (!respuesta.ok) return respuesta
+    for (const repetido of respuesta.repetidos) if (repetido.huella) previos.set(repetido.huella, repetido)
+  }
+  return {
+    ok: true,
+    archivos: revisados.map((r) => ({ ...r, previo: r.huella === null ? null : (previos.get(r.huella) ?? null) })),
+  }
+}
