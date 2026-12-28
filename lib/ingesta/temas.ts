@@ -121,6 +121,7 @@ export async function asignarATemas(
     for (const fila of data) if (fila.vector) afirmaciones.push({ id: fila.id, vector: fila.vector })
   }
   let asignadas = 0
+  const tocados = new Set<string>()
   // One by one: each claim moves the centroid the next one is measured against.
   for (const afirmacion of afirmaciones) {
     const { data: cercano, error } = await db.rpc("tema_mas_cercano", {
@@ -144,8 +145,11 @@ export async function asignarATemas(
       .eq("id", mejor.tema_id)
     if (errorCentroide) throw falloDeBase("No pude mover el centroide", errorCentroide)
     await asignarAfirmaciones(db, mejor.tema_id, [afirmacion.id])
+    tocados.add(mejor.tema_id)
     asignadas += 1
   }
+  // Two materials ending together read and wrote the same centroid: the database works out the true mean, one by one.
+  for (const temaId of tocados) await recalcularTema(db, temaId)
   return { asignadas, pendientes: afirmacionIds.length - asignadas }
 }
 

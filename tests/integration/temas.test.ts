@@ -204,6 +204,24 @@ async function conTopeChico<T>(fn: () => Promise<T>): Promise<T> {
 beforeEach(sinLimiteFijado)
 
 describe("asignarATemas", () => {
+  it("ends on the true mean when two materials are assigned at the same time (8a-1)", async () => {
+    const [a, b, c] = [vec({ 0: 1 }), vec({ 0: 1, 1: 0.2 }), vec({ 0: 1, 2: 0.2 })]
+    const id = await tema("Deseo", a)
+    await afirmacion(a, { tema: id })
+    const [uno, dos] = [await afirmacion(b), await afirmacion(c)]
+    await Promise.all([
+      asignarATemas(deps(), [uno], CALIBRACION_INICIAL),
+      asignarATemas(deps(), [dos], CALIBRACION_INICIAL),
+    ])
+    const { rows } = await pool.query<{ centroide: string }>("select centroide::text from public.temas where id = $1", [
+      id,
+    ])
+    const centroide = parsearVector(rows[0]?.centroide ?? "")
+    media([a, b, c]).forEach((x, i) => {
+      expect(centroide[i]).toBeCloseTo(x, 5)
+    })
+  })
+
   it("puts a claim in the nearest topic and moves the centroid by (m*n + v)/(n+1), without normalizing", async () => {
     const t = await tema("Deseo", vec({ 0: 1 }))
     await afirmacion(vec({ 0: 1 }), { tema: t })
