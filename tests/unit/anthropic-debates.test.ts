@@ -25,6 +25,7 @@ const LOTE = {
 interface Cuerpo {
   model: string
   output_config: { effort: string }
+  system: { text: string }[]
   messages: { content: string }[]
 }
 
@@ -121,6 +122,16 @@ describe("a verdict Claude misspells", () => {
       ["uuid-2", "coinciden"],
       ["uuid-3", "no_comparables"],
     ])
+  })
+})
+
+describe("the guide", () => {
+  it("tells contradicen and matizan apart", async () => {
+    const cuerpos = responder([])
+    await revisarParesDeDebate({ cliente: cliente(), ...LOTE })
+    const guia = cuerpos[0]?.system[0]?.text
+    expect(guia).toContain("recomiendan cosas opuestas para el mismo caso")
+    expect(guia).toContain('Si las dos valen en condiciones distintas que puedes nombrar, es "matizan".')
   })
 })
 

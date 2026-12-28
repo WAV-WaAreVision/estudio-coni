@@ -12,7 +12,7 @@ Recibes, dentro de <fuente>, un JSON con ideas (id, autor, texto y postura, que 
 Para cada par entrega:
 - a y b: los ids tal como los recibiste.
 - veredicto, uno de estos cuatro:
-  - "contradicen": no pueden ser ciertas las dos a la vez, o recomiendan cosas opuestas.
+  - "contradicen": no pueden ser ciertas las dos a la vez, o recomiendan cosas opuestas para el mismo caso. Si las dos valen en condiciones distintas que puedes nombrar, es "matizan".
   - "matizan": las dos pueden sostenerse, según algo que tienes que nombrar en dependeDe (la edad, el tipo de uso, el país, la época).
   - "coinciden": dicen lo mismo o una apoya a la otra.
   - "no_comparables": responden preguntas distintas, aunque hablen del mismo asunto.
