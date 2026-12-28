@@ -5556,6 +5556,10 @@ export type Database = {
         Args: { p_excluida: boolean; p_id: string }
         Returns: undefined
       }
+      exigir_material_sin_repetir: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
       fijar_limite_del_mes: {
         Args: { p_limite: number }
         Returns: {

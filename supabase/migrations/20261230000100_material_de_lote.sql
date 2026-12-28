@@ -172,21 +172,14 @@ end $$;
 revoke execute on function public.registrar_material(uuid, jsonb, jsonb) from public, anon;
 grant execute on function public.registrar_material(uuid, jsonb, jsonb) to authenticated;
 
--- Same as 20261109000200, plus the confirmation and a second look for duplicates (two tabs, the same folder twice).
-create or replace function public.poner_material_en_cola(p_id uuid) returns boolean
+-- Internal: no grants. For the two ways into the confirmation, which already hold the lock and the row.
+create function public.exigir_material_sin_repetir(p_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
-  actualizado int;
   v_material public.materiales;
   v_huellas text[];
 begin
-  if not (public.es_coni() or public.es_mantenedor()) then
-    raise exception using errcode = '42501', message = 'sin_permiso';
-  end if;
-  perform pg_advisory_xact_lock(hashtext('materiales:repetidos'));
-  select * into v_material from public.materiales
-   where id = p_id and subido_por = auth.uid() and estado = 'procesando' and borrar_desde is null;
-  if not found then return false; end if;
+  select * into v_material from public.materiales where id = p_id;
   if v_material.confirmado_en is null and v_material.repetido_aceptado_en is null then
     select array_agg(h) into v_huellas from (
       select v_material.huella as h
@@ -196,11 +189,55 @@ begin
       raise exception using errcode = '22023', message = 'material_repetido';
     end if;
   end if;
+end $$;
+revoke execute on function public.exigir_material_sin_repetir(uuid) from public, anon, authenticated;
+
+-- Same as 20261109000200, plus the confirmation and a second look for duplicates (two tabs, the same folder twice).
+create or replace function public.poner_material_en_cola(p_id uuid) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare
+  actualizado int;
+begin
+  if not (public.es_coni() or public.es_mantenedor()) then
+    raise exception using errcode = '42501', message = 'sin_permiso';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('materiales:repetidos'));
+  perform 1 from public.materiales
+   where id = p_id and subido_por = auth.uid() and estado = 'procesando' and borrar_desde is null
+     for update;
+  if not found then return false; end if;
+  perform public.exigir_material_sin_repetir(p_id);
   update public.materiales
      set en_cola_desde = now(), motivo_fallo = null, confirmado_en = coalesce(confirmado_en, now())
    where id = p_id;
   get diagnostics actualizado = row_count;
   return actualizado > 0;
+end $$;
+
+-- Same as 20261109000100, plus the confirmation: a failed start can leave a reason on a material nobody confirmed yet.
+create or replace function public.reintentar_material(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  actualizado int;
+begin
+  if not (public.es_coni() or public.es_mantenedor()) then
+    raise exception using errcode = '42501', message = 'sin_permiso';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('materiales:repetidos'));
+  perform 1 from public.materiales where id = p_id for update;
+  if exists (select 1 from public.materiales
+              where id = p_id and (estado = 'fallido' or (estado = 'procesando' and motivo_fallo is not null))) then
+    perform public.exigir_material_sin_repetir(p_id);
+  end if;
+  update public.materiales
+     set estado = 'procesando', motivo_fallo = null, en_cola_desde = now(),
+         confirmado_en = coalesce(confirmado_en, now())
+   where id = p_id
+     and (estado = 'fallido' or (estado = 'procesando' and motivo_fallo is not null));
+  get diagnostics actualizado = row_count;
+  if actualizado = 0 then
+    raise exception using errcode = '22023', message = 'no_reintentable';
+  end if;
 end $$;
 
 -- Same as 20261106000100, plus: a restored material whose file was uploaded again stays as an accepted duplicate.
