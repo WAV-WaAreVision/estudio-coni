@@ -28,8 +28,8 @@ interface Lado {
 }
 const lado = (id: string, extra: Partial<Lado> = {}): Lado => ({ id, texto: "Una idea.", postura: null, ...extra })
 
-async function guardar(c: pg.PoolClient, a: Lado, b: Lado, extra: object = {}) {
-  const par = {
+function parLeido(a: Lado, b: Lado, extra: object = {}) {
+  return {
     a,
     b,
     veredicto: "coinciden",
@@ -42,11 +42,26 @@ async function guardar(c: pg.PoolClient, a: Lado, b: Lado, extra: object = {}) {
     version_prompt: "v1",
     ...extra,
   }
+}
+
+async function guardarLote(c: pg.PoolClient, pares: object[]) {
   const { rows } = await c.query<{ r: { guardados: number; omitidos: number } }>(
     "select public.guardar_pares_de_debate($1) as r",
-    [JSON.stringify([par])],
+    [JSON.stringify(pares)],
   )
   return rows[0]?.r
+}
+
+const guardar = (c: pg.PoolClient, a: Lado, b: Lado, extra: object = {}) => guardarLote(c, [parLeido(a, b, extra)])
+
+/** Three ideas by different authors, their ids in pair order. */
+async function tresIdeas(): Promise<[string, string, string]> {
+  const [a = "", b = "", c = ""] = [
+    await idea(await autora("Ana"), { 0: 1 }),
+    await idea(await autora("Berta"), { 0: 1 }),
+    await idea(await autora("Carla"), { 0: 1 }),
+  ].sort()
+  return [a, b, c]
 }
 
 /** Two ideas on the same axis by different authors, in pair order. */
@@ -152,6 +167,27 @@ describe("guardar_pares_de_debate", () => {
       await asumir(c, comoPostgres)
       await c.query("delete from public.afirmaciones where id = $1", [b])
       expect(await guardar(c, lado(a), lado(b))).toEqual({ guardados: 0, omitidos: 1 })
+    })
+  })
+})
+
+describe("a batch of guardar_pares_de_debate", () => {
+  it("saves the valid pair and counts the one whose idea changed", async () => {
+    const [a, b, d] = await tresIdeas()
+    await como(comoServicio, async (c) => {
+      const pares = [parLeido(lado(a), lado(b)), parLeido(lado(a), lado(d, { texto: "Lo que decía antes." }))]
+      expect(await guardarLote(c, pares)).toEqual({ guardados: 1, omitidos: 1 })
+      expect((await c.query("select afirmacion_b from public.debate_pares")).rows).toEqual([{ afirmacion_b: b }])
+    })
+  })
+
+  it("saves nothing when one of its pairs is invalid", async () => {
+    const [a, b, d] = await tresIdeas()
+    await como(comoServicio, async (c) => {
+      const pares = [parLeido(lado(a), lado(b)), parLeido(lado(a), lado(d), { razon: "" })]
+      const falla = await fallaCon(c, "select public.guardar_pares_de_debate($1)", [JSON.stringify(pares)])
+      expect(falla.code).toBe("23514")
+      expect((await c.query("select 1 from public.debate_pares")).rowCount).toBe(0)
     })
   })
 })

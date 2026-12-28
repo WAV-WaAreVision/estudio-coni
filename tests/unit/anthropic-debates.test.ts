@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createHash } from "node:crypto"
 import Anthropic from "@anthropic-ai/sdk"
 import { HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
@@ -136,7 +137,10 @@ describe("the guide", () => {
 })
 
 describe("VERSION_DE_DEBATES", () => {
-  it("is the hash of the guide", () => {
-    expect(VERSION_DE_DEBATES).toMatch(/^[0-9a-f]{64}$/)
+  it("is the sha256 of the system text that is sent", async () => {
+    const cuerpos = responder([])
+    await revisarParesDeDebate({ cliente: cliente(), ...LOTE })
+    const enviado = cuerpos[0]?.system[0]?.text ?? ""
+    expect(VERSION_DE_DEBATES).toBe(createHash("sha256").update(enviado).digest("hex"))
   })
 })

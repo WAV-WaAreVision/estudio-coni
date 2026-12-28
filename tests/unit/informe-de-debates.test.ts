@@ -76,4 +76,15 @@ describe("armarInforme", () => {
     expect(muestra.coinciden.filter((p) => p.similitud === 0.5)).toHaveLength(3)
     expect(muestra.noComparables).toHaveLength(1)
   })
+
+  it("samples ten no_comparables, one of each band in turn and closest first", () => {
+    const de = (similitud: number) => par({ veredicto: "no_comparables", similitud })
+    const altas = [0.81, 0.89, 0.83, 0.87, 0.85, 0.82, 0.88].map(de)
+    const medias = [0.71, 0.73].map(de)
+    const bajas = [0.4, 0.6, 0.5].map(de)
+    const { muestra } = armarInforme([...bajas, ...altas, ...medias])
+    expect(muestra.noComparables.map((p) => p.similitud)).toEqual([
+      0.89, 0.73, 0.6, 0.88, 0.71, 0.5, 0.87, 0.4, 0.85, 0.83,
+    ])
+  })
 })
