@@ -1,6 +1,7 @@
 import { existeAviso } from "@/lib/avisos/registro"
 import { leerCalibracion } from "@/lib/datos/huellas"
 import { leerPausasAbiertas } from "@/lib/datos/pausas"
+import { revisarDebatesDeLaNoche } from "@/lib/debates/tareas"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
 import { fusionarTemas } from "@/lib/ingesta/temas"
 import { abrirPausa } from "@/lib/pausas/abrir"
@@ -132,7 +133,7 @@ export function mantenimientoFrecuente(deps: DepsFrecuente) {
   })
 }
 
-/** At 03:00 America/Santiago: file retention, Instagram's token, LinkedIn's expiry, the visitor hashes of /l, searches older than 12 months, the backup of the database, the yearly review of the data register, the merges of topics and the vectors kept for a model revert. */
+/** At 03:00 America/Santiago: file retention, Instagram's token, LinkedIn's expiry, the visitor hashes of /l, searches older than 12 months, the backup of the database, the yearly review of the data register, the merges of topics, the debates between ideas (off until 2b) and the vectors kept for a model revert. */
 export function mantenimientoNocturno(deps: DepsNocturno) {
   return enSerie({
     retencion: () => aplicarRetencion(deps),
@@ -159,6 +160,29 @@ export function mantenimientoNocturno(deps: DepsNocturno) {
         return { pausa: error.proveedor }
       }
       if (resultado.tope) await avisarLimite(deps, deps.ahora())
+      return resultado
+    },
+    // After the merges, so ideas are compared against topics already merged (change 2a). Off until 2b.
+    debates: async () => {
+      const propias = await deps.temas()
+      if (!propias) return OMITIDO
+      if (await claudeEnPausa(deps.db)) return PAUSADO_CLAUDE
+      if (!(await leerInterruptores(deps.db)).debatesNocturnos) return APAGADO
+      let resultado: Awaited<ReturnType<typeof revisarDebatesDeLaNoche>>
+      try {
+        resultado = await revisarDebatesDeLaNoche(propias)
+      } catch (error) {
+        if (!(error instanceof PausaDeProveedor)) throw error
+        await abrirPausa(deps, error)
+        return { pausa: error.proveedor }
+      }
+      if (resultado.limite) await avisarLimite(deps, deps.ahora())
+      // What the other batches paid for is already saved: failing here only tells WAV.
+      if (resultado.lotesFallidos > 0) {
+        throw new Error(
+          `Claude no dejó una respuesta que sirva en ${resultado.lotesFallidos} de ${resultado.lotes} lotes. Esos pares quedan pendientes.`,
+        )
+      }
       return resultado
     },
     pruebasDeModelo: () => limpiarPruebasDeModelo(deps),
