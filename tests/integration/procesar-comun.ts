@@ -59,6 +59,8 @@ export interface MaterialDePrueba {
   rol?: "voz_propia" | "referente" | "evidencia" | "estrategia"
   /** Defaults to Coni's own author row. */
   autorId?: string
+  /** 8a-1: Coni asked for the screen of a video. */
+  leerPantalla?: boolean
 }
 
 export async function crearMaterial(almacen: AlmacenEnMemoria, datos: MaterialDePrueba): Promise<string> {
@@ -76,8 +78,8 @@ export async function crearMaterial(almacen: AlmacenEnMemoria, datos: MaterialDe
   if (!archivoClave && primera) archivoClave = claveMaterial(id, primera.extension, 1)
   await pool.query(
     `insert into public.materiales (autor_id, id, tipo, titulo, autor, categoria_id, origen_url, archivo_clave, texto_pegado,
-       declaracion_sin_pacientes_en, subido_por, rol)
-     values (coalesce($10::uuid, (select id from public.autores where tipo = 'coni')), $1, $2, $3, $4, $5, $6, $7, $8, now(), $9, $11)`,
+       declaracion_sin_pacientes_en, subido_por, rol, leer_pantalla)
+     values (coalesce($10::uuid, (select id from public.autores where tipo = 'coni')), $1, $2, $3, $4, $5, $6, $7, $8, now(), $9, $11, $12)`,
     [
       id,
       datos.tipo,
@@ -90,6 +92,7 @@ export async function crearMaterial(almacen: AlmacenEnMemoria, datos: MaterialDe
       CONI,
       datos.autorId ?? null,
       datos.rol ?? "referente",
+      datos.leerPantalla ?? false,
     ],
   )
   materiales.push(id)

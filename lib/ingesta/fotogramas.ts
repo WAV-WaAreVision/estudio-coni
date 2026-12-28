@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { promisify } from "node:util"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
-import { buscarFfmpeg, buscarFfprobe, sondear } from "@/lib/video/ffmpeg"
+import { buscarFfmpeg } from "@/lib/video/ffmpeg"
 
 const ejecutar = promisify(execFile)
 
@@ -21,6 +21,8 @@ export interface LineaDePantalla {
 
 const ANCHO_FOTOGRAMA = 720
 const ESPERA_FFMPEG_MS = 5 * 60_000
+// The whole video is decoded once: an hour of it takes far longer than one frame.
+const ESPERA_DEL_VIDEO_MS = 15 * 60_000
 const SALIDA_MAXIMA_BYTES = 64 * 1024 * 1024
 
 // Difference hash: 9x8 gray samples give 8x8 comparisons between horizontal neighbours.
@@ -79,14 +81,12 @@ async function enCarpetaTemporal<T>(trabajo: (carpeta: string) => Promise<T>): P
 
 /** One JPEG every `cadaSegundos` seconds, 720 px wide. */
 export async function extraerFotogramas(
-  video: Uint8Array,
-  opciones: { cadaSegundos: number; ffmpeg?: string },
+  archivo: string,
+  opciones: { cadaSegundos: number; duracion: number; ffmpeg?: string },
 ): Promise<Fotograma[]> {
   const ffmpeg = await elegirFfmpeg(opciones.ffmpeg)
-  const { duracion } = await sondear({ ffprobe: await buscarFfprobe(ffmpeg), bytes: video })
-  const cada = intervaloDeMuestreo(duracion, opciones.cadaSegundos)
+  const cada = intervaloDeMuestreo(opciones.duracion, opciones.cadaSegundos)
   return enCarpetaTemporal(async (carpeta) => {
-    await writeFile(join(carpeta, "video.mp4"), video)
     await ejecutar(
       ffmpeg,
       [
@@ -94,14 +94,14 @@ export async function extraerFotogramas(
         "-v",
         "error",
         "-i",
-        "video.mp4",
+        archivo,
         "-vf",
         `fps=1/${cada},scale=${ANCHO_FOTOGRAMA}:-2`,
         "-q:v",
         "4",
         "cuadro-%05d.jpg",
       ],
-      { cwd: carpeta, timeout: ESPERA_FFMPEG_MS },
+      { cwd: carpeta, timeout: ESPERA_DEL_VIDEO_MS },
     )
     const archivos = (await readdir(carpeta)).filter((nombre) => nombre.startsWith("cuadro-")).sort()
     return Promise.all(
@@ -111,6 +111,14 @@ export async function extraerFotogramas(
       })),
     )
   })
+}
+
+/** At most `maximo` items spread evenly over the list, the first and the last included. */
+export function repartir<T>(lista: readonly T[], maximo: number): T[] {
+  if (lista.length <= maximo) return [...lista]
+  if (maximo < 2) return lista.slice(0, maximo)
+  const paso = (lista.length - 1) / (maximo - 1)
+  return Array.from({ length: maximo }, (_, i) => lista[Math.round(i * paso)]).filter((x): x is T => x !== undefined)
 }
 
 export interface HashesDeFotograma {

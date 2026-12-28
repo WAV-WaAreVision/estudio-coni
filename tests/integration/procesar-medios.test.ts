@@ -1,7 +1,7 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest"
 import { buscarFfmpegBasico } from "@/lib/ingesta/fotogramas"
 import { procesarMaterial } from "@/lib/ingesta/procesar"
-import { pool } from "./db"
+import { como, comoConi, pool } from "./db"
 import {
   almacenEnMemoria,
   COSTO_CLAUDE_SONNET,
@@ -123,6 +123,7 @@ describe.skipIf(!FFMPEG)("audio y video (necesitan ffmpeg)", () => {
     simularScribe("spa", HABLA)
     const id = await crearMaterial(almacen, {
       tipo: "video",
+      leerPantalla: true,
       origen_url: "https://www.instagram.com/reel/xyz/",
       archivo: { extension: "mp4", tipo: "video/mp4", datos: await fixture("reel-subtitulado.mp4") },
     })
@@ -202,6 +203,7 @@ describe.skipIf(!FFMPEG)("audio y video (necesitan ffmpeg)", () => {
     simularScribe("spa", HABLA)
     const id = await crearMaterial(almacen, {
       tipo: "video",
+      leerPantalla: true,
       archivo: { extension: "mp4", datos: await fixture("reel-subtitulado.mp4") },
     })
 
@@ -256,6 +258,7 @@ describe.skipIf(!FFMPEG)("audio y video (necesitan ffmpeg)", () => {
     const scribe = simularScribe("spa", HABLA)
     const id = await crearMaterial(almacen, {
       tipo: "video",
+      leerPantalla: true,
       archivo: { extension: "mp4", datos: await fixture("reel-subtitulado.mp4") },
     })
     await expect(procesarMaterial(await deps(almacen, { corrida: "run_a" }), id)).rejects.toThrow()
@@ -270,6 +273,58 @@ describe.skipIf(!FFMPEG)("audio y video (necesitan ffmpeg)", () => {
     expect(filas.filter((g) => g.paso === "transcripcion")).toHaveLength(1)
     expect(filas.filter((g) => g.paso === "pantalla")).toHaveLength(1)
     expect((await material(id)).estado).toBe("listo")
+  })
+
+  it("does not read the screen of a video that talks, and reads it later without paying Scribe again", async () => {
+    const almacen = almacenEnMemoria()
+    const claude = simularClaude({ lectura: PANTALLA })
+    const scribe = simularScribe("spa", HABLA)
+    const id = await crearMaterial(almacen, {
+      tipo: "video",
+      archivo: { extension: "mp4", datos: await fixture("reel-subtitulado.mp4") },
+    })
+    await procesarMaterial(await deps(almacen), id)
+    expect(claude.visiones).toEqual([])
+    expect(texto(almacen, id, "texto-original.txt")).not.toContain("pantalla]")
+
+    await como(comoConi, async (c) => {
+      await c.query("select public.pedir_lectura_de_pantalla($1)", [id])
+      await c.query("commit")
+    })
+    await procesarMaterial(await deps(almacen, { corrida: "run_b" }), id)
+
+    expect(claude.visiones).toHaveLength(1)
+    expect(scribe.n).toBe(1)
+    expect(texto(almacen, id, "texto-original.txt")).toContain("[0:00 pantalla] Hola soy Coni")
+    expect((await material(id)).estado).toBe("listo")
+  })
+
+  it("remembers that the screen of a silent video was already read", async () => {
+    const almacen = almacenEnMemoria()
+    simularClaude({ lectura: PANTALLA })
+    simularScribe("spa", [])
+    const id = await crearMaterial(almacen, {
+      tipo: "video",
+      archivo: { extension: "mp4", datos: await fixture("reel-subtitulado.mp4") },
+    })
+    await procesarMaterial(await deps(almacen), id)
+    const { rows } = await pool.query("select leer_pantalla from public.materiales where id = $1", [id])
+    expect(rows).toEqual([{ leer_pantalla: true }])
+  })
+
+  it("reads 45 images in three groups", async () => {
+    const almacen = almacenEnMemoria()
+    const claude = simularClaude({ lectura: PANTALLA })
+    const jpg = await conFfmpeg(
+      ffmpeg,
+      ["-i", "entrada.mp4", "-frames:v", "1"],
+      "salida.jpg",
+      await fixture("reel-subtitulado.mp4"),
+    )
+    const archivos = Array.from({ length: 45 }, () => ({ extension: "jpg", datos: jpg }))
+    const id = await crearMaterial(almacen, { tipo: "imagen", archivos })
+    await procesarMaterial(await deps(almacen), id)
+    expect(claude.visiones.map((v) => v.length)).toEqual([20, 20, 5])
   })
 
   it("transcribes the video of a post and puts the pasted text first", async () => {

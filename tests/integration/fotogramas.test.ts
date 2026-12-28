@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { buscarFfmpegBasico, deduplicarFotogramas, extraerFotogramas } from "@/lib/ingesta/fotogramas"
@@ -11,7 +10,7 @@ describe.skipIf(!FFMPEG)("frames of a subtitled reel (skipped only without any f
   const ffmpeg = FFMPEG ?? "ffmpeg"
 
   it("extracts one JPEG per second at 720 px wide", async () => {
-    const fotogramas = await extraerFotogramas(new Uint8Array(await readFile(VIDEO)), { ffmpeg, cadaSegundos: 1 })
+    const fotogramas = await extraerFotogramas(VIDEO, { ffmpeg, cadaSegundos: 1, duracion: 6 })
 
     expect(fotogramas.map((f) => f.segundo)).toEqual([0, 1, 2, 3, 4, 5])
     for (const f of fotogramas) {
@@ -20,7 +19,7 @@ describe.skipIf(!FFMPEG)("frames of a subtitled reel (skipped only without any f
   })
 
   it("collapses the 6 frames of a 3-line reel to 3 or 4 and keeps the first", async () => {
-    const todos = await extraerFotogramas(new Uint8Array(await readFile(VIDEO)), { ffmpeg, cadaSegundos: 1 })
+    const todos = await extraerFotogramas(VIDEO, { ffmpeg, cadaSegundos: 1, duracion: 6 })
 
     const unicos = await deduplicarFotogramas(todos, { ffmpeg })
 
@@ -31,7 +30,7 @@ describe.skipIf(!FFMPEG)("frames of a subtitled reel (skipped only without any f
   })
 
   it("keeps the frame where the subtitle disappears", async () => {
-    const todos = await extraerFotogramas(new Uint8Array(await readFile(VIDEO)), { ffmpeg, cadaSegundos: 1 })
+    const todos = await extraerFotogramas(VIDEO, { ffmpeg, cadaSegundos: 1, duracion: 6 })
 
     const segundos = (await deduplicarFotogramas(todos, { ffmpeg })).map((f) => f.segundo)
 

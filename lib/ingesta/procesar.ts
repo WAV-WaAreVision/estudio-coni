@@ -1,4 +1,4 @@
-import { extname } from "node:path"
+import { extname, join } from "node:path"
 import type Anthropic from "@anthropic-ai/sdk"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
@@ -7,7 +7,9 @@ import { estimarTurnos, turnosDelMaterial } from "@/lib/atribucion/turnos"
 import { hablantesDistintos } from "@/lib/dominio/biblioteca/voces"
 import { idDeVideo } from "@/lib/dominio/biblioteca/youtube"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
+import { PANTALLAS_POR_VIDEO } from "@/lib/dominio/material-de-lote/estimar"
 import { afirmarMaterial, autorDelMaterial, estimarAfirmaciones } from "@/lib/ingesta/afirmar"
+import { estimarLectura } from "@/lib/ingesta/estimar-lectura"
 import {
   extraerArticulo,
   extraerDocx,
@@ -21,6 +23,7 @@ import {
   buscarFfmpegBasico,
   deduplicarFotogramas,
   extraerFotogramas,
+  repartir,
   unirLineasDePantalla,
 } from "@/lib/ingesta/fotogramas"
 import {
@@ -42,7 +45,7 @@ import {
   lineasDeTranscripcionDeYoutube,
   partesDeTranscripcionDeYoutube,
 } from "@/lib/ingesta/limpiar-transcripcion-youtube"
-import { extraerAudio, imagenAJpeg, sondearMedio } from "@/lib/ingesta/medios"
+import { enCarpeta, extraerAudio, type InfoDeMedio, imagenAJpeg, sondearMedio } from "@/lib/ingesta/medios"
 import { Parte, PistaDeHablante } from "@/lib/ingesta/partes"
 import { exigirTiempo, LLAMADA_A_CLAUDE_MS, SigueEnOtraCorrida } from "@/lib/ingesta/presupuesto-de-corrida"
 import { descargarEnlace, type FetchDeEnlace, type Resolver } from "@/lib/ingesta/red-segura"
@@ -116,8 +119,6 @@ const TOKENS_FIJOS_FICHA = 1_500
 const TOKENS_DE_SALIDA_FICHA = 2_500
 const CARACTERES_POR_TOKEN = 3
 const MAXIMO_CARACTERES_PARA_FICHA = 120_000
-const TOKENS_POR_IMAGEN = 1_600
-const TOKENS_DE_SALIDA_POR_IMAGEN = 300
 
 /** Releases the claim of the run on a material. */
 const LIBRE = { corrida_id: null, corrida_desde: null }
@@ -137,6 +138,8 @@ const Extraccion = z.object({
   pistas: z.array(PistaDeHablante).optional(),
   /** Issue #166: title, channel and description of a YouTube video, for the voices step. */
   descripcion: z.string().optional(),
+  /** Whether a video's screen was read (8a-1); absent in what was stored before and in every other type. */
+  pantalla: z.boolean().optional(),
 })
 type Extraccion = z.infer<typeof Extraccion>
 
@@ -222,21 +225,35 @@ async function precioDeTranscripcion(db: Db): Promise<number> {
   return Number(data.usd_por_hora_transcripcion)
 }
 
-const TIPO_DE_AUDIO: Record<string, string> = { mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav" }
+interface MedioLocal {
+  archivo: string
+  ffmpeg: string
+  info: InfoDeMedio
+}
 
-/** Scribe on the audio of `bytes`; null when there is no speech track to read (no audio stream). */
+/** The original on this machine's disk while `trabajo` runs: the worker's memory never holds a whole video. */
+async function conMedioLocal<T>(ctx: Contexto, que: string, trabajo: (medio: MedioLocal) => Promise<T>): Promise<T> {
+  const clave = ctx.material.archivo_clave
+  if (!clave) throw new MaterialNoProcesable(`Falta el archivo del ${que}. Súbelo de nuevo.`)
+  const ffmpeg = await ffmpegDe(ctx.deps)
+  return enCarpeta(async (carpeta) => {
+    const archivo = join(carpeta, `original.${extensionDe(clave)}`)
+    await ctx.deps.almacen.bajarAArchivo(clave, archivo)
+    return trabajo({ archivo, ffmpeg, info: await sondearMedio({ ffmpeg, archivo }) })
+  })
+}
+
+/** Scribe on the sound of the file; null when there is no sound to read. */
 async function transcribirAudio(
   ctx: Contexto,
-  entrada: { bytes: Uint8Array; esVideo: boolean; tipo: string },
+  { archivo: medio, ffmpeg, info }: MedioLocal,
 ): Promise<Limite | { limite: false; voz: Voz | null }> {
   const { deps } = ctx
   const archivo = claves(ctx.material.id).transcripcion
   const previo = await pagadoAntes(ctx, archivo, Voz)
   if (previo) return { limite: false, voz: previo }
-  const ffmpeg = await ffmpegDe(deps)
-  const info = await sondearMedio({ ffmpeg, bytes: entrada.bytes })
   if (!info.conAudio) return { limite: false, voz: null }
-  const audio = entrada.esVideo ? await extraerAudio({ ffmpeg, video: entrada.bytes }) : entrada.bytes
+  const audio = await extraerAudio({ ffmpeg, archivo: medio })
   const costo = redondear(estimarCostoTranscripcion(info.duracion, await precioDeTranscripcion(deps.db)))
   const pagado = await pagar(ctx, {
     archivo,
@@ -247,7 +264,7 @@ async function transcribirAudio(
       datos: await transcribir({
         clave: await deps.llaveElevenlabs(),
         audio,
-        tipo: entrada.esVideo ? "audio/mpeg" : entrada.tipo,
+        tipo: "audio/mpeg",
       }),
       realUsd: costo,
     }),
@@ -268,23 +285,14 @@ const aPartesDeVoz = (voz: Voz | null): Parte[] =>
       },
     }))
 
-export function estimarLectura(imagenes: number): number {
-  return redondear(
-    costoClaude(
-      {
-        input_tokens: 800 + TOKENS_POR_IMAGEN * imagenes,
-        output_tokens: 150 + TOKENS_DE_SALIDA_POR_IMAGEN * imagenes,
-      },
-      MODELO_POR_TAREA.leerTextoEnImagenes.modelo,
-    ),
-  )
-}
-
-/** Claude vision over the images in batches of 20, each batch reserved, paid and kept on its own. */
+/**
+ * Claude vision over the images in batches of 20, each batch reserved, paid and kept on its own. An image is loaded
+ * only when its batch is about to be read: 200 photos never sit in memory together, nor are fetched again once paid.
+ */
 async function leerImagenes(
   ctx: Contexto,
   paso: "pantalla" | "imagen",
-  imagenes: readonly { id: string; jpeg: Uint8Array }[],
+  imagenes: readonly { id: string; jpeg: () => Promise<Uint8Array> }[],
 ): Promise<Limite | { limite: false; lecturas: TextoLeido[] }> {
   const lecturas: TextoLeido[] = []
   for (let desde = 0, n = 0; desde < imagenes.length; desde += IMAGENES_POR_LOTE, n++) {
@@ -295,13 +303,16 @@ async function leerImagenes(
       lecturas.push(...previo)
       continue
     }
+    exigirTiempo(ctx, LLAMADA_A_CLAUDE_MS)
+    const cargadas: { id: string; jpeg: Uint8Array }[] = []
+    for (const { id, jpeg } of lote) cargadas.push({ id, jpeg: await jpeg() })
     const pagado = await pagar(ctx, {
       archivo,
       proveedor: "anthropic",
       paso,
       estimadoUsd: estimarLectura(lote.length),
       llamar: async () => {
-        const r = await leerTextoEnImagenes({ cliente: ctx.deps.claude, imagenes: lote })
+        const r = await leerTextoEnImagenes({ cliente: ctx.deps.claude, imagenes: cargadas })
         return { datos: r.lecturas, realUsd: costoClaude(r.uso, MODELO_POR_TAREA.leerTextoEnImagenes.modelo) }
       },
     })
@@ -484,42 +495,83 @@ async function extraerLink(ctx: Contexto): Promise<Limite | Extraccion> {
   }
 }
 
+/** The sound of the original; one already paid is neither downloaded nor opened again. */
+async function transcribirOriginal(ctx: Contexto, que: string): Promise<Limite | { limite: false; voz: Voz | null }> {
+  const previo = await pagadoAntes(ctx, claves(ctx.material.id).transcripcion, Voz)
+  if (previo) return { limite: false, voz: previo }
+  return conMedioLocal(ctx, que, (medio) => transcribirAudio(ctx, medio))
+}
+
 async function extraerAudioDeMaterial(ctx: Contexto): Promise<Limite | Extraccion> {
-  const { bytes, clave } = await bajarArchivo(ctx, ctx.material.archivo_clave, "audio")
-  const r = await transcribirAudio(ctx, {
-    bytes,
-    esVideo: false,
-    tipo: TIPO_DE_AUDIO[extensionDe(clave)] ?? "audio/mpeg",
-  })
+  const r = await transcribirOriginal(ctx, "audio")
   if (r.limite) return LIMITE
   const partes = aPartesDeVoz(r.voz)
   if (partes.length === 0) throw new SinTexto()
   return { titulo: null, idioma: r.voz?.idioma, partes }
 }
 
-async function extraerVideo(ctx: Contexto): Promise<Limite | Extraccion> {
-  const { deps, material } = ctx
-  const { bytes } = await bajarArchivo(ctx, material.archivo_clave, "video")
-  const voz = await transcribirAudio(ctx, { bytes, esVideo: true, tipo: "audio/mpeg" })
-  if (voz.limite) return LIMITE
-  const ffmpeg = await ffmpegDe(deps)
-  const fotogramas = await deduplicarFotogramas(
-    await extraerFotogramas(bytes, { cadaSegundos: SEGUNDOS_ENTRE_FOTOGRAMAS, ffmpeg }),
-    { ffmpeg },
+/** Fewer words a minute than this is no talk (people say about 150): what the video says is on its screen. */
+const PALABRAS_POR_MINUTO_CON_VOZ = 20
+
+export function casiSinVoz(textos: readonly string[], duracion: number): boolean {
+  const palabras = textos.reduce((suma, texto) => suma + texto.split(/\s+/).filter(Boolean).length, 0)
+  return palabras < (PALABRAS_POR_MINUTO_CON_VOZ * duracion) / 60 || palabras === 0
+}
+
+/** The screen costs more than the speech and mostly repeats it: only when there is no speech, or when Coni asked. */
+async function leerPantalla(ctx: Contexto, medio: MedioLocal) {
+  const { ffmpeg } = medio
+  const fotogramas = repartir(
+    await deduplicarFotogramas(
+      await extraerFotogramas(medio.archivo, {
+        cadaSegundos: SEGUNDOS_ENTRE_FOTOGRAMAS,
+        duracion: medio.info.duracion,
+        ffmpeg,
+      }),
+      { ffmpeg },
+    ),
+    PANTALLAS_POR_VIDEO,
   )
-  const pantalla = await leerImagenes(
+  return leerImagenes(
     ctx,
     "pantalla",
-    fotogramas.map((f) => ({ id: String(f.segundo), jpeg: f.jpeg })),
+    fotogramas.map((f) => ({ id: String(f.segundo), jpeg: () => Promise.resolve(f.jpeg) })),
   )
+}
+
+async function extraerVideo(ctx: Contexto): Promise<Limite | Extraccion> {
+  return conMedioLocal(ctx, "video", (medio) => leerVideo(ctx, medio))
+}
+
+/** The material page offers «Leer también la pantalla» by this column: here it was read without her asking. */
+async function anotarPantallaLeida({ deps, material }: Contexto): Promise<void> {
+  const { error } = await deps.db.from("materiales").update({ leer_pantalla: true }).eq("id", material.id)
+  if (error)
+    throw new Error(`No pude anotar la pantalla del material ${material.id}: ${error.message}`, { cause: error })
+}
+
+async function leerVideo(ctx: Contexto, medio: MedioLocal): Promise<Limite | Extraccion> {
+  const voz = await transcribirAudio(ctx, medio)
+  if (voz.limite) return LIMITE
+  const sinVoz = casiSinVoz(voz.voz?.segmentos.map((s) => s.texto) ?? [], medio.info.duracion)
+  const conPantalla = ctx.material.leer_pantalla || sinVoz
+  const pantalla = conPantalla
+    ? await leerPantalla(ctx, medio)
+    : { limite: false as const, lecturas: [] as TextoLeido[] }
   if (pantalla.limite) return LIMITE
+  if (sinVoz && !ctx.material.leer_pantalla) await anotarPantallaLeida(ctx)
   const lineas = unirLineasDePantalla(pantalla.lecturas.map((l) => ({ segundo: Number(l.id), texto: l.texto })))
   const partes: Parte[] = [
     ...aPartesDeVoz(voz.voz),
     ...lineas.map((l): Parte => ({ texto: l.texto, ubicacion: { segundo: l.desde, pista: "pantalla" } })),
   ]
   if (partes.length === 0) throw new MaterialNoProcesable("No encontré voz ni texto en el video")
-  return { titulo: null, idioma: voz.voz?.idioma ?? idiomaMasFrecuente(pantalla.lecturas), partes }
+  return {
+    titulo: null,
+    idioma: voz.voz?.idioma ?? idiomaMasFrecuente(pantalla.lecturas),
+    partes,
+    pantalla: conPantalla,
+  }
 }
 
 async function archivosDeImagen(ctx: Contexto): Promise<{ orden: number; clave: string }[]> {
@@ -537,11 +589,11 @@ async function extraerImagenes(ctx: Contexto): Promise<Limite | Extraccion> {
   const archivos = await archivosDeImagen(ctx)
   if (archivos.length === 0) throw new MaterialNoProcesable("Faltan las imágenes del material. Súbelas de nuevo.")
   const ffmpeg = await ffmpegDe(ctx.deps)
-  const imagenes: { id: string; jpeg: Uint8Array }[] = []
-  for (const { orden, clave } of archivos) {
-    const bytes = await ctx.deps.almacen.bajar(clave)
-    imagenes.push({ id: String(orden), jpeg: await imagenAJpeg({ ffmpeg, bytes, extension: extensionDe(clave) }) })
-  }
+  const imagenes = archivos.map(({ orden, clave }) => ({
+    id: String(orden),
+    jpeg: async () =>
+      imagenAJpeg({ ffmpeg, bytes: await ctx.deps.almacen.bajar(clave), extension: extensionDe(clave) }),
+  }))
   const leidas = await leerImagenes(ctx, "imagen", imagenes)
   if (leidas.limite) return LIMITE
   const partes = leidas.lecturas
@@ -558,8 +610,7 @@ async function extraerPost(ctx: Contexto): Promise<Limite | Extraccion> {
   if (pegado !== "") partes.push({ texto: pegado, ubicacion: { pagina: null } })
   let idioma: string | undefined
   if (material.archivo_clave) {
-    const { bytes } = await bajarArchivo(ctx, material.archivo_clave, "video")
-    const voz = await transcribirAudio(ctx, { bytes, esVideo: true, tipo: "audio/mpeg" })
+    const voz = await transcribirOriginal(ctx, "video")
     if (voz.limite) return LIMITE
     partes.push(...aPartesDeVoz(voz.voz))
     idioma = voz.voz?.idioma
@@ -593,7 +644,8 @@ async function extraccionDe(ctx: Contexto): Promise<Limite | Extraccion> {
   const { almacen } = ctx.deps
   const k = claves(ctx.material.id)
   const guardada = await leerJson(almacen, k.partesOriginal, Extraccion)
-  if (guardada) return guardada
+  // Coni asked for the screen of a video that was only heard: the transcription is reused, the screen is new.
+  if (guardada && !(ctx.material.leer_pantalla && guardada.pantalla === false)) return guardada
   const extraida = await extraer(ctx)
   if ("limite" in extraida) return extraida
   await guardarJson(almacen, k.partesOriginal, extraida)
@@ -709,6 +761,7 @@ export function estimarCostoRestante(partes: readonly Parte[], rol: string): num
 }
 
 export { ESTIMADO_POR_TRAMO_USD } from "@/lib/ingesta/afirmar"
+export { estimarLectura } from "@/lib/ingesta/estimar-lectura"
 
 /**
  * Every material gets what the rest will cost, right after the extraction and before the paid steps, and the run goes
@@ -811,7 +864,7 @@ async function seguirEnOtraCorrida(deps: DepsProcesar, id: string): Promise<{ re
 async function tomarMaterial(deps: DepsProcesar, id: string): Promise<Material | null> {
   const { data, error } = await deps.db
     .from("materiales")
-    .update({ corrida_id: deps.corrida, corrida_desde: deps.ahora() })
+    .update({ corrida_id: deps.corrida, corrida_desde: deps.ahora(), motivo_fallo: null })
     .eq("id", id)
     .eq("estado", "procesando")
     .or(corridaQuePuedoTomar(deps))
