@@ -43,6 +43,9 @@ export const SIMILITUD_MINIMA_DE_LINEA = 0.85
 // Memory bound: every frame is held as a JPEG, so a long video is sampled more sparsely instead of read whole.
 export const MAXIMO_FOTOGRAMAS = 600
 
+// Sampling this far apart, the keyframes are enough: decoding only them took 34 times less on a long video.
+const INTERVALO_DE_SOLO_CLAVES = 5
+
 /** Seconds between frames: the requested one, widened so the video yields at most MAXIMO_FOTOGRAMAS. */
 export function intervaloDeMuestreo(duracion: number, cadaSegundos: number): number {
   return Math.max(cadaSegundos, Math.ceil(duracion / MAXIMO_FOTOGRAMAS))
@@ -79,13 +82,17 @@ async function enCarpetaTemporal<T>(trabajo: (carpeta: string) => Promise<T>): P
   }
 }
 
-/** One JPEG every `cadaSegundos` seconds, 720 px wide. */
+/**
+ * One JPEG every `cadaSegundos` seconds, 720 px wide. From only the keyframes, the picture of an instant is the last
+ * keyframe; the last one is held until the end (`tpad`), or a video with sparse keyframes would lose its final frames.
+ */
 export async function extraerFotogramas(
   archivo: string,
   opciones: { cadaSegundos: number; duracion: number; ffmpeg?: string },
 ): Promise<Fotograma[]> {
   const ffmpeg = await elegirFfmpeg(opciones.ffmpeg)
   const cada = intervaloDeMuestreo(opciones.duracion, opciones.cadaSegundos)
+  const soloClaves = cada >= INTERVALO_DE_SOLO_CLAVES
   return enCarpetaTemporal(async (carpeta) => {
     await ejecutar(
       ffmpeg,
@@ -93,10 +100,12 @@ export async function extraerFotogramas(
         "-hide_banner",
         "-v",
         "error",
+        ...(soloClaves ? ["-skip_frame", "nokey"] : []),
         "-i",
         archivo,
         "-vf",
-        `fps=1/${cada},scale=${ANCHO_FOTOGRAMA}:-2`,
+        `${soloClaves ? "tpad=stop=-1:stop_mode=clone," : ""}fps=1/${cada},scale=${ANCHO_FOTOGRAMA}:-2`,
+        ...(soloClaves ? ["-t", String(opciones.duracion)] : []),
         "-q:v",
         "4",
         "cuadro-%05d.jpg",
@@ -113,12 +122,22 @@ export async function extraerFotogramas(
   })
 }
 
-/** At most `maximo` items spread evenly over the list, the first and the last included. */
-export function repartir<T>(lista: readonly T[], maximo: number): T[] {
-  if (lista.length <= maximo) return [...lista]
-  if (maximo < 2) return lista.slice(0, maximo)
-  const paso = (lista.length - 1) / (maximo - 1)
-  return Array.from({ length: maximo }, (_, i) => lista[Math.round(i * paso)]).filter((x): x is T => x !== undefined)
+/**
+ * At most `maximo` frames (two or more), spread over the time of the video and not over the list: what is on screen at
+ * each even instant, once. A stretch that changes every second cannot push out the slides of the rest.
+ */
+export function repartir<T extends { segundo: number }>(
+  fotogramas: readonly T[],
+  { duracion, maximo }: { duracion: number; maximo: number },
+): T[] {
+  if (fotogramas.length <= maximo) return [...fotogramas]
+  const elegidos = new Set<T>()
+  for (let i = 0; i < maximo; i++) {
+    const instante = (i * duracion) / (maximo - 1)
+    const visible = fotogramas.findLast((f) => f.segundo <= instante)
+    if (visible) elegidos.add(visible)
+  }
+  return [...elegidos]
 }
 
 export interface HashesDeFotograma {

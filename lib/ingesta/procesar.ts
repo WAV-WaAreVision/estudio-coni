@@ -47,7 +47,12 @@ import {
 } from "@/lib/ingesta/limpiar-transcripcion-youtube"
 import { enCarpeta, extraerAudio, type InfoDeMedio, imagenAJpeg, sondearMedio } from "@/lib/ingesta/medios"
 import { Parte, PistaDeHablante } from "@/lib/ingesta/partes"
-import { exigirTiempo, LLAMADA_A_CLAUDE_MS, SigueEnOtraCorrida } from "@/lib/ingesta/presupuesto-de-corrida"
+import {
+  exigirTiempo,
+  LLAMADA_A_CLAUDE_MS,
+  PANTALLA_DE_VIDEO_MS,
+  SigueEnOtraCorrida,
+} from "@/lib/ingesta/presupuesto-de-corrida"
 import { descargarEnlace, type FetchDeEnlace, type Resolver } from "@/lib/ingesta/red-segura"
 import { renderizarPartes } from "@/lib/ingesta/texto-material"
 import { estimarVoces, tieneVoces } from "@/lib/ingesta/voces"
@@ -109,6 +114,8 @@ export type ResultadoProcesar =
 /** The task's `maxDuration` (1800 s) plus a margin: a claim older than this belongs to a run that is gone. */
 export const VIGENCIA_DE_CORRIDA_SEGUNDOS = 1800 + 300
 const MOTIVO_SIN_ACCESO = "El link pide iniciar sesión o no tiene texto: sube el texto o el archivo"
+export const MOTIVO_PANTALLA_SIN_TIEMPO =
+  "No alcancé a leer la pantalla del video porque es muy largo. Divídelo en partes más cortas y súbelas."
 const REDES_QUE_NO_SE_ABREN = ["instagram.com", "tiktok.com"]
 const ANFITRIONES_DE_YOUTUBE = ["youtube.com", "youtu.be", "youtube-nocookie.com"]
 const IMAGENES_POR_LOTE = 20
@@ -243,16 +250,16 @@ async function conMedioLocal<T>(ctx: Contexto, que: string, trabajo: (medio: Med
   })
 }
 
-/** Scribe on the sound of the file; null when there is no sound to read. */
+/** Scribe on the sound of the file; null when there is no sound to read. `nueva`: this run is the one that paid it. */
 async function transcribirAudio(
   ctx: Contexto,
   { archivo: medio, ffmpeg, info }: MedioLocal,
-): Promise<Limite | { limite: false; voz: Voz | null }> {
+): Promise<Limite | { limite: false; voz: Voz | null; nueva: boolean }> {
   const { deps } = ctx
   const archivo = claves(ctx.material.id).transcripcion
   const previo = await pagadoAntes(ctx, archivo, Voz)
-  if (previo) return { limite: false, voz: previo }
-  if (!info.conAudio) return { limite: false, voz: null }
+  if (previo) return { limite: false, voz: previo, nueva: false }
+  if (!info.conAudio) return { limite: false, voz: null, nueva: false }
   const audio = await extraerAudio({ ffmpeg, archivo: medio })
   const costo = redondear(estimarCostoTranscripcion(info.duracion, await precioDeTranscripcion(deps.db)))
   const pagado = await pagar(ctx, {
@@ -269,7 +276,7 @@ async function transcribirAudio(
       realUsd: costo,
     }),
   })
-  return pagado.limite ? LIMITE : { limite: false, voz: pagado.datos }
+  return pagado.limite ? LIMITE : { limite: false, voz: pagado.datos, nueva: true }
 }
 
 const aPartesDeVoz = (voz: Voz | null): Parte[] =>
@@ -288,13 +295,17 @@ const aPartesDeVoz = (voz: Voz | null): Parte[] =>
 /**
  * Claude vision over the images in batches of 20, each batch reserved, paid and kept on its own. An image is loaded
  * only when its batch is about to be read: 200 photos never sit in memory together, nor are fetched again once paid.
+ * `motivoSinAvance`: the reason to end with when this run has no time for even one new batch and the next would not
+ * either; without it the material goes on in another run.
  */
 async function leerImagenes(
   ctx: Contexto,
   paso: "pantalla" | "imagen",
   imagenes: readonly { id: string; jpeg: () => Promise<Uint8Array> }[],
+  motivoSinAvance?: string,
 ): Promise<Limite | { limite: false; lecturas: TextoLeido[] }> {
   const lecturas: TextoLeido[] = []
+  let avanzo = false
   for (let desde = 0, n = 0; desde < imagenes.length; desde += IMAGENES_POR_LOTE, n++) {
     const lote = imagenes.slice(desde, desde + IMAGENES_POR_LOTE)
     const archivo = claves(ctx.material.id).lectura(paso, n)
@@ -303,7 +314,13 @@ async function leerImagenes(
       lecturas.push(...previo)
       continue
     }
-    exigirTiempo(ctx, LLAMADA_A_CLAUDE_MS)
+    try {
+      exigirTiempo(ctx, LLAMADA_A_CLAUDE_MS)
+    } catch (error) {
+      if (error instanceof SigueEnOtraCorrida && motivoSinAvance && !avanzo)
+        throw new MaterialNoProcesable(motivoSinAvance)
+      throw error
+    }
     const cargadas: { id: string; jpeg: Uint8Array }[] = []
     for (const { id, jpeg } of lote) cargadas.push({ id, jpeg: await jpeg() })
     const pagado = await pagar(ctx, {
@@ -318,6 +335,7 @@ async function leerImagenes(
     })
     if (pagado.limite) return LIMITE
     lecturas.push(...pagado.datos)
+    avanzo = true
   }
   return { limite: false, lecturas }
 }
@@ -518,9 +536,14 @@ export function casiSinVoz(textos: readonly string[], duracion: number): boolean
   return palabras < (PALABRAS_POR_MINUTO_CON_VOZ * duracion) / 60 || palabras === 0
 }
 
-/** The screen costs more than the speech and mostly repeats it: only when there is no speech, or when Coni asked. */
-async function leerPantalla(ctx: Contexto, medio: MedioLocal) {
+/**
+ * The screen costs more than the speech and mostly repeats it: only when there is no speech, or when Coni asked. A run
+ * that just paid the transcription leaves the screen to the next one unless it has plenty of time; a run that did
+ * nothing else and still reads no group ends the material, because every other run would go the same way.
+ */
+async function leerPantalla(ctx: Contexto, medio: MedioLocal, transcripcionNueva: boolean) {
   const { ffmpeg } = medio
+  if (transcripcionNueva) exigirTiempo(ctx, PANTALLA_DE_VIDEO_MS)
   const fotogramas = repartir(
     await deduplicarFotogramas(
       await extraerFotogramas(medio.archivo, {
@@ -530,12 +553,13 @@ async function leerPantalla(ctx: Contexto, medio: MedioLocal) {
       }),
       { ffmpeg },
     ),
-    PANTALLAS_POR_VIDEO,
+    { duracion: medio.info.duracion, maximo: PANTALLAS_POR_VIDEO },
   )
   return leerImagenes(
     ctx,
     "pantalla",
     fotogramas.map((f) => ({ id: String(f.segundo), jpeg: () => Promise.resolve(f.jpeg) })),
+    transcripcionNueva ? undefined : MOTIVO_PANTALLA_SIN_TIEMPO,
   )
 }
 
@@ -556,7 +580,7 @@ async function leerVideo(ctx: Contexto, medio: MedioLocal): Promise<Limite | Ext
   const sinVoz = casiSinVoz(voz.voz?.segmentos.map((s) => s.texto) ?? [], medio.info.duracion)
   const conPantalla = ctx.material.leer_pantalla || sinVoz
   const pantalla = conPantalla
-    ? await leerPantalla(ctx, medio)
+    ? await leerPantalla(ctx, medio, voz.nueva)
     : { limite: false as const, lecturas: [] as TextoLeido[] }
   if (pantalla.limite) return LIMITE
   if (sinVoz && !ctx.material.leer_pantalla) await anotarPantallaLeida(ctx)
@@ -639,6 +663,17 @@ async function extraer(ctx: Contexto): Promise<Limite | Extraccion> {
   }
 }
 
+/**
+ * The screen Coni asked for later cannot be read, and trying again will not change that. Asking for it dropped the
+ * ideas of the speech, so the material goes on with the extraction it had. The request is taken back in the row: the
+ * next run of the chain does not try the screen again, and the button is offered as before.
+ */
+async function seguirSinPantalla(ctx: Contexto, guardada: Extraccion, motivo: string): Promise<Extraccion> {
+  console.warn(`Material ${ctx.material.id}: sigo sin la pantalla del video. ${motivo}`)
+  await actualizarMaterial(ctx.deps.db, ctx.material.id, { leer_pantalla: false })
+  return guardada
+}
+
 /** Step 1: the text of the source, as parts. Kept in the store, so what a crash leaves behind is not read (or paid) twice. */
 async function extraccionDe(ctx: Contexto): Promise<Limite | Extraccion> {
   const { almacen } = ctx.deps
@@ -646,7 +681,14 @@ async function extraccionDe(ctx: Contexto): Promise<Limite | Extraccion> {
   const guardada = await leerJson(almacen, k.partesOriginal, Extraccion)
   // Coni asked for the screen of a video that was only heard: the transcription is reused, the screen is new.
   if (guardada && !(ctx.material.leer_pantalla && guardada.pantalla === false)) return guardada
-  const extraida = await extraer(ctx)
+  let extraida: Limite | Extraccion
+  try {
+    extraida = await extraer(ctx)
+  } catch (error) {
+    const motivo = guardada ? motivoDefinitivo(error) : null
+    if (!guardada || motivo === null) throw error
+    return seguirSinPantalla(ctx, guardada, motivo)
+  }
   if ("limite" in extraida) return extraida
   await guardarJson(almacen, k.partesOriginal, extraida)
   return extraida

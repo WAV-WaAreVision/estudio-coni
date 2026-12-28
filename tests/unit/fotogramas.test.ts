@@ -5,6 +5,7 @@ import {
   hashesDeMuestra,
   intervaloDeMuestreo,
   MAXIMO_FOTOGRAMAS,
+  repartir,
   unirLineasDePantalla,
 } from "@/lib/ingesta/fotogramas"
 
@@ -104,5 +105,32 @@ describe("intervaloDeMuestreo", () => {
 
   it("never goes below the requested interval", () => {
     expect(intervaloDeMuestreo(10, 5)).toBe(5)
+  })
+})
+
+describe("repartir", () => {
+  const en = (...segundos: number[]) => segundos.map((segundo) => ({ segundo }))
+
+  it("keeps every frame when they fit", () => {
+    expect(repartir(en(0, 7, 9), { duracion: 10, maximo: 3 })).toEqual(en(0, 7, 9))
+    expect(repartir([], { duracion: 10, maximo: 3 })).toEqual([])
+  })
+
+  it("takes the last frame at or before each even instant, once each", () => {
+    // Instants 0, 50 and 100: the bunch of frames at the end counts once, however many there are.
+    expect(repartir(en(0, 40, 96, 97, 98, 99), { duracion: 100, maximo: 3 })).toEqual(en(0, 40, 99))
+    expect(repartir(en(0, 96, 97, 98, 99), { duracion: 100, maximo: 3 })).toEqual(en(0, 99))
+  })
+
+  it("keeps the 20 slides of 20 minutes when 500 different frames follow", () => {
+    const laminas = Array.from({ length: 20 }, (_, i) => i * 60)
+    const demo = Array.from({ length: 500 }, (_, i) => 1200 + i * 3)
+
+    const elegidos = repartir(en(...laminas, ...demo), { duracion: 2700, maximo: 200 }).map((f) => f.segundo)
+
+    expect(elegidos.filter((s) => s < 1200)).toEqual(laminas)
+    expect(elegidos.length).toBeLessThanOrEqual(200)
+    expect(elegidos.length).toBeGreaterThan(100)
+    expect(elegidos.at(-1)).toBe(2697)
   })
 })

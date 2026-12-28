@@ -1,6 +1,6 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest"
 import { buscarFfmpegBasico } from "@/lib/ingesta/fotogramas"
-import { procesarMaterial } from "@/lib/ingesta/procesar"
+import { MOTIVO_PANTALLA_SIN_TIEMPO, procesarMaterial } from "@/lib/ingesta/procesar"
 import { como, comoConi, pool } from "./db"
 import {
   almacenEnMemoria,
@@ -297,6 +297,94 @@ describe.skipIf(!FFMPEG)("audio y video (necesitan ffmpeg)", () => {
     expect(scribe.n).toBe(1)
     expect(texto(almacen, id, "texto-original.txt")).toContain("[0:00 pantalla] Hola soy Coni")
     expect((await material(id)).estado).toBe("listo")
+  })
+
+  describe("when the screen of a long video takes most of a run", () => {
+    /** Every run spends `minutos` before the screen: here, downloading the video. */
+    function conReloj(minutos: number) {
+      const base = almacenEnMemoria()
+      let reloj = Date.now()
+      const seguidos: string[] = []
+      const almacen = {
+        ...base,
+        async bajarAArchivo(clave: string, ruta: string) {
+          await base.bajarAArchivo(clave, ruta)
+          reloj += minutos * 60_000
+        },
+      }
+      const correr = async (id: string, corrida: string) =>
+        procesarMaterial(
+          await deps(almacen, {
+            corrida,
+            ahora: () => new Date(reloj).toISOString(),
+            seguir: async () => {
+              seguidos.push(corrida)
+            },
+          }),
+          id,
+        )
+      return { almacen, correr, seguidos }
+    }
+
+    const reel = async () => ({ extension: "mp4", datos: await fixture("reel-subtitulado.mp4") })
+
+    it("leaves the screen to a fresh run when this one paid the transcription and has under 20 minutes", async () => {
+      const { almacen, correr, seguidos } = conReloj(6)
+      const claude = simularClaude({ lectura: PANTALLA })
+      const scribe = simularScribe("spa", HABLA)
+      const id = await crearMaterial(almacen, { tipo: "video", leerPantalla: true, archivo: await reel() })
+
+      expect(await correr(id, "run_a")).toEqual({ resultado: "sigue" })
+      expect(claude.visiones).toEqual([])
+      expect(await correr(id, "run_b")).toEqual({ resultado: "listo" })
+
+      expect(claude.visiones).toHaveLength(1)
+      expect(scribe.n).toBe(1)
+      expect(seguidos).toEqual(["run_a"])
+    })
+
+    it("ends with a reason, not another run, when a fresh run has no time for one group", async () => {
+      const { almacen, correr, seguidos } = conReloj(21)
+      const claude = simularClaude({ lectura: PANTALLA })
+      simularScribe("spa", HABLA)
+      const id = await crearMaterial(almacen, { tipo: "video", leerPantalla: true, archivo: await reel() })
+
+      expect(await correr(id, "run_a")).toEqual({ resultado: "sigue" })
+      expect(await correr(id, "run_b")).toEqual({ resultado: "fallido", motivo: MOTIVO_PANTALLA_SIN_TIEMPO })
+
+      expect(claude.visiones).toEqual([])
+      expect(seguidos).toEqual(["run_a"])
+      expect(await material(id)).toMatchObject({ estado: "fallido", motivo_fallo: MOTIVO_PANTALLA_SIN_TIEMPO })
+    })
+
+    it("keeps the ideas of the speech when the screen she asked for later cannot be read", async () => {
+      const { almacen, correr, seguidos } = conReloj(21)
+      const claude = simularClaude({ lectura: PANTALLA })
+      simularScribe("spa", HABLA)
+      const id = await crearMaterial(almacen, { tipo: "video", archivo: await reel() })
+      expect(await correr(id, "run_a")).toEqual({ resultado: "sigue" })
+      expect(await correr(id, "run_b")).toEqual({ resultado: "listo" })
+      const gastado = await gastos(id)
+      await como(comoConi, async (c) => {
+        await c.query("select public.pedir_lectura_de_pantalla($1)", [id])
+        await c.query("commit")
+      })
+
+      // The first run finds out that the screen does not fit; the next one puts the ideas back.
+      expect(await correr(id, "run_c")).toEqual({ resultado: "sigue" })
+      expect(await correr(id, "run_d")).toEqual({ resultado: "listo" })
+
+      expect(seguidos).toEqual(["run_a", "run_c"])
+      expect(claude.visiones).toEqual([])
+      expect(await gastos(id)).toEqual(gastado)
+      const { rows } = await pool.query(
+        `select m.estado, m.leer_pantalla, m.motivo_fallo, count(a.id)::int as ideas
+           from public.materiales m left join public.afirmaciones a on a.material_id = m.id
+          where m.id = $1 group by m.id`,
+        [id],
+      )
+      expect(rows).toEqual([{ estado: "listo", leer_pantalla: false, motivo_fallo: null, ideas: 1 }])
+    })
   })
 
   it("remembers that the screen of a silent video was already read", async () => {
