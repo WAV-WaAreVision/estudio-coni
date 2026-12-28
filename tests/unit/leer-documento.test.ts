@@ -1,6 +1,12 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest"
-import { leerDocumento, NO_SE_ABRE, SIN_TEXTO } from "@/lib/navegador/leer-documento"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
+import {
+  leerDocumento,
+  NO_SE_ABRE,
+  PESA_PARA_ABRIRLO,
+  SIN_TEXTO,
+  TARDO_EN_ABRIRSE,
+} from "@/lib/navegador/leer-documento"
 
 describe("leerDocumento", () => {
   it("reads a text file whole", async () => {
@@ -12,6 +18,28 @@ describe("leerDocumento", () => {
   })
   it("says a document without text looks scanned", async () => {
     expect(await leerDocumento(new Blob(["  \n "]), "txt")).toEqual({ ok: false, razon: SIN_TEXTO })
+  })
+  it("does not open a document over 200 MB", async () => {
+    const pesado = new Blob(["x"])
+    Object.defineProperty(pesado, "size", { value: 200 * 1024 ** 2 + 1 })
+    const abrir = vi.spyOn(pesado, "arrayBuffer")
+    expect(await leerDocumento(pesado, "pdf")).toEqual({ ok: false, razon: PESA_PARA_ABRIRLO })
+    expect(abrir).not.toHaveBeenCalled()
+  })
+  it("leaves out a document that did not finish in 60 seconds", async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const eterno = new Blob(["x"])
+    vi.spyOn(eterno, "arrayBuffer").mockReturnValue(new Promise(() => {}))
+    const leido = leerDocumento(eterno, "pdf")
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await leido).toEqual({ ok: false, razon: TARDO_EN_ABRIRSE })
+  })
+  it("leaves no clock running behind a document that opened", async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    await leerDocumento(new Blob(["Hola"]), "txt")
+    expect(vi.getTimerCount()).toBe(0)
   })
   it.each(["pdf", "docx"])("says it could not open a damaged %s, without quoting it", async (extension) => {
     const registro = vi.spyOn(console, "error").mockImplementation(() => {})

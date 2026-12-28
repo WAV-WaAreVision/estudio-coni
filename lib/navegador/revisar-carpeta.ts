@@ -1,9 +1,9 @@
 import type { Resultado } from "@/lib/acciones/resultado"
 import { extensionDe } from "@/lib/dominio/biblioteca/subir"
-import { clasificarArchivo, nombreDe } from "@/lib/dominio/material-de-lote/clasificar"
+import { carpetaDe, clasificarArchivo, nombreDe, type TipoEnLote } from "@/lib/dominio/material-de-lote/clasificar"
 import type { Revisado } from "@/lib/dominio/material-de-lote/propuesta"
 import type { Repetido } from "@/lib/dominio/material-de-lote/repetidos"
-import { senalEnNombre, senalEnTexto } from "@/lib/dominio/material-de-lote/senales-de-paciente"
+import { type SenalDePaciente, senalEnNombre, senalEnTexto } from "@/lib/dominio/material-de-lote/senales-de-paciente"
 import type { DocumentoLeido } from "./leer-documento"
 
 export interface ArchivoRevisado extends Revisado {
@@ -22,6 +22,13 @@ export const ESTA_DOS_VECES = "Está dos veces en la carpeta."
 export const NO_PUDE_LEERLO = "No pude leerlo desde tu computador."
 const HUELLAS_POR_CONSULTA = 500
 
+/** An image's subfolder counts too: its name is what the material will be called. */
+function senalPorNombre(ruta: string, tipo: TipoEnLote): SenalDePaciente | null {
+  const senal = senalEnNombre(nombreDe(ruta))
+  if (senal !== null || tipo !== "imagen") return senal
+  return senalEnNombre(nombreDe(carpetaDe(ruta))) ? { tipo: "nombre_de_carpeta" } : null
+}
+
 const rutaDe = (archivo: File) => archivo.webkitRelativePath || archivo.name
 
 async function revisarUno(archivo: File, h: HerramientasDeRevision): Promise<ArchivoRevisado> {
@@ -31,7 +38,7 @@ async function revisarUno(archivo: File, h: HerramientasDeRevision): Promise<Arc
   const clase = clasificarArchivo({ ruta, tamano: archivo.size })
   if (!clase.entra) return { ...base, tipo: null, fuera: clase.razon }
   const { tipo } = clase
-  let senal = senalEnNombre(nombreDe(ruta))
+  let senal = senalPorNombre(ruta, tipo)
   let caracteres: number | null = null
   if (tipo === "documento") {
     const leido = await h.leer(archivo, extensionDe(archivo.name))
@@ -55,12 +62,14 @@ export async function revisarCarpeta(
 ): Promise<Resultado<{ archivos: ArchivoRevisado[] }>> {
   const revisados: ArchivoRevisado[] = []
   const vistas = new Set<string>()
+  const conSenal = new Set<string>()
   herramientas.alAvanzar(0, archivos.length)
   for (const [indice, archivo] of archivos.entries()) {
     const revisado = await revisarUno(archivo, herramientas)
-    const { huella } = revisado
+    const { huella, senal } = revisado
     revisados.push(huella !== null && vistas.has(huella) ? { ...revisado, fuera: ESTA_DOS_VECES } : revisado)
     if (huella !== null) vistas.add(huella)
+    if (huella !== null && senal !== null) conSenal.add(huella)
     herramientas.alAvanzar(indice + 1, archivos.length)
   }
   const previos = new Map<string, Repetido>()
@@ -72,6 +81,11 @@ export async function revisarCarpeta(
   }
   return {
     ok: true,
-    archivos: revisados.map((r) => ({ ...r, previo: r.huella === null ? null : (previos.get(r.huella) ?? null) })),
+    archivos: revisados.map((r) => {
+      if (r.huella === null) return r
+      // Only one copy goes in: it must not hide the signal of the one left out.
+      const senal = r.senal ?? (conSenal.has(r.huella) ? { tipo: "nombre_de_copia" as const } : null)
+      return { ...r, senal, previo: previos.get(r.huella) ?? null }
+    }),
   }
 }

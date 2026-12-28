@@ -3,6 +3,10 @@ export type SenalDePaciente =
   | { tipo: "rut"; pagina: number | null }
   | { tipo: "termino"; termino: string; pagina: number | null }
   | { tipo: "nombre_de_archivo" }
+  /** The subfolder of an image, whose name becomes the title of its material. */
+  | { tipo: "nombre_de_carpeta" }
+  /** The same content is in the folder again, under a name that has the signal. */
+  | { tipo: "nombre_de_copia" }
 
 const CERCANIA = 300
 // Glued to words or underscores, and with any of the hyphens or the minus sign that Word writes.
@@ -125,6 +129,8 @@ const NOMBRE_DE_TERMINO: Record<string, string> = {
 
 export function textoDeSenal(senal: SenalDePaciente): string {
   if (senal.tipo === "nombre_de_archivo") return "El nombre del archivo parece de un paciente."
+  if (senal.tipo === "nombre_de_carpeta") return "El nombre de su carpeta parece de un paciente."
+  if (senal.tipo === "nombre_de_copia") return "Tiene una copia en la carpeta con un nombre que parece de un paciente."
   const donde = senal.pagina === null ? "" : ` en la página ${senal.pagina}`
   if (senal.tipo === "rut") return `Tiene un RUT${donde}.`
   return `Dice «${NOMBRE_DE_TERMINO[senal.termino] ?? senal.termino}» junto a los datos de una persona${donde}.`

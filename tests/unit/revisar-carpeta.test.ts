@@ -60,6 +60,31 @@ describe("revisarCarpeta y proponer", () => {
     ])
   })
 
+  it.each([
+    ["before", ["c/ficha clinica juana.jpg", "c/IMG_1.jpg"]],
+    ["after", ["c/IMG_1.jpg", "c/ficha clinica juana.jpg"]],
+  ])("holds the copy that goes in when the one listed %s it looks like a patient's", async (_, rutas) => {
+    const revisados = await revisar(rutas.map((ruta) => archivo(ruta, "la misma foto")))
+    const { listos, revisar: dudosos, fuera } = proponer(revisados, BASE, NADA)
+    expect(listos).toEqual([])
+    expect(dudosos.map((a) => a.ruta)).toEqual([rutas[0]])
+    expect(fuera.map((a) => [a.ruta, a.fuera])).toEqual([[rutas[1], ESTA_DOS_VECES]])
+  })
+
+  it("says it was a copy that looked like a patient's, not the file she sees", async () => {
+    const [foto] = await revisar([archivo("c/IMG_1.jpg", "x"), archivo("c/ficha clinica juana.jpg", "x")])
+    expect(foto?.senal).toEqual({ tipo: "nombre_de_copia" })
+  })
+
+  it("checks the immediate folder of an image, whose name becomes the title, and of nothing else", async () => {
+    const revisados = await revisar([
+      archivo("Ficha clínica Juana/IMG_1.jpg"),
+      archivo("Ficha clínica Juana/charla.mp4"),
+      archivo("Ficha clínica Juana/fotos/IMG_2.jpg"),
+    ])
+    expect(revisados.map((a) => a.senal)).toEqual([{ tipo: "nombre_de_carpeta" }, null, null])
+  })
+
   it("lets in what she decided, marked, and never skips the patient signal of a repeated file", async () => {
     const revisados = await revisar([archivo("c/paciente.pdf", "vieja")])
     const igual = { ...NADA, subirIgual: new Set(["c/paciente.pdf"]) }

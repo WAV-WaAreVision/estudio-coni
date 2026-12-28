@@ -1,23 +1,31 @@
 import { describe, expect, it, vi } from "vitest"
 import { ERROR_SESION_VENCIDA } from "@/lib/acciones/resultado"
-import { YA_LO_SUBISTE } from "@/lib/dominio/biblioteca/subir"
-import { type EstadoDeSubida, type PasosDeLote, type PorSubir, subirLote } from "@/lib/navegador/subir-lote"
+import { GUARDADO_SIN_INICIAR, YA_LO_SUBISTE } from "@/lib/dominio/biblioteca/subir"
+import { TEXTO_PAUSA_DE_BIBLIOTECA } from "@/lib/dominio/pausas"
+import {
+  type EstadoDeSubida,
+  faltaSubir,
+  type MarcaDeSubida,
+  type PasosDeLote,
+  type PorSubir,
+  subirLote,
+} from "@/lib/navegador/subir-lote"
 
 const OK = { ok: true } as const
 
 function preparar(extra: Partial<PasosDeLote> = {}) {
   const finales = new Map<string, EstadoDeSubida>()
-  const razones = new Map<string, string | undefined>()
+  const marcas = new Map<string, MarcaDeSubida>()
   const pasos: PasosDeLote = {
     confirmar: vi.fn(async () => OK),
     descartar: vi.fn(async () => OK),
-    alCambiar: (id, estado, razon) => {
-      finales.set(id, estado)
-      razones.set(id, razon)
+    alCambiar: (id, marca) => {
+      finales.set(id, marca.estado)
+      marcas.set(id, marca)
     },
     ...extra,
   }
-  return { finales, razones, pasos }
+  return { finales, marcas, pasos }
 }
 
 const material = (id: string, enviar: () => Promise<void> = async () => {}): PorSubir => ({
@@ -45,10 +53,10 @@ describe("subirLote", () => {
 
   it("discards a material whose files failed and goes on with the rest", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {})
-    const { finales, razones, pasos } = preparar()
+    const { finales, marcas, pasos } = preparar()
     await subirLote([material("a", () => Promise.reject(new Error("No pude subir a.mp4."))), material("b")], pasos)
     expect(pasos.descartar).toHaveBeenCalledWith("m-a")
-    expect(razones.get("a")).toBe("No pude subir a.mp4.")
+    expect(marcas.get("a")).toEqual({ estado: "fallo", razon: "No pude subir a.mp4." })
     expect([finales.get("a"), finales.get("b")]).toEqual(["fallo", "listo"])
   })
 
@@ -59,14 +67,32 @@ describe("subirLote", () => {
     expect([finales.get("a"), finales.get("b")]).toEqual(["repetido", "repetido"])
   })
 
-  it("stops when the session ended, leaving the rest waiting", async () => {
+  it.each([
+    ["the session ended", ERROR_SESION_VENCIDA],
+    ["the Biblioteca is paused", TEXTO_PAUSA_DE_BIBLIOTECA],
+  ])("stops when %s, leaving the rest waiting", async (_, razon) => {
     const { finales, pasos } = preparar()
-    const vencida = (id: string): PorSubir => ({ id, crear: async () => ({ ok: false, error: ERROR_SESION_VENCIDA }) })
+    const rechazado = (id: string): PorSubir => ({ id, crear: async () => ({ ok: false, error: razon }) })
     const crear = vi.fn(material("c").crear)
-    const { detenido } = await subirLote([vencida("a"), vencida("b"), { id: "c", crear }], pasos)
-    expect(detenido).toBe(ERROR_SESION_VENCIDA)
+    const { detenido } = await subirLote([rechazado("a"), rechazado("b"), { id: "c", crear }], pasos)
+    expect(detenido).toBe(razon)
     expect(finales.get("a")).toBe("espera")
     expect(crear).not.toHaveBeenCalled()
+  })
+
+  it("tells apart a material that was saved but did not start, which is not uploaded again", async () => {
+    const { marcas, pasos } = preparar({ confirmar: async () => ({ ok: false, error: GUARDADO_SIN_INICIAR }) })
+    await subirLote([material("a")], pasos)
+    expect(marcas.get("a")).toEqual({ estado: "sin_iniciar", materialId: "m-a" })
+    expect(faltaSubir(marcas.get("a"))).toBe(false)
+    expect(pasos.descartar).not.toHaveBeenCalled()
+  })
+
+  it("counts as left to upload what waits or failed, never what is already there", () => {
+    expect(
+      [undefined, { estado: "espera" } as const, { estado: "fallo", razon: "x" } as const].map(faltaSubir),
+    ).toEqual([true, true, true])
+    expect([{ estado: "listo" } as const, { estado: "repetido" } as const].map(faltaSubir)).toEqual([false, false])
   })
 
   it("marks as failed an action that never answered", async () => {
