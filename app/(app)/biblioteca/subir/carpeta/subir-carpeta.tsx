@@ -250,8 +250,10 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
   }
 
   async function subir(materiales: Material[]) {
-    if (enCurso.current || materiales.length === 0) return
-    if (rol === "" || materiales.some((material) => material.autorId === "")) return setError(FALTAN_RESPUESTAS)
+    if (enCurso.current) return
+    const [primero] = materiales
+    if (!primero || materiales.some((material) => material.autorId === "" || !conRol(material.id)))
+      return setError(FALTAN_RESPUESTAS)
     if (!declaracion) return setError(FALTA_LA_DECLARACION)
     enCurso.current = true
     setSubiendo(true)
@@ -260,9 +262,10 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
     try {
       if (lote.current === null) {
         const creado = await crearLoteAccion({
-          autorId: autorId === "" ? (materiales[0]?.autorId ?? "") : autorId,
+          // She may have answered material by material and left the folder's own answers empty.
+          autorId: autorId === "" ? primero.autorId : autorId,
           fuenteId,
-          rol,
+          rol: rol === "" ? primero.rol : rol,
           declaracion: true,
           archivos: materiales.reduce((suma, material) => suma + material.archivos.length, 0),
           repetidos: propuesta.ya.length,

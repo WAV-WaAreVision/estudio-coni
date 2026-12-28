@@ -256,6 +256,31 @@ describe("SubirCarpeta", () => {
     expect(crearLoteAccion).not.toHaveBeenCalled()
   })
 
+  it("takes the author and role she gave to every material, without the folder's", async () => {
+    await elegir([revisado("a.pdf"), revisado("b.pdf")])
+    const enElPanel = (accion: (panel: HTMLElement) => void) => {
+      const [panel] = screen.getAllByRole("group", { name: /^Cambiar \d/ })
+      if (!panel) throw new Error("Falta el panel")
+      accion(panel)
+    }
+    fireEvent.click(screen.getByRole("checkbox", { name: "a" }))
+    enElPanel((panel) => fireEvent.click(within(panel).getByRole("button", { name: "Estudio o libro" })))
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Marcar todos/ }))
+    enElPanel((panel) => {
+      fireEvent.change(within(panel).getByRole("searchbox"), { target: { value: "Daniela" } })
+      fireEvent.click(within(panel).getByRole("button", { name: /Daniela Ruiz/ }))
+    })
+    fireEvent.click(screen.getByRole("checkbox", { name: /datos de pacientes/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Subir 2 materiales" }))
+    // «b» still has no role of its own: the default of the estimate is not an answer.
+    expect(await screen.findByRole("alert")).toHaveTextContent("Elige el autor y quién es para ti")
+    enElPanel((panel) => fireEvent.click(within(panel).getByRole("button", { name: "Estudio o libro" })))
+    fireEvent.click(screen.getByRole("button", { name: "Subir 2 materiales" }))
+    await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+    expect(crearLoteAccion.mock.calls[0]?.[0]).toMatchObject({ autorId: DANIELA, rol: "evidencia" })
+    expect(crearMaterialAccion.mock.calls.map(([datos]) => datos.rol)).toEqual(["evidencia", "evidencia"])
+  })
+
   it("starts once however fast she presses", async () => {
     await elegir([revisado("a.pdf")])
     responder()
