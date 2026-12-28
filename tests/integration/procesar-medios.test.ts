@@ -20,6 +20,18 @@ import {
   texto,
 } from "./procesar-comun"
 
+// The real extraction, with a wait no video can meet while `corta` is on: the real one is 15 minutes.
+const espera = vi.hoisted(() => ({ corta: false }))
+vi.mock("@/lib/ingesta/fotogramas", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/ingesta/fotogramas")>()
+  const extraerFotogramas: typeof real.extraerFotogramas = (archivo, opciones) =>
+    real.extraerFotogramas(archivo, espera.corta ? { ...opciones, esperaMs: 1 } : opciones)
+  return { ...real, extraerFotogramas }
+})
+
+afterEach(() => {
+  espera.corta = false
+})
 afterEach(limpiar)
 afterAll(() => pool.end())
 
@@ -387,6 +399,53 @@ describe.skipIf(!FFMPEG)("audio y video (necesitan ffmpeg)", () => {
         [id],
       )
       expect(rows).toEqual([{ estado: "listo", leer_pantalla: false, motivo_fallo: null, ideas: 1 }])
+    })
+  })
+
+  describe("when taking the frames out of a video takes too long", () => {
+    it("ends with the same reason as running out of time", async () => {
+      const almacen = almacenEnMemoria()
+      const claude = simularClaude({ lectura: PANTALLA })
+      simularScribe("spa", HABLA)
+      const id = await crearMaterial(almacen, {
+        tipo: "video",
+        leerPantalla: true,
+        archivo: { extension: "mp4", datos: await fixture("reel-subtitulado.mp4") },
+      })
+      espera.corta = true
+
+      const resultado = await procesarMaterial(await deps(almacen), id)
+
+      expect(resultado).toEqual({ resultado: "fallido", motivo: MOTIVO_PANTALLA_SIN_TIEMPO })
+      expect(claude.visiones).toEqual([])
+    })
+
+    it("keeps the ideas of the speech when she asked for the screen later", async () => {
+      const almacen = almacenEnMemoria()
+      simularClaude({ lectura: PANTALLA })
+      simularScribe("spa", HABLA)
+      const id = await crearMaterial(almacen, {
+        tipo: "video",
+        archivo: { extension: "mp4", datos: await fixture("reel-subtitulado.mp4") },
+      })
+      await procesarMaterial(await deps(almacen), id)
+      const gastado = await gastos(id)
+      await como(comoConi, async (c) => {
+        await c.query("select public.pedir_lectura_de_pantalla($1)", [id])
+        await c.query("commit")
+      })
+      espera.corta = true
+
+      expect(await procesarMaterial(await deps(almacen), id)).toEqual({ resultado: "listo" })
+
+      expect(await gastos(id)).toEqual(gastado)
+      const { rows } = await pool.query(
+        `select m.leer_pantalla, count(a.id)::int as ideas
+           from public.materiales m left join public.afirmaciones a on a.material_id = m.id
+          where m.id = $1 group by m.id`,
+        [id],
+      )
+      expect(rows).toEqual([{ leer_pantalla: false, ideas: 1 }])
     })
   })
 

@@ -23,6 +23,7 @@ import {
   buscarFfmpegBasico,
   deduplicarFotogramas,
   extraerFotogramas,
+  FotogramasSinTiempo,
   repartir,
   unirLineasDePantalla,
 } from "@/lib/ingesta/fotogramas"
@@ -550,6 +551,8 @@ async function leerPantalla(ctx: Contexto, medio: MedioLocal, transcripcionNueva
         cadaSegundos: SEGUNDOS_ENTRE_FOTOGRAMAS,
         duracion: medio.info.duracion,
         ffmpeg,
+      }).catch((error: unknown) => {
+        throw error instanceof FotogramasSinTiempo ? new MaterialNoProcesable(MOTIVO_PANTALLA_SIN_TIEMPO) : error
       }),
       { ffmpeg },
     ),

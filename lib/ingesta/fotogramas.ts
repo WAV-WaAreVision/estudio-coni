@@ -46,6 +46,20 @@ export const MAXIMO_FOTOGRAMAS = 600
 // Sampling this far apart, the keyframes are enough: decoding only them took 34 times less on a long video.
 const INTERVALO_DE_SOLO_CLAVES = 5
 
+/** ffmpeg did not finish with the video in the time it is given: another try would end the same way. */
+export class FotogramasSinTiempo extends Error {
+  constructor(causa: unknown) {
+    super("ffmpeg no alcanzó a sacar los fotogramas del video.", { cause: causa })
+    this.name = "FotogramasSinTiempo"
+  }
+}
+
+/** Node also kills a process that writes too much, and says so in `code`. */
+function seAcaboElTiempo(error: unknown): boolean {
+  if (!(error instanceof Error) || !("killed" in error) || error.killed !== true) return false
+  return !("code" in error && error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")
+}
+
 /** Seconds between frames: the requested one, widened so the video yields at most MAXIMO_FOTOGRAMAS. */
 export function intervaloDeMuestreo(duracion: number, cadaSegundos: number): number {
   return Math.max(cadaSegundos, Math.ceil(duracion / MAXIMO_FOTOGRAMAS))
@@ -88,7 +102,7 @@ async function enCarpetaTemporal<T>(trabajo: (carpeta: string) => Promise<T>): P
  */
 export async function extraerFotogramas(
   archivo: string,
-  opciones: { cadaSegundos: number; duracion: number; ffmpeg?: string },
+  opciones: { cadaSegundos: number; duracion: number; ffmpeg?: string; esperaMs?: number },
 ): Promise<Fotograma[]> {
   const ffmpeg = await elegirFfmpeg(opciones.ffmpeg)
   const cada = intervaloDeMuestreo(opciones.duracion, opciones.cadaSegundos)
@@ -110,8 +124,10 @@ export async function extraerFotogramas(
         "4",
         "cuadro-%05d.jpg",
       ],
-      { cwd: carpeta, timeout: ESPERA_DEL_VIDEO_MS },
-    )
+      { cwd: carpeta, timeout: opciones.esperaMs ?? ESPERA_DEL_VIDEO_MS },
+    ).catch((error: unknown) => {
+      throw seAcaboElTiempo(error) ? new FotogramasSinTiempo(error) : error
+    })
     const archivos = (await readdir(carpeta)).filter((nombre) => nombre.startsWith("cuadro-")).sort()
     return Promise.all(
       archivos.map(async (archivo, indice) => ({
