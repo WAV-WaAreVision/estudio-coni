@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest"
 import { agrupar } from "@/lib/dominio/material-de-lote/agrupar"
 import { clasificarArchivo, DEL_SISTEMA, MUY_PESADO, NO_LO_LEO, VACIO } from "@/lib/dominio/material-de-lote/clasificar"
 import { enlaceNormalizado } from "@/lib/dominio/material-de-lote/enlace-normalizado"
-import { estimarLote, type Medida, type Tarifas } from "@/lib/dominio/material-de-lote/estimar"
+import { estimarLote, type Medida, maximoDeLeerPantalla, type Tarifas } from "@/lib/dominio/material-de-lote/estimar"
 import {
+  hastaDolares,
   textoDeFotosRepetidas,
   textoDeRango,
   textoDeRepetido,
@@ -336,6 +337,10 @@ describe("estimarLote", () => {
     expect(estimarLote(tarifas, [medida({ ...video, leerPantalla: true })]).max).toBeCloseTo(0.22 + 0.05 + 0.27 + 1.3)
     expect(estimarLote(tarifas, [medida(video)]).pantallaSiNoHabla).toBeCloseTo(1.3)
   })
+  it("gives the most that reading the screen of a finished video can cost", () => {
+    // 200 screens: 10 groups, and up to 200,000 characters more for the ideas (17 chunks).
+    expect(maximoDeLeerPantalla(tarifas, 0.35)).toBeCloseTo(0.35 + 10 * 0.13 + 17 * 0.07)
+  })
   it("widens the range of an audio without duration and counts it", () => {
     const { min, max, sinDuracion } = estimarLote(tarifas, [medida({ tipo: "audio", bytes: 28_800_000 })])
     expect(sinDuracion).toBe(1)
@@ -372,6 +377,9 @@ describe("palabras", () => {
     estado: "listo",
     subido_en: "2026-12-28T15:00:00Z",
   }
+  it("rounds a maximum up to the cent", () => {
+    expect(hastaDolares(2.841)).toBe("hasta US$ 2,85")
+  })
   it("says when she uploaded it, without the year while it is this one", () => {
     expect(textoDeRepetido(repetido, new Date("2026-12-31T12:00:00Z"))).toBe(
       "Ya lo subiste el 28 de diciembre como «Charla».",

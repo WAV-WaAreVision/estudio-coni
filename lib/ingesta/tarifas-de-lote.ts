@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
-import type { Tarifas } from "@/lib/dominio/material-de-lote/estimar"
+import { maximoDeLeerPantalla, type Tarifas } from "@/lib/dominio/material-de-lote/estimar"
 import { estimarLectura } from "@/lib/ingesta/estimar-lectura"
 import { estimarVoces } from "@/lib/ingesta/voces"
 import type { Database } from "@/lib/supabase/database.types"
@@ -8,6 +8,10 @@ import type { Database } from "@/lib/supabase/database.types"
 const COBRO_POR_TRAMO = { min: 0.0107, max: 0.0738 }
 const COBRO_POR_FICHA = { min: 0.0242, max: 0.2723 }
 const HABLANTES_DE_UN_PANEL = 8
+
+/** What «Leer también la pantalla» can cost at most. `ideasUsd`: what the ideas of what is said cost. */
+export const maximoDePantalla = (ideasUsd: number): number =>
+  maximoDeLeerPantalla({ porGrupoDeImagenes: estimarLectura(20), porTramo: COBRO_POR_TRAMO }, ideasUsd)
 
 /** Prices for the estimate of a folder; read here so the browser carries none. */
 export async function leerTarifasDeLote(db: SupabaseClient<Database>): Promise<Tarifas> {

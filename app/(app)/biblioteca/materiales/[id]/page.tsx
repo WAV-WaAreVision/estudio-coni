@@ -22,6 +22,7 @@ import { adaptacionDe } from "@/lib/dominio/biblioteca/ficha"
 import { textosDeMinutosFaltantes } from "@/lib/dominio/biblioteca/minutos-faltantes"
 import { esRol, etiquetaDeRol, etiquetaDeTipo } from "@/lib/dominio/biblioteca/modelo"
 import { textoDePausaDeBiblioteca } from "@/lib/dominio/pausas"
+import { maximoDePantalla } from "@/lib/ingesta/tarifas-de-lote"
 import { exigirConi } from "@/lib/sesion/coni"
 import { BotonBorrar } from "../../boton-borrar"
 import { BotonReintentar } from "../../boton-reintentar"
@@ -92,7 +93,11 @@ export default async function DetalleDeMaterial({ params }: { params: Promise<{ 
     material.estado === "listo" ? (
       <>
         {material.tipo === "video" && !material.leer_pantalla && !conFicha ? (
-          <BotonLeerPantalla materialId={material.id} />
+          <BotonLeerPantalla
+            materialId={material.id}
+            hastaUsd={maximoDePantalla(material.costo_estimado_usd ?? 0)}
+            conSusIdeas={material.costo_estimado_usd !== null}
+          />
         ) : null}
         <BotonReprocesar materialId={material.id} rol={rol} costoUsd={material.costo_estimado_usd} />
       </>

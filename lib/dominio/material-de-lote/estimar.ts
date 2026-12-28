@@ -54,10 +54,11 @@ const mas = (a: Rango, b: Rango): Rango => ({ min: a.min + b.min, max: a.max + b
 const por = (rango: Rango, veces: Rango): Rango => ({ min: rango.min * veces.min, max: rango.max * veces.max })
 const fijo = (valor: number): Rango => ({ min: valor, max: valor })
 
+const tramosDe = (caracteres: number) => Math.max(1, Math.ceil(caracteres / CARACTERES_POR_TRAMO))
+
 function ideas(tarifas: Tarifas, rol: Rol, caracteres: Rango): Rango {
   if (rol === "estrategia") return tarifas.ficha
-  const tramos = (total: number) => Math.max(1, Math.ceil(total / CARACTERES_POR_TRAMO))
-  return por(tarifas.porTramo, { min: tramos(caracteres.min), max: tramos(caracteres.max) })
+  return por(tarifas.porTramo, { min: tramosDe(caracteres.min), max: tramosDe(caracteres.max) })
 }
 
 function horasDe(medida: Medida): Rango {
@@ -90,8 +91,20 @@ function pantallasDe({ tipo, segundos }: Medida): number {
   return Math.min(PANTALLAS_POR_VIDEO, Math.max(1, segundos ?? PANTALLAS_POR_VIDEO))
 }
 
-const lecturaDe = (tarifas: Tarifas, imagenes: number) =>
+const lecturaDe = (tarifas: Pick<Tarifas, "porGrupoDeImagenes">, imagenes: number) =>
   Math.ceil(imagenes / IMAGENES_POR_GRUPO) * tarifas.porGrupoDeImagenes
+
+/**
+ * The most that reading the screen of a video already heard can add up to: every screen it may have, the ideas of their
+ * text, and again the ideas of what is said (`ideasUsd`). Its duration is not kept, so the cap of screens stands for it.
+ */
+export function maximoDeLeerPantalla(
+  tarifas: Pick<Tarifas, "porGrupoDeImagenes" | "porTramo">,
+  ideasUsd: number,
+): number {
+  const texto = tramosDe(PANTALLAS_POR_VIDEO * CARACTERES_POR_IMAGEN) * tarifas.porTramo.max
+  return ideasUsd + lecturaDe(tarifas, PANTALLAS_POR_VIDEO) + texto
+}
 
 const PARTE_DE: Record<TipoEnLote, Parte> = {
   audio: "audio",

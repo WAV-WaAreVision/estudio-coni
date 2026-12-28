@@ -53,7 +53,7 @@ vi.mock("@/app/(app)/biblioteca/acciones", () => ({
 
 import { BotonBorrar } from "@/app/(app)/biblioteca/boton-borrar"
 import { BotonReintentar } from "@/app/(app)/biblioteca/boton-reintentar"
-import { BotonLeerPantalla, PREGUNTA_LEER_PANTALLA } from "@/app/(app)/biblioteca/materiales/[id]/boton-leer-pantalla"
+import { BotonLeerPantalla, preguntaLeerPantalla } from "@/app/(app)/biblioteca/materiales/[id]/boton-leer-pantalla"
 import { EditarAutorYRol } from "@/app/(app)/biblioteca/materiales/[id]/editar-autor-y-rol"
 import { EventoDelMaterial } from "@/app/(app)/biblioteca/materiales/[id]/evento-del-material"
 import { MapaDelMaterial } from "@/app/(app)/biblioteca/materiales/[id]/mapa-del-material"
@@ -63,6 +63,7 @@ import { AvisarAFederico } from "@/components/avisar-a-federico"
 import { RefrescoAutomatico } from "@/components/refresco-automatico"
 import { TEXTO_FICHA_ILEGIBLE } from "@/lib/dominio/avisar-a-federico"
 import { REFRESCO_DE_LA_BIBLIOTECA_MS } from "@/lib/dominio/biblioteca/estado"
+import { estimarLectura } from "@/lib/ingesta/estimar-lectura"
 
 const ID = "11111111-2222-4333-8444-555555555555"
 const conId = (id: string) => ({ params: Promise.resolve({ id }) })
@@ -154,10 +155,32 @@ describe("the material detail page", () => {
     expect(await ofrece({ rol: "estrategia" })).toBe(false)
   })
 
+  it("gives the button the most the screen can cost, on top of the ideas of this material", async () => {
+    const hasta = async (costo_estimado_usd: number | null) => {
+      esConi.valor = true
+      datos.leerMaterialConFicha.mockResolvedValueOnce({
+        material: { ...MATERIAL, tipo: "video", leer_pantalla: false, costo_estimado_usd },
+        ficha: null,
+      })
+      const boton = elementos(await DetalleDeMaterial(conId(ID))).find(({ type }) => type === BotonLeerPantalla)
+      return boton?.props as { hastaUsd: number; conSusIdeas: boolean }
+    }
+    const sin = await hasta(null)
+    const con = await hasta(0.4)
+    expect(sin).toMatchObject({ conSusIdeas: false })
+    expect(sin.hastaUsd).toBeGreaterThan(10 * estimarLectura(20))
+    expect(con).toMatchObject({ conSusIdeas: true })
+    expect(con.hastaUsd).toBeCloseTo(sin.hastaUsd + 0.4)
+  })
+
   it("says before reading the screen what is paid, what is lost and what happens if it cannot be read (8a-1)", () => {
-    expect(PREGUNTA_LEER_PANTALLA).toMatch(/Pagas esa lectura y las ideas nuevas, no la transcripción/)
-    expect(PREGUNTA_LEER_PANTALLA).toMatch(/se pierde lo que corregiste en sus etiquetas/)
-    expect(PREGUNTA_LEER_PANTALLA).toMatch(/Si no puedo leerla, el material queda con las ideas de lo que se dice/)
+    const pregunta = preguntaLeerPantalla(2.841, true)
+    expect(pregunta).toMatch(/^Puede costar hasta US\$ 2,85/)
+    expect(pregunta).toMatch(/Pagas esa lectura y las ideas nuevas, no la transcripción/)
+    expect(pregunta).toMatch(/se pierde lo que corregiste en sus etiquetas/)
+    expect(pregunta).toMatch(/Si no puedo leerla, el material queda con las ideas de lo que se dice/)
+    // An old material without its estimate: the figure must not read as the whole.
+    expect(preguntaLeerPantalla(2.841, false)).toMatch(/^Puede costar hasta US\$ 2,85, más lo que costaron sus ideas/)
   })
 
   const CAMBIASTE = "Cambiaste quién es para ti: reprocesa el material para verlo así."

@@ -64,5 +64,8 @@ export function textoDeRango({ min, max }: Rango): string {
     : `Entre US$ ${DOLARES.format(desde)} y US$ ${DOLARES.format(hasta)}`
 }
 
+/** A maximum, rounded up to the cent. */
+export const hastaDolares = (usd: number): string => `hasta US$ ${DOLARES.format(Math.ceil(enCentavos(usd)) / 100)}`
+
 export const textoDeVideoSinVoz = (usd: number): string =>
-  `Si un video casi no tiene voz, leo su pantalla: puede sumar hasta US$ ${DOLARES.format(Math.ceil(enCentavos(usd)) / 100)}.`
+  `Si un video casi no tiene voz, leo su pantalla: puede sumar ${hastaDolares(usd)}.`
