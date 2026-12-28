@@ -34,8 +34,11 @@ import {
   type SubidaFirmada,
   TAMANO_MAXIMO_BYTES,
   tipoDeContenido,
+  YA_LO_SUBISTE,
 } from "@/lib/dominio/biblioteca/subir"
 import { Falla } from "@/lib/dominio/falla"
+import { enlaceNormalizado } from "@/lib/dominio/material-de-lote/enlace-normalizado"
+import { Repetido } from "@/lib/dominio/material-de-lote/repetidos"
 import { FUERZAS, REDES } from "@/lib/dominio/pilares"
 import { type Almacen, claveMaterial } from "@/lib/proveedores/almacen"
 import type { Database } from "@/lib/supabase/database.types"
@@ -71,6 +74,17 @@ export const FuenteNueva = z.object({
 })
 export const EdicionDeFuente = FuenteNueva.extend({ fuenteId: z.uuid() })
 export const AsignacionDeFuente = z.object({ materialId: z.uuid(), fuenteId: z.uuid().nullable() })
+export const BusquedaDeRepetidos = z.object({ huellas: z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(500) })
+const RangoDeCosto = z.object({ min: z.number().min(0), max: z.number().min(0) })
+export const LoteNuevo = z.object({
+  autorId: z.uuid(),
+  fuenteId: z.uuid().nullable(),
+  rol: z.enum(ROLES),
+  declaracion: z.literal(true),
+  archivos: z.number().int().min(1),
+  repetidos: z.number().int().min(0),
+  estimado: RangoDeCosto.extend({ desglose: z.record(z.enum(["audio", "documentos", "imagenes"]), RangoDeCosto) }),
+})
 export const ROLES_DE_VOZ = ["expositor", "moderador", "publico", "coni"] as const
 /** An existing author by id, a name she typed (created or reused), or none for the audience. */
 export const ConfirmacionDeVoz = z.object({
@@ -137,7 +151,7 @@ async function exigirMaterialVisible(db: Db, materialId: string): Promise<void> 
   if (!data) throw new Falla(NO_ENCONTRE)
 }
 
-type RpcDeMaterial = "reintentar_material" | "reprocesar_material"
+type RpcDeMaterial = "reintentar_material" | "reprocesar_material" | "pedir_lectura_de_pantalla"
 
 /** The database goes first: it is what refuses a second tap. Then the run starts under its own attempt. */
 function moverYProcesar(nombre: string, rpc: RpcDeMaterial, siNoCorresponde: string, cuando: string) {
@@ -148,6 +162,8 @@ function moverYProcesar(nombre: string, rpc: RpcDeMaterial, siNoCorresponde: str
       await exigirMaterialVisible(deps.db, materialId)
       const { error } = await deps.db.rpc(rpc, { p_id: materialId })
       if (error) {
+        // Raised with the same code as a state that does not fit: a material nobody confirmed, uploaded again since.
+        if (error.message === "material_repetido") throw new Falla(YA_LO_SUBISTE)
         if (error.code === NO_ES_EL_ESTADO) throw new Falla(siNoCorresponde)
         throw new Error(`No pude ${cuando} el material ${materialId}: ${error.message}`, { cause: error })
       }
@@ -454,9 +470,8 @@ export interface DepsSubir {
   /** Coni's client: row level security applies, and `es_coni` is checked again here. */
   db: Db
   almacen: Pick<Almacen, "urlDeSubida" | "tamano" | "borrarCarpeta">
-  disparar: Pick<DisparosDeBiblioteca, "material">
+  disparar: Pick<DisparosDeBiblioteca, "material" | "materialDeLote">
   nuevoId: () => string
-  ahora: () => Date
 }
 
 /** A browser upload link only has to outlast one upload. */
@@ -487,14 +502,68 @@ async function borrarCarpeta(almacen: Pick<Almacen, "borrarCarpeta">, materialId
   }
 }
 
+export type MaterialCreado =
+  | { estado: "creado"; materialId: string; subidas: SubidaFirmada[] }
+  | { estado: "repetido"; repetidos: Repetido[] }
+
+const Registro = z.discriminatedUnion("estado", [
+  z.object({ estado: z.literal("creado") }),
+  z.object({ estado: z.literal("repetido"), repetidos: z.array(Repetido) }),
+])
+
+/** What of a folder is already in the Biblioteca, by fingerprint; the screen asks in groups of 500. */
+export function buscarRepetidos(
+  deps: Pick<DepsBiblioteca, "db">,
+  { huellas }: z.output<typeof BusquedaDeRepetidos>,
+): Promise<Resultado<{ repetidos: Repetido[] }>> {
+  return aResultado("buscarRepetidos", async () => {
+    await exigirConi(deps.db)
+    const { data, error } = await deps.db.rpc("buscar_repetidos", { p_huellas: huellas, p_enlaces: [] })
+    if (error) throw new Error(`No pude buscar los repetidos: ${error.message}`, { cause: error })
+    return { repetidos: z.array(Repetido).parse(data) }
+  })
+}
+
+/** The batch exists before its first material: its answers, its declaration and the cost she accepted. */
+export function crearLote(
+  deps: Pick<DepsBiblioteca, "db">,
+  lote: z.output<typeof LoteNuevo>,
+): Promise<Resultado<{ loteId: string }>> {
+  return aResultado("crearLote", async () => {
+    await exigirConi(deps.db)
+    await exigirBibliotecaSinPausa(deps.db)
+    const { data, error } = await deps.db.rpc("crear_lote", {
+      p_autor: lote.autorId,
+      p_fuente: lote.fuenteId ?? undefined,
+      p_rol: lote.rol,
+      p_declaracion: lote.declaracion,
+      p_archivos: lote.archivos,
+      p_repetidos: lote.repetidos,
+      p_min: lote.estimado.min,
+      p_max: lote.estimado.max,
+      p_desglose: lote.estimado.desglose,
+    })
+    if (error) {
+      if (error.code === CLAVE_FORANEA) throw new Falla("Ese autor o ese evento ya no existe. Elígelo de nuevo.")
+      throw new Error(`No pude crear el lote: ${error.message}`, { cause: error })
+    }
+    return { loteId: data }
+  })
+}
+
+/** «Leer también la pantalla»: only the screen and the ideas are paid again; the transcription is reused. */
+export const leerPantallaDelMaterial = moverYProcesar(
+  "leerPantallaDelMaterial",
+  "pedir_lectura_de_pantalla",
+  "La pantalla de ese video ya se leyó, o todavía se está procesando.",
+  "leer la pantalla de",
+)
+
 /**
  * Creates the row of a material as Coni and signs one PUT per file. The row goes first: nothing is uploaded for a
  * material the database refused, and a failure after it deletes the row.
  */
-export function crearMaterial(
-  deps: DepsSubir,
-  entrada: unknown,
-): Promise<Resultado<{ materialId: string; subidas: SubidaFirmada[] }>> {
+export function crearMaterial(deps: DepsSubir, entrada: unknown): Promise<Resultado<MaterialCreado>> {
   return aResultado("crearMaterial", async () => {
     await exigirConi(deps.db)
     await exigirBibliotecaSinPausa(deps.db)
@@ -503,51 +572,46 @@ export function crearMaterial(
     const { datos } = leida
 
     const materialId = deps.nuevoId()
+    const esImagen = datos.tipo === "imagen"
     const claves = datos.archivos.map((archivo, indice) =>
-      claveMaterial(materialId, extensionDe(archivo.nombre), datos.tipo === "imagen" ? indice + 1 : undefined),
+      claveMaterial(materialId, extensionDe(archivo.nombre), esImagen ? indice + 1 : undefined),
     )
-    const { error } = await deps.db.from("materiales").insert({
-      id: materialId,
-      tipo: datos.tipo,
-      titulo: datos.titulo,
-      autor_id: datos.autorId,
-      rol: datos.rol,
-      origen_url: datos.url ?? datos.referencia,
-      archivo_clave: claves[0] ?? null,
-      texto_pegado: datos.textoPegado,
-      declaracion_sin_pacientes_en: deps.ahora().toISOString(),
+    const { data, error } = await deps.db.rpc("registrar_material", {
+      p_id: materialId,
+      p_datos: {
+        tipo: datos.tipo,
+        titulo: datos.titulo,
+        autor_id: datos.autorId,
+        rol: datos.rol,
+        origen_url: datos.url ?? datos.referencia,
+        archivo_clave: claves[0] ?? null,
+        texto_pegado: datos.textoPegado,
+        // `leerEntrada` only lets through an entry with the declaration marked.
+        declaracion: true,
+        fuente_id: datos.fuenteId,
+        lote_id: datos.loteId,
+        huella: esImagen ? null : (datos.archivos[0]?.huella ?? null),
+        // The reference of a video or an image is never opened: it does not say it is the same material.
+        enlace_normalizado: datos.url === null ? null : enlaceNormalizado(datos.url),
+        subir_igual: datos.subirIgual,
+        aviso_revisado: datos.avisoRevisado,
+        leer_pantalla: datos.tipo === "video" && datos.leerPantalla,
+      },
+      p_archivos: esImagen
+        ? claves.map((clave, indice) => ({
+            orden: indice + 1,
+            archivo_clave: clave,
+            huella: datos.archivos[indice]?.huella ?? null,
+          }))
+        : [],
     })
     if (error) {
+      if (error.message === "fuente_no_existe") throw new Falla(FUENTE_INEXISTENTE)
       if (error.code === CLAVE_FORANEA) throw new Falla("Ese autor ya no existe. Elígelo de nuevo.")
       throw new Error(`No pude crear el material: ${error.message}`, { cause: error })
     }
-
-    if (datos.fuenteId !== null) {
-      // Through the function, so a material without year takes the event's (the column is not in the grants).
-      const { error: errorDeFuente } = await deps.db.rpc("asignar_fuente", {
-        p_material: materialId,
-        p_fuente: datos.fuenteId,
-      })
-      if (errorDeFuente) {
-        await borrarMaterialSinSubir(deps.db, materialId)
-        if (errorDeFuente.message === "fuente_no_existe") throw new Falla(FUENTE_INEXISTENTE)
-        throw new Error(`No pude poner el material ${materialId} en su evento: ${errorDeFuente.message}`, {
-          cause: errorDeFuente,
-        })
-      }
-    }
-
-    if (datos.tipo === "imagen") {
-      const { error: errorDeArchivos } = await deps.db
-        .from("materiales_archivos")
-        .insert(claves.map((clave, indice) => ({ material_id: materialId, orden: indice + 1, archivo_clave: clave })))
-      if (errorDeArchivos) {
-        await borrarMaterialSinSubir(deps.db, materialId)
-        throw new Error(`No pude guardar las imágenes del material ${materialId}: ${errorDeArchivos.message}`, {
-          cause: errorDeArchivos,
-        })
-      }
-    }
+    const registro = Registro.parse(data)
+    if (registro.estado === "repetido") return registro
 
     let subidas: SubidaFirmada[]
     try {
@@ -565,7 +629,7 @@ export function crearMaterial(
       await borrarMaterialSinSubir(deps.db, materialId)
       throw new Error(`No pude firmar la subida del material ${materialId}`, { cause: error })
     }
-    return { materialId, subidas }
+    return { estado: "creado", materialId, subidas }
   })
 }
 
@@ -620,7 +684,7 @@ export function confirmarMaterial(deps: DepsSubir, materialId: string): Promise<
     const subidoPor = await idDeQuienEntro(deps.db)
     const { data: material, error } = await deps.db
       .from("materiales")
-      .select("id, estado, archivo_clave")
+      .select("id, estado, archivo_clave, lote_id")
       .eq("id", materialId)
       .eq("subido_por", subidoPor)
       .is("borrar_desde", null)
@@ -642,12 +706,18 @@ export function confirmarMaterial(deps: DepsSubir, materialId: string): Promise<
     // Stamped before the run starts, so the sweep of abandoned uploads (issue 63) leaves it alone; false when the sweep
     // or another action took the row while its files were being checked.
     const { data: enCola, error: errorDeCola } = await deps.db.rpc("poner_material_en_cola", { p_id: materialId })
+    if (errorDeCola?.message === "material_repetido") {
+      // Another tab, or the same folder twice, confirmed it first: this copy goes, with its files.
+      if (await borrarMaterialSinSubir(deps.db, materialId)) await borrarCarpeta(deps.almacen, materialId)
+      throw new Falla(YA_LO_SUBISTE)
+    }
     if (errorDeCola)
       throw new Error(`No pude poner en cola el material ${materialId}: ${errorDeCola.message}`, { cause: errorDeCola })
     if (!enCola) throw new Falla(NO_ENCONTRE)
 
     try {
-      await deps.disparar.material(materialId)
+      if (material.lote_id === null) await deps.disparar.material(materialId)
+      else await deps.disparar.materialDeLote(materialId)
     } catch (errorDeDisparo) {
       console.error(`No pude iniciar el procesamiento del material ${materialId}`, errorDeDisparo)
       return dejarParaReintentar(deps.db, materialId)

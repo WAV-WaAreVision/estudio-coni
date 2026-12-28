@@ -63,6 +63,8 @@ export function claveArmar(piezaId: string, carruselId: string, intento: number)
 export interface DisparosDeBiblioteca {
   /** `intento`: Reintentar and Reprocesar each pass a new one, so a failed run is never reused. */
   material(materialId: string, intento?: string): Promise<void>
+  /** The first run of a material of a folder, in the folders' own queue. */
+  materialDeLote(materialId: string): Promise<void>
   /** `intento`: the `creada_en` of the failed or stale run a retry replaces; none on a week with no run yet. */
   motor(semana: string, intento?: string): Promise<void>
   /** One attempt of one Taller round; `intento` is part of the key, so a retry is never answered with the failed run. */

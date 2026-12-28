@@ -8,6 +8,7 @@ import type { grabarPiezaTask } from "@/trigger/grabar-pieza"
 import type { grabarVozTask } from "@/trigger/grabar-voz"
 import type { motorManualTask } from "@/trigger/motor-semanal"
 import type { procesarMaterialTask } from "@/trigger/procesar-material"
+import type { procesarMaterialDeLoteTask } from "@/trigger/procesar-material-de-lote"
 import type { producirPiezaTask } from "@/trigger/producir-pieza"
 import type { tallerCombinarTask } from "@/trigger/taller-combinar"
 import { claveMotor, claveProcesarMaterial, claveTaller, type Disparos, type DisparosDeBiblioteca } from "./disparos"
@@ -96,6 +97,13 @@ function disparosDeBibliotecaReales(): DisparosDeBiblioteca {
         { idempotencyKey: await claveGlobal(claveProcesarMaterial(materialId, intento)), idempotencyKeyTTL: "10m" },
       )
     },
+    async materialDeLote(materialId) {
+      await tasks.trigger<typeof procesarMaterialDeLoteTask>(
+        "procesar-material-de-lote",
+        { materialId },
+        { idempotencyKey: await claveGlobal(claveProcesarMaterial(materialId)), idempotencyKeyTTL: "10m" },
+      )
+    },
     async motor(semana, intento) {
       await tasks.trigger<typeof motorManualTask>(
         "motor-manual",
@@ -118,6 +126,8 @@ function disparosDeBibliotecaDePrueba(archivo: string): DisparosDeBiblioteca {
   return {
     material: async (materialId, intento) =>
       anotar({ tarea: "procesar-material", materialId, clave: claveProcesarMaterial(materialId, intento) }),
+    materialDeLote: async (materialId) =>
+      anotar({ tarea: "procesar-material-de-lote", materialId, clave: claveProcesarMaterial(materialId) }),
     motor: async (semana, intento) => anotar({ tarea: "motor-manual", semana, clave: claveMotor(semana, intento) }),
     taller: async (rondaId, intento) =>
       anotar({ tarea: "taller-combinar", rondaId, intento, clave: claveTaller(rondaId, intento) }),

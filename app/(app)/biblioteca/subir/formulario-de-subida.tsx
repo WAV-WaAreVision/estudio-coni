@@ -46,8 +46,13 @@ import {
   PESA_DEMASIADO,
   TAMANO_MAXIMO_BYTES,
   tipoEfectivo,
+  YA_LO_SUBISTE,
 } from "@/lib/dominio/biblioteca/subir"
 import { AVISO_DE_PODCAST, esPodcast, esYoutube, PASOS_DE_YOUTUBE } from "@/lib/dominio/biblioteca/youtube"
+import { AYUDA_DE_PANTALLA, LEER_PANTALLA } from "@/lib/dominio/material-de-lote/palabras"
+import type { Repetido } from "@/lib/dominio/material-de-lote/repetidos"
+import { abrirHuellas } from "@/lib/navegador/huella"
+import { NO_PUDE_LEERLO } from "@/lib/navegador/revisar-carpeta"
 import { cn } from "@/lib/utils"
 import {
   confirmarMaterialAccion,
@@ -59,6 +64,7 @@ import {
 import { Campo, CLASES_DE_CAMPO } from "../campo"
 import { SelectorDeAutor } from "../selector-de-autor"
 import { SelectorDeFuente } from "../selector-de-fuente"
+import { AvisoDeRepetido } from "./aviso-de-repetido"
 import { ListaDeImagenes } from "./lista-de-imagenes"
 import { subirArchivos } from "./subida-cliente"
 import { TipoDetectado } from "./tipo-detectado"
@@ -113,6 +119,9 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
   const [declaracion, setDeclaracion] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [progreso, setProgreso] = useState<string | null>(null)
+  const [leerPantalla, setLeerPantalla] = useState(false)
+  /** What was already there when she pressed Subir; «Subir igual» sends it anyway. */
+  const [repetido, setRepetido] = useState<{ previo: Repetido; hoy: Date } | null>(null)
   // A create form: "nuevo" clears once the material is kept, so the next upload starts empty.
   const borradorDeEntrada = useBorrador({
     campo: "subida-entrada",
@@ -252,9 +261,10 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
   }
 
   /** Create the row and its signed uploads, put each file straight to the store, then confirm (spec section 3). */
-  async function subir() {
+  async function subir(subirIgual = false) {
     if (enCurso.current) return
     setError(null)
+    setRepetido(null)
     const pendiente = creadoId.current
     const leido = pendiente ? null : leerFormulario()
     if (leido && !leido.ok) {
@@ -265,17 +275,50 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
     try {
       await descartando.current
       if (pendiente) await confirmar(pendiente)
-      else if (leido) await crearYSubir(leido)
+      else if (leido) await crearYSubir(leido, subirIgual)
     } finally {
       enCurso.current = false
     }
   }
 
-  async function crearYSubir(leido: Extract<Lectura, { ok: true }>) {
+  /** One fingerprint per file, in order; a file this browser cannot read is refused here, before any row exists. */
+  async function huellasDe(aSubir: readonly File[]): Promise<string[]> {
+    if (aSubir.length === 0) return []
+    const huellas = abrirHuellas()
+    try {
+      const listas: string[] = []
+      for (const archivo of aSubir) listas.push(await huellas.de(archivo))
+      return listas
+    } finally {
+      huellas.cerrar()
+    }
+  }
+
+  async function crearYSubir(leido: Extract<Lectura, { ok: true }>, subirIgual: boolean) {
     setProgreso(PREPARANDO)
-    const creado = await pedir(() => crearMaterialAccion(leido.entrada))
+    let huellas: string[]
+    try {
+      huellas = await huellasDe(leido.aSubir)
+    } catch (falla) {
+      console.error("No pude leer los archivos antes de subirlos", falla)
+      fallar(NO_PUDE_LEERLO)
+      return
+    }
+    const entrada = {
+      ...leido.entrada,
+      leerPantalla,
+      subirIgual,
+      archivos: leido.entrada.archivos.map((archivo, indice) => ({ ...archivo, huella: huellas[indice] ?? null })),
+    }
+    const creado = await pedir(() => crearMaterialAccion(entrada))
     if (!creado.ok) {
       fallar(creado.error)
+      return
+    }
+    if (creado.estado === "repetido") {
+      setProgreso(null)
+      const [previo] = creado.repetidos
+      setRepetido(previo ? { previo, hoy: new Date() } : null)
       return
     }
     try {
@@ -312,7 +355,8 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
       return
     }
     // The server deleted a material whose file was wrong, or no longer finds it: the next Subir starts over.
-    if ([FALTA_EL_ARCHIVO, PESA_DEMASIADO, NO_ENCONTRE].includes(confirmado.error)) creadoId.current = null
+    if ([FALTA_EL_ARCHIVO, PESA_DEMASIADO, NO_ENCONTRE, YA_LO_SUBISTE].includes(confirmado.error))
+      creadoId.current = null
     fallar(confirmado.error)
   }
 
@@ -510,6 +554,17 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
             </div>
           ) : null}
 
+          {tipo === "video" ? (
+            <Casilla
+              etiqueta={LEER_PANTALLA}
+              detalle={AYUDA_DE_PANTALLA}
+              marcada={leerPantalla}
+              alCambiar={(marcada) => {
+                olvidarCreado()
+                setLeerPantalla(marcada)
+              }}
+            />
+          ) : null}
           {tipo === "video" || tipo === "imagen" ? (
             <Campo id={`${id}-referencia`} etiqueta="Link de referencia (no se abre)">
               <input
@@ -601,6 +656,9 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
             }}
           />
 
+          {repetido ? (
+            <AvisoDeRepetido repetido={repetido.previo} hoy={repetido.hoy} alSubirIgual={() => void subir(true)} />
+          ) : null}
           {error ? <LineaDeError>{error}</LineaDeError> : null}
           {/* Empty, it leaves the grid (no extra gap) but stays rendered: a hidden live region may never announce. */}
           <output aria-live="polite" className="block text-cuerpo text-tinta empty:sr-only">

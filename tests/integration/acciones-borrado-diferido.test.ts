@@ -67,7 +67,12 @@ describe("actions on a marked material", () => {
   it("editarMaterial answers not found and changes nothing", async () => {
     const id = await material()
     await marcar("materiales", id)
-    const deps = { db: coni, disparar: { material: async () => {} }, nuevoId: randomUUID, almacen }
+    const deps = {
+      db: coni,
+      disparar: { material: async () => {}, materialDeLote: async () => {} },
+      nuevoId: randomUUID,
+      almacen,
+    }
     const edicion = { materialId: id, autorId: otra, rol: "evidencia" as const }
     expect(await editarMaterial(deps, edicion)).toEqual({ ok: false, error: NO_ENCONTRE })
     const { rows } = await pool.query("select autor_id from public.materiales where id = $1", [id])
@@ -90,9 +95,8 @@ describe("actions on a marked material", () => {
       {
         db: coni,
         almacen,
-        disparar: { material: async (materialId) => void disparados.push(materialId) },
+        disparar: { material: async (materialId) => void disparados.push(materialId), materialDeLote: async () => {} },
         nuevoId: randomUUID,
-        ahora: () => new Date(),
       },
       id,
     )
@@ -105,7 +109,10 @@ describe("the other actions on a marked material", () => {
   const disparados: string[] = []
   const conDisparos = () => ({
     db: coni,
-    disparar: { material: async (materialId: string) => void disparados.push(materialId) },
+    disparar: {
+      material: async (materialId: string) => void disparados.push(materialId),
+      materialDeLote: async () => {},
+    },
     nuevoId: randomUUID,
     almacen,
   })

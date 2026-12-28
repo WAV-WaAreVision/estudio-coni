@@ -1,8 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 type R = { ok: true } | { ok: false; error: string }
-type Creado = { ok: true; materialId: string; subidas: unknown[] } | { ok: false; error: string }
+type Creado =
+  | { ok: true; estado: "creado"; materialId: string; subidas: unknown[] }
+  | { ok: true; estado: "repetido"; repetidos: Repetido[] }
+  | { ok: false; error: string }
 type Pedido = { alAvanzar?: (hechos: number, total: number) => void }
 
 const {
@@ -13,7 +16,9 @@ const {
   crearFuenteAccion,
   subirArchivos,
   push,
+  HUELLA,
 } = vi.hoisted(() => ({
+  HUELLA: "a".repeat(64),
   crearMaterialAccion: vi.fn(async (..._: unknown[]): Promise<Creado> => ({ ok: false, error: "sin preparar" })),
   confirmarMaterialAccion: vi.fn(async (..._: unknown[]): Promise<R> => ({ ok: true })),
   descartarMaterialAccion: vi.fn(async (..._: unknown[]): Promise<R> => ({ ok: true })),
@@ -33,6 +38,7 @@ vi.mock("@/app/(app)/biblioteca/subir/subida-cliente", async (importOriginal) =>
   ...(await importOriginal<typeof import("@/app/(app)/biblioteca/subir/subida-cliente")>()),
   subirArchivos,
 }))
+vi.mock("@/lib/navegador/huella", () => ({ abrirHuellas: () => ({ de: async () => HUELLA, cerrar: () => {} }) }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn() }) }))
 
 import { FormularioDeSubida } from "@/app/(app)/biblioteca/subir/formulario-de-subida"
@@ -41,6 +47,7 @@ import { TEXTOS_DEL_BORRADOR } from "@/components/borrador-recuperado"
 import { ERROR_GENERICO, ERROR_SESION_VENCIDA } from "@/lib/acciones/resultado"
 import { FALTA_EL_ARCHIVO, GUARDADO_SIN_INICIAR, NO_ENCONTRE } from "@/lib/dominio/biblioteca/subir"
 import { claveDeBorrador } from "@/lib/dominio/borrador"
+import type { Repetido } from "@/lib/dominio/material-de-lote/repetidos"
 
 const ID = "11111111-2222-4333-8444-555555555555"
 const OTRO_ID = "22222222-2222-4333-8444-555555555555"
@@ -71,7 +78,7 @@ const subir = () => fireEvent.click(screen.getByRole("button", { name: "Subir" }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  crearMaterialAccion.mockResolvedValue({ ok: true, materialId: ID, subidas: SUBIDAS })
+  crearMaterialAccion.mockResolvedValue({ ok: true, estado: "creado", materialId: ID, subidas: SUBIDAS })
 })
 
 describe("FormularioDeSubida: the upload", () => {
@@ -87,14 +94,43 @@ describe("FormularioDeSubida: the upload", () => {
       fuenteId: null,
       rol: "evidencia",
       declaracion: true,
+      leerPantalla: false,
+      subirIgual: false,
       url: "",
       textoPegado: "",
       referencia: "",
-      archivos: [{ nombre: "tesis.pdf", tamano: pdf.size }],
+      archivos: [{ nombre: "tesis.pdf", tamano: pdf.size, huella: HUELLA }],
     })
     expect(subirArchivos).toHaveBeenCalledWith(expect.objectContaining({ subidas: SUBIDAS, archivos: [pdf] }))
     expect(confirmarMaterialAccion).toHaveBeenCalledWith(ID)
     expect(descartarMaterialAccion).not.toHaveBeenCalled()
+  })
+
+  it("says the material was already there and sends it only after «Subir igual»", async () => {
+    crearMaterialAccion.mockResolvedValueOnce({
+      ok: true,
+      estado: "repetido",
+      repetidos: [
+        {
+          huella: HUELLA,
+          enlace: null,
+          material_id: OTRO_ID,
+          titulo: "Tesis de apego",
+          estado: "listo",
+          subido_en: "2026-12-03T15:00:00Z",
+        },
+      ],
+    })
+    // Only the date is faked: the year of the notice depends on what «today» is.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-28T15:00:00Z") })
+    onTestFinished(() => void vi.useRealTimers())
+    conUnPdf()
+    subir()
+    expect(await screen.findByText("Ya lo subiste el 3 de diciembre como «Tesis de apego».")).toBeInTheDocument()
+    expect(subirArchivos).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "Subir igual" }))
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/biblioteca?subido=1"))
+    expect(crearMaterialAccion).toHaveBeenLastCalledWith(expect.objectContaining({ subirIgual: true }))
   })
 
   it("sends the event she chose with the material", async () => {
@@ -251,14 +287,14 @@ describe("FormularioDeSubida: the upload", () => {
 
     const otro = new File(["%PDF-1.7 otro"], "otra-tesis.pdf", { type: "application/pdf" })
     elegirArchivos([otro])
-    crearMaterialAccion.mockResolvedValueOnce({ ok: true, materialId: OTRO_ID, subidas: SUBIDAS })
+    crearMaterialAccion.mockResolvedValueOnce({ ok: true, estado: "creado", materialId: OTRO_ID, subidas: SUBIDAS })
     subir()
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/biblioteca?subido=1"))
     expect(descartarMaterialAccion).toHaveBeenCalledWith(ID)
     expect(crearMaterialAccion).toHaveBeenCalledTimes(2)
     expect(crearMaterialAccion).toHaveBeenLastCalledWith(
-      expect.objectContaining({ archivos: [{ nombre: "otra-tesis.pdf", tamano: otro.size }] }),
+      expect.objectContaining({ archivos: [{ nombre: "otra-tesis.pdf", tamano: otro.size, huella: HUELLA }] }),
     )
     expect(subirArchivos).toHaveBeenLastCalledWith(expect.objectContaining({ archivos: [otro] }))
     expect(confirmarMaterialAccion.mock.calls).toEqual([[ID], [OTRO_ID]])
@@ -271,7 +307,7 @@ describe("FormularioDeSubida: the upload", () => {
     expect(await screen.findByText(ERROR_GENERICO)).toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText(/Título/), { target: { value: "Tesis sobre el apego" } })
-    crearMaterialAccion.mockResolvedValueOnce({ ok: true, materialId: OTRO_ID, subidas: SUBIDAS })
+    crearMaterialAccion.mockResolvedValueOnce({ ok: true, estado: "creado", materialId: OTRO_ID, subidas: SUBIDAS })
     subir()
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/biblioteca?subido=1"))
@@ -290,7 +326,7 @@ describe("FormularioDeSubida: the upload", () => {
     expect(await screen.findByText(ERROR_GENERICO)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole("radio", { name: "Referente" }))
-    crearMaterialAccion.mockResolvedValueOnce({ ok: true, materialId: OTRO_ID, subidas: SUBIDAS })
+    crearMaterialAccion.mockResolvedValueOnce({ ok: true, estado: "creado", materialId: OTRO_ID, subidas: SUBIDAS })
     subir()
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/biblioteca?subido=1"))
@@ -360,7 +396,7 @@ describe("FormularioDeSubida, drafts (28d)", () => {
   })
 
   it("clears both drafts once the material is saved", async () => {
-    crearMaterialAccion.mockResolvedValue({ ok: true, materialId: ID, subidas: [] })
+    crearMaterialAccion.mockResolvedValue({ ok: true, estado: "creado", materialId: ID, subidas: [] })
     render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
     llenarYoutube()
     window.dispatchEvent(new Event("pagehide"))
@@ -373,7 +409,7 @@ describe("FormularioDeSubida, drafts (28d)", () => {
   })
 
   it("clears both drafts when the material is kept but could not start", async () => {
-    crearMaterialAccion.mockResolvedValue({ ok: true, materialId: ID, subidas: [] })
+    crearMaterialAccion.mockResolvedValue({ ok: true, estado: "creado", materialId: ID, subidas: [] })
     confirmarMaterialAccion.mockResolvedValueOnce({ ok: false, error: GUARDADO_SIN_INICIAR })
     render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
     llenarYoutube()
@@ -386,7 +422,7 @@ describe("FormularioDeSubida, drafts (28d)", () => {
   })
 
   it("keeps what she typed after Subir as the next draft, on an empty form", async () => {
-    crearMaterialAccion.mockResolvedValue({ ok: true, materialId: ID, subidas: [] })
+    crearMaterialAccion.mockResolvedValue({ ok: true, estado: "creado", materialId: ID, subidas: [] })
     let soltar: (resultado: R) => void = () => undefined
     confirmarMaterialAccion.mockImplementationOnce(
       () =>
