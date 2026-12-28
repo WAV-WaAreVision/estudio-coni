@@ -55,7 +55,8 @@ const NOMBRE = /^(?:(?:de|del|la|los|las|y)\s+){0,2}(\p{Lu}(?:\p{L}+|\.|(?=\s+\p
 const CAMPOS = (
   "edad fecha rut run sexo genero direccion domicilio comuna ciudad lugar telefono fono celular correo email mail " +
   "ocupacion profesion escolaridad curso colegio nacionalidad prevision isapre estado motivo derivado diagnostico " +
-  "apellido apellidos nombre paciente apoderado terapeuta ficha"
+  "apellido apellidos nombre paciente apoderado terapeuta ficha institucion cargo firma observaciones titulo cedula " +
+  "psicologa psicologo"
 ).split(" ")
 /** What follows a label, or starts an answer in a transcript, and is nobody's name. */
 const NO_ES_NOMBRE = new Set([
