@@ -1,5 +1,12 @@
+import Anthropic from "@anthropic-ai/sdk"
+import { HttpResponse, http } from "msw"
+import type { DepsDebates } from "@/lib/debates/revisar"
+import type { VeredictoDePar } from "@/lib/dominio/debates"
+import { almacenEnMemoria } from "@/lib/proveedores/almacen"
+import { servidor } from "../msw"
 import { CONI, pool } from "./db"
 import { texto as textoDeVector, vec } from "./huellas-comun"
+import { clienteDeServicio } from "./servicio"
 
 const MARCA = "debates-2a"
 
@@ -66,3 +73,64 @@ export async function idea(
 
 /** Two ids in the order the database keeps a pair. */
 export const enOrden = (x: string, y: string): [string, string] => (x < y ? [x, y] : [y, x])
+
+export function depsDeDebates(): DepsDebates {
+  return {
+    db: clienteDeServicio(),
+    almacen: almacenEnMemoria(),
+    claude: new Anthropic({ apiKey: "sk-ant-clave-de-prueba", maxRetries: 0 }),
+    ahora: () => new Date().toISOString(),
+  }
+}
+
+interface IdeaEnviada {
+  id: string
+  autor: string
+  texto: string
+  postura: string | null
+}
+type Respuesta = Partial<Omit<VeredictoDePar, "a" | "b">> | null
+
+/**
+ * Claude answers each pair with what `responder` says of its two ideas (null leaves the pair out). `alResponder` runs
+ * before each answer with the number of the request (from 1); returning "rechazo" makes Claude decline it.
+ */
+export function simularClaudeDeDebates(
+  responder: (a: IdeaEnviada, b: IdeaEnviada) => Respuesta = () => ({}),
+  alResponder: (pedido: number) => Promise<"rechazo" | undefined> = async () => undefined,
+): { pedidos: number } {
+  const registro = { pedidos: 0 }
+  servidor.use(
+    http.post<never, { messages: { content: string }[] }>(
+      "https://api.anthropic.com/v1/messages",
+      async ({ request }) => {
+        registro.pedidos += 1
+        const rechazo = (await alResponder(registro.pedidos)) === "rechazo"
+        const cuerpo = await request.json()
+        const dentro = /<fuente>\n([\s\S]*)\n<\/fuente>/.exec(cuerpo.messages[0]?.content ?? "")?.[1] ?? "{}"
+        const fuente: { ideas: IdeaEnviada[]; pares: { a: string; b: string }[] } = JSON.parse(dentro)
+        const porId = new Map(fuente.ideas.map((i) => [i.id, i]))
+        const pares = fuente.pares.flatMap((par) => {
+          const a = porId.get(par.a)
+          const b = porId.get(par.b)
+          const respuesta = a && b ? responder(a, b) : null
+          if (!respuesta) return []
+          return [
+            { ...par, veredicto: "coinciden", razon: "Dicen lo mismo.", dependeDe: [], seguro: true, ...respuesta },
+          ]
+        })
+        return HttpResponse.json({
+          id: "msg_prueba",
+          type: "message",
+          role: "assistant",
+          model: "claude-sonnet-5-5",
+          content: rechazo ? [] : [{ type: "text", text: JSON.stringify({ pares }) }],
+          stop_reason: rechazo ? "refusal" : "end_turn",
+          stop_sequence: null,
+          usage: { input_tokens: 1000, output_tokens: 1000 },
+        })
+      },
+    ),
+  )
+  return registro
+}
