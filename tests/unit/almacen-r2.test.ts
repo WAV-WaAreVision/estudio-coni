@@ -241,7 +241,7 @@ describe("almacenR2", () => {
       expect(capturas).toHaveLength(0)
     })
 
-    it.each([0, -5, 1.5, Number.NaN, 3601])("refuses an expiry of %s", async (segundos) => {
+    it.each([0, -5, 1.5, Number.NaN, 4 * 3600 + 1])("refuses an expiry of %s", async (segundos) => {
       await expect(r2().urlDeSubida(CLAVE_MATERIAL, segundos, "application/pdf")).rejects.toThrow()
     })
   })

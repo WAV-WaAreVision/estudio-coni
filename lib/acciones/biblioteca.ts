@@ -41,7 +41,7 @@ import { carpetaAbierta } from "@/lib/dominio/material-de-lote/abierto"
 import { enlaceNormalizado } from "@/lib/dominio/material-de-lote/enlace-normalizado"
 import { Repetido } from "@/lib/dominio/material-de-lote/repetidos"
 import { FUERZAS, REDES } from "@/lib/dominio/pilares"
-import { type Almacen, claveMaterial } from "@/lib/proveedores/almacen"
+import { type Almacen, claveMaterial, VIGENCIA_DE_SUBIDA_S } from "@/lib/proveedores/almacen"
 import type { Database } from "@/lib/supabase/database.types"
 import type { DisparosDeBiblioteca } from "./disparos"
 import { paraElRegistro } from "./registro"
@@ -481,9 +481,6 @@ export interface DepsSubir {
   nuevoId: () => string
 }
 
-/** A browser upload link only has to outlast one upload. */
-const UNA_HORA_S = 60 * 60
-
 /**
  * Only while it is `procesando`: a material a run already moved on is never taken back. True when the row is gone, so
  * its files may go too.
@@ -632,7 +629,7 @@ export function crearMaterial(deps: DepsSubir, entrada: unknown): Promise<Result
           const tipoContenido = tipoDeContenido(extensionDe(clave))
           return {
             orden: indice + 1,
-            url: await deps.almacen.urlDeSubida(clave, UNA_HORA_S, tipoContenido),
+            url: await deps.almacen.urlDeSubida(clave, VIGENCIA_DE_SUBIDA_S, tipoContenido),
             tipoContenido,
           }
         }),

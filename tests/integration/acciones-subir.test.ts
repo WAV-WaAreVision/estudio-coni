@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { confirmarMaterial, crearMaterial, type DepsSubir, descartarMaterial } from "@/lib/acciones/biblioteca"
 import { ERROR_GENERICO } from "@/lib/acciones/resultado"
 import { TAMANO_MAXIMO_BYTES } from "@/lib/dominio/biblioteca/subir"
-import { almacenEnMemoria } from "@/lib/proveedores/almacen"
+import { almacenEnMemoria, VIGENCIA_DE_SUBIDA_S } from "@/lib/proveedores/almacen"
 import type { Database } from "@/lib/supabase/database.types"
 import { CONI, MANTENEDOR, pool } from "./db"
 import { clienteDeConi, clienteDelMantenedor } from "./sesion-coni"
@@ -326,6 +326,8 @@ describe("confirmarMaterial", () => {
         { nombre: "b.jpg", tamano: 1 },
       ],
     })
+    // Both links last for the whole group: the last file starts long after the first.
+    for (const { url } of creado.subidas) expect(url).toContain(`subida=${VIGENCIA_DE_SUBIDA_S}&`)
     almacen.simularSubida(creado.subidas[0]?.url ?? "", new Uint8Array([1]))
 
     expect(await confirmarMaterial(deps(coni), creado.materialId)).toEqual({ ok: false, error: FALTA_EL_ARCHIVO })

@@ -81,8 +81,12 @@ function esClaveDeMaterial(clave: string): boolean {
   return CLAVE_DE_MATERIAL.test(clave)
 }
 
-/** A browser upload link is short-lived: it only has to outlast one upload. */
-const VIGENCIA_MAXIMA_SUBIDA_SEGUNDOS = 60 * 60
+/**
+ * How long a browser may take to start the last file of a material: its links are all signed when the row is created and
+ * its files go up one after another. Four hours let 200 photos of 8 MB through at 1 Mb/s (3.6 hours), and end two hours
+ * before the sweep of abandoned uploads, which counts six from the same moment. A file already going up is not cut.
+ */
+export const VIGENCIA_DE_SUBIDA_S = 4 * 60 * 60
 
 function exigirSubida(clave: string, segundos: number): void {
   if (!esClaveDeMaterial(clave)) {
@@ -90,9 +94,9 @@ function exigirSubida(clave: string, segundos: number): void {
       `Solo se sube a una clave de material (${PREFIJO_DE_MATERIALES}<uuid>/original.<ext>): ${clave}`,
     )
   }
-  if (!Number.isInteger(segundos) || segundos <= 0 || segundos > VIGENCIA_MAXIMA_SUBIDA_SEGUNDOS) {
+  if (!Number.isInteger(segundos) || segundos <= 0 || segundos > VIGENCIA_DE_SUBIDA_S) {
     throw new FallaDeConfiguracion(
-      `Una URL de subida necesita una vigencia de 1 a ${VIGENCIA_MAXIMA_SUBIDA_SEGUNDOS} segundos enteros: ${segundos}`,
+      `Una URL de subida necesita una vigencia de 1 a ${VIGENCIA_DE_SUBIDA_S} segundos enteros: ${segundos}`,
     )
   }
 }
