@@ -1,5 +1,6 @@
 -- Issue 179: the switch to another model wrote the new calibration without `territorio_nuevo` (added later, by change
 -- 3b), so the cut silently went back to its default. The dry run does not measure that cut: it is carried over as is.
+-- `pilar_provisorio` still goes back to its default on purpose (20261128000200: revisit it when switching models).
 -- Same function as 20261111000200 otherwise; the way back already restores the whole previous row.
 
 create or replace function public.aplicar_prueba_de_modelo(p_prueba uuid) returns jsonb
