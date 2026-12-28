@@ -38,8 +38,15 @@ export interface VeredictoDePar {
 
 const claveDePar = (a: string, b: string) => [a, b].sort().join("|")
 
-/** Whatever Claude writes, no long dash gets through (the same rule as `sinRaya` of the provider). */
-const limpio = (texto: string) => texto.replace(/\s*[\u2013\u2014]\s*/g, ", ").trim()
+/**
+ * Whatever Claude writes, no long dash gets through: between two digits it is a range and becomes a hyphen; anywhere
+ * else a comma (the rule of `sinRaya` of the provider).
+ */
+const limpio = (texto: string) =>
+  texto
+    .replace(/(?<=\d)\s*[\u2013\u2014]\s*(?=\d)/g, "-")
+    .replace(/\s*[\u2013\u2014]\s*/g, ", ")
+    .trim()
 
 /** Cut by code points, as Postgres counts them, so an emoji is never split. */
 const recortado = (texto: string, maximo: number) => [...texto].slice(0, maximo).join("").trim()

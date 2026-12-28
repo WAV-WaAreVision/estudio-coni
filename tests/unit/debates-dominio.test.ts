@@ -74,6 +74,22 @@ describe("leerVeredictos", () => {
     expect(con).toMatchObject({ razon: "Una cosa, y otra.", dependeDe: ["edad, adultos"] })
     expect(largo?.razon).toBe("🙂".repeat(400))
   })
+  it("turns a dash between two digits into a hyphen, so a range keeps its meaning", () => {
+    const [leido] = leerVeredictos(
+      [{ a: "1", b: "2" }],
+      [
+        v("1", "2", {
+          veredicto: "matizan",
+          razon: "Entre 15\u201324 a\u00f1os y 30 \u2014 40 a\u00f1os \u2013 no antes.",
+          dependeDe: ["edad 15 \u2013 24", "de 3\u20145 horas"],
+        }),
+      ],
+    )
+    expect(leido).toMatchObject({
+      razon: "Entre 15-24 a\u00f1os y 30-40 a\u00f1os, no antes.",
+      dependeDe: ["edad 15-24", "de 3-5 horas"],
+    })
+  })
 })
 
 describe("enLotes", () => {
