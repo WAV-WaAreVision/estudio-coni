@@ -308,6 +308,35 @@ describe("SubirCarpeta", () => {
     ])
   })
 
+  it("closes the answers from the upload until another folder, and retries with the same ones", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    await elegir([revisado("a.pdf"), revisado("b.pdf")])
+    responder()
+    const envio = Promise.withResolvers<undefined>()
+    subirArchivos.mockReturnValueOnce(envio.promise)
+    const respuestas = () => [
+      ...screen.queryAllByRole("radio"),
+      ...screen.queryAllByRole("searchbox"),
+      ...screen.queryAllByRole("checkbox"),
+    ]
+    expect(respuestas()).not.toEqual([])
+    fireEvent.click(screen.getByRole("button", { name: "Subir 2 materiales" }))
+    await screen.findByText(/Deja esta pantalla abierta/)
+    expect(respuestas()).toEqual([])
+    envio.reject(new Error("No pude subir a.pdf."))
+    const reintentar = await screen.findByRole("button", { name: "Reintentar los que fallaron" })
+    expect(respuestas()).toEqual([])
+    expect(screen.getByText(/con las respuestas que diste/)).toBeInTheDocument()
+    fireEvent.click(reintentar)
+    await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+    const [primera, , otraVez] = crearMaterialAccion.mock.calls
+    expect(otraVez).toEqual(primera)
+    revisarCarpeta.mockResolvedValueOnce({ ok: true, archivos: [revisado("c.pdf")] })
+    elegirCarpeta()
+    await screen.findByText("c")
+    expect(respuestas()).not.toEqual([])
+  })
+
   it("creates the batch once and every material in it, and retries only what failed", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {})
     await elegir([revisado("a.pdf"), revisado("b.pdf")])

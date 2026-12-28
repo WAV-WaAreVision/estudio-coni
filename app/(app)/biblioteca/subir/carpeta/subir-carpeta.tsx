@@ -160,7 +160,9 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
   const empezo = marcas.size > 0
   const faltan = propuesta.listos.filter((material) => faltaSubir(marcas.get(material.id)))
   const soloFallidos = faltan.length > 0 && faltan.every(({ id: m }) => marcas.get(m)?.estado === "fallo")
-  const elegidos = subiendo || empezo ? [] : propuesta.listos.filter((material) => marcados.has(material.id))
+  // What goes up was fixed when it started: an answer changed now would do nothing, and a retry must go as the first try.
+  const cerradas = subiendo || empezo
+  const elegidos = cerradas ? [] : propuesta.listos.filter((material) => marcados.has(material.id))
   const conRol = (material: string) => rol !== "" || cambios.get(material)?.rol !== undefined
   // The page's lists win; what she creates here is in every selector and in the rows at once.
   const autores = [...deLaPagina, ...creados.filter(({ id: autor }) => !deLaPagina.some((a) => a.id === autor))]
@@ -361,7 +363,7 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
                 autores={autores}
                 conRol={conRol}
                 marcas={marcas}
-                bloqueada={subiendo || empezo}
+                bloqueada={cerradas}
                 marcados={marcados}
                 alMarcar={setMarcados}
                 tituloRef={tituloDeListos}
@@ -386,7 +388,7 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
         </section>
 
         <div className="grid min-w-0 gap-6 md:sticky md:top-24 md:flex md:max-h-[calc(100dvh-7rem)] md:flex-col md:overflow-y-auto md:rounded-panel md:bg-piedra-alta md:p-5">
-          {terminado ? null : (
+          {cerradas ? null : (
             // Another panel for the ticked files: it opens from its title, not where the folder's answers were scrolled to.
             <div
               key={elegidos.length > 0 ? "marcados" : "carpeta"}
@@ -428,11 +430,18 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
           <div className="grid gap-6 md:shrink-0 md:gap-4">
             {terminado ? null : (
               <>
-                <Casilla
-                  etiqueta="Nada de esta carpeta contiene datos de pacientes"
-                  marcada={declaracion}
-                  alCambiar={setDeclaracion}
-                />
+                {cerradas ? (
+                  <p className="text-cuerpo text-apagado">
+                    La carpeta sube con las respuestas que diste.
+                    {subiendo ? null : " Para cambiarlas, elige la carpeta de nuevo."}
+                  </p>
+                ) : (
+                  <Casilla
+                    etiqueta="Nada de esta carpeta contiene datos de pacientes"
+                    marcada={declaracion}
+                    alCambiar={setDeclaracion}
+                  />
+                )}
                 {propuesta.listos.length > 0 ? <CostoDelLote estimado={estimado} quedaUsd={quedaUsd} /> : null}
               </>
             )}
