@@ -93,6 +93,17 @@ describe("revisarCarpeta y proponer", () => {
     expect(material).toMatchObject({ subirIgual: true, avisoRevisado: true })
   })
 
+  it("sends only the new photos of a folder she already uploaded", async () => {
+    const vieja = (n: number) => archivo(`c/fotos/${n}.jpg`, "vieja")
+    const nuevas = [2, 3, 4].map((n) => archivo(`c/fotos/${n}.jpg`))
+    const { listos, ya } = proponer(await revisar([vieja(1), ...nuevas]), BASE, NADA)
+    expect(listos.map((m) => m.archivos.map((a) => a.ruta))).toEqual([
+      ["c/fotos/2.jpg", "c/fotos/3.jpg", "c/fotos/4.jpg"],
+    ])
+    expect(listos[0]?.subirIgual).toBe(false)
+    expect(ya.map((a) => a.ruta)).toEqual(["c/fotos/1.jpg"])
+  })
+
   it("applies her change to one material only", async () => {
     const revisados = await revisar([archivo("c/a.mp4"), archivo("c/b.mp4")])
     const cambios = new Map([["c/a.mp4", { autorId: "otro", leerPantalla: true }]])

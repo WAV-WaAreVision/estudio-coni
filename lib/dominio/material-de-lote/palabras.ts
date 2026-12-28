@@ -29,6 +29,18 @@ export function textoDeRepetido({ titulo, subido_en, estado }: Repetido, hoy: Da
   return `Ya lo subiste el ${diaDeSubida(Date.parse(subido_en), hoy)}${nombre}${fallo}.`
 }
 
+const LISTA = new Intl.ListFormat("es", { type: "conjunction" })
+const NOMBRES_A_LA_VISTA = 10
+
+/** Which photos of the ones she picked were already there. */
+export function textoDeFotosRepetidas(repetidas: readonly string[], total: number): string {
+  if (repetidas.length === total) return `Ya subiste estas ${total} fotos.`
+  const visibles = repetidas.slice(0, NOMBRES_A_LA_VISTA)
+  const resto = repetidas.length - visibles.length
+  const nombres = LISTA.format(resto > 0 ? [...visibles, `${resto} más`] : visibles)
+  return `Ya subiste ${repetidas.length} de estas ${total} fotos: ${nombres}.`
+}
+
 // Cents of a float carry noise (0.07 * 100 is 7.000000000000001) that would move floor and ceil a whole cent.
 const enCentavos = (usd: number) => Math.round(usd * 1e6) / 1e4
 

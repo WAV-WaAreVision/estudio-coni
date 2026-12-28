@@ -50,7 +50,6 @@ import {
 } from "@/lib/dominio/biblioteca/subir"
 import { AVISO_DE_PODCAST, esPodcast, esYoutube, PASOS_DE_YOUTUBE } from "@/lib/dominio/biblioteca/youtube"
 import { AYUDA_DE_PANTALLA, LEER_PANTALLA } from "@/lib/dominio/material-de-lote/palabras"
-import type { Repetido } from "@/lib/dominio/material-de-lote/repetidos"
 import { abrirHuellas } from "@/lib/navegador/huella"
 import { NO_PUDE_LEERLO } from "@/lib/navegador/revisar-carpeta"
 import { cn } from "@/lib/utils"
@@ -64,7 +63,7 @@ import {
 import { Campo, CLASES_DE_CAMPO } from "../campo"
 import { SelectorDeAutor } from "../selector-de-autor"
 import { SelectorDeFuente } from "../selector-de-fuente"
-import { AvisoDeRepetido } from "./aviso-de-repetido"
+import { AvisoDeRepetido, type Hallazgo } from "./aviso-de-repetido"
 import { ListaDeImagenes } from "./lista-de-imagenes"
 import { subirArchivos } from "./subida-cliente"
 import { TipoDetectado } from "./tipo-detectado"
@@ -95,6 +94,7 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
   const id = useId()
   const principal = useRef<HTMLInputElement>(null)
   const elegirArchivo = useRef<HTMLButtonElement>(null)
+  const botonSubir = useRef<HTMLButtonElement>(null)
   const delPost = useRef<HTMLInputElement>(null)
   const cajaDeEntrada = useRef<HTMLTextAreaElement>(null)
   const cajaDeTranscripcion = useRef<HTMLTextAreaElement>(null)
@@ -121,7 +121,7 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
   const [progreso, setProgreso] = useState<string | null>(null)
   const [leerPantalla, setLeerPantalla] = useState(false)
   /** What was already there when she pressed Subir; «Subir igual» sends it anyway. */
-  const [repetido, setRepetido] = useState<{ previo: Repetido; hoy: Date } | null>(null)
+  const [repetido, setRepetido] = useState<Hallazgo | null>(null)
   // A create form: "nuevo" clears once the material is kept, so the next upload starts empty.
   const borradorDeEntrada = useBorrador({
     campo: "subida-entrada",
@@ -173,6 +173,8 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
 
   /** Editing after a failed confirmation: that material is not the one she now sees, so it goes and Subir creates again. */
   function olvidarCreado() {
+    // First: while the notice shows nothing was created, and what it says is about what she had before this edit.
+    setRepetido(null)
     const viejo = creadoId.current
     if (!viejo) return
     creadoId.current = null
@@ -209,6 +211,13 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
     setArchivos(quedan)
     // The list goes away with its last file: the focus goes back to where files come from.
     if (quedan.length === 0) elegirArchivo.current?.focus()
+  }
+
+  function quitarRepetidas(repetidas: readonly File[]) {
+    olvidarCreado()
+    setArchivos(archivos.filter((archivo) => !repetidas.includes(archivo)))
+    // The button she pressed goes away with the notice.
+    botonSubir.current?.focus()
   }
 
   function elegirVideo(elegido: File | undefined) {
@@ -318,7 +327,11 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
     if (creado.estado === "repetido") {
       setProgreso(null)
       const [previo] = creado.repetidos
-      setRepetido(previo ? { previo, hoy: new Date() } : null)
+      const hallados = new Set(creado.repetidos.map(({ huella }) => huella))
+      const repetidas = leido.aSubir.filter((_, indice) => hallados.has(huellas[indice] ?? null))
+      const total = leido.aSubir.length
+      const fotos = total > 1 && repetidas.length > 0 ? { repetidas, total } : null
+      setRepetido(previo ? { previo, hoy: new Date(), fotos } : null)
       return
     }
     try {
@@ -656,9 +669,20 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
             }}
           />
 
-          {repetido ? (
-            <AvisoDeRepetido repetido={repetido.previo} hoy={repetido.hoy} alSubirIgual={() => void subir(true)} />
-          ) : null}
+          {/* Rendered before it has text, or a screen reader may never say it. */}
+          <div aria-live="polite" className="empty:sr-only">
+            {repetido ? (
+              <AvisoDeRepetido
+                hallazgo={repetido}
+                bloqueo={pausa !== null ? `${id}-pausa` : null}
+                alSubirIgual={() => {
+                  botonSubir.current?.focus()
+                  void subir(true)
+                }}
+                alQuitar={quitarRepetidas}
+              />
+            ) : null}
+          </div>
           {error ? <LineaDeError>{error}</LineaDeError> : null}
           {/* Empty, it leaves the grid (no extra gap) but stays rendered: a hidden live region may never announce. */}
           <output aria-live="polite" className="block text-cuerpo text-tinta empty:sr-only">
@@ -668,6 +692,7 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
           {pausa !== null ? <LineaDeBloqueo id={`${id}-pausa`}>{pausa}</LineaDeBloqueo> : null}
           <div className="grid gap-3 md:flex md:items-center md:gap-6">
             <Boton
+              ref={botonSubir}
               type="submit"
               cargando={ocupado}
               deshabilitado={pausa !== null}

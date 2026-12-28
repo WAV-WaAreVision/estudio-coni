@@ -3,7 +3,12 @@ import { agrupar } from "@/lib/dominio/material-de-lote/agrupar"
 import { clasificarArchivo, DEL_SISTEMA, MUY_PESADO, NO_LO_LEO, VACIO } from "@/lib/dominio/material-de-lote/clasificar"
 import { enlaceNormalizado } from "@/lib/dominio/material-de-lote/enlace-normalizado"
 import { estimarLote, type Medida, type Tarifas } from "@/lib/dominio/material-de-lote/estimar"
-import { textoDeRango, textoDeRepetido, textoDeVideoSinVoz } from "@/lib/dominio/material-de-lote/palabras"
+import {
+  textoDeFotosRepetidas,
+  textoDeRango,
+  textoDeRepetido,
+  textoDeVideoSinVoz,
+} from "@/lib/dominio/material-de-lote/palabras"
 import {
   rutValido,
   senalEnNombre,
@@ -376,5 +381,11 @@ describe("palabras", () => {
     // 1 January in UTC is still 31 December in Santiago.
     expect(textoDeRepetido(repetido, new Date("2027-01-01T02:00:00Z"))).not.toContain("2026")
     expect(textoDeRepetido(repetido, new Date("2027-01-05T12:00:00Z"))).toContain("el 28 de diciembre de 2026 como")
+  })
+  it("names the photos that were already there, up to ten", () => {
+    expect(textoDeFotosRepetidas(["a.jpg", "b.jpg"], 5)).toBe("Ya subiste 2 de estas 5 fotos: a.jpg y b.jpg.")
+    const doce = Array.from({ length: 12 }, (_, i) => `${i + 1}.jpg`)
+    expect(textoDeFotosRepetidas(doce, 20)).toMatch(/^Ya subiste 12 de estas 20 fotos: 1\.jpg, .*, 10\.jpg y 2 más\.$/)
+    expect(textoDeFotosRepetidas(["a.jpg", "b.jpg"], 2)).toBe("Ya subiste estas 2 fotos.")
   })
 })
