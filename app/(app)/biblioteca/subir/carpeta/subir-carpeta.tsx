@@ -117,14 +117,9 @@ function porSubir(material: PorEnviar, loteId: string): PorSubir {
 }
 
 /** What the next try sends of it: without the photos that turned out to be there. */
-function loQueFalta(material: Material, marca: MarcaDeSubida | undefined): PorEnviar {
-  if (marca?.estado !== "en_parte") return { ...material, yaEstaban: [] }
-  const estaban = new Set<string | null>(marca.yaEstaban)
-  return {
-    ...material,
-    archivos: material.archivos.filter(({ huella }) => !estaban.has(huella)),
-    yaEstaban: marca.yaEstaban,
-  }
+function loQueFalta(material: Material, yaEstaban: readonly string[] = []): PorEnviar {
+  const estaban = new Set<string | null>(yaEstaban)
+  return { ...material, archivos: material.archivos.filter(({ huella }) => !estaban.has(huella)), yaEstaban }
 }
 
 const SIN_RESPONDER: Respuestas = { autorId: "", fuenteId: null, rol: "referente", leerPantalla: false }
@@ -154,6 +149,8 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
   const [noEsPaciente, setNoEsPaciente] = useState<ReadonlySet<string>>(new Set())
   const [cambios, setCambios] = useState<ReadonlyMap<string, Partial<Respuestas>>>(new Map())
   const [marcas, setMarcas] = useState<ReadonlyMap<string, MarcaDeSubida>>(new Map())
+  /** The photos of each group found in her Biblioteca: apart from its mark, which the next try replaces. */
+  const [yaEstaban, setYaEstaban] = useState<ReadonlyMap<string, readonly string[]>>(new Map())
   /** The materials she ticked to change together. */
   const [marcados, setMarcados] = useState<ReadonlySet<string>>(new Set())
   const [subiendo, setSubiendo] = useState(false)
@@ -196,8 +193,8 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
     () =>
       propuesta.listos
         .filter(({ id: material }) => faltaSubir(marcas.get(material)))
-        .map((material) => loQueFalta(material, marcas.get(material.id))),
-    [propuesta, marcas],
+        .map((material) => loQueFalta(material, yaEstaban.get(material.id))),
+    [propuesta, marcas, yaEstaban],
   )
   const estimado = useMemo(() => estimarLote(tarifas, faltan.map(medidaDe)), [tarifas, faltan])
   const resumen = useMemo(
@@ -259,6 +256,7 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
     setError(null)
     setRevisada(null)
     setMarcas(new Map())
+    setYaEstaban(new Map())
     setMarcados(new Set())
     setSubirIgual(new Set())
     setNoEsPaciente(new Set())
@@ -330,7 +328,10 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
         {
           confirmar: confirmarMaterialAccion,
           descartar: descartarMaterialAccion,
-          alCambiar: (material, marca) => setMarcas((previas) => new Map(previas).set(material, marca)),
+          alCambiar: (material, marca) => {
+            setMarcas((previas) => new Map(previas).set(material, marca))
+            if (marca.estado === "en_parte") setYaEstaban((previas) => new Map(previas).set(material, marca.yaEstaban))
+          },
         },
       )
       if (detenido !== null) fallar(detenido)

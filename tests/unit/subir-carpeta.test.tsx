@@ -474,6 +474,30 @@ describe("SubirCarpeta", () => {
     expect(crearLoteAccion).toHaveBeenCalledTimes(1)
   })
 
+  it.each([
+    ["fails", { ok: false, error: "No pude subirlo." }, "Reintentar los que fallaron"],
+    ["is paused", { ok: false, error: TEXTO_PAUSA_DE_BIBLIOTECA }, "Subir 1 material"],
+  ])("still leaves out the photos that were there when the next try %s", async (_, rechazo, boton) => {
+    const huellas = Array.from({ length: 21 }, (_nada, n) => String(n).padStart(64, "0"))
+    await elegir(huellas.map((huella, n) => revisado(`Láminas/${n}.jpg`, { tipo: "imagen", huella })))
+    responder()
+    const costo = () => screen.getByRole("region", { name: "Costo estimado" })
+    // 21 photos are two groups to read, 20 are one.
+    expect(costo()).toHaveTextContent("US$ 0,27")
+    crearMaterialAccion.mockResolvedValueOnce({ ok: true, estado: "repetido", repetidos: [{ huella: huellas[0] }] })
+    crearMaterialAccion.mockResolvedValueOnce(rechazo)
+    fireEvent.click(screen.getByRole("button", { name: "Subir 1 material" }))
+    await screen.findByText(/^1 de estas 21 fotos ya estaba/)
+    expect(costo()).toHaveTextContent("US$ 0,14")
+    fireEvent.click(screen.getByRole("button", { name: "Subir 1 material" }))
+    await waitFor(() => expect(crearMaterialAccion).toHaveBeenCalledTimes(2))
+    const otraVez = await screen.findByRole("button", { name: boton })
+    expect(costo()).toHaveTextContent("US$ 0,14")
+    fireEvent.click(otraVez)
+    await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+    expect(crearMaterialAccion.mock.calls.map(([datos]) => datos.archivos.length)).toEqual([21, 20, 20])
+  })
+
   it("calls a group repeated when every photo of it was there", async () => {
     const huella = "1".repeat(64)
     await elegir([revisado("Láminas/1.jpg", { tipo: "imagen", huella })])
