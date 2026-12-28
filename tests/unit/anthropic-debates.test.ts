@@ -3,7 +3,7 @@ import { createHash } from "node:crypto"
 import Anthropic from "@anthropic-ai/sdk"
 import { HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
-import type { IdeaDeDebate } from "@/lib/dominio/debates"
+import { type IdeaDeDebate, VEREDICTOS_DE_DEBATE } from "@/lib/dominio/debates"
 import { pedidoDeDebates, revisarParesDeDebate, VERSION_DE_DEBATES } from "@/lib/proveedores/anthropic"
 import { servidor } from "../msw"
 
@@ -23,9 +23,15 @@ const LOTE = {
   ],
 }
 
+interface EsquemaEnviado {
+  properties: {
+    pares: { items: { required: string[]; properties: { veredicto: { type: string; description: string } } } }
+  }
+}
+
 interface Cuerpo {
   model: string
-  output_config: { effort: string }
+  output_config: { effort: string; format: { schema: EsquemaEnviado } }
   system: { text: string }[]
   messages: { content: string }[]
 }
@@ -133,6 +139,18 @@ describe("the guide", () => {
     const guia = cuerpos[0]?.system[0]?.text
     expect(guia).toContain("recomiendan cosas opuestas para el mismo caso")
     expect(guia).toContain('Si las dos valen en condiciones distintas que puedes nombrar, es "matizan".')
+  })
+})
+
+describe("the schema that is sent", () => {
+  it("asks for veredicto as a required string that names the four values and never offers null", async () => {
+    const cuerpos = responder([])
+    await revisarParesDeDebate({ cliente: cliente(), ...LOTE })
+    const par = cuerpos[0]?.output_config.format.schema.properties.pares.items
+    expect(par?.required).toContain("veredicto")
+    expect(par?.properties.veredicto.type).toBe("string")
+    for (const valor of VEREDICTOS_DE_DEBATE) expect(par?.properties.veredicto.description).toContain(valor)
+    expect(JSON.stringify(par?.properties.veredicto)).not.toContain("null")
   })
 })
 

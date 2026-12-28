@@ -25,8 +25,11 @@ Hablar del mismo asunto no es un debate. Si dudas entre un debate ("contradicen"
 /** Stored with each verdict (`debate_pares.version_prompt`). */
 export const VERSION_DE_DEBATES = createHash("sha256").update(GUIA_DE_DEBATES).digest("hex")
 
-/** The API does not enforce enums. An unknown value reads null and costs its own pair only, never a default verdict. */
-const veredicto = enumTolerante(VEREDICTOS_DE_DEBATE, {
+/**
+ * Read after parsing: the API does not enforce enums, and a tolerance written in the schema would offer Claude a null.
+ * An unknown value reads null and costs its own pair only, never a default verdict.
+ */
+const Veredicto = enumTolerante(VEREDICTOS_DE_DEBATE, {
   sinonimos: {
     contradice: "contradicen",
     matiza: "matizan",
@@ -44,7 +47,8 @@ const SalidaDebates = z.object({
     z.object({
       a: z.string(),
       b: z.string(),
-      veredicto,
+      // The description lists the values as the SDK does for an enum.
+      veredicto: z.string().describe(`{enum: ${JSON.stringify(VEREDICTOS_DE_DEBATE)}}`),
       // No length limits here: a failing value would travel in the error's cause, and the reader cuts them anyway.
       razon: z.string(),
       dependeDe: z.array(z.string()),
@@ -83,8 +87,9 @@ export async function revisarParesDeDebate(
   })
   const largo = new Map([...idsCortos(entrada.ideas)].map(([id, corto]) => [corto, id]))
   // An id Claude made up matches no pair that was sent, so the reader drops it.
-  const conIds = salida.pares.flatMap((v) =>
-    v.veredicto === null ? [] : [{ ...v, veredicto: v.veredicto, a: largo.get(v.a) ?? v.a, b: largo.get(v.b) ?? v.b }],
-  )
+  const conIds = salida.pares.flatMap((v) => {
+    const veredicto = Veredicto.parse(v.veredicto)
+    return veredicto === null ? [] : [{ ...v, veredicto, a: largo.get(v.a) ?? v.a, b: largo.get(v.b) ?? v.b }]
+  })
   return { veredictos: leerVeredictos(entrada.pares, conIds), uso, modelo }
 }
