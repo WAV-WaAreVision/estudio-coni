@@ -87,9 +87,11 @@ const direccionWeb = z.string().refine((texto) => {
   }
 }, "Ese link no parece una dirección web válida.")
 
+/** Text copied from a PDF can carry a NUL character, which Postgres refuses and nobody sees. */
+const textoLibre = z.string().overwrite((texto) => texto.replaceAll("\0", ""))
+
 const textoOpcional = (maximo: number) =>
-  z
-    .string()
+  textoLibre
     .max(maximo, "Ese texto es demasiado largo.")
     .optional()
     .transform((texto) => (texto?.trim() ? texto.trim() : null))
@@ -111,9 +113,9 @@ const esquemaBase = z.object({
   autorId: z.uuid("Elige el autor."),
   rol: z.enum(ROLES, "Elige quién es para ti."),
   declaracion: z.literal(true, "Marca que el material no contiene datos de pacientes."),
-  url: z.string().optional(),
-  textoPegado: z.string().max(MAXIMO_DE_TEXTO_PEGADO, "Ese texto es demasiado largo.").optional(),
-  referencia: z.string().optional(),
+  url: textoLibre.optional(),
+  textoPegado: textoLibre.max(MAXIMO_DE_TEXTO_PEGADO, "Ese texto es demasiado largo.").optional(),
+  referencia: textoLibre.optional(),
   archivos: z.array(archivoDeclarado),
   fuenteId: z.uuid().nullable().default(null),
   /** 8a-1: the folder it came in, and what she answered on it. */

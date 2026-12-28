@@ -122,6 +122,16 @@ describe("crearMaterial", () => {
     ])
   })
 
+  it("takes the NUL characters out of a pasted text and its title, which the database refuses", async () => {
+    const { materialId } = await crearOk(coni, {
+      tipo: "post",
+      titulo: "Ape\u0000go",
+      textoPegado: "Hola\u0000 a todas",
+      archivos: [],
+    })
+    expect(await fila(materialId)).toMatchObject({ titulo: "Apego", texto_pegado: "Hola a todas" })
+  })
+
   it("stores a link as its address and needs no upload", async () => {
     const resultado = await crearOk(coni, { tipo: "link", url: "https://example.com/nota", archivos: [] })
     expect(resultado.subidas).toEqual([])
@@ -483,6 +493,15 @@ describe("descartarMaterial", () => {
     expect(await descartarMaterial(sinBorrar, creado.materialId)).toEqual({ ok: true })
     expect(await fila(creado.materialId)).toBeNull()
     expect(error).toHaveBeenCalledWith(expect.stringContaining(creado.materialId), expect.any(Error))
+  })
+
+  it("never deletes a confirmed material nor its files, though it is still procesando", async () => {
+    const creado = await crearOk(coni, { tipo: "documento", archivos: [{ nombre: "a.pdf", tamano: 4 }] })
+    almacen.simularSubida(creado.subidas[0]?.url ?? "", new Uint8Array([1]))
+    expect(await confirmarMaterial(deps(coni), creado.materialId)).toEqual({ ok: true })
+    expect(await descartarMaterial(deps(coni), creado.materialId)).toEqual({ ok: true })
+    expect(await fila(creado.materialId)).toMatchObject({ estado: "procesando" })
+    expect(enLaCarpeta(creado.materialId)).toHaveLength(1)
   })
 
   it("never deletes a material that is ready", async () => {

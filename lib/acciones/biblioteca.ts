@@ -43,6 +43,7 @@ import { FUERZAS, REDES } from "@/lib/dominio/pilares"
 import { type Almacen, claveMaterial } from "@/lib/proveedores/almacen"
 import type { Database } from "@/lib/supabase/database.types"
 import type { DisparosDeBiblioteca } from "./disparos"
+import { paraElRegistro } from "./registro"
 import { aResultado, ERROR_SOLO_CONI, type Resultado } from "./resultado"
 
 type Db = SupabaseClient<Database>
@@ -105,6 +106,7 @@ const NO_ES_EL_ESTADO = "22023"
 const CLAVE_FORANEA = "23503"
 const NO_EXISTE = "P0002"
 const NO_SE_PUDO_MARCAR = "no_se_pudo_marcar"
+const LOTE_INEXISTENTE = "No encontré el registro de esta carpeta. Elígela de nuevo."
 const AUTOR_INEXISTENTE = "Ese autor ya no existe."
 const IDEA_INEXISTENTE = "Esa idea ya no existe."
 const MISMO_AUTOR = "Elige otro autor para unirlos."
@@ -133,7 +135,10 @@ async function iniciar(deps: DepsBiblioteca, materialId: string, cuando: string)
     console.error(`No pude iniciar el procesamiento del material ${materialId} al ${cuando}`, error)
     const { error: errorAlMarcar } = await deps.db.rpc("marcar_disparo_fallido", { p_id: materialId })
     if (errorAlMarcar) {
-      console.error(`El material ${materialId} quedó procesando sin motivo: no pude marcarlo`, errorAlMarcar)
+      console.error(
+        `El material ${materialId} quedó procesando sin motivo: no pude marcarlo`,
+        paraElRegistro(errorAlMarcar),
+      )
     }
     throw new Falla(NO_PUDE_INICIAR)
   }
@@ -489,7 +494,7 @@ async function borrarMaterialSinSubir(db: Db, materialId: string): Promise<boole
     .eq("estado", "procesando")
     .select("id")
   // The caller answers with the failure that led here; a row left behind is for WAV to find in the log.
-  if (error) console.error(`No pude borrar el material ${materialId}`, error)
+  if (error) console.error(`No pude borrar el material ${materialId}`, paraElRegistro(error))
   return (data ?? []).length > 0
 }
 
@@ -607,6 +612,9 @@ export function crearMaterial(deps: DepsSubir, entrada: unknown): Promise<Result
     })
     if (error) {
       if (error.message === "fuente_no_existe") throw new Falla(FUENTE_INEXISTENTE)
+      // The refusal names the key that failed: the folder's record or the author.
+      if (error.code === CLAVE_FORANEA && error.message.includes("materiales_lote_id_fkey"))
+        throw new Falla(LOTE_INEXISTENTE)
       if (error.code === CLAVE_FORANEA) throw new Falla("Ese autor ya no existe. Elígelo de nuevo.")
       throw new Error(`No pude crear el material: ${error.message}`, { cause: error })
     }
@@ -672,7 +680,8 @@ async function medirArchivos(
 /** A material that cannot start now gets a reason, so the list offers Reintentar instead of waiting for ever (D3). */
 async function dejarParaReintentar(db: Db, materialId: string): Promise<never> {
   const { error } = await db.rpc("marcar_disparo_fallido", { p_id: materialId })
-  if (error) console.error(`El material ${materialId} quedó procesando sin motivo: no pude marcarlo`, error)
+  if (error)
+    console.error(`El material ${materialId} quedó procesando sin motivo: no pude marcarlo`, paraElRegistro(error))
   throw new Falla(GUARDADO_SIN_INICIAR)
 }
 
@@ -726,7 +735,7 @@ export function confirmarMaterial(deps: DepsSubir, materialId: string): Promise<
   })
 }
 
-/** Throws away a material whose upload failed: only hers, and only while it is still `procesando`. */
+/** Throws away a material whose upload failed: only hers, never confirmed, and only while it is still `procesando`. */
 export function descartarMaterial(
   deps: { db: Db; almacen: Pick<Almacen, "borrarCarpeta"> },
   materialId: string,
@@ -740,6 +749,8 @@ export function descartarMaterial(
       .eq("id", materialId)
       .eq("subido_por", subidoPor)
       .eq("estado", "procesando")
+      // A confirmation can go through and its answer get lost: that material is saved and may already be running.
+      .is("confirmado_en", null)
       .select("id")
     if (error) throw new Error(`No pude descartar el material ${materialId}: ${error.message}`, { cause: error })
     if (data.length > 0) await borrarCarpeta(deps.almacen, materialId)
@@ -841,7 +852,7 @@ async function marcaDe(db: Db, tabla: "materiales" | "autores", id: string): Pro
 
 /** An error she cannot act on is logged for WAV and answered in her words, so the button stays and she tries again. */
 function fallaDeMarca(cuando: string, error: { message: string }, paraConi: string): Falla {
-  console.error(`No pude ${cuando}`, error)
+  console.error(`No pude ${cuando}`, paraElRegistro(error))
   return new Falla(paraConi)
 }
 

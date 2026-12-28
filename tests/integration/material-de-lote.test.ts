@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
+import { inspect } from "node:util"
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import {
   buscarRepetidos,
   confirmarMaterial,
@@ -9,6 +10,7 @@ import {
   type DepsSubir,
   reintentarMaterial,
 } from "@/lib/acciones/biblioteca"
+import { ERROR_GENERICO } from "@/lib/acciones/resultado"
 import { YA_LO_SUBISTE } from "@/lib/dominio/biblioteca/subir"
 import { almacenEnMemoria } from "@/lib/proveedores/almacen"
 import type { Database } from "@/lib/supabase/database.types"
@@ -107,6 +109,43 @@ describe("un material de una carpeta", () => {
     const id = await subir(pdf(huella(), { loteId: lote.loteId }))
     expect(deLote).toEqual([id])
     expect(solos).toEqual([])
+  })
+
+  it("says the folder is the problem when its batch is gone, not the author", async () => {
+    expect(await crearMaterial(deps(), pdf(huella(), { loteId: randomUUID() }))).toEqual({
+      ok: false,
+      error: "No encontré el registro de esta carpeta. Elígela de nuevo.",
+    })
+    expect(await crearMaterial(deps(), pdf(huella(), { autorId: randomUUID() }))).toEqual({
+      ok: false,
+      error: "Ese autor ya no existe. Elígelo de nuevo.",
+    })
+  })
+
+  it("logs a refused row by its code, never with what the row says", async () => {
+    const consola = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const lote = LOTE()
+      const alReves = { ...lote, estimado: { ...lote.estimado, min: 2, max: 1 } }
+      // The database really answers with the row: it is the log that must not carry it.
+      const { error } = await coni.rpc("crear_lote", {
+        p_autor: autor,
+        p_rol: lote.rol,
+        p_declaracion: true,
+        p_archivos: 2,
+        p_repetidos: 0,
+        p_min: 2,
+        p_max: 1,
+        p_desglose: lote.estimado.desglose,
+      })
+      expect(error?.details).toContain("Failing row contains")
+      expect(await crearLote({ db: coni }, alReves)).toEqual({ ok: false, error: ERROR_GENERICO })
+      const registrado = inspect(consola.mock.calls, { depth: null })
+      expect(registrado).toContain("23514")
+      expect(registrado).not.toContain("Failing row")
+    } finally {
+      consola.mockRestore()
+    }
   })
 })
 

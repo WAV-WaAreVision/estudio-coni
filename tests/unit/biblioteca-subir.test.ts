@@ -24,6 +24,20 @@ function error(entrada: unknown): string {
   return resultado.error
 }
 
+describe("leerEntrada: NUL characters", () => {
+  it("takes them out of every text the database will keep", () => {
+    const post = leerEntrada({ ...base, tipo: "post", titulo: "A\0pego", textoPegado: "Ho\0la", archivos: [] })
+    expect(post).toMatchObject({ ok: true, datos: { titulo: "Apego", textoPegado: "Hola" } })
+    const link = leerEntrada({ ...base, tipo: "link", url: "https://ejemplo.cl/no\0ta", archivos: [] })
+    expect(link).toMatchObject({ ok: true, datos: { url: "https://ejemplo.cl/nota" } })
+    const video = { ...base, tipo: "video", referencia: "https://ejemplo.cl/v\0", archivos: [archivo("a.mp4")] }
+    expect(leerEntrada(video)).toMatchObject({ ok: true, datos: { referencia: "https://ejemplo.cl/v" } })
+  })
+  it("counts a text made only of them as missing", () => {
+    expect(error({ ...base, tipo: "post", textoPegado: "\0", archivos: [] })).toBe("Falta el texto del post.")
+  })
+})
+
 describe("leerEntrada: types with one file", () => {
   it.each([
     ["documento", "tesis.PDF"],
