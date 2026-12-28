@@ -244,6 +244,18 @@ describe("SubirCarpeta", () => {
     expect(crearLoteAccion).not.toHaveBeenCalled()
   })
 
+  it("asks for the declaration again for another folder: it was about the first one", async () => {
+    await elegir([revisado("a.pdf")])
+    responder()
+    revisarCarpeta.mockResolvedValueOnce({ ok: true, archivos: [revisado("b.pdf")] })
+    elegirCarpeta()
+    await screen.findByText("b")
+    expect(screen.getByRole("checkbox", { name: /datos de pacientes/ })).not.toBeChecked()
+    fireEvent.click(screen.getByRole("button", { name: "Subir 1 material" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("no contiene datos de pacientes")
+    expect(crearLoteAccion).not.toHaveBeenCalled()
+  })
+
   it("creates the batch once and every material in it, and retries only what failed", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {})
     await elegir([revisado("a.pdf"), revisado("b.pdf")])

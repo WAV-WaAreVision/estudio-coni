@@ -215,6 +215,8 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
     setSubirIgual(new Set())
     setNoEsPaciente(new Set())
     setCambios(new Map())
+    // It was about the other folder.
+    setDeclaracion(false)
     setAvance({ hechos: 0, total: elegidosPorElla.length })
     lote.current = null
     try {
