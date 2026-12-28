@@ -64,11 +64,14 @@ export function leerVeredictos(
   respuesta: readonly VeredictoDePar[],
 ): VeredictoDePar[] {
   const recibidos = new Map<string, VeredictoDePar>()
-  for (const v of respuesta) if (!recibidos.has(claveDePar(v.a, v.b))) recibidos.set(claveDePar(v.a, v.b), v)
+  for (const v of respuesta) {
+    const clave = claveDePar(v.a, v.b)
+    if (!recibidos.has(clave) && limpio(v.razon) !== "") recibidos.set(clave, v)
+  }
   return pares.flatMap(({ a, b }): VeredictoDePar[] => {
     const v = recibidos.get(claveDePar(a, b))
-    const razon = v ? recortado(limpio(v.razon), MAXIMO_CARACTERES_DE_RAZON) : ""
-    if (!v || razon === "") return []
+    if (!v) return []
+    const razon = recortado(limpio(v.razon), MAXIMO_CARACTERES_DE_RAZON)
     const matiza = v.veredicto === "matizan"
     const nombrado = matiza ? v.dependeDe.map(limpio).filter((texto) => texto !== "") : []
     const dependeDe = [...new Set(nombrado)].slice(0, MAXIMO_DEPENDE_DE)

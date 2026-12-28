@@ -38,6 +38,13 @@ describe("leerVeredictos", () => {
     expect(leerVeredictos(pares, [v("1", "2", { razon: "  " })])).toEqual([])
   })
 
+  it("does not let an answer without a reason hide a later one for the same pair", () => {
+    const pares = [{ a: "1", b: "2" }]
+    expect(leerVeredictos(pares, [v("1", "2", { razon: " " }), v("1", "2", { razon: "La buena." })])).toEqual([
+      v("1", "2", { razon: "La buena." }),
+    ])
+  })
+
   it("drops dependeDe unless the verdict is matizan, and there keeps up to four different ones", () => {
     const pares = [
       { a: "1", b: "2" },
