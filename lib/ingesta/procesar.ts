@@ -8,6 +8,7 @@ import { hablantesDistintos } from "@/lib/dominio/biblioteca/voces"
 import { idDeVideo } from "@/lib/dominio/biblioteca/youtube"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PANTALLAS_POR_VIDEO } from "@/lib/dominio/material-de-lote/estimar"
+import { mensajeTecnico } from "@/lib/dominio/pausas"
 import { afirmarMaterial, autorDelMaterial, estimarAfirmaciones } from "@/lib/ingesta/afirmar"
 import { estimarLectura } from "@/lib/ingesta/estimar-lectura"
 import {
@@ -60,6 +61,7 @@ import { estimarVoces, tieneVoces } from "@/lib/ingesta/voces"
 import { avisarLimite, TEXTO_LIMITE } from "@/lib/presupuesto/limite"
 import type { Almacen } from "@/lib/proveedores/almacen"
 import {
+  cobroDeFalla,
   costoClaude,
   escribirFicha,
   leerTextoEnImagenes,
@@ -666,13 +668,18 @@ async function extraer(ctx: Contexto): Promise<Limite | Extraccion> {
   }
 }
 
+/** A final reason, or an answer Claude billed that is of no use: asking again would most likely pay for the same one. */
+function laPantallaNoSeLeera(error: unknown): boolean {
+  return motivoDefinitivo(error) !== null || error instanceof RespuestaCortada || cobroDeFalla(error) !== null
+}
+
 /**
  * The screen Coni asked for later cannot be read, and trying again will not change that. Asking for it dropped the
  * ideas of the speech, so the material goes on with the extraction it had. The request is taken back in the row: the
  * next run of the chain does not try the screen again, and the button is offered as before.
  */
-async function seguirSinPantalla(ctx: Contexto, guardada: Extraccion, motivo: string): Promise<Extraccion> {
-  console.warn(`Material ${ctx.material.id}: sigo sin la pantalla del video. ${motivo}`)
+async function seguirSinPantalla(ctx: Contexto, guardada: Extraccion, error: unknown): Promise<Extraccion> {
+  console.warn(`Material ${ctx.material.id}: sigo sin la pantalla del video. ${mensajeTecnico(error)}`)
   await actualizarMaterial(ctx.deps.db, ctx.material.id, { leer_pantalla: false })
   return guardada
 }
@@ -688,9 +695,8 @@ async function extraccionDe(ctx: Contexto): Promise<Limite | Extraccion> {
   try {
     extraida = await extraer(ctx)
   } catch (error) {
-    const motivo = guardada ? motivoDefinitivo(error) : null
-    if (!guardada || motivo === null) throw error
-    return seguirSinPantalla(ctx, guardada, motivo)
+    if (!guardada || !laPantallaNoSeLeera(error)) throw error
+    return seguirSinPantalla(ctx, guardada, error)
   }
   if ("limite" in extraida) return extraida
   await guardarJson(almacen, k.partesOriginal, extraida)

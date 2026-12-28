@@ -220,6 +220,8 @@ export interface OpcionesClaude {
   adaptacionRota?: boolean
   /** What the vision call reads in the image with this id. */
   lectura?: (id: string) => string
+  /** The vision answer is billed but useless: out of tokens, or with ids nobody asked for. */
+  lecturaRota?: "cortada" | "otros ids"
   /**
    * Extra fields of the one claim the extraction returns per chunk (change 6a: marcas, gancho_detalle). A function
    * gets the chunk's source text, to answer differently per chunk.
@@ -267,6 +269,14 @@ export function simularClaude(opciones: OpcionesClaude = {}): LlamadasClaude {
       if (texto.includes("Lee el texto de cada una")) {
         const ids = [...texto.matchAll(/Imagen con id \\"([^\\"]+)\\"/g)].map((m) => m[1] ?? "")
         llamadas.visiones.push(ids)
+        if (opciones.lecturaRota) {
+          // A billed failure is priced by the model that served it, and Sonnet reads the images.
+          const rota = {
+            ...mensajeClaude({ lecturas: [{ id: "otra", texto: "x", idioma: "es" }] }),
+            model: "claude-sonnet-5-5",
+          }
+          return HttpResponse.json(opciones.lecturaRota === "cortada" ? { ...rota, stop_reason: "max_tokens" } : rota)
+        }
         const leer = opciones.lectura ?? ((id) => `texto ${id}`)
         return HttpResponse.json(mensajeClaude({ lecturas: ids.map((id) => ({ id, texto: leer(id), idioma: "es" })) }))
       }

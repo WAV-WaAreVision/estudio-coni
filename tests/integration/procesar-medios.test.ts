@@ -449,6 +449,48 @@ describe.skipIf(!FFMPEG)("audio y video (necesitan ffmpeg)", () => {
     })
   })
 
+  it.each(["cortada", "otros ids"] as const)(
+    "keeps the ideas of the speech when Claude's reading of the screen is useless but billed (%s), and pays it once",
+    async (lecturaRota) => {
+      const almacen = almacenEnMemoria()
+      simularClaude()
+      simularScribe("spa", HABLA)
+      const id = await crearMaterial(almacen, {
+        tipo: "video",
+        archivo: { extension: "mp4", datos: await fixture("reel-subtitulado.mp4") },
+      })
+      const comoElla = (sql: string) =>
+        como(comoConi, async (c) => {
+          await c.query(sql, [id])
+          await c.query("commit")
+        })
+      await procesarMaterial(await deps(almacen), id)
+      const antes = await gastos(id)
+      await comoElla("select public.pedir_lectura_de_pantalla($1)")
+      const rota = simularClaude({ lecturaRota })
+
+      expect(await procesarMaterial(await deps(almacen), id)).toEqual({ resultado: "listo" })
+
+      const cobrado = [
+        ...antes,
+        { proveedor: "anthropic", paso: "pantalla", estado: "confirmado", real: COSTO_CLAUDE_SONNET },
+      ]
+      expect(await gastos(id)).toEqual(cobrado)
+      const { rows } = await pool.query(
+        `select m.leer_pantalla, count(a.id)::int as ideas
+           from public.materiales m left join public.afirmaciones a on a.material_id = m.id
+          where m.id = $1 group by m.id`,
+        [id],
+      )
+      expect(rows).toEqual([{ leer_pantalla: false, ideas: 1 }])
+
+      await comoElla("select public.reprocesar_material($1)")
+      expect(await procesarMaterial(await deps(almacen), id)).toEqual({ resultado: "listo" })
+      expect(rota.total).toBe(1)
+      expect(await gastos(id)).toEqual(cobrado)
+    },
+  )
+
   it("remembers that the screen of a silent video was already read", async () => {
     const almacen = almacenEnMemoria()
     simularClaude({ lectura: PANTALLA })
