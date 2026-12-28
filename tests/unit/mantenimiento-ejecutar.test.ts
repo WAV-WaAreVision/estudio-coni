@@ -21,6 +21,7 @@ vi.mock("@/lib/mantenimiento/materiales-abandonados", () => ({
 }))
 vi.mock("@/lib/mantenimiento/corridas-muertas", () => ({
   rescatarCorridasMuertas: vi.fn(async () => ({ materiales: [] })),
+  rescatarSinCorrida: vi.fn(async () => ({ materiales: [] })),
 }))
 vi.mock("@/lib/mantenimiento/pausas", () => ({ cerrarPausas: vi.fn(async () => ({ cerradas: [], abiertas: [] })) }))
 vi.mock("@/lib/mantenimiento/gastos", () => ({ barrerGastos: vi.fn(async () => ({ confirmados: 0, liberados: 0 })) }))

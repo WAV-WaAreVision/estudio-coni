@@ -57,6 +57,11 @@ describe("barrerMaterialesAbandonados", () => {
     const reencolado = await enProcesando({ enColaDesde: new Date(Date.now() - 5 * 60 * 1000).toISOString() })
     const conMotivo = await enProcesando({ motivo: "No pude iniciar el procesamiento." })
     const conCosto = await enProcesando({ costo: 0.5 })
+    // 8a-1: confirmed and waiting its turn behind a folder, however long that takes.
+    const confirmado = await enProcesando()
+    await pool.query("update public.materiales set confirmado_en = now() - interval '1 day' where id = $1", [
+      confirmado,
+    ])
     const marcado = await enProcesando()
     await pool.query("update public.materiales set borrar_desde = now() where id = $1", [marcado])
     const listo = await sembrarMaterial({ titulo: `Listo ${SUFIJO}`, autorId: autores[0] ?? "", creadoEn: HACE_UN_DIA })
@@ -72,7 +77,7 @@ describe("barrerMaterialesAbandonados", () => {
     expect(resultado.carpetasPendientes).toEqual([])
     expect(await existe(abandonado)).toBe(false)
     expect(await almacen.listar(`materiales/${abandonado}/`)).toEqual([])
-    for (const id of [reciente, reencolado, tomado, conMotivo, conCosto, marcado, listo]) {
+    for (const id of [reciente, reencolado, tomado, confirmado, conMotivo, conCosto, marcado, listo]) {
       expect(resultado.materiales).not.toContain(id)
       expect(await existe(id)).toBe(true)
     }

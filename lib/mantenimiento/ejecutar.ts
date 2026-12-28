@@ -11,7 +11,7 @@ import { type DepsArranques, reanudarArranques } from "./arranques"
 import { borrarLoMarcado, type DepsBorrado } from "./borrado-diferido"
 import { borrarBusquedasViejas, type DepsBusquedas } from "./busquedas"
 import { conciliarRenders, type DepsConciliacion } from "./conciliar"
-import { rescatarCorridasMuertas } from "./corridas-muertas"
+import { rescatarCorridasMuertas, rescatarSinCorrida } from "./corridas-muertas"
 import { barrerGastos } from "./gastos"
 import { borrarHuellaDeVisitas, type DepsHuella } from "./huella"
 import { barrerMaterialesAbandonados } from "./materiales-abandonados"
@@ -108,6 +108,8 @@ export function mantenimientoFrecuente(deps: DepsFrecuente) {
     abandonados: () => barrerMaterialesAbandonados({ db: deps.db, almacen: deps.almacen(), ahora: deps.ahora }),
     // Runs Trigger.dev killed without onFailure (issue 114): their material would read «Procesando» for ever.
     corridas_muertas: () => rescatarCorridasMuertas({ db: deps.db, ahora: deps.ahora }),
+    // Confirmed uploads whose run never started (8a-1): the sweep above no longer deletes them.
+    sin_corrida: () => rescatarSinCorrida({ db: deps.db, ahora: deps.ahora }),
     arranques: () => reanudarArranques(deps),
     renders: () => conciliarRenders(deps),
     voces: () => devolverVocesTrabadas(deps),

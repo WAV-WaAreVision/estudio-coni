@@ -3,7 +3,9 @@ import { afterAll, describe, expect, it } from "vitest"
 import {
   EDAD_DE_CORRIDA_MUERTA_MS,
   MOTIVO_CORRIDA_MUERTA,
+  MOTIVO_SIN_CORRIDA,
   rescatarCorridasMuertas,
+  rescatarSinCorrida,
 } from "@/lib/mantenimiento/corridas-muertas"
 import { pool } from "./db"
 import { clienteDeServicio } from "./servicio"
@@ -103,5 +105,28 @@ describe("rescatarCorridasMuertas", () => {
     expect((await fila(viva))?.motivo_fallo).toBeNull()
     expect((await fila(listo))?.corrida_id).toBe("run_muerta")
     expect((await fila(marcado))?.corrida_id).toBe("run_muerta")
+  })
+})
+
+describe("rescatarSinCorrida", () => {
+  async function enCola(horas: number, confirmado: boolean): Promise<string> {
+    const id = await tomado(null)
+    await pool.query(
+      "update public.materiales set en_cola_desde = $2, confirmado_en = case when $3 then $2::timestamptz end where id = $1",
+      [id, haceHoras(horas), confirmado],
+    )
+    return id
+  }
+
+  it("offers Reintentar only for a confirmed material nobody took in a day", async () => {
+    const perdido = await enCola(25, true)
+    const esperando = await enCola(20, true)
+    const sinConfirmar = await enCola(25, false)
+
+    const { materiales: rescatados } = await rescatarSinCorrida({ db: clienteDeServicio(), ahora })
+
+    expect(rescatados).toContain(perdido)
+    expect((await fila(perdido))?.motivo_fallo).toBe(MOTIVO_SIN_CORRIDA)
+    for (const id of [esperando, sinConfirmar]) expect((await fila(id))?.motivo_fallo).toBeNull()
   })
 })

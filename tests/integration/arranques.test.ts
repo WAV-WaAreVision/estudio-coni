@@ -217,6 +217,7 @@ describe("mantenimientoFrecuente", () => {
       "borrado",
       "abandonados",
       "corridas_muertas",
+      "sin_corrida",
       "arranques",
       "renders",
       "voces",

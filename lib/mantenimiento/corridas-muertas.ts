@@ -35,3 +35,29 @@ export async function rescatarCorridasMuertas(deps: DepsCorridasMuertas): Promis
   if (error) throw new Error(`No pude rescatar los materiales de corridas muertas: ${error.message}`, { cause: error })
   return { materiales: data.map((fila) => fila.id) }
 }
+
+/** A confirmed material nobody took for a day: its run never reached the queue, or was lost there (8a-1). */
+export const EDAD_SIN_CORRIDA_MS = 24 * 60 * 60 * 1000
+
+export const MOTIVO_SIN_CORRIDA = "No alcanzó a empezar. Toca Reintentar."
+
+/**
+ * Offers «Reintentar» for what the sweep of abandoned uploads no longer deletes. If the lost run does start later, it
+ * takes the material once and clears the reason: two runs never work on it together.
+ */
+export async function rescatarSinCorrida(deps: DepsCorridasMuertas): Promise<{ materiales: string[] }> {
+  const corte = new Date(Date.parse(deps.ahora()) - EDAD_SIN_CORRIDA_MS).toISOString()
+  const { data, error } = await deps.db
+    .from("materiales")
+    .update({ motivo_fallo: MOTIVO_SIN_CORRIDA })
+    .eq("estado", "procesando")
+    .not("confirmado_en", "is", null)
+    .is("corrida_id", null)
+    .is("corrida_desde", null)
+    .is("motivo_fallo", null)
+    .is("borrar_desde", null)
+    .lt("en_cola_desde", corte)
+    .select("id")
+  if (error) throw new Error(`No pude rescatar los materiales sin corrida: ${error.message}`, { cause: error })
+  return { materiales: data.map((fila) => fila.id) }
+}

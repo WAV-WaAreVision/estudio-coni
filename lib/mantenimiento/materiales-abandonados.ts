@@ -30,6 +30,7 @@ export async function barrerMaterialesAbandonados(
     .from("materiales")
     .delete()
     .eq("estado", "procesando")
+    .is("confirmado_en", null)
     .is("motivo_fallo", null)
     .is("corrida_id", null)
     .is("costo_estimado_usd", null)
