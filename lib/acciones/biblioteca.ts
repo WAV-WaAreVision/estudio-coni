@@ -522,6 +522,7 @@ export function buscarRepetidos(
 ): Promise<Resultado<{ repetidos: Repetido[] }>> {
   return aResultado("buscarRepetidos", async () => {
     await exigirConi(deps.db)
+    if (!carpetaAbierta()) throw new Falla(CARPETA_CERRADA)
     const { data, error } = await deps.db.rpc("buscar_repetidos", { p_huellas: huellas, p_enlaces: [] })
     if (error) throw new Error(`No pude buscar los repetidos: ${error.message}`, { cause: error })
     return { repetidos: z.array(Repetido).parse(data) }
