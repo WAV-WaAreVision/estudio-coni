@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { HttpResponse, http } from "msw"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
@@ -289,6 +292,51 @@ describe("almacenR2", () => {
       const error = await rechazo(r2().bajar(CLAVE_OBJETO))
       expect(error.message).toContain("No existe el objeto")
       expect(error.message).toContain(CLAVE_OBJETO)
+    })
+  })
+
+  describe("bajarAArchivo", () => {
+    let carpeta: string
+    beforeEach(async () => {
+      carpeta = await mkdtemp(join(tmpdir(), "almacen-r2-"))
+    })
+    afterEach(async () => {
+      await rm(carpeta, { recursive: true, force: true })
+    })
+
+    it("writes the object to the file", async () => {
+      const { capturas } = capturando(() => new HttpResponse(MP4, { headers: { "Content-Type": "video/mp4" } }))
+      const ruta = join(carpeta, "video.mp4")
+
+      await r2().bajarAArchivo(CLAVE_OBJETO, ruta)
+
+      expect([...(await readFile(ruta))]).toEqual([...MP4])
+      expect(capturas[0]?.url.pathname).toBe(`/${BALDE}/${CLAVE_OBJETO}`)
+    })
+
+    it("rejects when the stream breaks halfway", async () => {
+      capturando(() => {
+        let enviados = 0
+        return new HttpResponse(
+          new ReadableStream({
+            pull(control) {
+              if (enviados++ === 0) control.enqueue(MP4)
+              else control.error(new Error("se cortó la conexión"))
+            },
+          }),
+        )
+      })
+
+      const error = await rechazo(r2().bajarAArchivo(CLAVE_OBJETO, join(carpeta, "video.mp4")))
+
+      expect(error.message).toContain("bajar")
+      expect(error.message).not.toContain(SECRETO)
+    })
+
+    it("says the object does not exist when R2 answers NoSuchKey", async () => {
+      capturando(errorS3("NoSuchKey", "The specified key does not exist.", 404))
+      const error = await rechazo(r2().bajarAArchivo(CLAVE_OBJETO, join(carpeta, "video.mp4")))
+      expect(error.message).toContain("No existe el objeto")
     })
   })
 

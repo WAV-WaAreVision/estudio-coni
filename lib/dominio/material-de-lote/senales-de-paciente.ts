@@ -8,6 +8,8 @@ const CERCANIA = 300
 const RUT = /\b(\d{1,2}(?:\.\d{3}){2}|\d{7,8})\s?-\s?([\dkK])\b/g
 const TERMINOS = ["ficha clinica", "anamnesis", "epicrisis", "motivo de consulta", "informe psicologico"]
 const EN_EL_NOMBRE = [...TERMINOS, "paciente"]
+// A document wraps its lines wherever it likes.
+const PATRONES = TERMINOS.map((termino) => ({ termino, patron: new RegExp(termino.replaceAll(" ", "\\s+"), "g") }))
 
 // Same length as the original, so a position found in one is the position in the other.
 const sinTildes = (texto: string) =>
@@ -34,8 +36,8 @@ const tieneRut = (texto: string) =>
 
 // The label is any case; the name after it needs its capital, or «nombre: el nombre del autor» would count.
 const DATOS_DE_PERSONA = [
-  /\b(?:[Nn]ombre|NOMBRE|[Pp]aciente|PACIENTE)(?: completo| COMPLETO)?\s*:\s*\p{Lu}\p{L}+\s+\p{Lu}\p{L}+/u,
-  /\b(?:fecha de nacimiento|f\. ?nac\.?)\s*:?\s*\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/i,
+  /\b(?:[Nn]ombre|NOMBRE|[Pp]aciente|PACIENTE)(?:\s+completo|\s+COMPLETO)?\s*:\s*\p{Lu}\p{L}+\s+\p{Lu}\p{L}+/u,
+  /\b(?:fecha\s+de\s+nacimiento|f\. ?nac\.?)\s*:?\s*\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/i,
   /\+?56\s?9\s?\d{4}\s?\d{4}\b/,
   /[\w.+-]+@[\w-]+\.[\w.]+/,
 ]
@@ -43,12 +45,14 @@ const DATOS_DE_PERSONA = [
 /** The first signal of the document, page by page; null when there is none. A help, never a guarantee. */
 export function senalEnTexto(paginas: readonly { pagina: number | null; texto: string }[]): SenalDePaciente | null {
   for (const { pagina, texto } of paginas) {
-    if (tieneRut(texto)) return { tipo: "rut", pagina }
-    const letras = [...texto]
-    const plano = sinTildes(texto)
-    for (const termino of TERMINOS) {
-      for (let desde = plano.indexOf(termino); desde !== -1; desde = plano.indexOf(termino, desde + 1)) {
-        const cerca = letras.slice(Math.max(0, desde - CERCANIA), desde + termino.length + CERCANIA).join("")
+    // Some PDFs carry each accent as a character of its own.
+    const compuesto = texto.normalize("NFC")
+    if (tieneRut(compuesto)) return { tipo: "rut", pagina }
+    const letras = [...compuesto]
+    const plano = sinTildes(compuesto)
+    for (const { termino, patron } of PATRONES) {
+      for (const { index, 0: hallado } of plano.matchAll(patron)) {
+        const cerca = letras.slice(Math.max(0, index - CERCANIA), index + hallado.length + CERCANIA).join("")
         if (DATOS_DE_PERSONA.some((dato) => dato.test(cerca))) return { tipo: "termino", termino, pagina }
       }
     }
@@ -57,7 +61,7 @@ export function senalEnTexto(paginas: readonly { pagina: number | null; texto: s
 }
 
 export function senalEnNombre(nombre: string): SenalDePaciente | null {
-  const plano = sinTildes(nombre.normalize("NFC")).replace(/[_-]+/g, " ")
+  const plano = sinTildes(nombre.normalize("NFC")).replace(/[\s_-]+/g, " ")
   return tieneRut(nombre) || EN_EL_NOMBRE.some((termino) => plano.includes(termino))
     ? { tipo: "nombre_de_archivo" }
     : null

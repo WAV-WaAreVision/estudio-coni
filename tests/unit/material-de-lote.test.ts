@@ -94,6 +94,53 @@ describe("señales de paciente", () => {
   it("does not join a term with data that is far away", () => {
     expect(senalEnTexto(hoja(`Anamnesis.${" x".repeat(400)} Nombre: Juana Pérez`))).toBeNull()
   })
+  it.each(["NFC", "NFD"] as const)("holds a record whose accents are written as %s", (forma) => {
+    expect(senalEnTexto(hoja("FICHA CLÍNICA\nNombre: José Pérez".normalize(forma)))).toEqual({
+      tipo: "termino",
+      termino: "ficha clinica",
+      pagina: 3,
+    })
+  })
+  it.each(["Motivo de\nconsulta", "MOTIVO  DE \r\n CONSULTA", "Motivo\u00a0de consulta"])(
+    "finds a term split as %j",
+    (termino) => {
+      expect(senalEnTexto(hoja(`${termino}\nNombre: Juana Soto`))).toEqual({
+        tipo: "termino",
+        termino: "motivo de consulta",
+        pagina: 3,
+      })
+    },
+  )
+  it("finds a person's data whose label is split by a line break", () => {
+    expect(senalEnTexto(hoja("Epicrisis. Fecha de\nnacimiento: 3/4/1990"))).toMatchObject({ termino: "epicrisis" })
+  })
+  it("finds a term written without accents", () => {
+    expect(senalEnTexto(hoja("ficha clinica\nPaciente: Juana Soto"))).toMatchObject({ termino: "ficha clinica" })
+  })
+  it("does not hold a split term without a person's data next to it", () => {
+    expect(senalEnTexto(hoja("La anamnesis y el motivo de\nconsulta son la primera etapa."))).toBeNull()
+  })
+  it("measures the window from where a split term ends", () => {
+    const hasta = (relleno: number) => senalEnTexto(hoja(`ficha \n clinica${"x".repeat(relleno)} a@b.cl`))
+    expect(hasta(293)).toMatchObject({ termino: "ficha clinica" })
+    expect(hasta(295)).toBeNull()
+  })
+  it("reads about 1 MB of text quickly", () => {
+    const libro = "La anamnesis y la ficha \n clínica.   ".repeat(27_000)
+    const inicio = performance.now()
+    expect(senalEnTexto(hoja(`${libro}${" ".repeat(100_000)}`))).toBeNull()
+    expect(performance.now() - inicio).toBeLessThan(5_000)
+  })
+  it.each([
+    "ficha_clinica_juana.pdf",
+    "Ficha-Clínica.pdf",
+    "ficha  clinica.pdf",
+    "ficha - clinica.pdf",
+    "motivo__de_-_consulta.docx",
+    "informe psicologico.pdf".normalize("NFD"),
+  ])("holds the file name %j", (nombre) => {
+    expect(senalEnNombre(nombre)).toEqual({ tipo: "nombre_de_archivo" })
+  })
   it("holds a file by its name", () => {
     expect(senalEnNombre("Informe_Psicológico_JP.pdf")).toEqual({ tipo: "nombre_de_archivo" })
     expect(senalEnNombre("sesion paciente 3.m4a")).toEqual({ tipo: "nombre_de_archivo" })
