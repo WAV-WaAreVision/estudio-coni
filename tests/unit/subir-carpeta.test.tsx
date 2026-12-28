@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { GUARDADO_SIN_INICIAR } from "@/lib/dominio/biblioteca/subir"
 import { TEXTO_PAUSA_DE_BIBLIOTECA } from "@/lib/dominio/pausas"
@@ -92,6 +92,13 @@ function responder() {
   fireEvent.click(screen.getByRole("button", { name: /Daniela Ruiz/ }))
   fireEvent.click(screen.getByRole("radio", { name: /Referente/ }))
   fireEvent.click(screen.getByRole("checkbox", { name: /datos de pacientes/ }))
+}
+
+/** Closing the tab: whether the browser would ask first. */
+function irse() {
+  const evento = new Event("beforeunload", { cancelable: true })
+  window.dispatchEvent(evento)
+  return evento.defaultPrevented
 }
 
 beforeEach(() => {
@@ -191,11 +198,6 @@ describe("SubirCarpeta", () => {
   })
 
   it("asks the browser to warn before leaving only while it uploads", async () => {
-    const irse = () => {
-      const evento = new Event("beforeunload", { cancelable: true })
-      window.dispatchEvent(evento)
-      return evento.defaultPrevented
-    }
     await elegir([revisado("a.pdf")])
     responder()
     expect(irse()).toBe(false)
@@ -207,6 +209,66 @@ describe("SubirCarpeta", () => {
     envio.resolve(undefined)
     await screen.findByRole("button", { name: "Ver mi Biblioteca" })
     expect(irse()).toBe(false)
+  })
+
+  it("asks before following a link of the app while it uploads, and only then", async () => {
+    const confirmar = vi.spyOn(window, "confirm").mockReturnValue(false)
+    const seguir = (enlace: HTMLElement, tecla: MouseEventInit = {}) => {
+      // jsdom cannot navigate: what counts is whether the click gets past the screen to the link.
+      let paso = false
+      const mirar = (evento: Event) => {
+        paso = true
+        evento.preventDefault()
+      }
+      window.addEventListener("click", mirar)
+      fireEvent.click(enlace, tecla)
+      window.removeEventListener("click", mirar)
+      return paso
+    }
+    // The app's menu lives outside this screen.
+    const menu = document.body.appendChild(document.createElement("a"))
+    menu.href = "/ideas"
+    menu.append(document.createElement("span"))
+    try {
+      await elegir([revisado("a.pdf")])
+      responder()
+      expect(seguir(menu)).toBe(true)
+      expect(confirmar).not.toHaveBeenCalled()
+      const envio = Promise.withResolvers<undefined>()
+      subirArchivos.mockReturnValueOnce(envio.promise)
+      fireEvent.click(screen.getByRole("button", { name: "Subir 1 material" }))
+      await screen.findByText(/Deja esta pantalla abierta/)
+      expect(seguir(menu.firstElementChild as HTMLElement)).toBe(false)
+      expect(confirmar).toHaveBeenLastCalledWith(expect.stringContaining("sigue subiendo"))
+      expect(seguir(screen.getByRole("link", { name: "Volver a Subir material" }))).toBe(false)
+      expect(confirmar).toHaveBeenCalledTimes(2)
+      // Another tab does not leave this one.
+      expect(seguir(menu, { metaKey: true })).toBe(true)
+      expect(confirmar).toHaveBeenCalledTimes(2)
+      confirmar.mockReturnValue(true)
+      expect(seguir(menu)).toBe(true)
+      envio.resolve(undefined)
+      await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+      expect(seguir(menu)).toBe(true)
+      expect(confirmar).toHaveBeenCalledTimes(3)
+    } finally {
+      menu.remove()
+      confirmar.mockRestore()
+    }
+  })
+
+  it("goes on uploading if she leaves anyway, and the tab still warns until it ends", async () => {
+    await elegir([revisado("a.pdf"), revisado("b.pdf"), revisado("c.pdf")])
+    responder()
+    const envios = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()]
+    for (const { promise } of envios) subirArchivos.mockReturnValueOnce(promise)
+    fireEvent.click(screen.getByRole("button", { name: "Subir 3 materiales" }))
+    await waitFor(() => expect(subirArchivos).toHaveBeenCalledTimes(2))
+    cleanup()
+    expect(irse()).toBe(true)
+    for (const { resolve } of envios) resolve(undefined)
+    await waitFor(() => expect(confirmarMaterialAccion).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(irse()).toBe(false))
   })
 
   it("does not send again what was saved but could not start, and links to where Reintentar is", async () => {

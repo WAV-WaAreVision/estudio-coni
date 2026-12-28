@@ -9,6 +9,8 @@ export const AYUDA_DE_PANTALLA =
 export const SOLO_POR_EL_NOMBRE =
   "Los audios, videos e imágenes los reviso solo por su nombre: ahí cuento con tu declaración."
 export const DEJA_ABIERTA = "Deja esta pantalla abierta hasta que termine."
+export const SALIR_MIENTRAS_SUBE =
+  "La carpeta todavía se está subiendo. Si sales, sigue subiendo mientras no cierres esta pestaña, pero no vas a ver si algo falla. ¿Quieres salir?"
 
 const DOLARES = new Intl.NumberFormat("es-CL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 

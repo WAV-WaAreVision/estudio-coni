@@ -122,6 +122,49 @@ test("one file that fails does not stop the others, and only it is tried again",
   expect(await materialesDeLotes()).toHaveLength(3)
 })
 
+for (const [salida, nombre] of [
+  ["the app menu", "Métricas"],
+  ["the back link", "Volver a Subir material"],
+] as const) {
+  test(`leaving through ${salida} asks first, and the folder goes on uploading if she leaves`, async ({ page }) => {
+    const { promise: soltar, resolve: seguir } = Promise.withResolvers<void>()
+    await page.route(`${URL_DEL_ALMACEN}/**`, async (ruta) => {
+      if (ruta.request().method() === "PUT") await soltar
+      await ruta.fallback()
+    })
+    const avisos: { tipo: string; texto: string }[] = []
+    let aceptar = false
+    page.on("dialog", async (aviso) => {
+      avisos.push({ tipo: aviso.type(), texto: aviso.message() })
+      await (aceptar ? aviso.accept() : aviso.dismiss())
+    })
+    await page.goto("/biblioteca/subir/carpeta")
+    await elegirCarpeta(page, carpetaCon({ "a.txt": null, "b.txt": null, "c.txt": null, "d.txt": null }))
+    await responder(page)
+    await page.getByRole("button", { name: "Subir 4 materiales" }).click()
+    await expect(page.getByText("Deja esta pantalla abierta")).toBeVisible()
+
+    const enlace = page.getByRole("link", { name: nombre, exact: true }).filter({ visible: true })
+    await enlace.click()
+    expect(avisos).toEqual([{ tipo: "confirm", texto: expect.stringContaining("sigue subiendo") }])
+    await expect(page).toHaveURL(/\/biblioteca\/subir\/carpeta$/)
+    await expect(page.getByText("Deja esta pantalla abierta")).toBeVisible()
+
+    aceptar = true
+    await enlace.click()
+    await expect(page).not.toHaveURL(/carpeta$/)
+    await expect(page.getByRole("heading", { name: "Subir una carpeta" })).toHaveCount(0)
+    // Closing the tab is what would cut it: from any screen it still asks.
+    aceptar = false
+    await page.close({ runBeforeUnload: true })
+    await expect.poll(() => avisos.at(-1)?.tipo).toBe("beforeunload")
+
+    seguir()
+    await expect.poll(async () => (await materialesDeLotes()).length, { timeout: 30_000 }).toBe(4)
+    expect(disparosDeLote()).toHaveLength(4)
+  })
+}
+
 test("the folder screen passes WCAG 2.x AA and does not overflow with large text", async ({ page }) => {
   await page.goto("/biblioteca/subir/carpeta")
   await elegirCarpeta(page, carpetaCon({ "Láminas/1.png": null, "ficha clínica.txt": "Hola", "x.exe": "x" }))

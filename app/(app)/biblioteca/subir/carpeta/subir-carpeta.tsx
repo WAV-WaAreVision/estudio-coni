@@ -17,12 +17,13 @@ import type { FuenteDeLista } from "@/lib/dominio/biblioteca/fuentes"
 import { AYUDA_DE_ROL, ETIQUETA_DE_ROL, ROLES, type Rol } from "@/lib/dominio/biblioteca/modelo"
 import { PALABRAS } from "@/lib/dominio/biblioteca/palabras"
 import { estimarLote, type Tarifas } from "@/lib/dominio/material-de-lote/estimar"
-import { DEJA_ABIERTA } from "@/lib/dominio/material-de-lote/palabras"
+import { DEJA_ABIERTA, SALIR_MIENTRAS_SUBE } from "@/lib/dominio/material-de-lote/palabras"
 import { type MaterialListo, medidaDe, proponer, type Respuestas } from "@/lib/dominio/material-de-lote/propuesta"
 import { duracionDe } from "@/lib/navegador/duracion"
 import { abrirHuellas } from "@/lib/navegador/huella"
 import { leerDocumento } from "@/lib/navegador/leer-documento"
 import { type ArchivoRevisado, revisarCarpeta } from "@/lib/navegador/revisar-carpeta"
+import { avisarAlCerrar, preguntarAlSalir } from "@/lib/navegador/salir-de-la-pantalla"
 import { faltaSubir, type MarcaDeSubida, type PorSubir, subirLote } from "@/lib/navegador/subir-lote"
 import { cn } from "@/lib/utils"
 import {
@@ -164,10 +165,7 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
   }, [])
 
   useEffect(() => {
-    if (!subiendo) return
-    const avisar = (evento: BeforeUnloadEvent) => evento.preventDefault()
-    window.addEventListener("beforeunload", avisar)
-    return () => window.removeEventListener("beforeunload", avisar)
+    if (subiendo) return preguntarAlSalir(SALIR_MIENTRAS_SUBE)
   }, [subiendo])
 
   const propuesta = useMemo(
@@ -288,6 +286,8 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
       return setError(FALTAN_RESPUESTAS)
     if (!declaracion) return setError(FALTA_LA_DECLARACION)
     enCurso.current = true
+    // Of the upload and not of the screen: if she goes to another one, it goes on, and closing the tab would cut it.
+    const dejarDeAvisar = avisarAlCerrar()
     setSubiendo(true)
     setError(null)
     setMarcados(new Set())
@@ -320,6 +320,7 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
       console.error("La subida de la carpeta no terminó", falla)
       setError(ERROR_GENERICO)
     } finally {
+      dejarDeAvisar()
       enCurso.current = false
       setSubiendo(false)
     }
@@ -348,10 +349,7 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
 
   return (
     <div className="grid w-full gap-6">
-      {/* Invisible, not gone: the screen must not jump when the upload starts. */}
-      <div className={subiendo ? "invisible" : undefined}>
-        <Volver href="/biblioteca/subir">Volver a Subir material</Volver>
-      </div>
+      <Volver href="/biblioteca/subir">Volver a Subir material</Volver>
       <h1 className="text-pantalla text-balance">Subir una carpeta</h1>
       {/* As in «Subir material»: what goes up on the left, and on the right how it gets filed, what it costs and the
           button. On a computer only the answers scroll inside the panel: the declaration, the cost and the button stay. */}
