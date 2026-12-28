@@ -40,10 +40,13 @@ const claveDePar = (a: string, b: string) => [a, b].sort().join("|")
 
 /**
  * Whatever Claude writes, no long dash gets through: between two digits it is a range and becomes a hyphen; anywhere
- * else a comma (the rule of `sinRaya` of the provider).
+ * else a comma (the rule of `sinRaya` of the provider). A NUL or a lone surrogate would make Postgres reject the whole
+ * batch, so the text is made well formed and control characters become spaces.
  */
 const limpio = (texto: string) =>
   texto
+    .toWellFormed()
+    .replace(/\p{Cc}/gu, " ")
     .replace(/(?<=\d)\s*[\u2013\u2014]\s*(?=\d)/g, "-")
     .replace(/\s*[\u2013\u2014]\s*/g, ", ")
     .trim()

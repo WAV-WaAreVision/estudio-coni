@@ -90,6 +90,20 @@ describe("leerVeredictos", () => {
       dependeDe: ["edad 15-24", "de 3-5 horas"],
     })
   })
+
+  it("leaves nothing Postgres would reject: a NUL, other control characters or half an emoji", () => {
+    const [leido] = leerVeredictos(
+      [{ a: "1", b: "2" }],
+      [
+        v("1", "2", {
+          veredicto: "matizan",
+          razon: "Una\u0000cosa\ny otra \ud83d",
+          dependeDe: ["la\u0007edad", "\u0000"],
+        }),
+      ],
+    )
+    expect(leido).toMatchObject({ razon: "Una cosa y otra \ufffd", dependeDe: ["la edad"] })
+  })
 })
 
 describe("enLotes", () => {
