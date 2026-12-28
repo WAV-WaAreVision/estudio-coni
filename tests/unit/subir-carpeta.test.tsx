@@ -353,6 +353,63 @@ describe("SubirCarpeta", () => {
     expect(crearMaterialAccion.mock.calls[0]?.[0]).toMatchObject({ loteId: LOTE, autorId: DANIELA, declaracion: true })
   })
 
+  it("prices only what is left after part of the folder went up", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    await elegir([revisado("a.pdf"), revisado("b.pdf"), revisado("c.pdf")])
+    responder()
+    const costo = () => screen.getByRole("region", { name: "Costo estimado" })
+    expect(costo()).toHaveTextContent("US$ 0,03 y US$ 0,21")
+    subirArchivos.mockRejectedValueOnce(new Error("No pude subir a.pdf."))
+    fireEvent.click(screen.getByRole("button", { name: "Subir 3 materiales" }))
+    await screen.findByRole("button", { name: "Reintentar los que fallaron" })
+    expect(costo()).toHaveTextContent("US$ 0,01 y US$ 0,07")
+    // The batch keeps the estimate of all that was sent.
+    expect(crearLoteAccion.mock.calls[0]?.[0].estimado.min).toBeCloseTo(0.03)
+  })
+
+  it("says which photos were already there and sends only the new ones", async () => {
+    const huellas = ["1", "2", "3"].map((n) => n.repeat(64))
+    const fotos = huellas.map((huella, i) => revisado(`Láminas/${i + 1}.jpg`, { tipo: "imagen", huella }))
+    await elegir(fotos)
+    responder()
+    const previo = { enlace: null, material_id: LOTE, titulo: "x", estado: "listo", subido_en: "2020-03-05T15:00:00Z" }
+    crearMaterialAccion.mockResolvedValueOnce({
+      ok: true,
+      estado: "repetido",
+      repetidos: [{ ...previo, huella: huellas[0] }],
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Subir 1 material" }))
+    expect(
+      await screen.findByText("1 de estas 3 fotos ya estaba en tu Biblioteca. Falta subir las 2 nuevas."),
+    ).toBeInTheDocument()
+    expect(screen.queryByText("Ya estaba en tu Biblioteca")).toBeNull()
+    // Another one goes up elsewhere before she presses again: the first is not sent back.
+    crearMaterialAccion.mockResolvedValueOnce({
+      ok: true,
+      estado: "repetido",
+      repetidos: [{ ...previo, huella: huellas[1] }],
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Subir 1 material" }))
+    await screen.findByText("2 de estas 3 fotos ya estaban en tu Biblioteca. Falta subir la nueva.")
+    fireEvent.click(screen.getByRole("button", { name: "Subir 1 material" }))
+    await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+    const enviadas = crearMaterialAccion.mock.calls.map(([datos]) =>
+      datos.archivos.map(({ huella }: { huella: string }) => huella),
+    )
+    expect(enviadas).toEqual([huellas, huellas.slice(1), huellas.slice(2)])
+    expect(crearLoteAccion).toHaveBeenCalledTimes(1)
+  })
+
+  it("calls a group repeated when every photo of it was there", async () => {
+    const huella = "1".repeat(64)
+    await elegir([revisado("Láminas/1.jpg", { tipo: "imagen", huella })])
+    responder()
+    crearMaterialAccion.mockResolvedValueOnce({ ok: true, estado: "repetido", repetidos: [{ huella }] })
+    fireEvent.click(screen.getByRole("button", { name: "Subir 1 material" }))
+    expect(await screen.findByText("Ya estaba en tu Biblioteca")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Ver mi Biblioteca" })).toBeInTheDocument()
+  })
+
   it("warns when the folder may cost more than what is left this month", async () => {
     await elegir([revisado("a.pdf")], 0.001)
     await waitFor(() => expect(screen.getByText(/lo que te queda este mes/)).toBeInTheDocument())

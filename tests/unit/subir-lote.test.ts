@@ -4,6 +4,7 @@ import { GUARDADO_SIN_INICIAR, YA_LO_SUBISTE } from "@/lib/dominio/biblioteca/su
 import { TEXTO_PAUSA_DE_BIBLIOTECA } from "@/lib/dominio/pausas"
 import {
   type EstadoDeSubida,
+  FOTOS_SUBIDAS_EN_OTRA_PARTE,
   faltaSubir,
   type MarcaDeSubida,
   type PasosDeLote,
@@ -65,6 +66,25 @@ describe("subirLote", () => {
     const repetido: PorSubir = { id: "a", crear: async () => ({ ok: true, materialId: null, enviar: async () => {} }) }
     await subirLote([repetido, material("b")], pasos)
     expect([finales.get("a"), finales.get("b")]).toEqual(["repetido", "repetido"])
+  })
+
+  it("offers a group again when some of its photos went up elsewhere meanwhile", async () => {
+    const { marcas, pasos } = preparar({ confirmar: async () => ({ ok: false, error: YA_LO_SUBISTE }) })
+    await subirLote([{ ...material("a"), varios: true }], pasos)
+    expect(pasos.descartar).toHaveBeenCalledWith("m-a")
+    expect(marcas.get("a")).toEqual({ estado: "fallo", razon: FOTOS_SUBIDAS_EN_OTRA_PARTE })
+    expect(faltaSubir(marcas.get("a"))).toBe(true)
+  })
+
+  it("keeps the photos that were there of a group that was there in part", async () => {
+    const { marcas, pasos } = preparar()
+    const enParte: PorSubir = {
+      id: "a",
+      crear: async () => ({ ok: true, materialId: null, yaEstaban: ["h1"], enviar: async () => {} }),
+    }
+    await subirLote([enParte], pasos)
+    expect(marcas.get("a")).toEqual({ estado: "en_parte", yaEstaban: ["h1"] })
+    expect(faltaSubir(marcas.get("a"))).toBe(true)
   })
 
   it.each([

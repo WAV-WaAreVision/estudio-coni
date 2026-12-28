@@ -52,13 +52,16 @@ interface Propiedades {
 }
 
 type Material = MaterialListo<ArchivoRevisado>
+/** A material without the photos that an earlier try found in her Biblioteca, and which they were. */
+type PorEnviar = Material & { yaEstaban: readonly string[] }
 
 const FALTAN_RESPUESTAS = "Elige el autor y quién es para ti antes de subir."
 const FALTA_LA_DECLARACION = "Marca que el material no contiene datos de pacientes."
 
-function porSubir(material: Material, loteId: string): PorSubir {
+function porSubir(material: PorEnviar, loteId: string): PorSubir {
   return {
     id: material.id,
+    varios: material.archivos.length > 1,
     crear: async () => {
       const creado = await crearMaterialAccion({
         tipo: material.tipo,
@@ -78,7 +81,17 @@ function porSubir(material: Material, loteId: string): PorSubir {
         })),
       })
       if (!creado.ok) return creado
-      if (creado.estado === "repetido") return { ok: true, materialId: null, enviar: async () => {} }
+      if (creado.estado === "repetido") {
+        const previas = new Set(creado.repetidos.map(({ huella }) => huella))
+        const estaban = material.archivos.flatMap(({ huella }) => (huella && previas.has(huella) ? [huella] : []))
+        const enParte = estaban.length > 0 && estaban.length < material.archivos.length
+        return {
+          ok: true,
+          materialId: null,
+          yaEstaban: enParte ? [...material.yaEstaban, ...estaban] : undefined,
+          enviar: async () => {},
+        }
+      }
       const archivos = material.archivos.map(({ archivo }) => archivo)
       return {
         ok: true,
@@ -86,6 +99,17 @@ function porSubir(material: Material, loteId: string): PorSubir {
         enviar: () => subirArchivos({ subidas: creado.subidas, archivos }),
       }
     },
+  }
+}
+
+/** What the next try sends of it: without the photos that turned out to be there. */
+function loQueFalta(material: Material, marca: MarcaDeSubida | undefined): PorEnviar {
+  if (marca?.estado !== "en_parte") return { ...material, yaEstaban: [] }
+  const estaban = new Set<string | null>(marca.yaEstaban)
+  return {
+    ...material,
+    archivos: material.archivos.filter(({ huella }) => !estaban.has(huella)),
+    yaEstaban: marca.yaEstaban,
   }
 }
 
@@ -156,9 +180,15 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
       ),
     [revisada, autorId, fuenteId, rol, subirIgual, noEsPaciente, cambios],
   )
-  const estimado = useMemo(() => estimarLote(tarifas, propuesta.listos.map(medidaDe)), [tarifas, propuesta])
+  const faltan = useMemo(
+    () =>
+      propuesta.listos
+        .filter(({ id: material }) => faltaSubir(marcas.get(material)))
+        .map((material) => loQueFalta(material, marcas.get(material.id))),
+    [propuesta, marcas],
+  )
+  const estimado = useMemo(() => estimarLote(tarifas, faltan.map(medidaDe)), [tarifas, faltan])
   const empezo = marcas.size > 0
-  const faltan = propuesta.listos.filter((material) => faltaSubir(marcas.get(material.id)))
   const soloFallidos = faltan.length > 0 && faltan.every(({ id: m }) => marcas.get(m)?.estado === "fallo")
   // What goes up was fixed when it started: an answer changed now would do nothing, and a retry must go as the first try.
   const cerradas = subiendo || empezo
@@ -251,7 +281,7 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
     }
   }
 
-  async function subir(materiales: Material[]) {
+  async function subir(materiales: PorEnviar[]) {
     if (enCurso.current) return
     const [primero] = materiales
     if (!primero || materiales.some((material) => material.autorId === "" || !conRol(material.id)))
@@ -442,7 +472,7 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
                     alCambiar={setDeclaracion}
                   />
                 )}
-                {propuesta.listos.length > 0 ? <CostoDelLote estimado={estimado} quedaUsd={quedaUsd} /> : null}
+                {faltan.length > 0 && !subiendo ? <CostoDelLote estimado={estimado} quedaUsd={quedaUsd} /> : null}
               </>
             )}
             {error ? <LineaDeError>{error}</LineaDeError> : null}

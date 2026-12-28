@@ -5,11 +5,12 @@ import type { Ref } from "react"
 import { Casilla } from "@/components/ui/casilla"
 import type { AutorDeLista } from "@/lib/dominio/biblioteca/autores"
 import { ETIQUETA_DE_ROL, ETIQUETA_DE_TIPO } from "@/lib/dominio/biblioteca/modelo"
+import { textoDeFotosEnParte } from "@/lib/dominio/material-de-lote/palabras"
 import type { MaterialListo } from "@/lib/dominio/material-de-lote/propuesta"
 import type { ArchivoRevisado } from "@/lib/navegador/revisar-carpeta"
 import type { EstadoDeSubida, MarcaDeSubida } from "@/lib/navegador/subir-lote"
 
-const TEXTO_DE_ESTADO: Record<EstadoDeSubida, string> = {
+const TEXTO_DE_ESTADO: Record<Exclude<EstadoDeSubida, "en_parte">, string> = {
   espera: "En espera",
   subiendo: "Subiendo",
   listo: "Subido, lo estoy procesando",
@@ -18,14 +19,23 @@ const TEXTO_DE_ESTADO: Record<EstadoDeSubida, string> = {
   fallo: "No se pudo subir",
 }
 
-function Estado({ titulo, marca = { estado: "espera" } }: { titulo: string; marca?: MarcaDeSubida }) {
+function textoDeMarca(marca: MarcaDeSubida, fotos: number): string {
+  if (marca.estado === "en_parte") return textoDeFotosEnParte(marca.yaEstaban.length, fotos)
+  const texto = TEXTO_DE_ESTADO[marca.estado]
+  return marca.estado === "fallo" ? `${texto}. ${marca.razon}` : texto
+}
+
+interface PropiedadesDeEstado {
+  titulo: string
+  fotos: number
+  marca?: MarcaDeSubida
+}
+
+function Estado({ titulo, fotos, marca = { estado: "espera" } }: PropiedadesDeEstado) {
   return (
     <div className="grid gap-0.5 py-3">
       <p className="text-cuerpo font-semibold break-words">{titulo}</p>
-      <p className="text-meta text-apagado">
-        {TEXTO_DE_ESTADO[marca.estado]}
-        {marca.estado === "fallo" ? `. ${marca.razon}` : null}
-      </p>
+      <p className="text-meta text-apagado">{textoDeMarca(marca, fotos)}</p>
       {marca.estado === "sin_iniciar" ? (
         <Link
           href={`/biblioteca/materiales/${marca.materialId}`}
@@ -86,7 +96,7 @@ export function ListaDeListos(propiedades: Propiedades) {
         {materiales.map((material) => (
           <li key={material.id} className="rounded-bloque bg-piedra-honda px-3">
             {bloqueada ? (
-              <Estado titulo={material.titulo} marca={marcas.get(material.id)} />
+              <Estado titulo={material.titulo} fotos={material.archivos.length} marca={marcas.get(material.id)} />
             ) : (
               <Casilla
                 etiqueta={material.titulo}

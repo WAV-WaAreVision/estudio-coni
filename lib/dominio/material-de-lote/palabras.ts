@@ -41,6 +41,15 @@ export function textoDeFotosRepetidas(repetidas: readonly string[], total: numbe
   return `Ya subiste ${repetidas.length} de estas ${total} fotos: ${nombres}.`
 }
 
+/** A group of photos that did not go up because some were already there. */
+export function textoDeFotosEnParte(estaban: number, total: number): string {
+  const nuevas = total - estaban
+  return [
+    `${estaban} de estas ${total} fotos ya ${estaban === 1 ? "estaba" : "estaban"} en tu Biblioteca.`,
+    nuevas === 1 ? "Falta subir la nueva." : `Falta subir las ${nuevas} nuevas.`,
+  ].join(" ")
+}
+
 // Cents of a float carry noise (0.07 * 100 is 7.000000000000001) that would move floor and ceil a whole cent.
 const enCentavos = (usd: number) => Math.round(usd * 1e6) / 1e4
 
