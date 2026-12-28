@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk"
-import { HttpResponse, http } from "msw"
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest"
+import { HttpResponse, http, passthrough } from "msw"
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { CALIBRACION_INICIAL } from "@/lib/dominio/parecido"
 import { media, parsearVector } from "@/lib/ingesta/agrupar"
 import {
@@ -219,6 +219,48 @@ describe("asignarATemas", () => {
     const centroide = parsearVector(rows[0]?.centroide ?? "")
     media([a, b, c]).forEach((x, i) => {
       expect(centroide[i]).toBeCloseTo(x, 5)
+    })
+  })
+
+  describe("when it breaks halfway", () => {
+    /** The search of a topic fails from its second call on; `recalcular_tema` too when asked. */
+    function romper(tambienElRecalculo = false) {
+      let buscados = 0
+      const roto = () => HttpResponse.json({ message: "se cayó" }, { status: 400 })
+      servidor.use(
+        http.post("*/rest/v1/rpc/tema_mas_cercano", () => (++buscados > 1 ? roto() : passthrough())),
+        ...(tambienElRecalculo ? [http.post("*/rest/v1/rpc/recalcular_tema", roto)] : []),
+      )
+    }
+
+    async function dosIdeas() {
+      const a = vec({ 0: 1 })
+      // The stored mean is off, as after two materials that ended together.
+      const id = await tema("Deseo", vec({ 0: 1, 1: 0.3 }))
+      await afirmacion(a, { tema: id })
+      return { id, a, nuevas: [await afirmacion(a), await afirmacion(a)] }
+    }
+
+    it("still leaves the topics it touched on their true mean, and fails with the first error", async () => {
+      const { id, a, nuevas } = await dosIdeas()
+      romper()
+
+      await expect(asignarATemas(deps(), nuevas, CALIBRACION_INICIAL)).rejects.toThrow(/tema más cercano: se cayó/)
+
+      const centroide = await centroideDe(id)
+      expect(centroide[0]).toBeCloseTo(a[0] ?? 0, 5)
+      expect(centroide[1]).toBeCloseTo(0, 5)
+    })
+
+    it("does not hide the first error when recalculating fails too", async () => {
+      const { nuevas } = await dosIdeas()
+      romper(true)
+      const registro = vi.spyOn(console, "error").mockImplementation(() => {})
+
+      await expect(asignarATemas(deps(), nuevas, CALIBRACION_INICIAL)).rejects.toThrow(/tema más cercano: se cayó/)
+
+      expect(registro).toHaveBeenCalledOnce()
+      registro.mockRestore()
     })
   })
 

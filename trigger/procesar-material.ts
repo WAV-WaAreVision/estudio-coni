@@ -27,8 +27,8 @@ export const fallarMaterial = ({
 }: {
   payload: { materialId: string }
   error: unknown
-  ctx: { run: { id: string } }
-}) => alFallarMaterial(depsFalla(), { materialId: payload.materialId, corrida: ctx.run.id, error })
+  ctx: { run: { id: string }; task: { id: string } }
+}) => alFallarMaterial(depsFalla(), { materialId: payload.materialId, corrida: ctx.run.id, tarea: ctx.task.id, error })
 
 export async function correrMaterial(
   materialId: string,
