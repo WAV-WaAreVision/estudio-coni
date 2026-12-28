@@ -198,3 +198,51 @@ no fingerprint, so they are not compared by file.
    paying the screen and the ideas, not the transcription.
 2. **False patient alarms.** Tuned with real public books and papers before the screens are built.
 3. **Phones.** Locking the screen can cut an upload. The screen says so, and choosing the files again continues.
+
+## Deviations (plan 2026-12-28)
+
+What was built differs from the text above in these points. Where they disagree, this section is right.
+
+**Database**
+
+1. `registrar_material` answers `creado` or `repetido` with the matches instead of raising an error: the screen needs the title and the date.
+2. `crear_lote` is its own function, called once before the first material. A retry of what failed goes into the same batch.
+3. `materiales.leer_pantalla` is also set by the task when it read the screen for lack of speech, and by the migration for the videos already processed. The button on the material looks at that one column.
+4. The declaration's time is the database's, not the app server's.
+5. A row and its images are saved in one transaction, so the old clean-up of a half-saved material is gone.
+6. `reintentar_material` confirms the material and raises `material_repetido` when it is a copy; the app answers `YA_LO_SUBISTE`.
+7. Only unconfirmed rows can be deleted by the discard, by a failed confirmation and by the sweep.
+
+**Processing**
+
+8. An audio already transcribed is neither downloaded nor opened again on a retry.
+9. Videos that come from Ingesta follow the same rule: screen only without speech. Ingesta has no mark; the button on the material covers it.
+10. For intervals of about 5 s or more only key frames are decoded, so a slide in a video with sparse key frames can be missed. At most 200 screens are read, spread over the whole video.
+11. The screen is not started with less than 20 minutes left if that run paid the transcription. If it cannot be read, a video with a stored speech extraction keeps its ideas and `leer_pantalla` returns to false; one marked at upload ends failed with its reason, and the transcription stays stored.
+12. The runs of a folder have a lower queue priority than a single upload.
+13. `estimarLectura` moved to `lib/ingesta/estimar-lectura.ts` and the 300-page limit to `material-de-lote/paginas.ts`: a page or the browser can use them without loading jsdom.
+
+**Patient signals**
+
+14. An email counts only with a label. The RUT is also searched in file names and with Unicode hyphens; Chilean phones, written birth dates and initials count too. Dots, `_` and `-` separate words.
+15. For images the name of the immediate folder is checked, and for every material its final title. Copies with the same fingerprint share the signal.
+16. A held group of photos gets one answer, only after every photo was on her screen or was opened. What the browser cannot draw (HEIC) has to be opened.
+17. Detection was proven with invented records and 13 public PDFs (no false alarm after the last fix), never with a real clinical record.
+
+**Screen**
+
+18. `carpetaAbierta()` instead of a bare constant: it stays false until the Trigger deploy, and `SUBIR_CARPETA_ABIERTA=1` opens the screen in staging and in the E2E. The server actions of the folder refuse too while it is closed.
+19. The estimate does not add the screen of the videos she did not mark: adding it to all of them made the range useless. One line says how much a video without speech could add. The maximum does include the ideas taken from the screen text of the marked ones.
+20. Documents over 200 MB, or that take more than 60 s to read, are left out of the folder.
+21. The answers and the declaration are hidden once the upload starts, and choosing another folder clears the declaration.
+22. Leaving through the app's links while uploading asks first. If she leaves, the upload continues and the warning on closing the tab lives until it ends. The browser's Back button does not ask.
+23. A group with some photos already in the Biblioteca uploads only the new ones after she accepts.
+24. Upload links last 4 hours instead of 1: the links of a group are signed together and 200 photos go up one after another.
+25. «Leer también la pantalla» is not offered for the role «estrategia», whose card is kept on reprocess. Its question gives the most it can cost, assuming 200 screens.
+
+**Other**
+
+26. The data register does not change: «Tu material de referencia» already covers the fingerprint. A batch keeps counts and costs, no file names.
+27. The Biblioteca's log keeps only the code and the message of a database error, since its details can quote a file name.
+
+**Rollout:** the order becomes migration, Trigger, app. With the app before Trigger, the form promises that an unmarked video is only transcribed while the old task still reads and charges its screen. Deploying Trigger needs Federico's OK.
