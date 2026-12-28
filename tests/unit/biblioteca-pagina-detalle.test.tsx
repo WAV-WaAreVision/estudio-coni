@@ -40,6 +40,7 @@ vi.mock("@/lib/datos/pausas", () => ({ leerPausasAbiertas: async () => [] }))
 vi.mock("@/app/(app)/biblioteca/acciones", () => ({
   reintentarMaterialAccion: vi.fn(),
   reprocesarMaterialAccion: vi.fn(),
+  leerPantallaAccion: vi.fn(),
   editarMaterialAccion: vi.fn(),
   editarFichaAccion: vi.fn(),
   crearAutorAccion: vi.fn(),
@@ -52,6 +53,7 @@ vi.mock("@/app/(app)/biblioteca/acciones", () => ({
 
 import { BotonBorrar } from "@/app/(app)/biblioteca/boton-borrar"
 import { BotonReintentar } from "@/app/(app)/biblioteca/boton-reintentar"
+import { BotonLeerPantalla, PREGUNTA_LEER_PANTALLA } from "@/app/(app)/biblioteca/materiales/[id]/boton-leer-pantalla"
 import { EditarAutorYRol } from "@/app/(app)/biblioteca/materiales/[id]/editar-autor-y-rol"
 import { EventoDelMaterial } from "@/app/(app)/biblioteca/materiales/[id]/evento-del-material"
 import { MapaDelMaterial } from "@/app/(app)/biblioteca/materiales/[id]/mapa-del-material"
@@ -133,6 +135,29 @@ describe("the material detail page", () => {
     })
     const sinHueco = textos(elementos(await DetalleDeMaterial(conId(ID))))
     expect(sinHueco.some((texto) => texto.includes("sin transcripción"))).toBe(false)
+  })
+
+  it("offers to read the screen only for a finished video that was only heard (8a-1)", async () => {
+    const ofrece = async (cambios: Record<string, unknown>) => {
+      esConi.valor = true
+      datos.leerMaterialConFicha.mockResolvedValueOnce({
+        material: { ...MATERIAL, tipo: "video", leer_pantalla: false, ...cambios },
+        ficha: null,
+      })
+      return elementos(await DetalleDeMaterial(conId(ID))).some(({ type }) => type === BotonLeerPantalla)
+    }
+    expect(await ofrece({})).toBe(true)
+    expect(await ofrece({ leer_pantalla: true })).toBe(false)
+    expect(await ofrece({ estado: "procesando" })).toBe(false)
+    expect(await ofrece({ tipo: "audio" })).toBe(false)
+    // Its card is kept when it runs again: she would pay for a screen that changes nothing she sees.
+    expect(await ofrece({ rol: "estrategia" })).toBe(false)
+  })
+
+  it("says before reading the screen what is paid, what is lost and what happens if it cannot be read (8a-1)", () => {
+    expect(PREGUNTA_LEER_PANTALLA).toMatch(/Pagas esa lectura y las ideas nuevas, no la transcripción/)
+    expect(PREGUNTA_LEER_PANTALLA).toMatch(/se pierde lo que corregiste en sus etiquetas/)
+    expect(PREGUNTA_LEER_PANTALLA).toMatch(/Si no puedo leerla, el material queda con las ideas de lo que se dice/)
   })
 
   const CAMBIASTE = "Cambiaste quién es para ti: reprocesa el material para verlo así."

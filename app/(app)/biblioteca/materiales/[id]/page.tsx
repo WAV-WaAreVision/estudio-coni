@@ -26,6 +26,7 @@ import { exigirConi } from "@/lib/sesion/coni"
 import { BotonBorrar } from "../../boton-borrar"
 import { BotonReintentar } from "../../boton-reintentar"
 import { EstadoDeMaterial } from "../../estado-de-material"
+import { BotonLeerPantalla } from "./boton-leer-pantalla"
 import { BotonReprocesar } from "./boton-reprocesar"
 import { EditarAutorYRol } from "./editar-autor-y-rol"
 import { EventoDelMaterial } from "./evento-del-material"
@@ -89,7 +90,12 @@ export default async function DetalleDeMaterial({ params }: { params: Promise<{ 
   const voces = <VocesDelMaterial voces={leido.voces} autores={autores} video={material.origen_url} />
   const reprocesar =
     material.estado === "listo" ? (
-      <BotonReprocesar materialId={material.id} rol={rol} costoUsd={material.costo_estimado_usd} />
+      <>
+        {material.tipo === "video" && !material.leer_pantalla && !conFicha ? (
+          <BotonLeerPantalla materialId={material.id} />
+        ) : null}
+        <BotonReprocesar materialId={material.id} rol={rol} costoUsd={material.costo_estimado_usd} />
+      </>
     ) : null
   const detalle = <DetalleParaWav lineas={lineasParaWav(material, mapa?.evidencia ?? {})} proveedor={null} />
   const borrar = <BotonBorrar tipo="material" id={material.id} />
