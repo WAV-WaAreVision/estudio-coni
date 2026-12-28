@@ -33,6 +33,29 @@ function senalPorNombre(ruta: string, tipo: TipoEnLote): SenalDePaciente | null 
 
 const rutaDe = (archivo: File) => archivo.webkitRelativePath || archivo.name
 
+/**
+ * A path of its own for each file: it is what her answers go by. Files picked one by one, where the browser cannot open
+ * a folder, only bring their name, and two can share it: the second reads «ficha (2).pdf».
+ */
+function rutasUnicas(archivos: readonly File[]): string[] {
+  const usadas = new Set(archivos.map(rutaDe))
+  const vistas = new Set<string>()
+  return archivos.map((archivo) => {
+    const ruta = rutaDe(archivo)
+    if (!vistas.has(ruta)) {
+      vistas.add(ruta)
+      return ruta
+    }
+    const nombre = nombreDe(ruta)
+    const punto = nombre.lastIndexOf(".") > 0 ? ruta.length - nombre.length + nombre.lastIndexOf(".") : ruta.length
+    const numerada = (numero: number) => `${ruta.slice(0, punto)} (${numero})${ruta.slice(punto)}`
+    let numero = 2
+    while (usadas.has(numerada(numero))) numero++
+    usadas.add(numerada(numero))
+    return numerada(numero)
+  })
+}
+
 async function revisarUno(archivo: File, h: HerramientasDeRevision): Promise<ArchivoRevisado> {
   const ruta = rutaDe(archivo)
   const nada = { huella: null, caracteres: null, segundos: null, senal: null, previo: null }
@@ -66,10 +89,12 @@ export async function revisarCarpeta(
   const revisados: ArchivoRevisado[] = []
   const vistas = new Set<string>()
   const conSenal = new Set<string>()
+  const rutas = rutasUnicas(archivos)
   herramientas.alAvanzar(0, archivos.length)
   for (const [indice, archivo] of archivos.entries()) {
     herramientas.cancelada?.throwIfAborted()
-    const revisado = await revisarUno(archivo, herramientas)
+    // Reviewed by the name it has; the number is only to tell it apart afterwards.
+    const revisado = { ...(await revisarUno(archivo, herramientas)), ruta: rutas[indice] ?? rutaDe(archivo) }
     const { huella, senal } = revisado
     revisados.push(huella !== null && vistas.has(huella) ? { ...revisado, fuera: ESTA_DOS_VECES } : revisado)
     if (huella !== null) vistas.add(huella)

@@ -183,6 +183,30 @@ describe("revisarCarpeta y proponer", () => {
     expect(listos.map((m) => medidaDe(m).leerPantalla)).toEqual([true, false])
   })
 
+  it("tells apart loose files with the same name, so one answer never lets in two", async () => {
+    // Without folder support she picks loose files: «ficha.pdf» can come from two places.
+    const sueltos = ["uno", "dos", "tres"].map((texto) => new File([texto], "ficha clínica.txt"))
+    const otro = new File(["cuatro"], "ficha clínica (2).txt")
+    const h = herramientas({ huella: async (a) => (await a.text()).padEnd(64, "0") })
+    const resultado = await revisarCarpeta([...sueltos, otro], h)
+    if (!resultado.ok) throw new Error(resultado.error)
+    const rutas = resultado.archivos.map(({ ruta }) => ruta)
+    expect(rutas).toEqual([
+      "ficha clínica.txt",
+      "ficha clínica (3).txt",
+      "ficha clínica (4).txt",
+      "ficha clínica (2).txt",
+    ])
+    const respuestas: Respuestas = { autorId: "x", fuenteId: null, rol: "referente", leerPantalla: false }
+    const { listos, revisar } = proponer(resultado.archivos, respuestas, {
+      subirIgual: new Set(),
+      noEsPaciente: new Set(["ficha clínica.txt"]),
+      cambios: new Map(),
+    })
+    expect(listos).toHaveLength(1)
+    expect(revisar).toHaveLength(3)
+  })
+
   it("searches the fingerprints in groups of 500 and reports a refused search", async () => {
     const repetidos = vi.fn(async (_: string[]) => ({ ok: true as const, repetidos: [] }))
     await revisar(
