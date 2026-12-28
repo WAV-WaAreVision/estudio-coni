@@ -211,7 +211,7 @@ raising an idea's certainty when several authors agree, and «¿Quién lo discut
 13. **No SDK retry on a paid batch.** `revisarLotes` sets `maxRetries: 0` itself: the nightly client retries once, so a call that timed out was sent twice and counted once. A 429 or 5xx at night waits for the next night.
 14. **An unknown verdict costs only its own pair.** Variants of case, spaces and singular are read as the verdict they mean; any other value is dropped and the pair stays pending. The API does not enforce the list of values, and one bad word would have discarded 25 paid pairs.
 15. **The guide separates `contradicen` from `matizan`:** opposite recommendations contradict each other only for the same case; if both hold under different conditions that can be named, it is `matizan`.
-16. **The report leaves out** pairs whose ideas now have the same author (authors can be merged) and pairs with an idea hidden after the review. Their rows stay in `debate_pares`.
+16. **The report leaves out** pairs whose ideas now have the same author (authors can be merged), pairs with an idea hidden after the review, pairs where the material or the author of either idea is being deleted (`borrar_desde`), and pairs whose idea changed after the review and has not been reviewed again (`pares_para_debate` returns them as pending, so the fingerprint is not computed twice). Their rows stay in `debate_pares`.
 17. **A dash between digits becomes a hyphen** («15-24 años»); other long dashes become a comma, as everywhere else.
 
 ### Before 2b turns the switch on

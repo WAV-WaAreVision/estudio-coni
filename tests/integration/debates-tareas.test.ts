@@ -232,6 +232,42 @@ describe("leerInforme", () => {
     await pool.query("update public.afirmaciones set excluida = true where texto = 'La de Berta.'")
     expect((await leerInforme(clienteDeServicio(), 1)).pares).toBe(0)
   })
+
+  it("leaves out a pair whose idea changed after the review, until it is reviewed again", async () => {
+    await unaContraVarias(2)
+    simularClaudeDeDebates()
+    await probarDebates(depsDeDebates(), { topeUsd: 1.5 })
+    await pool.query("update public.afirmaciones set texto = 'Cambió.' where texto = 'La 0 de Ana.'")
+
+    const informe = await leerInforme(clienteDeServicio())
+    expect(informe.pares).toBe(1)
+    expect(JSON.stringify(informe)).not.toContain("Cambió.")
+
+    const { informe: despues } = await probarDebates(depsDeDebates(), { topeUsd: 1.5 })
+    expect(despues.pares).toBe(2)
+  })
+
+  it.each([
+    ["material", "materiales", "material_id"],
+    ["author", "autores", "autor_id"],
+  ])("leaves out the pairs of an idea whose %s is being deleted", async (_, tabla, columna) => {
+    await unaContraVarias(2)
+    simularClaudeDeDebates()
+    await probarDebates(depsDeDebates(), { topeUsd: 1.5 })
+    const marcar = (texto: string) =>
+      pool.query(
+        `update public.${tabla} set borrar_desde = now()
+          where id = (select ${columna} from public.afirmaciones where texto = $1)`,
+        [texto],
+      )
+
+    // Both of Ana's ideas share her material and her name; Berta's is the other side of every pair.
+    await marcar("La de Berta.")
+    expect((await leerInforme(clienteDeServicio())).pares).toBe(0)
+    await pool.query(`update public.${tabla} set borrar_desde = null`)
+    await marcar("La 0 de Ana.")
+    expect((await leerInforme(clienteDeServicio())).pares).toBe(0)
+  })
 })
 
 describe("revisarDebatesDeLaNoche", () => {

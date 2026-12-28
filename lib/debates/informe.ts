@@ -4,12 +4,14 @@ import { VEREDICTOS_DE_DEBATE } from "@/lib/dominio/debates"
 import { armarInforme, type InformeDeDebates, type ParRevisado } from "@/lib/dominio/informe-de-debates"
 import { falloDeBase } from "@/lib/ingesta/gasto-material"
 import type { Database } from "@/lib/supabase/database.types"
+import { leerPendientes } from "./revisar"
 
 /** Under PostgREST's max_rows (1,000, supabase/config.toml), so a full page always means there may be another. */
 const FILAS_POR_PAGINA = 500
 
 const Veredicto = z.enum(VEREDICTOS_DE_DEBATE)
-const IDEA = "id, texto, postura, excluida, autor_id, autores ( nombre ), materiales ( titulo )"
+const IDEA =
+  "id, texto, postura, excluida, autor_id, autores ( nombre, borrar_desde ), materiales ( titulo, borrar_desde )"
 
 interface IdeaLeida {
   id: string
@@ -17,8 +19,8 @@ interface IdeaLeida {
   postura: string | null
   excluida: boolean
   autor_id: string | null
-  autores: { nombre: string } | null
-  materiales: { titulo: string | null }
+  autores: { nombre: string; borrar_desde: string | null } | null
+  materiales: { titulo: string | null; borrar_desde: string | null }
 }
 
 const deFila = ({ id, texto, postura, autores, materiales }: IdeaLeida) => ({
@@ -30,18 +32,25 @@ const deFila = ({ id, texto, postura, autores, materiales }: IdeaLeida) => ({
   material: materiales.titulo,
 })
 
-/** Authors can be merged and ideas hidden after a review. An idea with no author is nobody's, so it matches none. */
+const fueraDelInforme = (idea: IdeaLeida) =>
+  idea.excluida ||
+  idea.materiales.borrar_desde !== null ||
+  (idea.autores !== null && idea.autores.borrar_desde !== null)
+
+/** Authors can be merged after a review. An idea with no author is nobody's, so it matches none. */
 const yaNoEsDebate = (a: IdeaLeida, b: IdeaLeida) =>
-  a.excluida || b.excluida || (a.autor_id !== null && a.autor_id === b.autor_id)
+  fueraDelInforme(a) || fueraDelInforme(b) || (a.autor_id !== null && a.autor_id === b.autor_id)
 
 /**
- * Everything in `debate_pares`, whoever saved it and whenever, as the trial's report, except pairs that by now are by
- * one author or have a hidden idea. Pays nothing.
+ * Everything in `debate_pares`, whoever saved it and whenever, as the trial's report. Left out: pairs that by now are by
+ * one author, have an idea hidden or being deleted, or are pending again because an idea changed, so their verdict is
+ * about another text. The database says which those are: the fingerprint lives there only. Pays nothing.
  */
 export async function leerInforme(
   db: SupabaseClient<Database>,
   porPagina = FILAS_POR_PAGINA,
 ): Promise<InformeDeDebates> {
+  const vencidos = new Set((await leerPendientes(db, null)).map(({ a, b }) => `${a}|${b}`))
   const pares: ParRevisado[] = []
   for (let desde = 0; ; desde += porPagina) {
     const { data, error } = await db
@@ -54,7 +63,7 @@ export async function leerInforme(
       .range(desde, desde + porPagina - 1)
     if (error) throw falloDeBase("No pude leer las comparaciones guardadas", error)
     for (const f of data) {
-      if (yaNoEsDebate(f.a, f.b)) continue
+      if (vencidos.has(`${f.a.id}|${f.b.id}`) || yaNoEsDebate(f.a, f.b)) continue
       pares.push({
         a: deFila(f.a),
         b: deFila(f.b),
