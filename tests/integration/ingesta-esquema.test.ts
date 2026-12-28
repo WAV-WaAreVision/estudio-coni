@@ -415,7 +415,7 @@ describe("materiales", () => {
 })
 
 describe("materiales_archivos", () => {
-  it("holds up to 20 files per material, in order", async () => {
+  it("holds up to 200 files per material, in order", async () => {
     await como(comoConi, async (c) => {
       const categoria = await idCategoria(c, "general")
       const { rows } = await c.query<{ id: string }>(
@@ -425,12 +425,12 @@ describe("materiales_archivos", () => {
       )
       const id = rows[0]?.id
       await c.query(
-        "insert into public.materiales_archivos (material_id, orden, archivo_clave) select $1::uuid, g, 'materiales/' || $1::text || '/original-' || lpad(g::text, 2, '0') || '.png' from generate_series(1, 20) g",
+        "insert into public.materiales_archivos (material_id, orden, archivo_clave) select $1::uuid, g, 'materiales/' || $1::text || '/original-' || case when g < 10 then '0' else '' end || g::text || '.png' from generate_series(1, 200) g",
         [id],
       )
       const error = await fallaCon(
         c,
-        "insert into public.materiales_archivos (material_id, orden, archivo_clave) values ($1::uuid, 21, 'materiales/' || $1::text || '/original-20.png')",
+        "insert into public.materiales_archivos (material_id, orden, archivo_clave) values ($1::uuid, 201, 'materiales/' || $1::text || '/original-20.png')",
         [id],
       )
       expect(error.code).toBe("23514")
@@ -478,7 +478,7 @@ describe("claves de archivo del material", () => {
     ["the voice folder", "voces/x.mp3"],
     ["a path out of the folder", `materiales/${ID}/../x/original.pdf`],
     ["an unknown extension", `materiales/${ID}/original.exe`],
-    ["an image number past 20", `materiales/${ID}/original-21.png`],
+    ["an image number past 200", `materiales/${ID}/original-201.png`],
     ["a derived file name", `materiales/${ID}/texto.txt`],
   ])("rejects %s with 23514", async (_n, clave) => {
     await como(comoConi, async (c) => {

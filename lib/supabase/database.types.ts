@@ -2613,6 +2613,80 @@ export type Database = {
           },
         ]
       }
+      lotes: {
+        Row: {
+          archivos: number
+          autor_id: string | null
+          creado_en: string
+          creado_por: string
+          declaracion_sin_pacientes_en: string
+          desglose: Json
+          estimado_max_usd: number
+          estimado_min_usd: number
+          fuente_id: string | null
+          id: string
+          repetidos: number
+          rol: string
+        }
+        Insert: {
+          archivos: number
+          autor_id?: string | null
+          creado_en?: string
+          creado_por?: string
+          declaracion_sin_pacientes_en?: string
+          desglose: Json
+          estimado_max_usd: number
+          estimado_min_usd: number
+          fuente_id?: string | null
+          id?: string
+          repetidos?: number
+          rol: string
+        }
+        Update: {
+          archivos?: number
+          autor_id?: string | null
+          creado_en?: string
+          creado_por?: string
+          declaracion_sin_pacientes_en?: string
+          desglose?: Json
+          estimado_max_usd?: number
+          estimado_min_usd?: number
+          fuente_id?: string | null
+          id?: string
+          repetidos?: number
+          rol?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lotes_autor_id_fkey"
+            columns: ["autor_id"]
+            isOneToOne: false
+            referencedRelation: "autores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lotes_autor_id_fkey"
+            columns: ["autor_id"]
+            isOneToOne: false
+            referencedRelation: "autores_visibles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lotes_autor_id_fkey"
+            columns: ["autor_id"]
+            isOneToOne: false
+            referencedRelation: "biblioteca_de_ganchos"
+            referencedColumns: ["autor_id"]
+          },
+          {
+            foreignKeyName: "lotes_fuente_id_fkey"
+            columns: ["fuente_id"]
+            isOneToOne: false
+            referencedRelation: "fuentes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lotes_de_etiquetas: {
         Row: {
           creado_en: string
@@ -2670,8 +2744,10 @@ export type Database = {
           archivo_clave: string | null
           autor: string | null
           autor_id: string
+          aviso_pacientes_revisado_en: string | null
           borrar_desde: string | null
           categoria_id: string | null
+          confirmado_en: string | null
           corrida_desde: string | null
           corrida_id: string | null
           costo_confirmado_en: string | null
@@ -2679,14 +2755,19 @@ export type Database = {
           creado_en: string
           declaracion_sin_pacientes_en: string
           en_cola_desde: string
+          enlace_normalizado: string | null
           estado: string
           etiquetas: string[]
           fuente_id: string | null
+          huella: string | null
           id: string
           idioma_original: string | null
+          leer_pantalla: boolean
+          lote_id: string | null
           minutos_faltantes: Json | null
           motivo_fallo: string | null
           origen_url: string | null
+          repetido_aceptado_en: string | null
           rol: string
           subido_por: string
           texto_clave: string | null
@@ -2699,8 +2780,10 @@ export type Database = {
           archivo_clave?: string | null
           autor?: string | null
           autor_id: string
+          aviso_pacientes_revisado_en?: string | null
           borrar_desde?: string | null
           categoria_id?: string | null
+          confirmado_en?: string | null
           corrida_desde?: string | null
           corrida_id?: string | null
           costo_confirmado_en?: string | null
@@ -2708,14 +2791,19 @@ export type Database = {
           creado_en?: string
           declaracion_sin_pacientes_en: string
           en_cola_desde?: string
+          enlace_normalizado?: string | null
           estado?: string
           etiquetas?: string[]
           fuente_id?: string | null
+          huella?: string | null
           id?: string
           idioma_original?: string | null
+          leer_pantalla?: boolean
+          lote_id?: string | null
           minutos_faltantes?: Json | null
           motivo_fallo?: string | null
           origen_url?: string | null
+          repetido_aceptado_en?: string | null
           rol?: string
           subido_por?: string
           texto_clave?: string | null
@@ -2728,8 +2816,10 @@ export type Database = {
           archivo_clave?: string | null
           autor?: string | null
           autor_id?: string
+          aviso_pacientes_revisado_en?: string | null
           borrar_desde?: string | null
           categoria_id?: string | null
+          confirmado_en?: string | null
           corrida_desde?: string | null
           corrida_id?: string | null
           costo_confirmado_en?: string | null
@@ -2737,14 +2827,19 @@ export type Database = {
           creado_en?: string
           declaracion_sin_pacientes_en?: string
           en_cola_desde?: string
+          enlace_normalizado?: string | null
           estado?: string
           etiquetas?: string[]
           fuente_id?: string | null
+          huella?: string | null
           id?: string
           idioma_original?: string | null
+          leer_pantalla?: boolean
+          lote_id?: string | null
           minutos_faltantes?: Json | null
           motivo_fallo?: string | null
           origen_url?: string | null
+          repetido_aceptado_en?: string | null
           rol?: string
           subido_por?: string
           texto_clave?: string | null
@@ -2795,21 +2890,31 @@ export type Database = {
             referencedRelation: "fuentes"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "materiales_lote_id_fkey"
+            columns: ["lote_id"]
+            isOneToOne: false
+            referencedRelation: "lotes"
+            referencedColumns: ["id"]
+          },
         ]
       }
       materiales_archivos: {
         Row: {
           archivo_clave: string
+          huella: string | null
           material_id: string
           orden: number
         }
         Insert: {
           archivo_clave: string
+          huella?: string | null
           material_id: string
           orden: number
         }
         Update: {
           archivo_clave?: string
+          huella?: string | null
           material_id?: string
           orden?: number
         }
@@ -4934,6 +5039,10 @@ export type Database = {
           via: string
         }[]
       }
+      buscar_repetidos: {
+        Args: { p_enlaces: string[]; p_huellas: string[] }
+        Returns: Json
+      }
       calibracion_de_territorio: {
         Args: never
         Returns: {
@@ -5125,6 +5234,20 @@ export type Database = {
           p_enlace?: string
           p_nombre: string
           p_organizador?: string
+        }
+        Returns: string
+      }
+      crear_lote: {
+        Args: {
+          p_archivos: number
+          p_autor: string
+          p_declaracion: boolean
+          p_desglose: Json
+          p_fuente?: string
+          p_max: number
+          p_min: number
+          p_repetidos: number
+          p_rol: string
         }
         Returns: string
       }
@@ -5975,6 +6098,17 @@ export type Database = {
         }
       }
       materiales_de_fuente: { Args: { p_id: string }; Returns: number }
+      materiales_repetidos: {
+        Args: { p_enlaces: string[]; p_huellas: string[]; p_menos?: string }
+        Returns: {
+          enlace: string
+          estado: string
+          huella: string
+          material_id: string
+          subido_en: string
+          titulo: string
+        }[]
+      }
       modelo_de_huellas_vigente: { Args: never; Returns: string }
       motor_afirmaciones_de_tema: {
         Args: { p_limite: number; p_tema: string }
@@ -6088,6 +6222,7 @@ export type Database = {
         }
         Returns: Json
       }
+      pedir_lectura_de_pantalla: { Args: { p_id: string }; Returns: undefined }
       pedir_mas_opciones: { Args: { p_combinacion: string }; Returns: string }
       pilares_automaticos_de_tema: {
         Args: { p_filas: Json; p_tema: string }
@@ -6215,6 +6350,10 @@ export type Database = {
       registrar_clic: {
         Args: { p_dia: string; p_enlace: string; p_visitante: string }
         Returns: boolean
+      }
+      registrar_material: {
+        Args: { p_archivos?: Json; p_datos: Json; p_id: string }
+        Returns: Json
       }
       reintentar_material: { Args: { p_id: string }; Returns: undefined }
       reintentar_ronda: { Args: { p_ronda: string }; Returns: number }
