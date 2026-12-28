@@ -21,15 +21,18 @@ const LIMITE_MS = 60_000
 class Tardanza extends Error {}
 
 async function hojasDePdf(bytes: Uint8Array, limite: Promise<never>): Promise<Hoja[] | "muy_largo"> {
-  const { extractText, getDocumentProxy } = await import("unpdf")
-  const pdf = await getDocumentProxy(bytes)
+  const { extractText, getResolvedPDFJS } = await import("unpdf")
+  const { getDocument } = await getResolvedPDFJS()
+  // Not `getDocumentProxy`: it hands over the document only once it opened, and one that hangs could not be closed.
+  const carga = getDocument({ data: bytes, useSystemFonts: true })
   try {
+    // Both steps are raced here, so a PDF that hangs is closed instead of staying in memory.
+    const pdf = await Promise.race([carga.promise, limite])
     if (pdf.numPages > MAXIMO_PAGINAS_PDF) return "muy_largo"
-    // Raced here too, so a PDF that hangs is closed instead of staying in memory.
     const { text } = await Promise.race([extractText(pdf, { mergePages: false }), limite])
     return text.map((texto, indice) => ({ pagina: indice + 1, texto }))
   } finally {
-    await pdf.loadingTask.destroy()
+    await carga.destroy()
   }
 }
 

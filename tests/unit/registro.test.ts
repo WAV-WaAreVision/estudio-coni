@@ -23,6 +23,12 @@ describe("paraElRegistro", () => {
     for (const util of ["afuera", "en medio", "23514", "registro.test.ts"]) expect(registrado).toContain(util)
   })
 
+  it("keeps the details when the database was never reached: they hold the network cause", () => {
+    const sinRed = { code: "", message: "TypeError: fetch failed", details: "Caused by: ECONNREFUSED", hint: "" }
+    const { hint: _, ...registrado } = sinRed
+    expect(paraElRegistro(sinRed)).toEqual(registrado)
+  })
+
   it("leaves any other error as it is", () => {
     const conEstado = Object.assign(new Error("R2 caído", { cause: new Error("red") }), { status: 503 })
     expect(paraElRegistro(conEstado)).toBe(conEstado)

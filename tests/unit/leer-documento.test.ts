@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 import {
   leerDocumento,
@@ -15,6 +17,14 @@ describe("leerDocumento", () => {
       hojas: [{ pagina: null, texto: "Hola, Coni" }],
       caracteres: 10,
     })
+  })
+  it("reads a PDF page by page", async () => {
+    const pdf = readFileSync(join(__dirname, "../fixtures/ingesta/dos-paginas.pdf"))
+    const leido = await leerDocumento(new Blob([pdf]), "pdf")
+    expect(leido.ok && leido.hojas.map(({ pagina, texto }) => [pagina, texto.length > 0])).toEqual([
+      [1, true],
+      [2, true],
+    ])
   })
   it("says a document without text looks scanned", async () => {
     expect(await leerDocumento(new Blob(["  \n "]), "txt")).toEqual({ ok: false, razon: SIN_TEXTO })
@@ -34,6 +44,21 @@ describe("leerDocumento", () => {
     const leido = leerDocumento(eterno, "pdf")
     await vi.advanceTimersByTimeAsync(60_000)
     expect(await leido).toEqual({ ok: false, razon: TARDO_EN_ABRIRSE })
+  })
+  it("closes a PDF that hangs while it opens, before anything of it could be read", async () => {
+    vi.useFakeTimers()
+    const cerrar = vi.fn(async () => {})
+    const abrir = vi.fn(() => ({ promise: new Promise(() => {}), destroy: cerrar }))
+    vi.doMock("unpdf", () => ({ getResolvedPDFJS: async () => ({ getDocument: abrir }), extractText: vi.fn() }))
+    onTestFinished(() => {
+      vi.doUnmock("unpdf")
+      vi.useRealTimers()
+    })
+    const leido = leerDocumento(new Blob(["x"]), "pdf")
+    await vi.waitFor(() => expect(abrir).toHaveBeenCalled())
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await leido).toEqual({ ok: false, razon: TARDO_EN_ABRIRSE })
+    expect(cerrar).toHaveBeenCalledTimes(1)
   })
   it("leaves no clock running behind a document that opened", async () => {
     vi.useFakeTimers()
