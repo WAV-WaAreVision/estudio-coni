@@ -343,6 +343,16 @@ describe("confirmarMaterial", () => {
     expect(await fila(creado.materialId)).toBeNull()
   })
 
+  it("keeps a material already confirmed when a second confirmation does not find its file", async () => {
+    const creado = await crearOk(coni, { tipo: "documento", archivos: [{ nombre: "a.pdf", tamano: 4 }] })
+    almacen.simularSubida(creado.subidas[0]?.url ?? "", new Uint8Array([1]))
+    expect(await confirmarMaterial(deps(coni), creado.materialId)).toEqual({ ok: true })
+    await almacen.borrarCarpeta(creado.materialId)
+    expect(await confirmarMaterial(deps(coni), creado.materialId)).toEqual({ ok: false, error: FALTA_EL_ARCHIVO })
+    expect(await fila(creado.materialId)).toMatchObject({ estado: "procesando" })
+    expect(disparos).toHaveLength(1)
+  })
+
   it("deletes the material when the file in the store is empty", async () => {
     const creado = await crearOk(coni, { tipo: "documento", archivos: [{ nombre: "a.pdf", tamano: 4 }] })
     almacen.simularSubida(creado.subidas[0]?.url ?? "", new Uint8Array([]))

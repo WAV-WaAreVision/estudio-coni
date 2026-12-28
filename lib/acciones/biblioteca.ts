@@ -482,8 +482,8 @@ export interface DepsSubir {
 }
 
 /**
- * Only while it is `procesando`: a material a run already moved on is never taken back. True when the row is gone, so
- * its files may go too.
+ * Only while it is `procesando` and was never confirmed: a second confirmation of a saved material that finds its file
+ * missing must not take it back. True when the row is gone, so its files may go too.
  */
 async function borrarMaterialSinSubir(db: Db, materialId: string): Promise<boolean> {
   const { data, error } = await db
@@ -491,6 +491,7 @@ async function borrarMaterialSinSubir(db: Db, materialId: string): Promise<boole
     .delete()
     .eq("id", materialId)
     .eq("estado", "procesando")
+    .is("confirmado_en", null)
     .select("id")
   // The caller answers with the failure that led here; a row left behind is for WAV to find in the log.
   if (error) console.error(`No pude borrar el material ${materialId}`, paraElRegistro(error))
