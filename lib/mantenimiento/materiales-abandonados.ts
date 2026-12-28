@@ -3,9 +3,9 @@ import type { Almacen } from "@/lib/proveedores/almacen"
 import type { Database } from "@/lib/supabase/database.types"
 
 /**
- * How long a material may sit in the queue untouched before it counts as abandoned (issue 63), measured from
- * `en_cola_desde`, which the insert, the confirmation, Reintentar and Reprocesar stamp. A run waiting its turn in
- * `procesar-material` (two at a time) looks the same from here, so six hours stays far past any realistic queue.
+ * How long an upload may stay unconfirmed before it counts as abandoned (issue 63), measured from `en_cola_desde`,
+ * which its insert stamps. Six hours leaves room for a slow upload. A confirmed material never counts, however long
+ * its queue is (8a-1): `rescatarSinCorrida` offers «Reintentar» for it.
  */
 export const EDAD_DE_ABANDONO_MS = 6 * 60 * 60 * 1000
 

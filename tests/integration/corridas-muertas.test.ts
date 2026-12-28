@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { afterAll, describe, expect, it } from "vitest"
+import { procesarMaterial } from "@/lib/ingesta/procesar"
 import {
   EDAD_DE_CORRIDA_MUERTA_MS,
   MOTIVO_CORRIDA_MUERTA,
@@ -7,7 +8,8 @@ import {
   rescatarCorridasMuertas,
   rescatarSinCorrida,
 } from "@/lib/mantenimiento/corridas-muertas"
-import { pool } from "./db"
+import { como, comoConi, pool } from "./db"
+import { almacenEnMemoria, crearMaterial, deps, limpiar, simularClaude, TEXTO_CHILENO } from "./procesar-comun"
 import { clienteDeServicio } from "./servicio"
 import { borrarSembrado, sembrarAutor, sembrarMaterial } from "./siembra-biblioteca"
 
@@ -16,6 +18,7 @@ const materiales: string[] = []
 const autores: string[] = []
 
 afterAll(async () => {
+  await limpiar()
   await borrarSembrado(materiales, [], autores)
   await pool.end()
 })
@@ -128,5 +131,55 @@ describe("rescatarSinCorrida", () => {
     expect(rescatados).toContain(perdido)
     expect((await fila(perdido))?.motivo_fallo).toBe(MOTIVO_SIN_CORRIDA)
     for (const id of [esperando, sinConfirmar]) expect((await fila(id))?.motivo_fallo).toBeNull()
+  })
+
+  it("leaves alone what a live run holds, what is between two chained runs, what has a reason and what she deleted", async () => {
+    const viva = await enCola(25, true)
+    const entreCorridas = await enCola(25, true)
+    const conMotivo = await enCola(25, true)
+    const borrado = await enCola(25, true)
+    const reciente = haceHoras(0.1)
+    await pool.query("update public.materiales set corrida_id = 'run_viva', corrida_desde = $2 where id = $1", [
+      viva,
+      reciente,
+    ])
+    await pool.query("update public.materiales set corrida_desde = $2 where id = $1", [entreCorridas, reciente])
+    await pool.query("update public.materiales set motivo_fallo = 'Llegaste al límite.' where id = $1", [conMotivo])
+    await pool.query("update public.materiales set borrar_desde = now() where id = $1", [borrado])
+    const antes = await Promise.all([viva, entreCorridas, conMotivo, borrado].map(fila))
+
+    const { materiales: rescatados } = await rescatarSinCorrida({ db: clienteDeServicio(), ahora })
+
+    for (const id of [viva, entreCorridas, conMotivo, borrado]) expect(rescatados).not.toContain(id)
+    expect(await Promise.all([viva, entreCorridas, conMotivo, borrado].map(fila))).toEqual(antes)
+  })
+
+  it("is taken only once when the lost run starts after Reintentar, and the reason goes", async () => {
+    const almacen = almacenEnMemoria()
+    let otra: unknown
+    const claude = simularClaude({
+      // The run of Reintentar arrives while the late one works.
+      antesDeExtraer: async () => {
+        otra = await procesarMaterial(await deps(almacen, { corrida: "run_reintento" }), id)
+      },
+    })
+    const id = await crearMaterial(almacen, { tipo: "documento", texto_pegado: TEXTO_CHILENO })
+    await pool.query("update public.materiales set en_cola_desde = $2, confirmado_en = $2 where id = $1", [
+      id,
+      haceHoras(25),
+    ])
+    await rescatarSinCorrida({ db: clienteDeServicio(), ahora })
+    expect((await fila(id))?.motivo_fallo).toBe(MOTIVO_SIN_CORRIDA)
+    await como(comoConi, async (c) => {
+      await c.query("select public.reintentar_material($1)", [id])
+      await c.query("commit")
+    })
+
+    const tardia = await procesarMaterial(await deps(almacen, { corrida: "run_tardia" }), id)
+
+    expect(tardia).toEqual({ resultado: "listo" })
+    expect(otra).toEqual({ resultado: "en_curso" })
+    expect(claude.afirmaciones).toHaveLength(1)
+    expect(await fila(id)).toEqual({ estado: "listo", motivo_fallo: null, corrida_id: null, corrida_desde: null })
   })
 })
