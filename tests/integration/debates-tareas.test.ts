@@ -210,6 +210,28 @@ describe("leerInforme", () => {
     expect((await leerInforme(clienteDeServicio(), 3)).pares).toBe(7)
     expect((await leerInforme(clienteDeServicio(), 7)).pares).toBe(7)
   })
+
+  it("leaves out a pair whose two ideas now have one author, because their authors were merged", async () => {
+    await unaContraVarias(1)
+    simularClaudeDeDebates()
+    await probarDebates(depsDeDebates(), { topeUsd: 1.5 })
+    await pool.query(
+      `update public.afirmaciones
+          set autor_id = (select autor_id from public.afirmaciones where texto = 'La de Berta.')
+        where texto = 'La 0 de Ana.'`,
+    )
+    expect((await leerInforme(clienteDeServicio())).pares).toBe(0)
+  })
+
+  it("leaves out a pair with an idea that is now hidden", async () => {
+    await unaContraVarias(2)
+    simularClaudeDeDebates()
+    await probarDebates(depsDeDebates(), { topeUsd: 1.5 })
+    await pool.query("update public.afirmaciones set excluida = true where texto = 'La 0 de Ana.'")
+    expect((await leerInforme(clienteDeServicio())).pares).toBe(1)
+    await pool.query("update public.afirmaciones set excluida = true where texto = 'La de Berta.'")
+    expect((await leerInforme(clienteDeServicio(), 1)).pares).toBe(0)
+  })
 })
 
 describe("revisarDebatesDeLaNoche", () => {
