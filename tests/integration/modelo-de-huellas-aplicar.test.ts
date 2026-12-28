@@ -82,6 +82,21 @@ describe("aplicar_prueba_de_modelo", () => {
     })
   })
 
+  it("keeps the tuned «Territorio nuevo» cut in the new calibration", async () => {
+    const { p } = await escena()
+    await como(comoServicio, async (c) => {
+      await asumir(c, comoPostgres)
+      await c.query("update public.calibraciones_de_parecido set territorio_nuevo = 0.62 where vigente")
+      await asumir(c, comoServicio)
+      await aplicar(c, p)
+      await asumir(c, comoPostgres)
+      const { rows } = await c.query(
+        "select version, territorio_nuevo::float8 as corte from public.calibraciones_de_parecido where vigente",
+      )
+      expect(rows).toEqual([{ version: 2, corte: 0.62 }])
+    })
+  })
+
   it("gives a merged topic the centroid of the topic it points at", async () => {
     const { t, p } = await escena()
     const fusionado = await tema("Ganas", vec({ 9: 1 }), { fusionado: t })
