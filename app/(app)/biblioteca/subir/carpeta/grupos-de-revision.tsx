@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { type ReactNode, useId, useState } from "react"
+import { type ReactNode, useCallback, useId, useState } from "react"
 import { Boton } from "@/components/ui/boton"
 import { LineaDeBloqueo } from "@/components/ui/linea-de-bloqueo"
 import { SOLO_POR_EL_NOMBRE, textoDeRepetido } from "@/lib/dominio/material-de-lote/palabras"
@@ -72,6 +72,7 @@ interface PropiedadesDeRetenida {
 /** One answer for a file or for all the held photos of a subfolder, and only once she opened them. */
 function FilaRetenida({ retenido: { titulo, senales, archivos }, bloqueo, alDescartarSenal }: PropiedadesDeRetenida) {
   const [vista, setVista] = useState(false)
+  const darPorVista = useCallback(() => setVista(true), [])
   const [abierta, setAbierta] = useState(false)
   const [primero] = archivos
   const varias = archivos.length > 1
@@ -85,9 +86,11 @@ function FilaRetenida({ retenido: { titulo, senales, archivos }, bloqueo, alDesc
           aria-label={`${abierta ? "Cerrar" : "Abrir"} ${nombre}`}
           aria-expanded={varias ? abierta : undefined}
           onClick={() => {
-            setVista(true)
             if (varias) setAbierta(!abierta)
-            else if (primero) abrir(primero.archivo)
+            else if (primero) {
+              abrir(primero.archivo)
+              darPorVista()
+            }
           }}
         >
           {abierta ? "Cerrar" : "Abrir"}
@@ -104,7 +107,7 @@ function FilaRetenida({ retenido: { titulo, senales, archivos }, bloqueo, alDesc
           </Boton>
         ) : null}
       </div>
-      {abierta ? <FotosRetenidas fotos={archivos} /> : null}
+      {abierta ? <FotosRetenidas fotos={archivos} alVerTodas={darPorVista} /> : null}
     </Fila>
   )
 }

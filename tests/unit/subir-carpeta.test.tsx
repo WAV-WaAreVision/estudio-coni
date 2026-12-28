@@ -124,6 +124,18 @@ describe("SubirCarpeta", () => {
     expect(screen.queryByRole("button", { name: /no son de pacientes/ })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Abrir 3 imágenes de Ficha Juana" }))
     expect(screen.getAllByRole("link", { name: /jpg$/ })).toHaveLength(3)
+    // Two are on the screen and the browser cannot draw the third (a HEIC): she has to open that one.
+    const [una, dos, tres] = screen.getAllByRole("presentation")
+    if (!una || !dos || !tres) throw new Error("Faltan las fotos")
+    fireEvent.load(una)
+    fireEvent.error(tres)
+    expect(screen.queryByRole("button", { name: /no son de pacientes/ })).toBeNull()
+    fireEvent.load(dos)
+    expect(screen.queryByRole("button", { name: /no son de pacientes/ })).toBeNull()
+    expect(screen.getByText("Para responder, abre antes la foto que no puedo mostrar.")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("link", { name: /3\.jpg$/ }))
+    // Closing them does not take back what she saw.
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar 3 imágenes de Ficha Juana" }))
     fireEvent.click(screen.getByRole("button", { name: "3 imágenes de Ficha Juana no son de pacientes" }))
     expect(screen.getByRole("heading", { name: "Listos para subir (1)" })).toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: /Revisa estos/ })).toBeNull()
