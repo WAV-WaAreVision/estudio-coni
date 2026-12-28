@@ -31,6 +31,9 @@ const herramientas = (extra: Partial<HerramientasDeRevision> = {}): Herramientas
 const BASE: Respuestas = { autorId: "a", fuenteId: null, rol: "referente", leerPantalla: false }
 const NADA: Decisiones = { subirIgual: new Set(), noEsPaciente: new Set(), cambios: new Map() }
 
+const rutasDe = (retenidos: readonly { archivos: readonly { ruta: string }[] }[]) =>
+  retenidos.map(({ archivos }) => archivos.map(({ ruta }) => ruta))
+
 async function revisar(archivos: File[], extra?: Partial<HerramientasDeRevision>) {
   const resultado = await revisarCarpeta(archivos, herramientas(extra))
   if (!resultado.ok) throw new Error(resultado.error)
@@ -53,7 +56,7 @@ describe("revisarCarpeta y proponer", () => {
       ["fotos", 1],
     ])
     expect(ya.map((a) => a.ruta)).toEqual(["c/fotos/2.jpg"])
-    expect(dudosos.map((a) => a.ruta)).toEqual(["c/ficha clinica.pdf"])
+    expect(rutasDe(dudosos)).toEqual([["c/ficha clinica.pdf"]])
     expect(fuera.map((a) => [a.ruta, a.fuera])).toEqual([
       ["c/.DS_Store", "Es un archivo del sistema."],
       ["c/copia.mp4", ESTA_DOS_VECES],
@@ -67,7 +70,7 @@ describe("revisarCarpeta y proponer", () => {
     const revisados = await revisar(rutas.map((ruta) => archivo(ruta, "la misma foto")))
     const { listos, revisar: dudosos, fuera } = proponer(revisados, BASE, NADA)
     expect(listos).toEqual([])
-    expect(dudosos.map((a) => a.ruta)).toEqual([rutas[0]])
+    expect(rutasDe(dudosos)).toEqual([[rutas[0]]])
     expect(fuera.map((a) => [a.ruta, a.fuera])).toEqual([[rutas[1], ESTA_DOS_VECES]])
   })
 
@@ -83,6 +86,74 @@ describe("revisarCarpeta y proponer", () => {
       archivo("Ficha clínica Juana/fotos/IMG_2.jpg"),
     ])
     expect(revisados.map((a) => a.senal)).toEqual([{ tipo: "nombre_de_carpeta" }, null, null])
+  })
+
+  it("holds the photos of one folder together and lets them in with one answer", async () => {
+    const revisados = await revisar([
+      archivo("Ficha clínica Juana/1.jpg"),
+      archivo("Ficha clínica Juana/2.jpg"),
+      archivo("Ficha clínica Juana/paciente.pdf"),
+      archivo("fotos/paciente.jpg"),
+      archivo("fotos/3.jpg"),
+    ])
+    const { listos, revisar: dudosos } = proponer(revisados, BASE, NADA)
+    expect(rutasDe(dudosos)).toEqual([
+      ["Ficha clínica Juana/1.jpg", "Ficha clínica Juana/2.jpg"],
+      ["Ficha clínica Juana/paciente.pdf"],
+      ["fotos/paciente.jpg"],
+    ])
+    expect(dudosos[0]).toMatchObject({ titulo: "Ficha clínica Juana", senales: [{ tipo: "nombre_de_carpeta" }] })
+    expect(listos.map((m) => m.archivos.map((a) => a.ruta))).toEqual([["fotos/3.jpg"]])
+
+    const noEsPaciente = new Set(rutasDe(dudosos)[0])
+    const [material] = proponer(revisados, BASE, { ...NADA, noEsPaciente }).listos
+    expect(material).toMatchObject({ titulo: "Ficha clínica Juana", avisoRevisado: true })
+    expect(material?.archivos).toHaveLength(2)
+  })
+
+  it("holds the photos whose title takes a patient's name from the folder above, whatever she answers elsewhere", async () => {
+    const revisados = await revisar([
+      archivo("c/Ficha clínica Juana/fotos/1.jpg"),
+      archivo("c/Ficha clínica Juana/fotos/2.jpg"),
+      archivo("c/Charla/fotos/3.jpg"),
+      archivo("c/Ficha/clínica/4.jpg"),
+      archivo("c/Taller/clínica/5.jpg"),
+    ])
+    const { listos, revisar: dudosos } = proponer(revisados, BASE, NADA)
+    expect(rutasDe(dudosos)).toEqual([
+      ["c/Ficha clínica Juana/fotos/1.jpg", "c/Ficha clínica Juana/fotos/2.jpg"],
+      ["c/Ficha/clínica/4.jpg"],
+    ])
+    expect(dudosos[0]?.senales).toEqual([{ tipo: "nombre_de_carpeta" }])
+    // The title does not lose its parent while the other folder of that name is held.
+    expect(listos.map((m) => m.titulo)).toEqual(["Charla / fotos", "Taller / clínica"])
+
+    const noEsPaciente = new Set(rutasDe(dudosos).flat())
+    const todos = proponer(revisados, BASE, { ...NADA, noEsPaciente }).listos
+    expect(todos.map((m) => [m.titulo, m.avisoRevisado])).toEqual([
+      ["Charla / fotos", false],
+      ["Ficha clínica Juana / fotos", true],
+      ["Ficha / clínica", true],
+      ["Taller / clínica", false],
+    ])
+  })
+
+  it("stops at the file it is on when she leaves or picks another folder", async () => {
+    const registro = vi.spyOn(console, "error").mockImplementation(() => {})
+    const control = new AbortController()
+    const huella = vi.fn(async () => {
+      control.abort()
+      throw new Error("Se cerró la revisión.")
+    })
+    const repetidos = vi.fn(async () => ({ ok: true as const, repetidos: [] }))
+    const revision = revisarCarpeta(
+      [archivo("c/a.mp4"), archivo("c/b.mp4")],
+      herramientas({ huella, repetidos, cancelada: control.signal }),
+    )
+    await expect(revision).rejects.toMatchObject({ name: "AbortError" })
+    expect(huella).toHaveBeenCalledTimes(1)
+    expect(repetidos).not.toHaveBeenCalled()
+    expect(registro).not.toHaveBeenCalled()
   })
 
   it("lets in what she decided, marked, and never skips the patient signal of a repeated file", async () => {

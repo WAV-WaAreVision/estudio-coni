@@ -111,6 +111,8 @@ export default defineConfig({
         // `next start` runs in production mode, where the click counter of /l needs its secret.
         SAL_DE_CLICS: "secreto-de-prueba-que-solo-vive-en-el-e2e",
         DISPARO_DE_PRUEBA: "1",
+        // 8a-1: the folder screen, closed in production until its Trigger task is deployed.
+        SUBIR_CARPETA_ABIERTA: "1",
         // A Trigger key from `.env.local` would make every fake-service address below refused (lib/proveedores/bases.ts).
         TRIGGER_SECRET_KEY: "",
         // Change 1-A: the E2E searches by words only, as the app does without the key (deviation 11).

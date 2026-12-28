@@ -1,5 +1,8 @@
+import Link from "next/link"
+import { clasesDeBoton } from "@/components/ui/clases-de-boton"
 import { listarAutores, listarFuentes } from "@/lib/datos/biblioteca"
 import { leerPausasAbiertas } from "@/lib/datos/pausas"
+import { carpetaAbierta } from "@/lib/dominio/material-de-lote/abierto"
 import { textoDePausaDeBiblioteca } from "@/lib/dominio/pausas"
 import { exigirConi } from "@/lib/sesion/coni"
 import { FormularioDeSubida } from "./formulario-de-subida"
@@ -15,7 +18,19 @@ export default async function Subir() {
         autores={autores}
         fuentes={fuentes}
         pausa={textoDePausaDeBiblioteca(pausas)}
-        encabezado={<h1 className="text-pantalla text-balance">Subir material</h1>}
+        encabezado={
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <h1 className="text-pantalla text-balance">Subir material</h1>
+            {carpetaAbierta() ? (
+              <Link
+                href="/biblioteca/subir/carpeta"
+                className={clasesDeBoton({ variante: "secundario", tamano: "chico", className: "w-fit" })}
+              >
+                Subir una carpeta
+              </Link>
+            ) : null}
+          </div>
+        }
       />
     </div>
   )

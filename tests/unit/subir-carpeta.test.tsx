@@ -1,0 +1,267 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { GUARDADO_SIN_INICIAR } from "@/lib/dominio/biblioteca/subir"
+import { TEXTO_PAUSA_DE_BIBLIOTECA } from "@/lib/dominio/pausas"
+import type { ArchivoRevisado } from "@/lib/navegador/revisar-carpeta"
+
+const {
+  crearLoteAccion,
+  crearMaterialAccion,
+  confirmarMaterialAccion,
+  subirArchivos,
+  revisarCarpeta,
+  crearAutorAccion,
+  push,
+  cerrarHuellas,
+} = vi.hoisted(() => ({
+  crearLoteAccion: vi.fn(),
+  crearMaterialAccion: vi.fn(),
+  confirmarMaterialAccion: vi.fn(),
+  subirArchivos: vi.fn(async () => undefined),
+  revisarCarpeta: vi.fn(),
+  crearAutorAccion: vi.fn(),
+  push: vi.fn(),
+  cerrarHuellas: vi.fn(),
+}))
+vi.mock("@/app/(app)/biblioteca/acciones", () => ({
+  crearLoteAccion,
+  crearMaterialAccion,
+  confirmarMaterialAccion,
+  descartarMaterialAccion: vi.fn(async () => ({ ok: true })),
+  buscarRepetidosAccion: vi.fn(),
+  crearAutorAccion,
+  crearFuenteAccion: vi.fn(),
+}))
+vi.mock("@/app/(app)/biblioteca/subir/subida-cliente", () => ({ subirArchivos }))
+vi.mock("@/lib/navegador/huella", () => ({ abrirHuellas: () => ({ de: vi.fn(), cerrar: cerrarHuellas }) }))
+vi.mock("@/lib/navegador/revisar-carpeta", async (original) => ({
+  ...(await original<typeof import("@/lib/navegador/revisar-carpeta")>()),
+  revisarCarpeta,
+}))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn() }) }))
+
+import { SubirCarpeta } from "@/app/(app)/biblioteca/subir/carpeta/subir-carpeta"
+
+const DANIELA = "d1111111-2222-4333-8444-555555555555"
+const LOTE = "10000000-2222-4333-8444-555555555555"
+const TARIFAS = {
+  transcripcionPorHora: 0.22,
+  porGrupoDeImagenes: 0.13,
+  porTramo: { min: 0.01, max: 0.07 },
+  ficha: { min: 0.02, max: 0.27 },
+  vocesMaximo: 0.05,
+}
+
+const revisado = (ruta: string, cambios: Partial<ArchivoRevisado> = {}): ArchivoRevisado => ({
+  archivo: new File(["x"], ruta),
+  ruta,
+  tamano: 1,
+  tipo: "documento",
+  fuera: null,
+  huella: "a".repeat(64),
+  caracteres: 100,
+  segundos: null,
+  senal: null,
+  previo: null,
+  ...cambios,
+})
+
+const pantalla = (quedaUsd = 40) =>
+  render(
+    <SubirCarpeta
+      autores={[{ id: DANIELA, nombre: "Daniela Ruiz", credencial: null, tipo: "persona", alias: [] }]}
+      fuentes={[]}
+      pausa={null}
+      tarifas={TARIFAS}
+      quedaUsd={quedaUsd}
+    />,
+  )
+
+const elegirCarpeta = () =>
+  fireEvent.change(screen.getByLabelText("Carpeta"), { target: { files: [new File(["x"], "a.pdf")] } })
+
+async function elegir(archivos: ArchivoRevisado[], quedaUsd = 40) {
+  revisarCarpeta.mockResolvedValue({ ok: true, archivos })
+  pantalla(quedaUsd)
+  elegirCarpeta()
+  await screen.findByRole("heading", { name: /Listos para subir/ })
+}
+
+function responder() {
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Daniela" } })
+  fireEvent.click(screen.getByRole("button", { name: /Daniela Ruiz/ }))
+  fireEvent.click(screen.getByRole("radio", { name: /Referente/ }))
+  fireEvent.click(screen.getByRole("checkbox", { name: /datos de pacientes/ }))
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  crearLoteAccion.mockResolvedValue({ ok: true, loteId: LOTE })
+  crearMaterialAccion.mockResolvedValue({ ok: true, estado: "creado", materialId: "m", subidas: [] })
+  confirmarMaterialAccion.mockResolvedValue({ ok: true })
+})
+
+describe("SubirCarpeta", () => {
+  it("holds a file with a patient signal until she opens it and says it is not one", async () => {
+    vi.stubGlobal("open", vi.fn())
+    URL.createObjectURL = vi.fn(() => "blob:x")
+    await elegir([revisado("a.pdf", { senal: { tipo: "rut", pagina: 2 } })])
+    expect(screen.getByText("Tiene un RUT en la página 2.")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /no es de pacientes/ })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Abrir a.pdf" }))
+    fireEvent.click(screen.getByRole("button", { name: "a.pdf no es de pacientes" }))
+    expect(screen.getByRole("heading", { name: "Listos para subir (1)" })).toBeInTheDocument()
+  })
+
+  it("holds the photos of a folder as one: she sees them all and answers once", async () => {
+    const urls = vi.fn(() => "blob:x")
+    URL.createObjectURL = urls
+    URL.revokeObjectURL = vi.fn()
+    const foto = (n: number) =>
+      revisado(`Ficha Juana/${n}.jpg`, { tipo: "imagen", senal: { tipo: "nombre_de_carpeta" } })
+    await elegir([foto(1), foto(2), foto(3)])
+    expect(screen.getByRole("heading", { name: "Revisa estos (3)" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /no son de pacientes/ })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Abrir 3 imágenes de Ficha Juana" }))
+    expect(screen.getAllByRole("link", { name: /jpg$/ })).toHaveLength(3)
+    fireEvent.click(screen.getByRole("button", { name: "3 imágenes de Ficha Juana no son de pacientes" }))
+    expect(screen.getByRole("heading", { name: "Listos para subir (1)" })).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: /Revisa estos/ })).toBeNull()
+  })
+
+  it("links what she already uploaded to its material, with its date", async () => {
+    const previo = {
+      huella: "a".repeat(64),
+      enlace: null,
+      material_id: LOTE,
+      titulo: "Apego",
+      estado: "fallido",
+      subido_en: "2020-03-05T15:00:00Z",
+    }
+    await elegir([revisado("a.pdf", { previo })])
+    expect(screen.getByText(/Ya lo subiste el 5 de marzo de 2020 como «Apego», pero no se pudo/)).toBeInTheDocument()
+    const enlace = screen.getByRole("link", { name: /^Ver el que ya está/ })
+    expect(enlace).toHaveAttribute("href", `/biblioteca/materiales/${LOTE}`)
+    // In its own tab: here she would lose the review.
+    expect(enlace).toHaveAttribute("target", "_blank")
+  })
+
+  it("closes the fingerprint worker when she leaves, on an error and at the end", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    revisarCarpeta.mockRejectedValueOnce(new Error("x"))
+    const { unmount } = pantalla()
+    elegirCarpeta()
+    expect(await screen.findByRole("alert")).toBeInTheDocument()
+    expect(cerrarHuellas).toHaveBeenCalledTimes(1)
+
+    revisarCarpeta.mockReturnValueOnce(new Promise(() => {}))
+    elegirCarpeta()
+    unmount()
+    expect(cerrarHuellas).toHaveBeenCalledTimes(2)
+    expect(revisarCarpeta.mock.calls[1]?.[1].cancelada.aborted).toBe(true)
+  })
+
+  it("keeps the second folder when the review of the first one ends late", async () => {
+    const registro = vi.spyOn(console, "error").mockImplementation(() => {})
+    const primera = Promise.withResolvers<unknown>()
+    revisarCarpeta.mockReturnValueOnce(primera.promise)
+    revisarCarpeta.mockResolvedValueOnce({ ok: true, archivos: [revisado("segunda.pdf")] })
+    pantalla()
+    elegirCarpeta()
+    elegirCarpeta()
+    expect(cerrarHuellas).toHaveBeenCalled()
+    expect(revisarCarpeta.mock.calls[0]?.[1].cancelada.aborted).toBe(true)
+    await screen.findByText("segunda")
+    await act(async () => primera.resolve({ ok: true, archivos: [revisado("primera.pdf")] }))
+    expect(screen.getByText("segunda")).toBeInTheDocument()
+    expect(screen.queryByText("primera")).toBeNull()
+    expect(registro).not.toHaveBeenCalled()
+  })
+
+  it("asks the browser to warn before leaving only while it uploads", async () => {
+    const irse = () => {
+      const evento = new Event("beforeunload", { cancelable: true })
+      window.dispatchEvent(evento)
+      return evento.defaultPrevented
+    }
+    await elegir([revisado("a.pdf")])
+    responder()
+    expect(irse()).toBe(false)
+    const envio = Promise.withResolvers<undefined>()
+    subirArchivos.mockReturnValueOnce(envio.promise)
+    fireEvent.click(screen.getByRole("button", { name: "Subir 1 material" }))
+    expect(await screen.findByText(/Deja esta pantalla abierta/)).toBeInTheDocument()
+    expect(irse()).toBe(true)
+    envio.resolve(undefined)
+    await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+    expect(irse()).toBe(false)
+  })
+
+  it("does not send again what was saved but could not start, and links to where Reintentar is", async () => {
+    confirmarMaterialAccion.mockResolvedValue({ ok: false, error: GUARDADO_SIN_INICIAR })
+    await elegir([revisado("a.pdf")])
+    responder()
+    fireEvent.click(screen.getByRole("button", { name: "Subir 1 material" }))
+    const enlace = await screen.findByRole("link", { name: /^Ver el material/ })
+    expect(enlace).toHaveAttribute("href", "/biblioteca/materiales/m")
+    expect(screen.getByText(/Guardado, falta procesarlo/)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Reintentar|^Subir/ })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Ver mi Biblioteca" }))
+    // Nothing is being processed: the Biblioteca must not say it is.
+    expect(push).toHaveBeenCalledWith("/biblioteca")
+  })
+
+  it("stops on a pause, says why and offers what is left", async () => {
+    await elegir([revisado("a.pdf"), revisado("b.pdf"), revisado("c.pdf")])
+    responder()
+    crearMaterialAccion.mockResolvedValue({ ok: false, error: TEXTO_PAUSA_DE_BIBLIOTECA })
+    fireEvent.click(screen.getByRole("button", { name: "Subir 3 materiales" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(TEXTO_PAUSA_DE_BIBLIOTECA)
+    expect(screen.getByRole("button", { name: "Subir 3 materiales" })).toBeInTheDocument()
+    expect(crearMaterialAccion.mock.calls.length).toBeLessThan(3)
+  })
+
+  it("shows the name of an author created while changing one material", async () => {
+    crearAutorAccion.mockResolvedValue({
+      ok: true,
+      autor: { id: "nuevo", nombre: "Esther Perel", credencial: null, tipo: "persona", alias: [] },
+    })
+    await elegir([revisado("a.pdf"), revisado("b.pdf")])
+    fireEvent.click(screen.getByRole("checkbox", { name: "a" }))
+    const [panel] = screen.getAllByRole("group", { name: "Cambiar 1 material" })
+    if (!panel) throw new Error("Falta el panel")
+    fireEvent.click(within(panel).getByRole("button", { name: "Autor nuevo" }))
+    fireEvent.change(within(panel).getByLabelText("Nombre del autor"), { target: { value: "Esther Perel" } })
+    fireEvent.click(within(panel).getByRole("button", { name: "Crear autor" }))
+    expect(await screen.findByText(/Documento · Esther Perel/)).toBeInTheDocument()
+    expect(screen.getByText(/Documento · Falta el autor/)).toBeInTheDocument()
+  })
+
+  it("asks for the declaration before creating anything", async () => {
+    await elegir([revisado("a.pdf")])
+    fireEvent.click(screen.getByRole("button", { name: "Subir 1 material" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("Elige el autor")
+    expect(crearLoteAccion).not.toHaveBeenCalled()
+  })
+
+  it("creates the batch once and every material in it, and retries only what failed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    await elegir([revisado("a.pdf"), revisado("b.pdf")])
+    responder()
+    subirArchivos.mockRejectedValueOnce(new Error("No pude subir a.pdf."))
+    fireEvent.click(screen.getByRole("button", { name: "Subir 2 materiales" }))
+    const reintentar = await screen.findByRole("button", { name: "Reintentar los que fallaron" })
+    const lista = screen.getByRole("heading", { name: /Listos/ }).closest("section") as HTMLElement
+    expect(within(lista).getByText(/No pude subir a.pdf/)).toBeInTheDocument()
+    fireEvent.click(reintentar)
+    await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+    expect(crearLoteAccion).toHaveBeenCalledTimes(1)
+    expect(crearMaterialAccion).toHaveBeenCalledTimes(3)
+    expect(crearMaterialAccion.mock.calls[0]?.[0]).toMatchObject({ loteId: LOTE, autorId: DANIELA, declaracion: true })
+  })
+
+  it("warns when the folder may cost more than what is left this month", async () => {
+    await elegir([revisado("a.pdf")], 0.001)
+    await waitFor(() => expect(screen.getByText(/lo que te queda este mes/)).toBeInTheDocument())
+  })
+})

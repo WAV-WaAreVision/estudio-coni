@@ -16,6 +16,8 @@ export interface HerramientasDeRevision {
   duracion: (archivo: Blob, tipo: "audio" | "video") => Promise<number | null>
   repetidos: (huellas: string[]) => Promise<Resultado<{ repetidos: Repetido[] }>>
   alAvanzar: (hechos: number, total: number) => void
+  /** Aborted when nobody waits for this review any more: it rejects instead of opening the files left. */
+  cancelada?: AbortSignal
 }
 
 export const ESTA_DOS_VECES = "Está dos veces en la carpeta."
@@ -50,6 +52,7 @@ async function revisarUno(archivo: File, h: HerramientasDeRevision): Promise<Arc
   try {
     return { ...base, tipo, fuera: null, caracteres, segundos, senal, huella: await h.huella(archivo) }
   } catch (error) {
+    h.cancelada?.throwIfAborted()
     console.error("No pude calcular la huella de un archivo de la carpeta", error)
     return { ...base, tipo, fuera: NO_PUDE_LEERLO }
   }
@@ -65,6 +68,7 @@ export async function revisarCarpeta(
   const conSenal = new Set<string>()
   herramientas.alAvanzar(0, archivos.length)
   for (const [indice, archivo] of archivos.entries()) {
+    herramientas.cancelada?.throwIfAborted()
     const revisado = await revisarUno(archivo, herramientas)
     const { huella, senal } = revisado
     revisados.push(huella !== null && vistas.has(huella) ? { ...revisado, fuera: ESTA_DOS_VECES } : revisado)
@@ -72,6 +76,7 @@ export async function revisarCarpeta(
     if (huella !== null && senal !== null) conSenal.add(huella)
     herramientas.alAvanzar(indice + 1, archivos.length)
   }
+  herramientas.cancelada?.throwIfAborted()
   const previos = new Map<string, Repetido>()
   const huellas = [...vistas]
   for (let desde = 0; desde < huellas.length; desde += HUELLAS_POR_CONSULTA) {

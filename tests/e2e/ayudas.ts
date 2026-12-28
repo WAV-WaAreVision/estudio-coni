@@ -70,6 +70,8 @@ const DisparoDeMaterial = z.object({
   clave: z.string(),
 })
 
+const DisparoDeMaterialDeLote = DisparoDeMaterial.extend({ tarea: z.literal("procesar-material-de-lote") })
+
 const DisparoDelMotor = z.object({ tarea: z.literal("motor-manual"), semana: z.string(), clave: z.string() })
 
 const DisparoDelTaller = z.object({
@@ -79,7 +81,13 @@ const DisparoDelTaller = z.object({
   clave: z.string(),
 })
 
-const CualquierDisparo = z.union([Disparo, DisparoDeMaterial, DisparoDelMotor, DisparoDelTaller])
+const CualquierDisparo = z.union([
+  Disparo,
+  DisparoDeMaterial,
+  DisparoDeMaterialDeLote,
+  DisparoDelMotor,
+  DisparoDelTaller,
+])
 
 export function limpiarDisparos(): void {
   mkdirSync(dirname(ARCHIVO_DE_DISPAROS), { recursive: true })
@@ -97,7 +105,10 @@ function leerDisparos(): z.infer<typeof CualquierDisparo>[] {
 /** The piece runs the app would have started (Trigger.dev is never called in tests). */
 export function disparosRegistrados(): z.infer<typeof Disparo>[] {
   return leerDisparos().flatMap((disparo) =>
-    disparo.tarea === "procesar-material" || disparo.tarea === "motor-manual" || disparo.tarea === "taller-combinar"
+    disparo.tarea === "procesar-material" ||
+    disparo.tarea === "procesar-material-de-lote" ||
+    disparo.tarea === "motor-manual" ||
+    disparo.tarea === "taller-combinar"
       ? []
       : [disparo],
   )
@@ -106,6 +117,11 @@ export function disparosRegistrados(): z.infer<typeof Disparo>[] {
 /** The material runs the Biblioteca would have started, each with its key. */
 export function disparosDeMateriales(): z.infer<typeof DisparoDeMaterial>[] {
   return leerDisparos().flatMap((disparo) => (disparo.tarea === "procesar-material" ? [disparo] : []))
+}
+
+/** The runs a folder would have started, in its own queue (8a-1). */
+export function disparosDeLote(): z.infer<typeof DisparoDeMaterialDeLote>[] {
+  return leerDisparos().flatMap((disparo) => (disparo.tarea === "procesar-material-de-lote" ? [disparo] : []))
 }
 
 /** The engine runs «Proponer ahora» would have started, each with its key. */
