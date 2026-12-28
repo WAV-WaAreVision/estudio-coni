@@ -1,21 +1,73 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { nombreDe } from "@/lib/dominio/material-de-lote/clasificar"
 import type { ArchivoRevisado } from "@/lib/navegador/revisar-carpeta"
 
 const mas = (previas: ReadonlySet<string>, ruta: string) => new Set(previas).add(ruta)
 
 function comoResponder(porAbrir: number): string {
-  if (porAbrir === 0) return "Para responder, míralas todas."
+  if (porAbrir === 0) return "Para responder, míralas todas o ábrelas."
   return porAbrir === 1
     ? "Para responder, abre antes la foto que no puedo mostrar."
     : `Para responder, abre antes las ${porAbrir} fotos que no puedo mostrar.`
 }
 
+// The fixed bar covers the bottom of the phone's screen, and the header the top of a computer's.
+const MARGEN_TAPADO = "-96px 0px"
+const PASOS = Array.from({ length: 21 }, (_, paso) => paso / 20)
+
+/** Half of the photo or, when it is taller than the screen, half of the screen filled with it. */
+function seVe({ isIntersecting, intersectionRatio, intersectionRect, rootBounds }: IntersectionObserverEntry): boolean {
+  if (!isIntersecting) return false
+  return intersectionRatio >= 0.5 || (rootBounds !== null && intersectionRect.height >= rootBounds.height / 2)
+}
+
+interface PropiedadesDeMiniatura {
+  url: string
+  alVerla: () => void
+  alFallar: () => void
+}
+
+/** Seen once drawn and on the screen: lazy images load well before she scrolls to them. */
+function Miniatura({ url, alVerla, alFallar }: PropiedadesDeMiniatura) {
+  const imagen = useRef<HTMLImageElement>(null)
+  const [cargada, setCargada] = useState(false)
+  const avisar = useRef(alVerla)
+  useEffect(() => {
+    avisar.current = alVerla
+  }, [alVerla])
+  useEffect(() => {
+    // A browser that cannot tell leaves opening it as the only way.
+    if (!cargada || !imagen.current || typeof IntersectionObserver === "undefined") return
+    const observador = new IntersectionObserver(
+      (entradas) => {
+        if (!entradas.some(seVe)) return
+        observador.disconnect()
+        avisar.current()
+      },
+      { rootMargin: MARGEN_TAPADO, threshold: PASOS },
+    )
+    observador.observe(imagen.current)
+    return () => observador.disconnect()
+  }, [cargada])
+  return (
+    // biome-ignore lint/performance/noImgElement: a blob preview of a picked file, nothing to optimize
+    <img
+      ref={imagen}
+      src={url}
+      alt=""
+      loading="lazy"
+      onLoad={() => setCargada(true)}
+      onError={alFallar}
+      className="aspect-square w-full rounded-casilla bg-piedra object-contain"
+    />
+  )
+}
+
 interface Propiedades {
   fotos: readonly ArchivoRevisado[]
-  /** Called once she saw every one: drawn here or, when the browser cannot (a HEIC), opened by her. */
+  /** Called once she saw every one: drawn on her screen or opened; what the browser cannot draw (a HEIC), only opened. */
   alVerTodas: () => void
 }
 
@@ -58,14 +110,10 @@ export function FotosRetenidas({ fotos, alVerTodas }: Propiedades) {
                   No puedo mostrarla aquí. Ábrela para verla.
                 </span>
               ) : (
-                // biome-ignore lint/performance/noImgElement: a blob preview of a picked file, nothing to optimize
-                <img
-                  src={url}
-                  alt=""
-                  loading="lazy"
-                  onLoad={() => setVistasPorElla((previas) => mas(previas, ruta))}
-                  onError={() => setSinVista((previas) => mas(previas, ruta))}
-                  className="aspect-square w-full rounded-casilla bg-piedra object-contain"
+                <Miniatura
+                  url={url}
+                  alVerla={() => setVistasPorElla((previas) => mas(previas, ruta))}
+                  alFallar={() => setSinVista((previas) => mas(previas, ruta))}
                 />
               )}
               <span className="truncate">{nombreDe(ruta)}</span>

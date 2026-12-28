@@ -98,6 +98,13 @@ test("the photos of a patient's folder are seen together and answered once", asy
   await page.getByRole("button", { name: /^Abrir 3 imágenes de / }).click()
   await expect(page.getByRole("link", { name: /^\d\.png$/ })).toHaveCount(3)
   await expect(page.getByText("No puedo mostrarla aquí")).toHaveCount(0)
+  // Each one has to be on the screen, above the fixed bar, before the answer appears.
+  for (const nombre of ["1.png", "2.png", "3.png"]) {
+    const enlace = page.getByRole("link", { name: nombre, exact: true })
+    await enlace.evaluate((elemento) => elemento.scrollIntoView({ block: "center" }))
+    await expect(enlace).toBeInViewport({ ratio: 1 })
+  }
+  await expect(page.getByRole("button", { name: /no son de pacientes$/ })).toBeVisible()
   await capturar(page, "telefono-fotos-retenidas")
   await page.getByRole("button", { name: /^3 imágenes de .* no son de pacientes$/ }).click()
   await expect(page.getByRole("heading", { name: "Listos para subir (2)" })).toBeVisible()

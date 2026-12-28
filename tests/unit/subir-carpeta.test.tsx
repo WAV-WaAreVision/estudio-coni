@@ -131,13 +131,13 @@ describe("SubirCarpeta", () => {
     expect(screen.queryByRole("button", { name: /no son de pacientes/ })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Abrir 3 imágenes de Ficha Juana" }))
     expect(screen.getAllByRole("link", { name: /jpg$/ })).toHaveLength(3)
-    // Two are on the screen and the browser cannot draw the third (a HEIC): she has to open that one.
-    const [una, dos, tres] = screen.getAllByRole("presentation")
-    if (!una || !dos || !tres) throw new Error("Faltan las fotos")
-    fireEvent.load(una)
+    // The browser cannot draw the third (a HEIC): she has to open that one. jsdom has no IntersectionObserver, so
+    // the other two count when she opens them (fotos-retenidas.test.tsx covers seeing them).
+    const [, , tres] = screen.getAllByRole("presentation")
+    if (!tres) throw new Error("Faltan las fotos")
     fireEvent.error(tres)
-    expect(screen.queryByRole("button", { name: /no son de pacientes/ })).toBeNull()
-    fireEvent.load(dos)
+    fireEvent.click(screen.getByRole("link", { name: /1\.jpg$/ }))
+    fireEvent.click(screen.getByRole("link", { name: /2\.jpg$/ }))
     expect(screen.queryByRole("button", { name: /no son de pacientes/ })).toBeNull()
     expect(screen.getByText("Para responder, abre antes la foto que no puedo mostrar.")).toBeInTheDocument()
     fireEvent.click(screen.getByRole("link", { name: /3\.jpg$/ }))
