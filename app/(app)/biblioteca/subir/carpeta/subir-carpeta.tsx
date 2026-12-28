@@ -18,7 +18,13 @@ import { AYUDA_DE_ROL, ETIQUETA_DE_ROL, ROLES, type Rol } from "@/lib/dominio/bi
 import { PALABRAS } from "@/lib/dominio/biblioteca/palabras"
 import { estimarLote, type Tarifas } from "@/lib/dominio/material-de-lote/estimar"
 import { DEJA_ABIERTA, SALIR_MIENTRAS_SUBE } from "@/lib/dominio/material-de-lote/palabras"
-import { type MaterialListo, medidaDe, proponer, type Respuestas } from "@/lib/dominio/material-de-lote/propuesta"
+import {
+  type Decisiones,
+  type MaterialListo,
+  medidaDe,
+  proponer,
+  type Respuestas,
+} from "@/lib/dominio/material-de-lote/propuesta"
 import { duracionDe } from "@/lib/navegador/duracion"
 import { abrirHuellas } from "@/lib/navegador/huella"
 import { leerDocumento } from "@/lib/navegador/leer-documento"
@@ -38,6 +44,13 @@ import {
 import { SelectorDeAutor } from "../../selector-de-autor"
 import { SelectorDeFuente } from "../../selector-de-fuente"
 import { subirArchivos } from "../subida-cliente"
+import {
+  anuncioDeRevisada,
+  anuncioDeRevision,
+  anuncioDeSubida,
+  anuncioDeSubidaTerminada,
+  cuantosMateriales,
+} from "./anuncios"
 import { CambiarMarcados } from "./cambiar-marcados"
 import { CostoDelLote } from "./costo-del-lote"
 import { GruposDeRevision } from "./grupos-de-revision"
@@ -114,7 +127,8 @@ function loQueFalta(material: Material, marca: MarcaDeSubida | undefined): PorEn
   }
 }
 
-const cuantosMateriales = (total: number) => (total === 1 ? "1 material" : `${total} materiales`)
+const SIN_RESPONDER: Respuestas = { autorId: "", fuenteId: null, rol: "referente", leerPantalla: false }
+const SIN_DECIDIR: Decisiones = { subirIgual: new Set(), noEsPaciente: new Set(), cambios: new Map() }
 
 /** The folder on the screen; `hoy` is when its review ended, so the server never writes a date of it. */
 interface Revision {
@@ -186,6 +200,10 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
     [propuesta, marcas],
   )
   const estimado = useMemo(() => estimarLote(tarifas, faltan.map(medidaDe)), [tarifas, faltan])
+  const resumen = useMemo(
+    () => (revisada ? anuncioDeRevisada(proponer(revisada.archivos, SIN_RESPONDER, SIN_DECIDIR)) : ""),
+    [revisada],
+  )
   const empezo = marcas.size > 0
   const soloFallidos = faltan.length > 0 && faltan.every(({ id: m }) => marcas.get(m)?.estado === "fallo")
   // What goes up was fixed when it started: an answer changed now would do nothing, and a retry must go as the first try.
@@ -326,6 +344,20 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
     }
   }
 
+  function anuncio(): string {
+    const total = propuesta.listos.length
+    const estados = propuesta.listos.map(({ id: material }) => marcas.get(material)?.estado ?? "espera")
+    if (avance) return anuncioDeRevision(avance.hechos, avance.total)
+    if (subiendo)
+      return anuncioDeSubida(estados.filter((estado) => estado !== "espera" && estado !== "subiendo").length, total)
+    if (empezo) {
+      const fallidos = estados.filter((estado) => estado === "fallo").length
+      return anuncioDeSubidaTerminada({ total, faltan: faltan.length, fallidos })
+    }
+    // Said once, as the review left it: from there the title of the list tells what her answers change.
+    return error === null ? resumen : ""
+  }
+
   const guardados = propuesta.listos.length - faltan.length
   const terminado = empezo && faltan.length === 0 && !subiendo
   const algunoProcesando = propuesta.listos.some(({ id: material }) => marcas.get(material)?.estado === "listo")
@@ -351,6 +383,9 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
     <div className="grid w-full gap-6">
       <Volver href="/biblioteca/subir">Volver a Subir material</Volver>
       <h1 className="text-pantalla text-balance">Subir una carpeta</h1>
+      <output aria-live="polite" className="sr-only">
+        {anuncio()}
+      </output>
       {/* As in «Subir material»: what goes up on the left, and on the right how it gets filed, what it costs and the
           button. On a computer only the answers scroll inside the panel: the declaration, the cost and the button stay. */}
       <div className="grid gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:items-start md:gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-10">
@@ -375,9 +410,11 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
               evento.target.value = ""
             }}
           />
-          <output aria-live="polite" className="block text-cuerpo text-tinta empty:sr-only">
-            {avance ? `Revisando ${avance.hechos} de ${avance.total} en tu computador` : null}
-          </output>
+          {avance ? (
+            <p className="text-cuerpo text-tinta tabular-nums">
+              {`Revisando ${avance.hechos} de ${avance.total} en tu computador`}
+            </p>
+          ) : null}
           {revisada === null && avance === null ? (
             <div className="grid max-w-prose gap-2 text-cuerpo leading-prosa text-apagado">
               <p>Primero la reviso en tu computador y te muestro qué entra, cuánto puede costar y qué queda fuera.</p>
@@ -475,9 +512,11 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
             )}
             {error ? <LineaDeError>{error}</LineaDeError> : null}
             {pausa !== null ? <LineaDeBloqueo id={`${id}-pausa`}>{pausa}</LineaDeBloqueo> : null}
-            <output aria-live="polite" className="block text-cuerpo empty:sr-only">
-              {empezo ? `${guardados} de ${cuantosMateriales(propuesta.listos.length)} en tu Biblioteca.` : null}
-            </output>
+            {empezo ? (
+              <p className="text-cuerpo tabular-nums">
+                {`${guardados} de ${cuantosMateriales(propuesta.listos.length)} en tu Biblioteca.`}
+              </p>
+            ) : null}
             {subiendo ? <p className="text-meta text-apagado">{DEJA_ABIERTA}</p> : null}
             {terminado ? (
               <Boton onClick={() => router.push(algunoProcesando ? HREF_TRAS_SUBIR : "/biblioteca")}>

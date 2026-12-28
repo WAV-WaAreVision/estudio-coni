@@ -484,6 +484,49 @@ describe("SubirCarpeta", () => {
     expect(screen.getByRole("button", { name: "Ver mi Biblioteca" })).toBeInTheDocument()
   })
 
+  it("announces the review and the upload by quarters, and how each one ended", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const anuncios: string[] = []
+    pantalla()
+    // The selectors have theirs; the first one is the screen's.
+    const [region] = screen.getAllByRole("status")
+    if (!region) throw new Error("Falta la región")
+    const observador = new MutationObserver(() => {
+      if (region.textContent && region.textContent !== anuncios.at(-1)) anuncios.push(region.textContent)
+    })
+    observador.observe(region, { childList: true, characterData: true, subtree: true })
+    const revision = Promise.withResolvers<unknown>()
+    revisarCarpeta.mockReturnValueOnce(revision.promise)
+    const elegidos = Array.from({ length: 40 }, (_, n) => new File(["x"], `${n}.pdf`))
+    fireEvent.change(screen.getByLabelText("Carpeta"), { target: { files: elegidos } })
+    // One render per file, as the browser would.
+    for (let hechos = 0; hechos <= 40; hechos++)
+      await act(async () => revisarCarpeta.mock.calls[0]?.[1].alAvanzar(hechos, 40))
+    const listos = Array.from({ length: 8 }, (_, n) => revisado(`${n}.pdf`))
+    const retenido = revisado("x.pdf", { senal: { tipo: "nombre_de_archivo" } })
+    const archivos = [...listos, retenido, revisado("y.exe", { tipo: null, fuera: "No sé leerlo." })]
+    revision.resolve({ ok: true, archivos })
+    await screen.findByRole("heading", { name: "Listos para subir (8)" })
+    expect(anuncios.splice(0)).toEqual([
+      "Revisando 40 archivos en tu computador.",
+      "Revisión: 25%.",
+      "Revisión: 50%.",
+      "Revisión: 75%.",
+      "Revisión lista. Listos para subir: 8. Por revisar: 1. No los voy a subir: 1.",
+    ])
+    responder()
+    subirArchivos.mockRejectedValueOnce(new Error("No pude subir 0.pdf."))
+    fireEvent.click(screen.getByRole("button", { name: "Subir 8 materiales" }))
+    await screen.findByRole("button", { name: "Reintentar los que fallaron" })
+    expect(anuncios.at(0)).toBe("Subiendo 8 materiales.")
+    expect(anuncios.at(-1)).toBe("Terminó la subida: 7 de 8 materiales en tu Biblioteca. No se pudo subir: 1.")
+    expect(anuncios.length).toBeLessThanOrEqual(5)
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar los que fallaron" }))
+    await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+    await waitFor(() => expect(anuncios.at(-1)).toBe("Terminó la subida: 8 de 8 materiales en tu Biblioteca."))
+    observador.disconnect()
+  })
+
   it("warns when the folder may cost more than what is left this month", async () => {
     await elegir([revisado("a.pdf")], 0.001)
     await waitFor(() => expect(screen.getByText(/lo que te queda este mes/)).toBeInTheDocument())
