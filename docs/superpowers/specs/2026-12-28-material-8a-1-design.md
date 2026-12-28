@@ -21,8 +21,9 @@ the author of each file.
   unconfirmed upload from a confirmed one that is waiting its turn.
 - `procesar-material` runs two at a time on the default machine: **0.5 GB of memory**. It loads the whole file in
   memory, although the form accepts 2 GB. Two short videos have been paid in production; no long one has.
-- `extraerVideo` reads one frame per second, without a cap after removing repeated ones. Twenty frames cost about
-  US$ 0.13, so an hour of video in constant motion could reach about US$ 23.
+- `extraerVideo` pays twice for every video: it transcribes the speech and also reads the screen, one frame per second
+  up to 600, whether or not the screen says anything new. Twenty frames cost about US$ 0.13, so the screen of one video
+  can cost up to about US$ 3.80. An hour of speech costs US$ 0.22.
 - `extraerImagenes` downloads and converts every image before reading the first group of 20.
 - `asignarATemas` reads a topic's centroid, moves it and writes it back. Two materials finishing together can lose one
   of the moves. New topics are only formed by the nightly maintenance, one run at a time, so they are not duplicated.
@@ -35,13 +36,16 @@ the author of each file.
 3. Images of one subfolder are one material, up to 200. Every other file is its own material.
 4. Duplicates are found by file fingerprint and normalized link, for single uploads too, with «Subir igual».
 5. A folder uses its own task and queue. Single uploads never wait behind it.
-6. **New, to confirm when this spec is reviewed:** at most 200 different screens are read per video, spread evenly over
-   its length. That caps the screen reading at about US$ 1.27 per video. It also applies to single uploads.
+6. **The screen of a video is read only when it adds something** (Federico, 28-12-2026): when there is almost no speech
+   (none, or fewer than 20 words a minute), or when Coni marks «Tiene láminas o texto importante en pantalla». At most
+   200 screens, spread evenly over its length: about US$ 1.27 at most. It also applies to single uploads. A finished
+   video that was only heard offers «Leer también la pantalla», which reuses the transcription already paid.
 
 ## The flow
 
 Route `/biblioteca/subir/carpeta`, linked from «Subir material» as «Subir una carpeta». It is a separate screen; the
-existing form is already 632 lines and only gains the link, the duplicate notice and the higher image cap.
+existing form is already 632 lines and only gains the link, the duplicate notice, the screen mark of a video and the
+higher image cap.
 
 1. **Choose.** A directory input. Where the browser has none, the same button picks several files.
 2. **Answer once.** Role, author, event and the no-patients declaration, with the existing selectors.
@@ -50,7 +54,7 @@ existing form is already 632 lines and only gains the link, the duplicate notice
    - «Ya los subiste»: with the date, out by default, «Subir igual». A failed one links to its material to retry it.
    - «Revisa estos»: out until Coni opens each one and chooses «No es de pacientes».
    - «No los voy a subir»: with the reason.
-4. **Correct.** Select files and change author, event or role together.
+4. **Correct.** Select files and change author, event or role together, and the screen mark when all are videos.
 5. **Cost.** A range, split in audio and video, documents, and images. If the maximum exceeds what is left this month,
    it says so. The monthly limit still stops the processing; what is missing waits with «Reintentar».
 6. **Upload.** Two materials at a time. Each one starts processing as soon as it is confirmed.
@@ -91,9 +95,8 @@ guarantee, and the text must not promise more.
 Pure modules in `lib/dominio/material-de-lote/`, each with its own unit tests: `clasificar`, `agrupar`,
 `senales-de-paciente`, `estimar`, `enlace-normalizado`.
 
-- **Fingerprint:** SHA-256 in a Web Worker, reading the file in pieces. `crypto.subtle` needs the whole file in memory,
-  so an incremental library is needed. Candidates: `@noble/hashes` (no WebAssembly) and `hash-wasm`. The first task
-  measures both with a 2 GB file; the page must stay responsive.
+- **Fingerprint:** SHA-256 in a Web Worker with `hash-wasm`, reading the file in pieces (`crypto.subtle` needs the whole
+  file in memory). Measured in Chromium with a 1.9 GB file: 5.8 s, and the page never paused more than 52 ms.
 - **Text:** `unpdf` and `mammoth`, loaded only on this screen, one document at a time. The 300-page rule is shared
   with the server.
 - **Duration:** the metadata of a media element. When the browser cannot read it, the cost line says «sin duración» and
@@ -104,10 +107,12 @@ Pure modules in `lib/dominio/material-de-lote/`, each with its own unit tests: `
 | Part | Minimum | Maximum |
 |---|---|---|
 | Transcription | hours x price in `ajustes` | the same |
-| Screens of a video | 1 group of 20 | 200 screens |
+| Screens of a marked video | 1 group of 20 | one per second, up to 200 |
 | Images | `estimarLectura` per group of 20 | the same |
 | Claims, per 12,000 characters | US$ 0.011 | US$ 0.074 |
 | Voices, audio and video | 0 | `estimarVoces` for its largest case |
+
+For the videos not marked, a separate line says how much one could add if it turns out to have almost no speech.
 
 The two claims figures are the lowest and highest real charges so far. The characters of an audio come from its duration
 with one constant, measured in the plan from the stored transcripts. `estrategia` uses `estimarFicha` instead of claims.
@@ -119,13 +124,15 @@ One additive migration.
 - **`lotes`:** role, author, event, declaration time, minimum and maximum estimate, breakdown, number of files and of
   duplicates, who and when. RLS: Coni reads; it is written only through a function.
 - **`materiales`:** `lote_id`, `huella`, `enlace_normalizado`, `confirmado_en`, `repetido_aceptado_en`,
-  `aviso_pacientes_revisado_en`.
+  `aviso_pacientes_revisado_en`, `leer_pantalla` (she asked for the screen, or it was read for lack of speech).
 - **`materiales_archivos`:** `huella`; `orden` up to 200, and the key pattern to match, in the database and in
   `claveMaterial`.
 - **`buscar_repetidos(huellas, enlaces)`:** the matches with their material, title, date and state. Called in groups of
   500.
 - **`registrar_material(...)`:** the one door for single uploads, links and folders. In one transaction it requires
   Coni and the declaration, refuses a duplicate unless accepted, and creates the material, its files and its event.
+- **`pedir_lectura_de_pantalla(id)`:** only Coni, only a finished video whose screen was not read; sends it back to
+  processing.
 - **`poner_material_en_cola`:** also stamps `confirmado_en`, and checks duplicates again.
 
 **What counts as a duplicate:** a confirmed material that is not marked to delete, failed ones included. For images the
@@ -152,7 +159,8 @@ no fingerprint, so they are not compared by file.
   An uploaded audio is converted to the same small MP3 a video already uses. Both tasks move to `medium-1x` (2 GB of
   memory, 10 GB of disk).
 - **Images:** 20 at a time: download, convert, read, release. The time left is checked before each group.
-- **Video frames:** the cap of 200, applied after removing repeated ones. Frames stay on disk until they are read.
+- **Video screen:** the transcription goes first and decides (decision 6). The cap of 200 applies after removing repeated
+  frames. The frames, at most 600 small images, stay in memory; the video itself never does.
 - **Topics:** after assigning, each touched topic is recalculated in the database, locking its row first.
 
 ## Sweep and rescue
@@ -167,7 +175,8 @@ no fingerprint, so they are not compared by file.
   record that is.
 - **Database:** duplicates (file, photo, link, accepted, unconfirmed, deleted, restored, two at once), permissions, the
   declaration, the backfill with repeated links, the sweep and the rescue, two topic assignments at once.
-- **Task:** a file larger than the memory given to the test, 45 images read in 3 groups, a video over the cap.
+- **Task:** a file larger than the memory given to the test, 45 images read in 3 groups, a video over the cap,
+  a video that talks (screen not paid), a silent one (screen read) and one asked for later (transcription not paid twice).
 - **E2E, phone and desktop:** Coni's example (45 images and 3 videos), a held file, a repeated folder, a failed file and
   its retry. Desktop measured at 768, 1024 and 1280, using the full width.
 - **Staging, real and paid in cents:** a small folder; then one long video of about 1.5 GB to prove the disk change.
@@ -180,11 +189,12 @@ no fingerprint, so they are not compared by file.
 3. Trigger production deploy, with Federico's OK. Until then a folder's runs wait in «Pending version», and the old
    sweep could still delete them after 6 hours, so the deploy goes the same day and the link to the new screen stays
    hidden behind a constant until it is done.
-4. The data register (change 26) gets the fingerprint and the batch, if its text does not already cover them.
+4. The data register (change 26) does not change: «Tu material de referencia» already covers the fingerprint, deleted
+   with its material. A batch keeps counts and costs only, no names of files.
 
 ## Risks
 
-1. **Hashing 2 GB in the browser.** Measured first. If it is too slow, files over a size use a fingerprint of their size
-   and several pieces, stored as a different kind so it is never compared with a full one.
+1. **A video with slides nobody marked.** Its ideas come only from the speech. The button on the material fixes it later,
+   paying the screen and the ideas, not the transcription.
 2. **False patient alarms.** Tuned with real public books and papers before the screens are built.
 3. **Phones.** Locking the screen can cut an upload. The screen says so, and choosing the files again continues.
