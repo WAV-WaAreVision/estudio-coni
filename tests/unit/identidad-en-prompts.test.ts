@@ -13,6 +13,7 @@ import {
   nombrarTemas,
   proponerPilaresPorRed,
   RechazoDeClaude,
+  revisarParesDeDebate,
   traducirEtiquetas,
 } from "@/lib/proveedores/anthropic"
 import { VOCABULARIO_DE_PRUEBA } from "../fixtures/vocabulario"
@@ -113,6 +114,18 @@ describe("identidad de Coni en los prompts de Claude", () => {
     [
       "topic merging",
       (c: Anthropic) => confirmarFusiones({ cliente: c, pares: [{ a: TEMA, b: { ...TEMA, id: "b" } }] }),
+    ],
+    [
+      "debates between ideas",
+      (c: Anthropic) =>
+        revisarParesDeDebate({
+          cliente: c,
+          ideas: [
+            { id: "a", autor: "Ana", texto: "Una idea.", postura: null },
+            { id: "b", autor: "Berta", texto: "Otra idea.", postura: null },
+          ],
+          pares: [{ a: "a", b: "b" }],
+        }),
     ],
     [
       "card",

@@ -40,11 +40,17 @@ async function limiteDelMes(c: pg.PoolClient, ahora = "now()"): Promise<number |
 }
 
 describe("ajustes del presupuesto", () => {
-  it("starts with no limit of her own and both self-running switches on", async () => {
+  it("starts with no limit of her own and the engine and the merges on, and the debates off", async () => {
     const { rows } = await pool.query(
-      "select limite_duro_usd, motor_semanal_activo, fusiones_nocturnas_activas from public.ajustes",
+      `select limite_duro_usd, motor_semanal_activo, fusiones_nocturnas_activas, debates_nocturnos_activo
+         from public.ajustes`,
     )
-    expect(rows[0]).toEqual({ limite_duro_usd: null, motor_semanal_activo: true, fusiones_nocturnas_activas: true })
+    expect(rows[0]).toEqual({
+      limite_duro_usd: null,
+      motor_semanal_activo: true,
+      fusiones_nocturnas_activas: true,
+      debates_nocturnos_activo: false,
+    })
   })
 
   it("never lets the limit go under the cap", async () => {

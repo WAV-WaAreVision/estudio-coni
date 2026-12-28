@@ -31,6 +31,7 @@ const CLAVES_SEMBRADAS = [
   "suscripciones_a_avisos",
   "busquedas",
   "colecciones",
+  "comparaciones_de_ideas",
 ]
 
 const FILA_NUEVA =
@@ -38,7 +39,7 @@ const FILA_NUEVA =
 const ANOTAR = "insert into public.registro_de_borrados (regla, cantidad) values ('respaldos', 2)"
 
 describe("inventario_de_datos", () => {
-  it("is seeded with the thirteen kinds of data the app handles today, in order, none with its country confirmed", async () => {
+  it("is seeded with the fourteen kinds of data the app handles today, in order, none with its country confirmed", async () => {
     const { rows } = await pool.query<{ clave: string; pais_confirmado: boolean }>(
       "select clave, pais_confirmado from public.inventario_de_datos order by orden",
     )

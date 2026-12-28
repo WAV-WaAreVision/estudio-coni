@@ -8,6 +8,7 @@ import { leerCalibracion } from "@/lib/datos/huellas"
 import type { PausaParaCerrar } from "@/lib/datos/pausas"
 import { leerSecreto } from "@/lib/datos/repositorio"
 import { anotadorDeBorrados } from "@/lib/datos-personales/borrados"
+import type { DepsDebates } from "@/lib/debates/revisar"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { exigirEnv } from "@/lib/env"
 import { buscarFfmpegBasico } from "@/lib/ingesta/fotogramas"
@@ -182,7 +183,12 @@ export async function depsTraduccion(): Promise<DepsTraduccion> {
   return { db, almacen: almacenReal(), claude: clienteDelMotor(llave), ahora: () => new Date().toISOString() }
 }
 
-/** Only the database, for `revertir-traduccion`, which pays nothing and needs no key. */
+/** The dependencies of `probar-debates` (change 2a): the same database, store and client as the translation. */
+export function depsDebates(): Promise<DepsDebates> {
+  return depsTraduccion()
+}
+
+/** Only the database, for `revertir-traduccion` and `borrar-pares-de-debate`, which pay nothing and need no key. */
 export function depsDeBase(): { db: SupabaseClient<Database> } {
   return { db: clienteDeServicio() }
 }

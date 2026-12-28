@@ -22,6 +22,12 @@ export {
   SalidaAcortado,
   SalidaCarrusel,
 } from "./anthropic/carrusel"
+export {
+  type LoteParaRevisar,
+  pedidoDeDebates,
+  revisarParesDeDebate,
+  VERSION_DE_DEBATES,
+} from "./anthropic/debates"
 export { escribirFicha, type FichaEscrita, MAXIMO_CARACTERES_PARA_FICHA } from "./anthropic/ficha"
 export { escribirGuion, revisarConClaude } from "./anthropic/guion"
 export {

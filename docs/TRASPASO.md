@@ -1067,6 +1067,9 @@ final; plan `docs/superpowers/plans/2026-12-22-buscar-1c.md`; PR #187, merge `82
 - **7b (después de los cambios 5 y 18):** instrucciones con versiones, banco de prueba y reextracción única. Su
   herencia tiene que llevar los favoritos de ganchos, el registro de correcciones, el tipo y la evidencia corregidos y
   las marcas y ganchos con `origen = 'coni'` (ver «Biblioteca de ganchos» y «Ver y corregir etiquetas»).
+  También tiene que **conservar el id de cada idea que reconozca**: los pares de `debate_pares` (cambio 2a) y las
+  colecciones (1-C) apuntan a las ideas por id, y una idea con id nuevo los pierde por cascada. Una idea que conserva
+  su id y cambia de texto se vuelve a comparar sola, porque cambia su huella.
 - **Pilar provisorio (6c-4, 28-11-2026):** PR #140, merge `0b177b24`, migración `20261128000200`, Trigger
   `20261128.2`. `afirmaciones.tema_provisorio_id` va **sin FK a propósito**: una segunda FK de afirmaciones a temas
   vuelve ambiguos los `temas(...)` embebidos de PostgREST; triggers en `temas` lo limpian al borrar o fusionar.
