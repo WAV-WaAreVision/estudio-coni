@@ -193,3 +193,27 @@ from 0.70 to 0.75 brings no real debates outside the same topic, it goes up to 0
 
 Grouping by question, sides A and B, Coni's stance, examples from her decisions, «mi postura», debates in the Taller,
 raising an idea's certainty when several authors agree, and «¿Quién lo discute?» (change 24).
+
+## Deviations (plan 2026-12-28)
+
+1. **How a changed idea is detected.** Each side of a pair travels to `guardar_pares_de_debate` as `{ id, texto, postura }`, exactly what Claude was given. The function joins the current row and saves the pair only if `huella_de_debate(sent)` equals `huella_de_debate(current)` on both sides. A pair that fails either join or comparison is counted in `omitidos`. The caller never computes a fingerprint.
+2. **The fingerprint starts with the text's length instead of using a separator.** Postgres text admits any character but NUL, so no separator is safe: `md5(length || ':' || text || stance)` cannot be read two ways.
+3. **Only vectors of the current model are compared** (`modelo_vector = modelo_de_huellas_vigente()`), as 1-A and 1-B do. While a model change is under way, vectors of two models can live together and their similarity means nothing.
+4. **Authors on their way out (`autores.borrar_desde`) are left out**, like materials. The deletion with «Deshacer» marks both.
+5. **`pares_para_debate` returns one `jsonb` array, not rows.** PostgREST cuts a set of rows at `max_rows = 1000` (`supabase/config.toml`) without an error, so the trial «without limit» would silently lose pairs. One value is never cut. The four fields and the order are the spec's. `p_limite` defaults to null, so the generated type lets the caller omit it.
+6. **The candidate query normalizes the vectors once and uses the inner product; the nearest-neighbour fallback is not needed.** Measured locally with 2,000 ideas of 40 authors: the plain comparison of every pair takes 10.3 s (each one reads two vectors from TOAST again), the normalized one 1.2 s, and it is exact. The spec's fallback (nearest neighbours of each idea) took 5.4 s with the HNSW index forced and 14.5 s with the plan Postgres chose, so at this size it would be worse. Repeated on the final code: 1,076 ms for all 16,090 pairs and 1,038 ms for one night. The fallback query stays written down in the plan (Task 2). A similarity can differ from `1 - (a <=> b)` in the seventh decimal.
+7. **A rejected estimate is an error of the run, and so is a provider pause in the trial.** The trial's report comes back when it ends, stops at its cap or stops at the month's limit. If the estimate is over `topeUsd` or a pause, a network failure or a database error stops it, the run fails (`onFailure` opens the pause) and the report is read by running it again.
+8. **An unreadable or cut batch is treated as a declined one.** All three were answered and billed: the batch is logged, stays pending and the others go on. The trial counts them in `lotesFallidos`; the nightly step ends as failed after saving the rest.
+9. **A call that timed out counts as its estimate** (`quizaCobrada`), because it may have been billed. It stops the run.
+10. **The guards log ids and a code** (`rechazo`, `cortada`, `ilegible`), never the error: the cause of an unreadable answer carries up to 60 characters of what Claude wrote. For the same reason the answer's schema has no length limits; the reader cuts `razon` to 400 characters and `dependeDe` to 4. An answer with an empty `razon` counts as unanswered.
+11. **The report carries the run apart from the library:** `{ corrida, informe }`. `corrida` is what this run did (all zero when nothing was pending); `informe` is built from every row of `debate_pares`, read in pages of 500 by primary key.
+12. **`lib/presupuesto/leer.ts` does not change.** The debates already count in the month's total and in Anthropic's share. Their own line in Ajustes › Presupuesto belongs to 2b, with the switch.
+13. **No SDK retry on a paid batch.** `revisarLotes` sets `maxRetries: 0` itself: the nightly client retries once, so a call that timed out was sent twice and counted once. A 429 or 5xx at night waits for the next night.
+14. **An unknown verdict costs only its own pair.** Variants of case, spaces and singular are read as the verdict they mean; any other value is dropped and the pair stays pending. The API does not enforce the list of values, and one bad word would have discarded 25 paid pairs.
+15. **The guide separates `contradicen` from `matizan`:** opposite recommendations contradict each other only for the same case; if both hold under different conditions that can be named, it is `matizan`.
+16. **The report leaves out** pairs whose ideas now have the same author (authors can be merged) and pairs with an idea hidden after the review. Their rows stay in `debate_pares`.
+17. **A dash between digits becomes a hyphen** («15-24 años»); other long dashes become a comma, as everywhere else.
+
+### Before 2b turns the switch on
+
+Pairs that Claude keeps declining or leaving out stay pending, and the closest come first: every night would pay for them again, and 100 of them would block the rest. 2b needs a limit of attempts per pair.
