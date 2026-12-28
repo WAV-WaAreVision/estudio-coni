@@ -256,6 +256,33 @@ describe("SubirCarpeta", () => {
     expect(crearLoteAccion).not.toHaveBeenCalled()
   })
 
+  it("starts once however fast she presses", async () => {
+    await elegir([revisado("a.pdf")])
+    responder()
+    const boton = screen.getByRole("button", { name: "Subir 1 material" })
+    fireEvent.click(boton)
+    fireEvent.click(boton)
+    await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+    expect(crearLoteAccion).toHaveBeenCalledTimes(1)
+    expect(crearMaterialAccion).toHaveBeenCalledTimes(1)
+  })
+
+  it("says to the server which material she opened and cleared", async () => {
+    vi.stubGlobal("open", vi.fn())
+    URL.createObjectURL = vi.fn(() => "blob:x")
+    await elegir([revisado("a.pdf", { senal: { tipo: "nombre_de_archivo" } }), revisado("b.pdf")])
+    fireEvent.click(screen.getByRole("button", { name: "Abrir a.pdf" }))
+    fireEvent.click(screen.getByRole("button", { name: "a.pdf no es de pacientes" }))
+    responder()
+    fireEvent.click(screen.getByRole("button", { name: "Subir 2 materiales" }))
+    await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+    const avisos = crearMaterialAccion.mock.calls.map(([datos]) => [datos.titulo, datos.avisoRevisado])
+    expect(avisos).toEqual([
+      ["a", true],
+      ["b", false],
+    ])
+  })
+
   it("creates the batch once and every material in it, and retries only what failed", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {})
     await elegir([revisado("a.pdf"), revisado("b.pdf")])
