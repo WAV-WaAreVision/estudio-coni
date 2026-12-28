@@ -37,6 +37,7 @@ import {
   YA_LO_SUBISTE,
 } from "@/lib/dominio/biblioteca/subir"
 import { Falla } from "@/lib/dominio/falla"
+import { carpetaAbierta } from "@/lib/dominio/material-de-lote/abierto"
 import { enlaceNormalizado } from "@/lib/dominio/material-de-lote/enlace-normalizado"
 import { Repetido } from "@/lib/dominio/material-de-lote/repetidos"
 import { FUERZAS, REDES } from "@/lib/dominio/pilares"
@@ -107,6 +108,7 @@ const CLAVE_FORANEA = "23503"
 const NO_EXISTE = "P0002"
 const NO_SE_PUDO_MARCAR = "no_se_pudo_marcar"
 const LOTE_INEXISTENTE = "No encontré el registro de esta carpeta. Elígela de nuevo."
+const CARPETA_CERRADA = "Subir una carpeta todavía no está disponible."
 const AUTOR_INEXISTENTE = "Ese autor ya no existe."
 const IDEA_INEXISTENTE = "Esa idea ya no existe."
 const MISMO_AUTOR = "Elige otro autor para unirlos."
@@ -536,6 +538,7 @@ export function crearLote(
 ): Promise<Resultado<{ loteId: string }>> {
   return aResultado("crearLote", async () => {
     await exigirConi(deps.db)
+    if (!carpetaAbierta()) throw new Falla(CARPETA_CERRADA)
     await exigirBibliotecaSinPausa(deps.db)
     const { data, error } = await deps.db.rpc("crear_lote", {
       p_autor: lote.autorId,
@@ -575,6 +578,7 @@ export function crearMaterial(deps: DepsSubir, entrada: unknown): Promise<Result
     const leida = leerEntrada(entrada)
     if (!leida.ok) throw new Falla(leida.error)
     const { datos } = leida
+    if (datos.loteId !== null && !carpetaAbierta()) throw new Falla(CARPETA_CERRADA)
 
     const materialId = deps.nuevoId()
     const esImagen = datos.tipo === "imagen"

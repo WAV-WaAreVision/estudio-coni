@@ -88,6 +88,8 @@ const LOTE = () => ({
 })
 
 beforeAll(async () => {
+  // Closed in production for now: these are about what happens once it opens.
+  vi.stubEnv("SUBIR_CARPETA_ABIERTA", "1")
   coni = await clienteDeConi()
   autor = await sembrarAutor(`Autora de lote ${randomUUID().slice(0, 8)}`)
 })
@@ -97,6 +99,7 @@ afterEach(async () => {
   await pool.query("delete from public.materiales where id = any($1::uuid[])", [creados.splice(0)])
 })
 afterAll(async () => {
+  vi.unstubAllEnvs()
   await pool.query("delete from public.lotes where autor_id = $1", [autor])
   await borrarSembrado([], [], [autor])
   await pool.end()
@@ -109,6 +112,21 @@ describe("un material de una carpeta", () => {
     const id = await subir(pdf(huella(), { loteId: lote.loteId }))
     expect(deLote).toEqual([id])
     expect(solos).toEqual([])
+  })
+
+  it("refuses a batch, and a material in one, while the folder screen is closed; a single upload goes on", async () => {
+    const lote = await crearLote({ db: coni }, LOTE())
+    if (!lote.ok) throw new Error(lote.error)
+    vi.stubEnv("SUBIR_CARPETA_ABIERTA", "")
+    try {
+      const cerrada = { ok: false, error: "Subir una carpeta todavía no está disponible." }
+      expect(await crearLote({ db: coni }, LOTE())).toEqual(cerrada)
+      expect(await crearMaterial(deps(), pdf(huella(), { loteId: lote.loteId }))).toEqual(cerrada)
+      const suelto = await subir(pdf(huella()))
+      expect(solos).toEqual([suelto])
+    } finally {
+      vi.stubEnv("SUBIR_CARPETA_ABIERTA", "1")
+    }
   })
 
   it("says the folder is the problem when its batch is gone, not the author", async () => {
