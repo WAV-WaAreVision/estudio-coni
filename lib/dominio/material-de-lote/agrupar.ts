@@ -29,10 +29,20 @@ export function agrupar<A extends ArchivoDeCarpeta & { tipo: TipoEnLote }>(
       sueltos.push({ id: archivo.ruta, tipo: archivo.tipo, titulo, archivos: [archivo] })
     }
   }
+  const nombreDeGrupo = (carpeta: string) => (carpeta === "" ? "Imágenes" : nombreDe(carpeta))
+  const veces = new Map<string, number>()
+  for (const carpeta of porCarpeta.keys()) {
+    veces.set(nombreDeGrupo(carpeta), (veces.get(nombreDeGrupo(carpeta)) ?? 0) + 1)
+  }
+  const tituloDe = (carpeta: string) => {
+    const nombre = nombreDeGrupo(carpeta)
+    const padre = nombreDe(carpetaDe(carpeta))
+    return (veces.get(nombre) ?? 0) > 1 && padre !== "" ? `${padre} / ${nombre}` : nombre
+  }
   const imagenes = [...porCarpeta].flatMap(([carpeta, lista]) => {
     const ordenadas = [...lista].sort((a, b) => orden.compare(a.ruta, b.ruta))
     const partes = Math.ceil(ordenadas.length / IMAGENES_POR_MATERIAL)
-    const base = (carpeta === "" ? "Imágenes" : nombreDe(carpeta)).slice(0, LARGO_DE_TITULO - 20)
+    const base = tituloDe(carpeta).slice(0, LARGO_DE_TITULO - 20)
     return Array.from({ length: partes }, (_, parte) => ({
       id: `${carpeta}/#${parte + 1}`,
       tipo: "imagen" as const,

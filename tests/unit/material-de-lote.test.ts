@@ -3,6 +3,7 @@ import { agrupar } from "@/lib/dominio/material-de-lote/agrupar"
 import { clasificarArchivo, DEL_SISTEMA, MUY_PESADO, NO_LO_LEO, VACIO } from "@/lib/dominio/material-de-lote/clasificar"
 import { enlaceNormalizado } from "@/lib/dominio/material-de-lote/enlace-normalizado"
 import { estimarLote, type Medida, type Tarifas } from "@/lib/dominio/material-de-lote/estimar"
+import { textoDeRango, textoDeRepetido, textoDeVideoSinVoz } from "@/lib/dominio/material-de-lote/palabras"
 import {
   rutValido,
   senalEnNombre,
@@ -18,6 +19,26 @@ describe("enlaceNormalizado", () => {
     ["https://podcasts.apple.com/cl/podcast/x/id123?i=1000456", "apple:1000456"],
     ["https://WWW.Ejemplo.cl/nota/?utm_source=x&b=2&a=1#fin", "ejemplo.cl/nota?a=1&b=2"],
   ])("writes %s as %s", (direccion, esperado) => {
+    expect(enlaceNormalizado(direccion)).toBe(esperado)
+  })
+  // The backfill of migration 20261230000100 writes the same for these.
+  it.each([
+    "https://www.youtu.be/abcdefghij1",
+    "https://m.youtube.com/watch?feature=x&v=abcdefghij1",
+    "https://www.youtube.com/shorts/abcdefghij1",
+    "https://www.youtube-nocookie.com/embed/abcdefghij1",
+    "https://youtube.com/live/abcdefghij1?si=x",
+  ])("reads %s as that video", (direccion) => {
+    expect(enlaceNormalizado(direccion)).toBe("youtube:abcdefghij1")
+  })
+  it.each([
+    ["https://youtu.be/abcdefghij12", "youtu.be/abcdefghij12"],
+    ["https://ejemplo.cl:8080/a", "ejemplo.cl:8080/a"],
+    ["https://ejemplo.cl:443/a", "ejemplo.cl/a"],
+    ["https://ejemplo.cl/#/nota/2", "ejemplo.cl#/nota/2"],
+    ["https://ejemplo.cl/app?x=1#/nota/3", "ejemplo.cl/app?x=1#/nota/3"],
+    ["https://ejemplo.cl/a#seccion", "ejemplo.cl/a"],
+  ])("writes %s as %s too", (direccion, esperado) => {
     expect(enlaceNormalizado(direccion)).toBe(esperado)
   })
   it("answers null for a text that is no web address", () => {
@@ -56,6 +77,14 @@ describe("agrupar", () => {
       ["otras", ["charla/otras/1.jpg"]],
       ["video.final", ["charla/video.final.mp4"]],
     ])
+  })
+  it("names the parent only of the subfolders whose name repeats", () => {
+    const grupos = agrupar([
+      foto("charla/2024/fotos/1.jpg"),
+      foto("charla/2025/fotos/1.jpg"),
+      foto("charla/afiches/1.jpg"),
+    ])
+    expect(grupos.map((g) => g.titulo)).toEqual(["2024 / fotos", "2025 / fotos", "afiches"])
   })
   it("splits more than 200 images in parts", () => {
     const grupos = agrupar(Array.from({ length: 201 }, (_, i) => foto(`f/${i}.jpg`)))
@@ -266,11 +295,25 @@ describe("estimarLote", () => {
     const con = estimarLote(tarifas, [medida({ ...hora, leerPantalla: true })])
     expect(sin.min).toBeCloseTo(0.22 + 5 * 0.01)
     expect(sin.max).toBeCloseTo(0.22 + 0.05 + 5 * 0.07)
-    expect(sin.pantallaSiNoHabla).toBeCloseTo(10 * 0.13)
-    expect(con.max).toBeCloseTo(0.22 + 0.05 + 5 * 0.07 + 10 * 0.13)
+    expect(sin.pantallaSiNoHabla).toBeCloseTo(10 * 0.13 + 17 * 0.07)
+    expect(con.max).toBeCloseTo(0.22 + 0.05 + 22 * 0.07 + 10 * 0.13)
     expect(con.pantallaSiNoHabla).toBe(0)
     const reel = estimarLote(tarifas, [medida({ ...hora, segundos: 30, leerPantalla: true })])
-    expect(reel.max).toBeLessThan(0.4)
+    // 30 screens: two groups, and 30,500 characters are 3 chunks.
+    expect(reel.max).toBeCloseTo((0.22 * 30) / 3600 + 0.05 + 3 * 0.07 + 2 * 0.13)
+  })
+  it("charges the ideas of what the screen of a video says", () => {
+    const hora = { tipo: "video" as const, segundos: 3600 }
+    // 60,000 characters of speech are 5 chunks; 200 screens add 200,000, up to 22 chunks.
+    const con = estimarLote(tarifas, [medida({ ...hora, leerPantalla: true })])
+    expect(con.max).toBeCloseTo(0.22 + 0.05 + 22 * 0.07 + 10 * 0.13)
+    expect(con.min).toBeCloseTo(0.22 + 5 * 0.01 + 0.13)
+    expect(estimarLote(tarifas, [medida(hora)]).pantallaSiNoHabla).toBeCloseTo(10 * 0.13 + 17 * 0.07)
+  })
+  it("does not add screen text to the card of a strategy video", () => {
+    const video = { tipo: "video" as const, segundos: 3600, rol: "estrategia" as const }
+    expect(estimarLote(tarifas, [medida({ ...video, leerPantalla: true })]).max).toBeCloseTo(0.22 + 0.05 + 0.27 + 1.3)
+    expect(estimarLote(tarifas, [medida(video)]).pantallaSiNoHabla).toBeCloseTo(1.3)
   })
   it("widens the range of an audio without duration and counts it", () => {
     const { min, max, sinDuracion } = estimarLote(tarifas, [medida({ tipo: "audio", bytes: 28_800_000 })])
@@ -283,5 +326,39 @@ describe("estimarLote", () => {
       min: 0.02,
       max: 0.27,
     })
+  })
+})
+
+describe("palabras", () => {
+  it.each([
+    [0.07, 0.07, "Cerca de US$ 0,07"],
+    [0.29, 0.29, "Cerca de US$ 0,29"],
+    [1.1, 1.1, "Cerca de US$ 1,10"],
+    [0.011, 0.074, "Entre US$ 0,01 y US$ 0,08"],
+    [0, 0.001, "Entre US$ 0,00 y US$ 0,01"],
+  ])("writes the range %s to %s", (min, max, texto) => {
+    expect(textoDeRango({ min, max })).toBe(texto)
+  })
+  it("does not round a whole cent up", () => {
+    expect(textoDeVideoSinVoz(1.1)).toContain("hasta US$ 1,10.")
+    expect(textoDeVideoSinVoz(0.07)).toContain("hasta US$ 0,07.")
+  })
+  const repetido = {
+    huella: null,
+    enlace: null,
+    material_id: "11111111-2222-4333-8444-555555555555",
+    titulo: "Charla",
+    estado: "listo",
+    subido_en: "2026-12-28T15:00:00Z",
+  }
+  it("says when she uploaded it, without the year while it is this one", () => {
+    expect(textoDeRepetido(repetido, new Date("2026-12-31T12:00:00Z"))).toBe(
+      "Ya lo subiste el 28 de diciembre como «Charla».",
+    )
+  })
+  it("adds the year once it is another one, counted in Chile", () => {
+    // 1 January in UTC is still 31 December in Santiago.
+    expect(textoDeRepetido(repetido, new Date("2027-01-01T02:00:00Z"))).not.toContain("2026")
+    expect(textoDeRepetido(repetido, new Date("2027-01-05T12:00:00Z"))).toContain("el 28 de diciembre de 2026 como")
   })
 })

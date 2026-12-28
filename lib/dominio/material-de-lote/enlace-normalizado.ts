@@ -15,9 +15,11 @@ export function enlaceNormalizado(direccion: string): string | null {
     return null
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null
+  if (url.hostname === "www.youtu.be") url.hostname = "youtu.be"
   const video = idDeVideo(url.href)
   if (video) return `youtube:${video}`
-  const anfitrion = url.hostname.toLowerCase().replace(/^www\./, "")
+  // With the port: another port is another site. URL has already dropped the default one.
+  const anfitrion = url.host.replace(/^www\./, "")
   if (anfitrion === "open.spotify.com") {
     const episodio = /\/episode\/([A-Za-z0-9]+)/.exec(url.pathname)?.[1]
     if (episodio) return `spotify:${episodio}`
@@ -30,5 +32,7 @@ export function enlaceNormalizado(direccion: string): string | null {
     .filter(([nombre]) => !SEGUIMIENTO.test(nombre))
     .sort(([a], [b]) => a.localeCompare(b))
   const consulta = new URLSearchParams(parametros).toString()
-  return `${anfitrion}${url.pathname.replace(/\/+$/, "")}${consulta ? `?${consulta}` : ""}`
+  // A hash that is a route names another page; any other is a place inside the same one.
+  const ruta = url.hash.startsWith("#/") ? url.hash : ""
+  return `${anfitrion}${url.pathname.replace(/\/+$/, "")}${consulta ? `?${consulta}` : ""}${ruta}`
 }

@@ -71,22 +71,27 @@ function horasDe(medida: Medida): Rango {
 function costoDe(tarifas: Tarifas, medida: Medida): Rango {
   if (medida.tipo === "documento") return ideas(tarifas, medida.rol, fijo(medida.caracteres ?? 0))
   if (medida.tipo === "imagen") {
-    const lectura = fijo(Math.ceil(medida.imagenes / IMAGENES_POR_GRUPO) * tarifas.porGrupoDeImagenes)
+    const lectura = fijo(lecturaDe(tarifas, medida.imagenes))
     return mas(lectura, ideas(tarifas, medida.rol, { min: 0, max: medida.imagenes * CARACTERES_POR_IMAGEN }))
   }
   const horas = horasDe(medida)
   const voz = mas(por(fijo(tarifas.transcripcionPorHora), horas), { min: 0, max: tarifas.vocesMaximo })
-  const texto = ideas(tarifas, medida.rol, por(fijo(CARACTERES_POR_HORA), horas))
-  const pantalla = medida.leerPantalla ? pantallasDe(tarifas, medida) : 0
+  const pantallas = medida.leerPantalla ? pantallasDe(medida) : 0
+  const dicho = por(fijo(CARACTERES_POR_HORA), horas)
+  // What the screens say goes to the ideas too; the least assumes they add no text.
+  const texto = ideas(tarifas, medida.rol, mas(dicho, { min: 0, max: pantallas * CARACTERES_POR_IMAGEN }))
+  const pantalla = lecturaDe(tarifas, pantallas)
   return mas(mas(voz, texto), { min: Math.min(pantalla, tarifas.porGrupoDeImagenes), max: pantalla })
 }
 
-/** The most the screen of a video costs: one frame a second, up to the cap. */
-function pantallasDe(tarifas: Tarifas, { tipo, segundos }: Medida): number {
+/** The most screens a video has read: one frame a second, up to the cap. */
+function pantallasDe({ tipo, segundos }: Medida): number {
   if (tipo !== "video") return 0
-  const pantallas = Math.min(PANTALLAS_POR_VIDEO, Math.max(1, segundos ?? PANTALLAS_POR_VIDEO))
-  return Math.ceil(pantallas / IMAGENES_POR_GRUPO) * tarifas.porGrupoDeImagenes
+  return Math.min(PANTALLAS_POR_VIDEO, Math.max(1, segundos ?? PANTALLAS_POR_VIDEO))
 }
+
+const lecturaDe = (tarifas: Tarifas, imagenes: number) =>
+  Math.ceil(imagenes / IMAGENES_POR_GRUPO) * tarifas.porGrupoDeImagenes
 
 const PARTE_DE: Record<TipoEnLote, Parte> = {
   audio: "audio",
@@ -107,7 +112,9 @@ export function estimarLote(tarifas: Tarifas, medidas: readonly Medida[]): Estim
   ).length
   const pantallaSiNoHabla = Math.max(
     0,
-    ...medidas.filter(({ leerPantalla }) => !leerPantalla).map((medida) => pantallasDe(tarifas, medida)),
+    ...medidas
+      .filter(({ leerPantalla }) => !leerPantalla)
+      .map((medida) => costoDe(tarifas, { ...medida, leerPantalla: true }).max - costoDe(tarifas, medida).max),
   )
   return { ...total, desglose, sinDuracion, pantallaSiNoHabla }
 }
