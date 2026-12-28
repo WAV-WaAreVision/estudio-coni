@@ -51,24 +51,40 @@ const DATOS_SUELTOS = [
 const ROTULO_DE_NOMBRE = /\b(?:nombres?(?:\s+y\s+apellidos?(?:\(s\))?|\s+completo)?|paciente)\s*:/giu
 // The label is any case; the name needs its capital, or «nombre: el nombre del autor» would count.
 const NOMBRE = /^(?:(?:de|del|la|los|las|y)\s+){0,2}(\p{Lu}(?:\p{L}+|\.|(?=\s+\p{Lu})))/u
-/** What follows an empty label, or starts an answer in a transcript, and is nobody's name. */
-const NO_ES_NOMBRE = new Set(
-  (
-    "edad fecha rut run sexo genero direccion domicilio comuna telefono fono celular correo email mail ocupacion " +
-    "profesion escolaridad nacionalidad prevision estado motivo derivado diagnostico apellido apellidos nombre " +
-    "paciente el la lo los las un una yo me mi no si es pues bueno este esta cuando porque que se estoy tengo"
-  ).split(" "),
-)
+/** The first word of the labels of a form: what follows an empty «Nombre:» in a blank template. */
+const CAMPOS = (
+  "edad fecha rut run sexo genero direccion domicilio comuna ciudad lugar telefono fono celular correo email mail " +
+  "ocupacion profesion escolaridad curso colegio nacionalidad prevision isapre estado motivo derivado diagnostico " +
+  "apellido apellidos nombre paciente apoderado terapeuta ficha"
+).split(" ")
+/** What follows a label, or starts an answer in a transcript, and is nobody's name. */
+const NO_ES_NOMBRE = new Set([
+  ...CAMPOS,
+  ..."el la lo los las un una yo me mi no si es pues bueno este esta cuando porque que se estoy tengo".split(" "),
+])
+
+/** Rut is also a first name: it is one when a surname follows it. */
+function esPersonaLlamadaRut(valor: string) {
+  const apellido = /^rut[^\S\n]+(\p{L}{2,})/iu.exec(valor)?.[1]
+  if (!apellido || !/^\p{Lu}/u.test(apellido)) return false
+  const plano = sinTildes(apellido)
+  return plano !== "del" && !NO_ES_NOMBRE.has(plano)
+}
+
+function esRotuloVacio(valor: string) {
+  if (!/^[^\n:]{0,60}:/.test(valor) || esPersonaLlamadaRut(valor)) return false
+  const primera = /^\p{L}+/u.exec(valor)?.[0] ?? ""
+  return CAMPOS.includes(sinTildes(primera)) || /^n[°º]/i.test(valor)
+}
 
 function tieneNombre(texto: string): boolean {
   for (const rotulo of texto.matchAll(ROTULO_DE_NOMBRE)) {
     const resto = texto.slice(rotulo.index + rotulo[0].length)
     const valor = resto.trimStart()
-    // On the next line, something that ends in a colon is the following label of a blank template.
     const enOtraLinea = resto.slice(0, resto.length - valor.length).includes("\n")
-    if (enOtraLinea && /^[^\n:]{0,60}:/.test(valor)) continue
+    if (enOtraLinea && esRotuloVacio(valor)) continue
     const nombre = NOMBRE.exec(valor)?.[1]
-    if (nombre && !NO_ES_NOMBRE.has(sinTildes(nombre))) return true
+    if (nombre && (esPersonaLlamadaRut(valor) || !NO_ES_NOMBRE.has(sinTildes(nombre)))) return true
   }
   return false
 }
