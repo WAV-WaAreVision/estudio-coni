@@ -219,7 +219,7 @@ What was built differs from the text above in these points. Where they disagree,
 9. Videos that come from Ingesta follow the same rule: screen only without speech. Ingesta has no mark; the button on the material covers it.
 10. For intervals of about 5 s or more only key frames are decoded, so a slide in a video with sparse key frames can be missed. At most 200 screens are read, spread over the whole video.
 11. The screen is not started with less than 20 minutes left if that run paid the transcription. If it cannot be read, a video with a stored speech extraction keeps its ideas and `leer_pantalla` returns to false; one marked at upload ends failed with its reason, and the transcription stays stored.
-12. The runs of a folder have a lower queue priority than a single upload.
+12. The materials of a folder run in their own task. The run that continues a material already started goes ahead of the ones still waiting.
 13. `estimarLectura` moved to `lib/ingesta/estimar-lectura.ts` and the 300-page limit to `material-de-lote/paginas.ts`: a page or the browser can use them without loading jsdom.
 
 **Patient signals**
