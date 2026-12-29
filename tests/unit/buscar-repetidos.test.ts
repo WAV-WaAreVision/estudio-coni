@@ -6,8 +6,8 @@ import type { Database } from "@/lib/supabase/database.types"
 afterEach(() => vi.unstubAllEnvs())
 
 it.each([
-  ["", { ok: false, error: "Subir una carpeta todavía no está disponible." }, ["es_coni"]],
-  ["1", { ok: true, repetidos: [] }, ["es_coni", "buscar_repetidos"]],
+  ["0", { ok: false, error: "Subir una carpeta todavía no está disponible." }, ["es_coni"]],
+  [undefined, { ok: true, repetidos: [] }, ["es_coni", "buscar_repetidos"]],
 ])("searches repeated files only while the folder screen is open (%j)", async (abierta, respuesta, llamadas) => {
   vi.stubEnv("SUBIR_CARPETA_ABIERTA", abierta)
   const rpc = vi.fn(async (nombre: string) => ({ data: nombre === "es_coni" ? true : [], error: null }))
