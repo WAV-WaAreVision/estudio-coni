@@ -87,6 +87,7 @@ export async function separarTurnos(entrada: {
     esquema: SalidaTurnos,
     cachearGuia: false,
   })
+  // They go to the logs: line numbers only, because Claude may write a name as the label.
   const avisos: string[] = []
   const cambios: CambioDeTurno[] = []
   for (const { linea, etiqueta: cruda } of salida.cambios) {
@@ -105,7 +106,7 @@ export async function separarTurnos(entrada: {
       continue
     }
     if (etiqueta === null) {
-      avisos.push(`Claude dio una etiqueta que no es «Hablante N» en la línea ${linea}: «${cruda}»`)
+      avisos.push(`Claude dio una etiqueta que no es «Hablante N» en la línea ${linea}`)
       continue
     }
     if (!anterior && linea !== 0) {
