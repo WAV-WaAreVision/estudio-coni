@@ -231,7 +231,7 @@ What was built differs from the text above in these points. Where they disagree,
 
 **Screen**
 
-18. `carpetaAbierta()` instead of a bare constant: it stays false until the Trigger deploy, and `SUBIR_CARPETA_ABIERTA=1` opens the screen in staging and in the E2E. The server actions of the folder refuse too while it is closed.
+18. `carpetaAbierta()` instead of a bare constant: it stays false until the Trigger deploy, and `SUBIR_CARPETA_ABIERTA=1` opens the screen in staging and in the E2E. (Since 29-12-2026, PR #193, it is open by default and only `SUBIR_CARPETA_ABIERTA=0` closes it.) The server actions of the folder refuse too while it is closed.
 19. The estimate does not add the screen of the videos she did not mark: adding it to all of them made the range useless. One line says how much a video without speech could add. The maximum does include the ideas taken from the screen text of the marked ones.
 20. Documents over 200 MB, or that take more than 60 s to read, are left out of the folder.
 21. The answers and the declaration are hidden once the upload starts, and choosing another folder clears the declaration.

@@ -27,7 +27,8 @@ Las llaves nunca se pegan en la terminal de la app de Claude.
    - `SUPABASE_SERVICE_ROLE_KEY`: llave `service_role` de la rama staging (Supabase → rama `staging` → Settings → API).
    - `TRIGGER_SECRET_KEY`: llave secreta del ambiente **Staging** de Trigger (`tr_stg_...`).
    - `R2_ACCESS_KEY_ID` y `R2_SECRET_ACCESS_KEY`: token de R2 con permiso de lectura y escritura **solo** sobre
-     `estudio-coni-staging`.
+     `estudio-coni-staging`. Si no calzan entre sí, las subidas fallan y el navegador lo muestra como un error de CORS:
+     la respuesta real de R2 es 403 `SignatureDoesNotMatch` (pasó hasta el 28-12-2026).
    - `RESEND_API_KEY`: la misma de producción.
    - No agregues `VAPID_*` a Preview. `CONIDOLLY_AMBIENTE`, `AVISOS_CORREO_CONI` (tu correo), las URL y la llave
      pública ya están puestas.
