@@ -180,9 +180,9 @@ describe("proponerVoces", () => {
     ])
     expect(voces[1]).toMatchObject({ rol: "expositor", nombre: null })
     expect(avisos).toEqual([
-      "Claude propuso un autor que no estaba en la lista: otro-id",
-      "Claude dio por seguro un nombre que no se dijo para speaker_0: Luis",
-      "Claude habló de una voz que no existe: speaker_9",
+      "Claude propuso para speaker_0 un autor que no estaba en la lista",
+      "Claude dio por seguro un nombre que no se dijo para speaker_0",
+      "Claude habló de una voz que no existe",
       "Claude no dijo nada de la voz speaker_1",
       "Claude no dijo nada de la voz speaker_2",
     ])
@@ -306,7 +306,7 @@ describe("proponerVoces holds a sure name to the recording", () => {
     ])
     const { voces, avisos } = await pedir()
     expect(voces[1]).toMatchObject({ nombre: "Rodrigo Fuentes", certeza: "media" })
-    expect(avisos).toEqual(["Claude dio por seguro un nombre que no se dijo para speaker_1: Rodrigo Fuentes"])
+    expect(avisos).toEqual(["Claude dio por seguro un nombre que no se dijo para speaker_1"])
   })
 })
 

@@ -7,6 +7,7 @@ import { Falla, FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
 import { soloActivos } from "@/lib/dominio/pilares"
 import { AVISO_AVATAR, AVISO_AVATAR_LINKEDIN, CIERRE, CIERRE_ANTERIOR, LINEAS_AYUDA } from "@/lib/dominio/revision"
+import { detalleTecnico } from "@/lib/produccion/fallas"
 import {
   clasificarEnPilares,
   clasificarIdea,
@@ -727,6 +728,33 @@ describe("clasificarIdea", () => {
   it("refuses a retired pillar in the answer", async () => {
     respondiendo(() => HttpResponse.json(conTexto({ ...propuesta, pilar: "pareja" })))
     await expect(clasificar()).rejects.toThrow("Claude devolvió una respuesta que no tiene el formato pedido.")
+  })
+
+  const PRIVADO = "Marcela, de 34 años, contó en sesión que su pareja la dejó"
+
+  it("says what failed without copying the text of a value, because the error reaches an email and the logs", async () => {
+    respondiendo(() => HttpResponse.json(conTexto({ ...propuesta, pilar: PRIVADO, formato: { texto: PRIVADO } })))
+    const error = await clasificar().catch((causa: unknown) => causa)
+    const detalle = detalleTecnico(error)
+    expect(detalle).toContain("no tiene el formato pedido")
+    expect(detalle).toContain(`pilar: invalid_value, valor recibido: texto de ${PRIVADO.length} caracteres`)
+    expect(detalle).toContain("formato: ")
+    expect(detalle).not.toMatch(/Marcela|34 años|pareja/)
+  })
+
+  it("does not copy a single word either: it can be a name", async () => {
+    respondiendo(() => HttpResponse.json(conTexto({ ...propuesta, pilar: "Marcela" })))
+    const error = await clasificar().catch((causa: unknown) => causa)
+    expect(detalleTecnico(error)).toContain("pilar: invalid_value, valor recibido: texto de 7 caracteres")
+    expect(detalleTecnico(error)).not.toContain("Marcela")
+  })
+
+  it("does not copy a stretch of an answer that is not JSON", async () => {
+    respondiendo(() => HttpResponse.json(mensaje([{ type: "text", text: PRIVADO }])))
+    const error = await clasificar().catch((causa: unknown) => causa)
+    const detalle = detalleTecnico(error)
+    expect(detalle).toContain(`La respuesta no es JSON (${PRIVADO.length} caracteres)`)
+    expect(detalle).not.toMatch(/Marcela|34 años|pareja/)
   })
 
   it("asks for the pillar, the format and the alerts with the guide cached and the idea in the user message", async () => {

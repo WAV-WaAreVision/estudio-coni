@@ -226,8 +226,13 @@ export async function pedirJson<S extends z.ZodType>(
   let crudo: unknown
   try {
     crudo = JSON.parse(bloque.text)
-  } catch (error) {
-    throw cobrada(new Error("Claude devolvió una respuesta que no tiene el formato pedido.", { cause: error }))
+  } catch {
+    // The parser's own message quotes a stretch of the answer, which can hold a material's text: only its size goes on.
+    throw cobrada(
+      new Error("Claude devolvió una respuesta que no tiene el formato pedido.", {
+        cause: new Error(`La respuesta no es JSON (${bloque.text.length} caracteres)`),
+      }),
+    )
   }
   const lectura = pedido.esquema.safeParse(crudo)
   if (!lectura.success) {
@@ -243,15 +248,26 @@ export async function pedirJson<S extends z.ZodType>(
 const MAXIMO_INCUMPLIMIENTOS_EN_LOG = 10
 const MAXIMO_CARACTERES_DE_VALOR_EN_LOG = 60
 
-/** Zod's message drops the value that failed; Trigger's logs need it. Truncated, and only the failing values. */
+/**
+ * What can be said of a failing value. The error reaches Trigger's logs and an email to WAV, and Claude's answers quote
+ * the material, which may name patients: a text is only measured, even one word where a closed list was expected.
+ */
+function describirValor(valor: unknown): string {
+  if (typeof valor === "string") return `texto de ${valor.length} caracteres`
+  if (Array.isArray(valor)) return `lista de ${valor.length}`
+  if (typeof valor === "object" && valor !== null) return "un objeto"
+  return String(valor)
+}
+
+/** Zod's message drops the value that failed; this says where it was and what it looked like, never its text. */
 function describirIncumplimientos(issues: readonly z.core.$ZodIssue[], crudo: unknown): string {
   const lineas = issues.slice(0, MAXIMO_INCUMPLIMIENTOS_EN_LOG).map((issue) => {
     const valor = issue.path.reduce<unknown>(
       (actual, clave) => (typeof actual === "object" && actual !== null ? Reflect.get(actual, clave) : undefined),
       crudo,
     )
-    const visto = (JSON.stringify(valor) ?? "undefined").slice(0, MAXIMO_CARACTERES_DE_VALOR_EN_LOG)
-    return `${issue.path.join(".")}: ${issue.code}, valor recibido ${visto}`
+    const visto = describirValor(valor)
+    return `${issue.path.join(".")}: ${issue.code}, valor recibido: ${visto}`
   })
   const restantes = issues.length - lineas.length
   return [...lineas, ...(restantes > 0 ? [`y ${restantes} más`] : [])].join("; ")

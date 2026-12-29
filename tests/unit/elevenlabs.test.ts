@@ -3,6 +3,7 @@ import { HttpResponse, http, type JsonBodyType } from "msw"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { Falla, FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
+import { detalleTecnico } from "@/lib/produccion/fallas"
 import type { ConfigElevenlabs } from "@/lib/proveedores/config"
 import {
   estimarCostoTranscripcion,
@@ -465,6 +466,14 @@ describe("transcribir", () => {
     )
     const { segmentos } = await transcribir({ clave: CLAVE, audio: AUDIO_ENTRADA, tipo: "audio/mpeg" })
     expect(segmentos).toEqual([{ segundo: 0, hasta: 1.4, hablante: "speaker_1", texto: "Eh bueno sí." }])
+  })
+
+  it("does not carry a stretch of a transcript that is not JSON in its error", async () => {
+    capturandoFormulario(() => new HttpResponse("Marcela contó en sesión", { status: 200 }))
+    const error = await transcribir({ clave: CLAVE, audio: AUDIO_ENTRADA, tipo: "audio/mpeg" }).catch(
+      (causa: unknown) => causa,
+    )
+    expect(detalleTecnico(error)).toBe("Error: ElevenLabs devolvió una transcripción ilegible.")
   })
 
   it("leaves the speaker empty when Scribe sends none", async () => {

@@ -51,7 +51,14 @@ export async function exigirMaterial(db: Db, id: string): Promise<void> {
 export async function leerJson<T>(almacen: Almacen, clave: string, esquema: z.ZodType<T>): Promise<T | null> {
   if (!(await almacen.existe(clave))) return null
   const bytes = await almacen.bajar(clave)
-  return esquema.parse(JSON.parse(new TextDecoder().decode(bytes)))
+  let datos: unknown
+  try {
+    datos = JSON.parse(new TextDecoder().decode(bytes))
+  } catch {
+    // Without its cause: the parser quotes a stretch of the file, which holds the material's text.
+    throw new Error(`El archivo ${clave} no es JSON`)
+  }
+  return esquema.parse(datos)
 }
 
 export async function guardarJson(almacen: Almacen, clave: string, valor: unknown): Promise<void> {

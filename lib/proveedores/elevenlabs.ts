@@ -320,8 +320,8 @@ export async function transcribir(entrada: {
       try {
         datos = await respuesta.json()
       } catch (error) {
-        if (error instanceof SyntaxError)
-          throw new Error("ElevenLabs devolvió una transcripción ilegible.", { cause: error })
+        // Without its cause: the parser quotes a stretch of the transcript.
+        if (error instanceof SyntaxError) throw new Error("ElevenLabs devolvió una transcripción ilegible.")
         throw error
       }
       const leido = RespuestaScribe.safeParse(datos)
