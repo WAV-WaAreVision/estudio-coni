@@ -15,7 +15,7 @@ export const TEXTO_FICHA_ILEGIBLE = "No pude leer la ficha de este material."
 export type TipoDeAviso = "pieza" | "material"
 
 // A key ElevenLabs refused, or none saved: trying again gives the same answer, so the screens never offer it.
-const FALLA_DE_LLAVE = /\b(401|403)\b|\bllave\b/i
+const FALLA_DE_LLAVE = /\b(401|403)\b(?! caracteres)|\bllave\b/i
 export const esFallaDeLlave = (texto: string) => FALLA_DE_LLAVE.test(texto)
 
 const GATE_1 = "guion_por_aprobar"

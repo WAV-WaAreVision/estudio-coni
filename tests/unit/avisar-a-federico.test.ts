@@ -163,6 +163,8 @@ describe("the copy", () => {
     expect(esFallaDeLlave("ElevenLabs respondió 401")).toBe(true)
     expect(esFallaDeLlave("No hay llave guardada")).toBe(true)
     expect(esFallaDeLlave("ElevenLabs respondió 500")).toBe(false)
+    // The size of an unreadable answer is not its status.
+    expect(esFallaDeLlave("ElevenLabs respondió HTTP 500: respuesta sin motivo legible (403 caracteres)")).toBe(false)
   })
 })
 

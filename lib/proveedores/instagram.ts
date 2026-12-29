@@ -161,6 +161,13 @@ export async function crearContenedorReel(entrada: {
 
 const RespuestaContenedor = z.object({ status_code: z.string(), status: z.string().nullish() })
 
+/** Meta's seven-digit error number (2207026) can come inside a sentence: the number is kept, the sentence measured. */
+function motivoDeContenedor(estado: string | null | undefined): string | null {
+  if (!estado) return null
+  const codigo = estado.match(/\b\d{7}\b/)?.[0]
+  return codigo ? `código ${codigo}` : `motivo de ${estado.length} caracteres`
+}
+
 /**
  * Container status. `GET /<IG_CONTAINER_ID>?fields=status_code` answers EXPIRED, ERROR, FINISHED, IN_PROGRESS or
  * PUBLISHED (content-publishing page above); the container node also has `status`, "an error subcode" when
@@ -178,9 +185,12 @@ export async function estadoContenedor(entrada: { token: string; contenedorId: s
     case "PUBLISHED":
       return { estado: "publicado" }
     case "ERROR":
-      return { estado: "error", detalle: contenedor.status || "sin detalle" }
+      return { estado: "error", detalle: motivoDeContenedor(contenedor.status) ?? "sin detalle" }
     case "EXPIRED":
-      return { estado: "expirado", detalle: contenedor.status || "El contenedor venció sin publicarse." }
+      return {
+        estado: "expirado",
+        detalle: motivoDeContenedor(contenedor.status) ?? "El contenedor venció sin publicarse.",
+      }
     default:
       // A status the docs do not list: a plain error, so the retry reads it again instead of guessing.
       throw new Error(`Instagram devolvió un estado desconocido para el contenedor: ${contenedor.status_code}`)

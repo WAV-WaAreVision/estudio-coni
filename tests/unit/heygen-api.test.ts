@@ -358,7 +358,7 @@ describe("leerVideo", () => {
     expect(error.message).toContain("video_url")
   })
 
-  it("maps failed to fallido with the failure code and message", async () => {
+  it("maps failed to fallido with the failure code", async () => {
     responde({
       id: "v",
       status: "failed",
@@ -370,8 +370,8 @@ describe("leerVideo", () => {
     })
   })
 
-  it("fills in a code and a message when HeyGen fails a video without them", async () => {
-    responde({ id: "v", status: "failed", failure_code: null })
+  it.each([null, "Marcela contó en sesión"])("calls the failure unknown when its code is %s", async (codigo) => {
+    responde({ id: "v", status: "failed", failure_code: codigo })
     expect(await leerVideo({ clave: CLAVE, videoId: "v" })).toEqual({
       estado: "fallido",
       fallo: { codigo: "desconocido" },

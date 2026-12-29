@@ -116,11 +116,20 @@ describe("estadoContenedor", () => {
   it.each([
     ["ERROR", "error"],
     ["EXPIRED", "expirado"],
-  ] as const)("reads %s as %s with the detail Meta gives", async (codigo, esperado) => {
+  ] as const)("reads %s as %s with the error number Meta gives", async (codigo, esperado) => {
     capturando(() => HttpResponse.json({ id: "1789", status_code: codigo, status: "Error: 2207026" }))
     expect(await estadoContenedor({ token: TOKEN, contenedorId: "1789" })).toEqual({
       estado: esperado,
-      detalle: "Error: 2207026",
+      detalle: "código 2207026",
+    })
+  })
+
+  it("keeps only the error number of a sentence, and measures one without it", async () => {
+    capturando(() => HttpResponse.json({ id: "1", status_code: "ERROR", status: "Marcela contó: error 2207026." }))
+    expect(await estadoContenedor({ token: TOKEN, contenedorId: "1" })).toMatchObject({ detalle: "código 2207026" })
+    capturando(() => HttpResponse.json({ id: "1", status_code: "ERROR", status: "Marcela contó" }))
+    expect(await estadoContenedor({ token: TOKEN, contenedorId: "1" })).toMatchObject({
+      detalle: "motivo de 13 caracteres",
     })
   })
 

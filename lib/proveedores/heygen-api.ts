@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { Falla, FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
-import { codigoErrorHeygen, codigosDeError } from "@/lib/proveedores/errores"
+import { codigoErrorHeygen, codigosDeError, esCodigo } from "@/lib/proveedores/errores"
 import type { PedidoHeygen } from "@/lib/proveedores/heygen"
 
 // HeyGen v3 only (repo rule: no v1/v2). Every call below cites the page of the official reference it follows.
@@ -212,7 +212,7 @@ export async function leerVideo(entrada: { clave: string; videoId: string }): Pr
     case "failed":
       return {
         estado: "fallido",
-        fallo: { codigo: video.failure_code || "desconocido" },
+        fallo: { codigo: video.failure_code && esCodigo(video.failure_code) ? video.failure_code : "desconocido" },
       }
     default:
       // A status the docs do not list: a plain Error, so the retry reads it again instead of guessing.
