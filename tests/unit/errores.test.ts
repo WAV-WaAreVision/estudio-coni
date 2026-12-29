@@ -73,19 +73,28 @@ describe("mensajeErrorElevenlabs", () => {
     expect(mensajeErrorElevenlabs("<html>Bad gateway</html>")).toBe("<html>Bad gateway</html>")
   })
 
-  it("devuelve el cuerpo cuando el JSON no trae detail", () => {
-    expect(mensajeErrorElevenlabs('{"error":"x"}')).toBe('{"error":"x"}')
-    expect(mensajeErrorElevenlabs("[1]")).toBe("[1]")
-    expect(mensajeErrorElevenlabs("null")).toBe("null")
+  it("mide el cuerpo, sin copiarlo, cuando el JSON no trae detail", () => {
+    expect(mensajeErrorElevenlabs('{"input":"Marcela"}')).toBe("respuesta sin motivo legible (19 caracteres)")
+    expect(mensajeErrorElevenlabs("[1]")).toBe("respuesta sin motivo legible (3 caracteres)")
+    expect(mensajeErrorElevenlabs("null")).toBe("respuesta sin motivo legible (4 caracteres)")
   })
 
-  it("devuelve el cuerpo cuando detail es una lista de errores de validación", () => {
-    const cuerpo = '{"detail":[{"loc":["body","text"],"msg":"field required"}]}'
-    expect(mensajeErrorElevenlabs(cuerpo)).toBe(cuerpo)
+  it("dice el campo y el motivo de cada error de validación, sin el valor que le mandamos", () => {
+    const cuerpo = JSON.stringify({
+      detail: [
+        { loc: ["body", "text"], msg: "field required", input: "lo que contó Marcela" },
+        { loc: ["body", "speed"], msg: "too fast" },
+      ],
+    })
+    expect(mensajeErrorElevenlabs(cuerpo)).toBe("body.text: field required · body.speed: too fast")
   })
 
-  it("devuelve el cuerpo cuando detail es un objeto sin status ni mensaje", () => {
-    expect(mensajeErrorElevenlabs('{"detail":{}}')).toBe('{"detail":{}}')
+  it("no copia una lista de validación que no sabe leer", () => {
+    expect(mensajeErrorElevenlabs('{"detail":["Marcela"]}')).toBe("error de validación sin detalle legible")
+  })
+
+  it("mide el cuerpo cuando detail es un objeto sin status ni mensaje", () => {
+    expect(mensajeErrorElevenlabs('{"detail":{}}')).toBe("respuesta sin motivo legible (13 caracteres)")
   })
 
   it("dice sin detalle cuando el cuerpo viene vacío o con espacios", () => {

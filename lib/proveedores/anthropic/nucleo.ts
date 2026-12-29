@@ -109,6 +109,20 @@ function sistemaCon(guia: string) {
 const SIN_SALDO = /credit balance is too low/i
 
 /**
+ * A rejected request can come back quoting what we sent, so Anthropic's own words stay out of errors and logs. The
+ * request id finds them in the Claude Console.
+ */
+function describirRechazo(error: {
+  status: number | undefined
+  type: string | null
+  requestID?: string | null
+}): string {
+  return [`HTTP ${error.status}`, error.type, error.requestID ? `pedido ${error.requestID}` : null]
+    .filter(Boolean)
+    .join(", ")
+}
+
+/**
  * Typed SDK errors only: a key or request the API rejects will not change on retry, anything else will. Payment, quota
  * and key failures pause Claude (spec 2026-11-07, decision 1; 402 is plan amendment A2). Exported for the closing
  * check of the maintenance task, which must classify the same way.
@@ -123,10 +137,15 @@ export function traducirErrorDeClaude(error: unknown, modelo: ModeloClaude): unk
     )
   }
   if (error instanceof Anthropic.APIError && error.status === 402) {
-    return new PausaDeProveedor("claude", "pago", `Anthropic respondió HTTP 402: ${error.message}`, 402)
+    return new PausaDeProveedor("claude", "pago", `Anthropic no pudo cobrar (${describirRechazo(error)}).`, 402)
   }
   if (error instanceof Anthropic.BadRequestError && SIN_SALDO.test(error.message)) {
-    return new PausaDeProveedor("claude", "cuota", `Anthropic respondió HTTP 400: ${error.message}`, 400)
+    return new PausaDeProveedor(
+      "claude",
+      "cuota",
+      `Anthropic dice que no queda saldo (${describirRechazo(error)}).`,
+      400,
+    )
   }
   if (error instanceof Anthropic.NotFoundError) {
     return new FallaDeConfiguracion(
@@ -134,8 +153,10 @@ export function traducirErrorDeClaude(error: unknown, modelo: ModeloClaude): unk
     )
   }
   if (error instanceof Anthropic.APIError && esRechazoDelPedido(error.status)) {
-    return new FallaDeConfiguracion(`Anthropic rechazó el pedido (HTTP ${error.status}): ${error.message}`)
+    return new FallaDeConfiguracion(`Anthropic rechazó el pedido (${describirRechazo(error)}).`)
   }
+  // Without its cause: the parser quotes a stretch of the answer.
+  if (error instanceof SyntaxError) return new Error("Anthropic devolvió una respuesta ilegible.")
   // Rate limits, 5xx, overload and connection failures keep their SDK class: plain errors Trigger.dev retries.
   return error
 }

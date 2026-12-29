@@ -28,6 +28,7 @@ import {
 } from "@/lib/datos/repositorio"
 import { leerRespaldo } from "@/lib/datos/respaldo"
 import { esJuicioDeClaude, leerRevision } from "@/lib/datos/revision"
+import { piezaParaWav } from "@/lib/dominio/avisar-a-federico"
 import { type Lamina, MAXIMO_CAMBIOS_DE_TEXTO, palabrasDe } from "@/lib/dominio/carrusel"
 import { transicionar } from "@/lib/dominio/estados"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
@@ -102,10 +103,7 @@ async function devolver(deps: DepsArmado, fila: FilaDePieza, version: VersionDeC
   const guardada = await actualizarPieza(deps.db, fila.id, fila.version, cambiosDesdePieza(pieza))
   if (!guardada) throw piezaCambio()
   if (fila.cambios_de_texto >= MAXIMO_CAMBIOS_DE_TEXTO) {
-    await deps.avisos.aWav(
-      "Un carrusel no cabe y no le quedan cambios",
-      `pieza ${fila.id} («${fila.titulo}»): ${explicacion}`,
-    )
+    await deps.avisos.aWav("Un carrusel no cabe y no le quedan cambios", `${piezaParaWav(fila.id)}: ${explicacion}`)
   }
   return { resultado: "muy_largo" } as const
 }
@@ -169,7 +167,7 @@ async function acortar(deps: DepsArmado, fila: FilaDePieza, version: VersionDeCa
     if (gasto.estado === "confirmado") {
       await deps.avisos.aWav(
         "Se perdió un acortado pagado de un carrusel",
-        `pieza ${fila.id} («${fila.titulo}»): Claude ya cobró el acortado de las láminas ${numeros(largas)}, no se guardó y no se vuelve a pedir.`,
+        `${piezaParaWav(fila.id)}: Claude ya cobró el acortado de las láminas ${numeros(largas)}, no se guardó y no se vuelve a pedir.`,
       )
     }
     return devolver(deps, fila, version, textoMuyLarga(largas))

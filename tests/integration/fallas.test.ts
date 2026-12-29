@@ -154,6 +154,8 @@ describe("avisarFalla", () => {
     const detalle = avisos.aWavEnviados[0]?.detalle ?? ""
     expect(detalle).toContain("run_123")
     expect(detalle).toContain(id)
+    expect(detalle).toContain(`/guion/${id}`)
+    expect(detalle).not.toContain("«")
     expect(detalle).toContain("HeyGen sigue procesando el video v_1.")
   })
 

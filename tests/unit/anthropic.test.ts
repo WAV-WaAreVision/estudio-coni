@@ -474,6 +474,29 @@ describe("escribirGuion", () => {
     expect(error.message).not.toContain(CLAVE)
   })
 
+  it("names a rejected request by its type and id, never by what Anthropic wrote of it", async () => {
+    respondiendo(() =>
+      HttpResponse.json(
+        { type: "error", error: { type: "invalid_request_error", message: "messages.0: Marcela contó en sesión" } },
+        { status: 400, headers: { "request-id": "req_123" } },
+      ),
+    )
+    const error = await rechazo(escribir())
+    expect(error).toBeInstanceOf(FallaDeConfiguracion)
+    expect(detalleTecnico(error)).toContain("HTTP 400, invalid_request_error, pedido req_123")
+    expect(detalleTecnico(error)).not.toContain("Marcela")
+  })
+
+  it("does not copy a stretch of an Anthropic answer that is not JSON, and lets it be retried", async () => {
+    respondiendo(
+      () =>
+        new HttpResponse("Marcela contó en sesión", { status: 200, headers: { "content-type": "application/json" } }),
+    )
+    const error = await rechazo(escribir())
+    expect(esReintentable(error)).toBe(true)
+    expect(detalleTecnico(error)).toBe("Error: Anthropic devolvió una respuesta ilegible.")
+  })
+
   it.each([429, 500, 529])("fails with a plain retryable error on HTTP %i", async (estado) => {
     respondiendo(() =>
       HttpResponse.json({ type: "error", error: { type: "overloaded_error", message: "ocupado" } }, { status: estado }),

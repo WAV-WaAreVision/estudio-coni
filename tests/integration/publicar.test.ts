@@ -231,6 +231,8 @@ describe("publicarPendientes", () => {
     expect(d.avisos.aConiEnviados[0]).toMatchObject({ urgente: true })
     expect(d.avisos.aWavEnviados).toHaveLength(1)
     expect(d.avisos.aWavEnviados[0]?.detalle).toContain("media_1")
+    expect(d.avisos.aWavEnviados[0]?.detalle).toContain(`/guion/${id}`)
+    expect(d.avisos.aWavEnviados[0]?.detalle).not.toContain("«")
   })
 
   it("marks the publication as failed when the caption that came back is not the approved text", async () => {

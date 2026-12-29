@@ -3,6 +3,7 @@ import { z } from "zod"
 import { marcarArmadoFallido } from "@/lib/datos/carrusel"
 import { cambiosDesdePieza, piezaDesdeFila } from "@/lib/datos/piezas"
 import { actualizarPieza, type FilaDePieza, leerPieza } from "@/lib/datos/repositorio"
+import { piezaParaWav } from "@/lib/dominio/avisar-a-federico"
 import { type Evento, transicionar } from "@/lib/dominio/estados"
 import { Falla } from "@/lib/dominio/falla"
 import { esTextoDePausa, PausaDeProveedor } from "@/lib/dominio/pausas"
@@ -104,9 +105,7 @@ export async function avisarFalla(deps: DepsFalla, entrada: EntradaDeFalla): Pro
 
   const lineas = [`Tarea: ${entrada.tarea}`, `Corrida: ${entrada.corrida}`]
   if (entrada.piezaId) {
-    lineas.push(
-      fila ? `Pieza: ${fila.id} («${fila.titulo}»), estado ${fila.estado}` : `Pieza: ${entrada.piezaId} (no existe)`,
-    )
+    lineas.push(fila ? `${piezaParaWav(fila.id)}, estado ${fila.estado}` : `Pieza: ${entrada.piezaId} (no existe)`)
   }
   lineas.push(detalleTecnico(entrada.error))
 

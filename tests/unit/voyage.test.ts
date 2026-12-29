@@ -3,6 +3,7 @@ import { delay, HttpResponse, http } from "msw"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
+import { detalleTecnico } from "@/lib/produccion/fallas"
 import {
   costoReranker,
   costoVoyage,
@@ -80,6 +81,28 @@ describe("embeber", () => {
       expect(String((error as Error).message)).toContain(String(estado))
     },
   )
+
+  it.each([400, 401, 402, 403, 422, 500])(
+    "measures what Voyage answers on HTTP %i without copying it",
+    async (estado) => {
+      const cuerpo = JSON.stringify({ detail: [{ loc: ["body", "input"], input: "Marcela contó en sesión" }] })
+      servidor.use(http.post(URL_VOYAGE, () => new HttpResponse(cuerpo, { status: estado })))
+      const error = await embeber({ clave: CLAVE, textos: ["x"], tipo: "document", modelo: "voyage-3.5" }).catch(
+        (e: unknown) => e,
+      )
+      const detalle = error instanceof PausaDeProveedor ? error.detalle : detalleTecnico(error)
+      expect(detalle).toContain(`Voyage respondió HTTP ${estado} (${cuerpo.length} caracteres)`)
+      expect(detalle).not.toContain("Marcela")
+    },
+  )
+
+  it("does not copy a stretch of an answer that is not JSON", async () => {
+    servidor.use(http.post(URL_VOYAGE, () => new HttpResponse("Marcela contó en sesión", { status: 200 })))
+    const error = await embeber({ clave: CLAVE, textos: ["x"], tipo: "document", modelo: "voyage-3.5" }).catch(
+      (e: unknown) => e,
+    )
+    expect(detalleTecnico(error)).toBe("Error: Voyage devolvió una respuesta ilegible.")
+  })
 
   it.each([
     [401, "llave"],

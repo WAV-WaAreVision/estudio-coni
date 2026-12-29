@@ -88,6 +88,11 @@ export function asuntoDeAviso(titulo: string): string {
 const CLASE: Record<TipoDeAviso, string> = { pieza: "Pieza", material: "Material" }
 const RUTA: Record<TipoDeAviso, string> = { pieza: "/guion/", material: "/biblioteca/materiales/" }
 
+/** How WAV's automatic emails and the logs name a piece: never by its title, which can come from a material. */
+export function piezaParaWav(id: string): string {
+  return `pieza ${id} (${URL_DE_LA_APP}${RUTA.pieza}${id})`
+}
+
 export function cuerpoDeAviso(aviso: { tipo: TipoDeAviso; id: string; titulo: string; explicacion: string }): string {
   return [
     `${CLASE[aviso.tipo]}: «${aviso.titulo}»`,

@@ -12,6 +12,7 @@ import {
   leerSecreto,
   tomarParaPublicar,
 } from "@/lib/datos/repositorio"
+import { piezaParaWav } from "@/lib/dominio/avisar-a-federico"
 import { canonicos, type Destino, esDestino, nombreDeDestinos, resumenDePublicaciones } from "@/lib/dominio/destinos"
 import { type Evento, type Pieza, transicionar } from "@/lib/dominio/estados"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
@@ -164,7 +165,7 @@ function avisoDe(
 
 function descripcion(contexto: Contexto): string {
   const { fila } = contexto
-  return `pieza ${fila.id} («${fila.titulo}»)`
+  return piezaParaWav(fila.id)
 }
 
 /** The destinations of the piece, validated: the column is checked in the database, this narrows its type. */
