@@ -122,6 +122,8 @@ describe("publicarPendientes with LinkedIn connected", () => {
       "No pude confirmar si LinkedIn publicó tu video. Revisa tu perfil de LinkedIn: si no está, súbelo a mano desde aquí.",
     )
     expect(d.avisos.aWavEnviados.map((a) => a.asunto)).toEqual(["LinkedIn quizá publicó un reel: revisa el perfil"])
+    expect(d.avisos.aWavEnviados[0]?.detalle).toContain(`/guion/${id}`)
+    expect(d.avisos.aWavEnviados[0]?.detalle).not.toContain("«")
   })
 
   it("posts nothing when the LinkedIn text changed after gate 2", async () => {

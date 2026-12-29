@@ -217,6 +217,8 @@ describe("conciliarRenders", () => {
     expect(avisos.aConiEnviados[0]).toMatchObject({ urgente: true })
     expect(avisos.aWavEnviados).toHaveLength(1)
     expect(avisos.aWavEnviados[0]?.detalle).toContain("v_1")
+    expect(avisos.aWavEnviados[0]?.detalle).toContain(`/guion/${id}`)
+    expect(avisos.aWavEnviados[0]?.detalle).not.toContain("«")
   })
 
   it("gives up on a piece that never got a render after an hour, but not before", async () => {

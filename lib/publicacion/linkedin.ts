@@ -10,6 +10,7 @@ import {
   reservarEnvioLinkedin,
   sumarIntentoLinkedin,
 } from "@/lib/datos/repositorio"
+import { piezaParaWav } from "@/lib/dominio/avisar-a-federico"
 import { aLittleText, siguientePasoLinkedin } from "@/lib/dominio/linkedin"
 import { hashTexto, puedePublicar, type Veredicto } from "@/lib/dominio/puertas"
 import { AVISO_AVATAR_LINKEDIN } from "@/lib/dominio/revision"
@@ -68,7 +69,7 @@ export async function aMano(
   const titulo =
     asunto === "quiza_publico" ? `LinkedIn quizá publicó ${que}: revisa el perfil` : `LinkedIn no publicó ${que}`
   try {
-    await avisos.aWav(titulo, `pieza ${contexto.fila.id} («${contexto.fila.titulo}»): ${detalle}`)
+    await avisos.aWav(titulo, `${piezaParaWav(contexto.fila.id)}: ${detalle}`)
   } catch (error) {
     if (!(error instanceof Error)) throw error
     contexto.avisosFallidos.push(error)

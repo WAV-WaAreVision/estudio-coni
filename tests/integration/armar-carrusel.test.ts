@@ -286,6 +286,8 @@ describe("armarCarrusel", () => {
     expect(await armarCarrusel(reintento.deps, id)).toEqual({ resultado: "muy_largo" })
     expect(cuerpos).toHaveLength(1)
     expect(reintento.avisos.aWavEnviados.map((a) => a.asunto)).toEqual(["Se perdió un acortado pagado de un carrusel"])
+    expect(reintento.avisos.aWavEnviados[0]?.detalle).toContain(`/guion/${id}`)
+    expect(reintento.avisos.aWavEnviados[0]?.detalle).not.toContain("«")
   })
 
   it("confirms what a refused shortening cost on a key of its own and sends the version back to gate 1", async () => {

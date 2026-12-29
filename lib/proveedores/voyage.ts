@@ -91,19 +91,22 @@ async function pedirAVoyage(url: string, clave: string, cuerpo: object, esperaMs
       throw error
     })
   if (!respuesta.ok) {
-    const detalle = sinLlave(await leer(respuesta.text()), clave).slice(0, 300)
-    const mensaje = `Voyage respondió HTTP ${respuesta.status}: ${detalle || "sin detalle"}`
+    const cuerpo = sinLlave(await leer(respuesta.text()), clave)
+    const mensaje = `Voyage respondió HTTP ${respuesta.status}: ${cuerpo.slice(0, 300) || "sin detalle"}`
     // Spec 2026-11-07, decision 1 (402 kept although https://docs.voyageai.com/docs/error-codes lists none, plan A3).
     if (respuesta.status === 402) throw new PausaDeProveedor("voyage", "pago", mensaje, 402)
     if (respuesta.status === 401 || respuesta.status === 403) {
       throw new PausaDeProveedor("voyage", "llave", mensaje, respuesta.status)
     }
-    throw esErrorDeConfiguracion(respuesta.status) ? new FallaDeConfiguracion(mensaje) : new Error(mensaje)
+    // Any other answer can quote the texts we sent, which come from the materials: only its size goes on.
+    const medido = `Voyage respondió HTTP ${respuesta.status} (${cuerpo.length} caracteres)`
+    throw esErrorDeConfiguracion(respuesta.status) ? new FallaDeConfiguracion(medido) : new Error(medido)
   }
   try {
     return await leer(respuesta.json())
   } catch (error) {
-    if (error instanceof SyntaxError) throw new Error("Voyage devolvió una respuesta ilegible.", { cause: error })
+    // Without its cause: the parser quotes a stretch of the answer.
+    if (error instanceof SyntaxError) throw new Error("Voyage devolvió una respuesta ilegible.")
     throw error
   }
 }

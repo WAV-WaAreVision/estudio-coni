@@ -8,6 +8,7 @@ import {
   leerPiezasAtascadas,
   leerSecreto,
 } from "@/lib/datos/repositorio"
+import { piezaParaWav } from "@/lib/dominio/avisar-a-federico"
 import { transicionar } from "@/lib/dominio/estados"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { mensajeTecnico, PausaDeProveedor } from "@/lib/dominio/pausas"
@@ -195,7 +196,7 @@ async function fallar(
   })
   await deps.avisos.aWav(
     asunto,
-    `pieza ${fila.id} («${fila.titulo}»), estado ${fila.estado}, render ${fila.render_id ?? "ninguno"}: ${motivo}.`,
+    `${piezaParaWav(fila.id)}, estado ${fila.estado}, render ${fila.render_id ?? "ninguno"}: ${motivo}.`,
   )
   return { piezaId: fila.id, resultado: "falla_produccion" }
 }

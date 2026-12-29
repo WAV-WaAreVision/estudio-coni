@@ -79,9 +79,18 @@ describe("mensajeErrorElevenlabs", () => {
     expect(mensajeErrorElevenlabs("null")).toBe("null")
   })
 
-  it("devuelve el cuerpo cuando detail es una lista de errores de validación", () => {
-    const cuerpo = '{"detail":[{"loc":["body","text"],"msg":"field required"}]}'
-    expect(mensajeErrorElevenlabs(cuerpo)).toBe(cuerpo)
+  it("dice el campo y el motivo de cada error de validación, sin el valor que le mandamos", () => {
+    const cuerpo = JSON.stringify({
+      detail: [
+        { loc: ["body", "text"], msg: "field required", input: "lo que contó Marcela" },
+        { loc: ["body", "speed"], msg: "too fast" },
+      ],
+    })
+    expect(mensajeErrorElevenlabs(cuerpo)).toBe("body.text: field required · body.speed: too fast")
+  })
+
+  it("no copia una lista de validación que no sabe leer", () => {
+    expect(mensajeErrorElevenlabs('{"detail":["Marcela"]}')).toBe("error de validación sin detalle legible")
   })
 
   it("devuelve el cuerpo cuando detail es un objeto sin status ni mensaje", () => {
