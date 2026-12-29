@@ -116,6 +116,22 @@ export async function autorDelMaterial(
   return data
 }
 
+/** What the logs say of a chunk's values outside our lists: how many, never which, because Claude may copy names. */
+export function avisosDeTramo(
+  numero: number,
+  r: Pick<
+    Awaited<ReturnType<typeof extraerAfirmaciones>>,
+    "tiposCorregidos" | "evidenciasCorregidas" | "valoresFueraDeLista"
+  >,
+): string[] {
+  const casos: [readonly string[], string][] = [
+    [r.tiposCorregidos, "con un tipo desconocido, tratados como sin clasificar"],
+    [r.evidenciasCorregidas, "con una evidencia desconocida, tratados como sin clasificar"],
+    [r.valoresFueraDeLista, "con una marca fuera de la lista, guardados como otro u otra"],
+  ]
+  return casos.flatMap(([valores, que]) => (valores.length > 0 ? [`Tramo ${numero}: ${valores.length} ${que}`] : []))
+}
+
 /**
  * One paid request per chunk, each kept in the store with a fingerprint of the chunk, the model and the extraction
  * version (prompt and list versions), so a retry pays only what is missing.
@@ -146,21 +162,7 @@ async function extraerPorTramo(
       estimadoUsd: ESTIMADO_POR_TRAMO_USD,
       llamar: async () => {
         const r = await extraerAfirmaciones({ cliente: deps.claude, tramo, autor, vocabulario })
-        if (r.tiposCorregidos.length > 0) {
-          console.warn(
-            `Tipo desconocido tratado como sin clasificar en el tramo ${tramo.numero}: ${JSON.stringify(r.tiposCorregidos)}`,
-          )
-        }
-        if (r.evidenciasCorregidas.length > 0) {
-          console.warn(
-            `Evidencia desconocida tratada como sin clasificar en el tramo ${tramo.numero}: ${JSON.stringify(r.evidenciasCorregidas)}`,
-          )
-        }
-        if (r.valoresFueraDeLista.length > 0) {
-          console.warn(
-            `Marcas fuera de la lista guardadas como otro u otra en el tramo ${tramo.numero}: ${JSON.stringify(r.valoresFueraDeLista)}`,
-          )
-        }
+        for (const aviso of avisosDeTramo(tramo.numero, r)) console.warn(aviso)
         return {
           datos: { huella, idioma: r.idioma, afirmaciones: r.afirmaciones },
           realUsd: costoClaude(r.uso, modelo),

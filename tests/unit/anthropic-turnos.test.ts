@@ -123,10 +123,10 @@ describe("separarTurnos", () => {
       { linea: 3, etiqueta: "Hablante 10" },
     ])
     expect(avisos).toEqual([
-      "Claude dio una etiqueta que no es «Hablante N» en la línea 1: «Ana Perez»",
-      "Claude dio una etiqueta que no es «Hablante N» en la línea 1: «   »",
-      "Claude dio una etiqueta que no es «Hablante N» en la línea 1: «»",
-      "Claude dio una etiqueta que no es «Hablante N» en la línea 1: «Hablante 0»",
+      "Claude dio una etiqueta que no es «Hablante N» en la línea 1",
+      "Claude dio una etiqueta que no es «Hablante N» en la línea 1",
+      "Claude dio una etiqueta que no es «Hablante N» en la línea 1",
+      "Claude dio una etiqueta que no es «Hablante N» en la línea 1",
     ])
   })
 

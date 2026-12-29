@@ -143,7 +143,7 @@ export async function traducirPedido(
         const r = await traducirEtiquetas({ cliente: deps.claude, afirmaciones: pedido.afirmaciones, vocabulario })
         if (r.valoresFueraDeLista.length > 0) {
           console.warn(
-            `Marcas fuera de la lista guardadas como otro u otra en ${archivo}: ${JSON.stringify(r.valoresFueraDeLista)}`,
+            `Marcas fuera de la lista guardadas como otro u otra en ${archivo}: ${r.valoresFueraDeLista.length}`,
           )
         }
         const realUsd = redondear(costoClaude(r.uso, modelo))

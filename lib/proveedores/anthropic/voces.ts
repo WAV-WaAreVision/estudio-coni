@@ -210,18 +210,19 @@ export async function proponerVoces(entrada: {
     esquema: SalidaVoces,
     cachearGuia: false,
   })
+  // They go to the logs: no names, and nothing Claude wrote.
   const avisos: string[] = []
   const autoresEnviados = new Set(entrada.autores.slice(0, MAXIMO_AUTORES_PARA_VOCES).map((autor) => autor.id))
   const porEtiqueta = new Map<string, VozPropuesta>()
   for (const respuesta of salida.voces) {
     if (!hablantes.some((h) => h.etiqueta === respuesta.etiqueta)) {
-      avisos.push(`Claude habló de una voz que no existe: ${respuesta.etiqueta}`)
+      avisos.push("Claude habló de una voz que no existe")
       continue
     }
     if (porEtiqueta.has(respuesta.etiqueta)) continue
     let autorExistente = respuesta.autor_existente
     if (autorExistente !== null && !autoresEnviados.has(autorExistente)) {
-      avisos.push(`Claude propuso un autor que no estaba en la lista: ${autorExistente}`)
+      avisos.push(`Claude propuso para ${respuesta.etiqueta} un autor que no estaba en la lista`)
       autorExistente = null
     }
     const frase = respuesta.frase === null ? null : fraseEnLaVoz(respuesta.frase, voz)
@@ -240,7 +241,7 @@ export async function proponerVoces(entrada: {
         ...hablantes.flatMap((h) => h.presentaciones.map((p) => p.texto)),
       ]
       if (nombres.length > 0 && !nombres.some((n) => seDijo(n, pruebas))) {
-        avisos.push(`Claude dio por seguro un nombre que no se dijo para ${respuesta.etiqueta}: ${nombres.join(", ")}`)
+        avisos.push(`Claude dio por seguro un nombre que no se dijo para ${respuesta.etiqueta}`)
         certeza = "media"
       }
     }
