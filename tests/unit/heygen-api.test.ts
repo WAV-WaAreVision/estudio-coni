@@ -3,6 +3,7 @@ import { HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
 import { Falla, FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
+import { detalleTecnico } from "@/lib/produccion/fallas"
 import type { PedidoHeygen } from "@/lib/proveedores/heygen"
 import {
   bajar,
@@ -148,7 +149,7 @@ describe("subirAsset", () => {
     capturando(errorDeHeygen("unauthorized", "Invalid API key", 401))
     const error = await rechazo(subirAsset({ clave: CLAVE, datos: AUDIO, tipo: "audio/mpeg" }))
     expect(error).toMatchObject({ proveedor: "heygen", motivo: "llave", http: 401 })
-    expect((error as PausaDeProveedor).detalle).toBe("HeyGen respondió HTTP 401: Invalid API key")
+    expect((error as PausaDeProveedor).detalle).toBe("HeyGen respondió HTTP 401 (código unauthorized)")
     expect((error as PausaDeProveedor).detalle).not.toContain(CLAVE)
   })
 
@@ -223,14 +224,14 @@ describe("crearVideo", () => {
     const error = await rechazo(crearVideo({ clave: CLAVE, pedido: PEDIDO }))
     expect(error).toBeInstanceOf(PausaDeProveedor)
     expect(error).toMatchObject({ proveedor: "heygen", motivo: "llave", http: 401 })
-    expect((error as PausaDeProveedor).detalle).toBe("HeyGen respondió HTTP 401: No autorizado")
+    expect((error as PausaDeProveedor).detalle).toBe("HeyGen respondió HTTP 401 (código unauthorized)")
   })
 
   it("fails as a configuration error on HTTP 403", async () => {
     capturando(errorDeHeygen("forbidden", "No autorizado", 403))
     const error = await rechazo(crearVideo({ clave: CLAVE, pedido: PEDIDO }))
     expect(error).toBeInstanceOf(FallaDeConfiguracion)
-    expect(error.message).toBe("HeyGen respondió HTTP 403: No autorizado")
+    expect(error.message).toBe("HeyGen respondió HTTP 403 (código forbidden)")
   })
 
   it.each(["insufficient_credit", "usage_limit_reached", "subscription_required"])(
@@ -254,7 +255,7 @@ describe("crearVideo", () => {
     capturando(errorDeHeygen("invalid_parameter", "Parámetro inválido", estado))
     const error = await rechazo(crearVideo({ clave: CLAVE, pedido: PEDIDO }))
     expect(error).toBeInstanceOf(FallaDeConfiguracion)
-    expect(error.message).toBe(`HeyGen respondió HTTP ${estado}: Parámetro inválido`)
+    expect(error.message).toBe(`HeyGen respondió HTTP ${estado} (código invalid_parameter)`)
   })
 
   it.each([408, 409, 429, 500, 502, 503, 504])("fails with a plain retryable error on HTTP %i", async (estado) => {
@@ -262,6 +263,12 @@ describe("crearVideo", () => {
     const error = await rechazo(crearVideo({ clave: CLAVE, pedido: PEDIDO }))
     expect(esReintentable(error)).toBe(true)
     expect(error.message).toContain(`HTTP ${estado}`)
+  })
+
+  it("does not copy a stretch of an answer that is not JSON", async () => {
+    capturando(() => new HttpResponse("Marcela contó en sesión", { status: 200 }))
+    const error = await rechazo(crearVideo({ clave: CLAVE, pedido: PEDIDO }))
+    expect(detalleTecnico(error)).toBe("Error: HeyGen devolvió una respuesta ilegible.")
   })
 
   it("never prints the key, even when HeyGen echoes it in the error body", async () => {
@@ -351,24 +358,23 @@ describe("leerVideo", () => {
     expect(error.message).toContain("video_url")
   })
 
-  it("maps failed to fallido with the failure code and message", async () => {
+  it("maps failed to fallido with the failure code", async () => {
     responde({
       id: "v",
       status: "failed",
       failure_code: "content_policy_violation",
-      failure_message: "Frase no permitida",
     })
     expect(await leerVideo({ clave: CLAVE, videoId: "v" })).toEqual({
       estado: "fallido",
-      fallo: { codigo: CODIGO_POLITICA, mensaje: "Frase no permitida" },
+      fallo: { codigo: CODIGO_POLITICA },
     })
   })
 
-  it("fills in a code and a message when HeyGen fails a video without them", async () => {
-    responde({ id: "v", status: "failed", failure_code: null, failure_message: null })
+  it.each([null, "Marcela contó en sesión"])("calls the failure unknown when its code is %s", async (codigo) => {
+    responde({ id: "v", status: "failed", failure_code: codigo })
     expect(await leerVideo({ clave: CLAVE, videoId: "v" })).toEqual({
       estado: "fallido",
-      fallo: { codigo: "desconocido", mensaje: "sin detalle" },
+      fallo: { codigo: "desconocido" },
     })
   })
 

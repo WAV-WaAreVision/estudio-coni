@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
+import { codigosDeError } from "@/lib/proveedores/errores"
 
 // Instagram API with Instagram Login (design D3/R1): every endpoint is on `graph.instagram.com`
 // (https://developers.facebook.com/docs/instagram-platform/overview), versioned as in the docs' examples.
@@ -15,7 +16,8 @@ const CODIGO_PERMISO = 10
 // 1, 2, 4, 17, 341 and 368 are temporary according to the same page: they are retried.
 const CODIGOS_TEMPORALES: readonly number[] = [1, 2, 4, 17, 341, 368]
 
-const LARGO_MAXIMO = 400
+// Meta's own words stay out of the error; `fbtrace_id` is what its support asks for.
+const CAMPOS_DE_ERROR = { code: "código", error_subcode: "subcódigo", fbtrace_id: "pedido" }
 const ESPERA_ESCRIBIR_MS = 60_000
 const ESPERA_LEER_MS = 30_000
 
@@ -53,9 +55,7 @@ function sinSecretos(texto: string, token: string): string {
 
 const CuerpoDeError = z.object({
   error: z.object({
-    message: z.string().optional(),
     code: z.number().optional(),
-    error_subcode: z.number().optional(),
   }),
 })
 
@@ -66,12 +66,11 @@ function clasificar(estado: number, cuerpo: string, token: string): Error {
     const leido = CuerpoDeError.safeParse(JSON.parse(limpio))
     datos = leido.success ? leido.data.error : undefined
   } catch (error) {
-    // Not JSON (a gateway page): the status alone decides, and the raw text is the explanation.
+    // Not JSON (a gateway page): the status alone decides.
     if (!(error instanceof SyntaxError)) throw error
   }
-  const detalle = (datos?.message ?? limpio).slice(0, LARGO_MAXIMO) || "sin detalle"
   const codigo = datos?.code
-  const mensaje = `Instagram respondió HTTP ${estado}${codigo === undefined ? "" : ` (código ${codigo})`}: ${detalle}`
+  const mensaje = `Instagram respondió HTTP ${estado} (${codigosDeError(limpio, CAMPOS_DE_ERROR)})`
   if (codigo === CODIGO_TOKEN) return new TokenVencido(mensaje)
   if (codigo !== undefined && (codigo === CODIGO_PERMISO || (codigo >= 200 && codigo <= 299))) {
     return new FallaDeConfiguracion(mensaje)
@@ -96,7 +95,8 @@ async function pedir(url: string, init: RequestInit, esperaMs: number, token: st
   try {
     return await respuesta.json()
   } catch (error) {
-    if (error instanceof SyntaxError) throw new Error("Instagram devolvió una respuesta ilegible.", { cause: error })
+    // Without its cause: the parser quotes a stretch of the answer.
+    if (error instanceof SyntaxError) throw new Error("Instagram devolvió una respuesta ilegible.")
     throw error
   }
 }
@@ -161,6 +161,13 @@ export async function crearContenedorReel(entrada: {
 
 const RespuestaContenedor = z.object({ status_code: z.string(), status: z.string().nullish() })
 
+/** Meta's seven-digit error number (2207026) can come inside a sentence: the number is kept, the sentence measured. */
+function motivoDeContenedor(estado: string | null | undefined): string | null {
+  if (!estado) return null
+  const codigo = estado.match(/\b\d{7}\b/)?.[0]
+  return codigo ? `código ${codigo}` : `motivo de ${estado.length} caracteres`
+}
+
 /**
  * Container status. `GET /<IG_CONTAINER_ID>?fields=status_code` answers EXPIRED, ERROR, FINISHED, IN_PROGRESS or
  * PUBLISHED (content-publishing page above); the container node also has `status`, "an error subcode" when
@@ -178,9 +185,12 @@ export async function estadoContenedor(entrada: { token: string; contenedorId: s
     case "PUBLISHED":
       return { estado: "publicado" }
     case "ERROR":
-      return { estado: "error", detalle: contenedor.status || "sin detalle" }
+      return { estado: "error", detalle: motivoDeContenedor(contenedor.status) ?? "sin detalle" }
     case "EXPIRED":
-      return { estado: "expirado", detalle: contenedor.status || "El contenedor venció sin publicarse." }
+      return {
+        estado: "expirado",
+        detalle: motivoDeContenedor(contenedor.status) ?? "El contenedor venció sin publicarse.",
+      }
     default:
       // A status the docs do not list: a plain error, so the retry reads it again instead of guessing.
       throw new Error(`Instagram devolvió un estado desconocido para el contenedor: ${contenedor.status_code}`)

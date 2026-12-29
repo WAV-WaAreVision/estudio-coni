@@ -2,6 +2,7 @@ import { z } from "zod"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { esUrnDePost, tituloDelDocumento } from "@/lib/dominio/linkedin"
 import { baseDe } from "./bases"
+import { codigosDeError, esCodigo } from "./errores"
 
 // Versioned REST APIs for a member (F2, F3, F4):
 // https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api
@@ -57,8 +58,10 @@ function cabeceras(token: string): Record<string, string> {
 }
 
 async function errorDe(respuesta: Response, ruta: string, token: string): Promise<Error> {
-  const detalle = (await respuesta.text()).slice(0, 300).split(token).join("[x]")
-  const mensaje = `LinkedIn respondió HTTP ${respuesta.status} en ${ruta}: ${detalle}`
+  // LinkedIn's own words stay out: they can quote the post or, in a file upload, name its address.
+  const cuerpo = (await respuesta.text()).split(token).join("[x]")
+  const codigos = codigosDeError(cuerpo, { code: "código", serviceErrorCode: "servicio" })
+  const mensaje = `LinkedIn respondió HTTP ${respuesta.status} en ${ruta} (${codigos})`
   if (respuesta.status === 401) return new TokenDeLinkedinVencido(mensaje)
   if (respuesta.status >= 400 && respuesta.status < 500 && respuesta.status !== 408 && respuesta.status !== 429) {
     return new RechazoDeLinkedin(respuesta.status, mensaje)
@@ -82,6 +85,22 @@ async function llamar(
   }
   if (!respuesta.ok) throw await errorDe(respuesta, ruta, token)
   return respuesta
+}
+
+async function leerJson(respuesta: Response, ruta: string): Promise<unknown> {
+  try {
+    return await respuesta.json()
+  } catch (error) {
+    // Without its cause: the parser quotes a stretch of the answer.
+    if (error instanceof SyntaxError) throw new Error(`LinkedIn devolvió una respuesta ilegible en ${ruta}.`)
+    throw error
+  }
+}
+
+/** A failed video's reason: LinkedIn does not list its values, so a sentence is only measured. */
+function motivoDeFalla(motivo: string | undefined): string {
+  if (motivo === undefined) return "sin motivo"
+  return esCodigo(motivo) ? motivo : `motivo de ${motivo.length} caracteres`
 }
 
 const Iniciada = z.object({
@@ -114,7 +133,7 @@ export async function subirVideo(entrada: { token: string; miembro: string; dato
     "initializeUpload",
     token,
   )
-  const leida = Iniciada.safeParse(await inicio.json())
+  const leida = Iniciada.safeParse(await leerJson(inicio, "initializeUpload"))
   if (!leida.success) throw new Error("LinkedIn devolvió una respuesta inesperada en initializeUpload.")
   const { video, uploadToken, uploadInstructions } = leida.data.value
 
@@ -161,13 +180,13 @@ export async function estadoDelVideo(entrada: { token: string; video: string }):
     "el estado del video",
     entrada.token,
   )
-  const leido = Video.safeParse(await respuesta.json())
+  const leido = Video.safeParse(await leerJson(respuesta, "el estado del video"))
   if (!leido.success) throw new Error("LinkedIn devolvió una respuesta inesperada al leer el video.")
   switch (leido.data.status) {
     case "AVAILABLE":
       return { estado: "listo" }
     case "PROCESSING_FAILED":
-      return { estado: "fallido", detalle: leido.data.processingFailureReason ?? "sin motivo" }
+      return { estado: "fallido", detalle: motivoDeFalla(leido.data.processingFailureReason) }
     default:
       return { estado: "procesando" }
   }
@@ -203,7 +222,7 @@ export async function subirDocumento(entrada: { token: string; miembro: string; 
     "initializeUpload del documento",
     token,
   )
-  const leida = DocumentoIniciado.safeParse(await inicio.json())
+  const leida = DocumentoIniciado.safeParse(await leerJson(inicio, "initializeUpload del documento"))
   if (!leida.success) throw new Error("LinkedIn devolvió una respuesta inesperada en initializeUpload del documento.")
   const { uploadUrl, document } = leida.data.value
   // The PUT carries her token: it goes only to LinkedIn over https. A definitive "no" (it goes by hand), and the error
@@ -242,7 +261,7 @@ export async function estadoDelDocumento(entrada: { token: string; documento: st
     "el estado del documento",
     entrada.token,
   )
-  const leido = Documento.safeParse(await respuesta.json())
+  const leido = Documento.safeParse(await leerJson(respuesta, "el estado del documento"))
   if (!leido.success) throw new Error("LinkedIn devolvió una respuesta inesperada al leer el documento.")
   switch (leido.data.status) {
     case "AVAILABLE":

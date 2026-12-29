@@ -416,7 +416,8 @@ describe("publicarPendientes", () => {
       expect(fila.publicacion_enviada_en).toBeNull()
       expect(fila.explicacion).toContain("WAV")
       expect(fila.explicacion).not.toContain("Invalid parameter")
-      expect(d.avisos.aWavEnviados[0]?.detalle).toContain("Invalid parameter")
+      expect(d.avisos.aWavEnviados[0]?.detalle).toContain("HTTP 400 (código 100)")
+      expect(d.avisos.aWavEnviados[0]?.detalle).not.toContain("Invalid parameter")
     })
 
     it("asks Coni to reconnect Instagram when the token expired", async () => {

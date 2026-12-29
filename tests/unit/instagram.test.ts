@@ -2,6 +2,7 @@
 import { HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
 import { Falla, FallaDeConfiguracion } from "@/lib/dominio/falla"
+import { detalleTecnico } from "@/lib/produccion/fallas"
 import {
   crearContenedorReel,
   estadoContenedor,
@@ -115,11 +116,20 @@ describe("estadoContenedor", () => {
   it.each([
     ["ERROR", "error"],
     ["EXPIRED", "expirado"],
-  ] as const)("reads %s as %s with the detail Meta gives", async (codigo, esperado) => {
+  ] as const)("reads %s as %s with the error number Meta gives", async (codigo, esperado) => {
     capturando(() => HttpResponse.json({ id: "1789", status_code: codigo, status: "Error: 2207026" }))
     expect(await estadoContenedor({ token: TOKEN, contenedorId: "1789" })).toEqual({
       estado: esperado,
-      detalle: "Error: 2207026",
+      detalle: "código 2207026",
+    })
+  })
+
+  it("keeps only the error number of a sentence, and measures one without it", async () => {
+    capturando(() => HttpResponse.json({ id: "1", status_code: "ERROR", status: "Marcela contó: error 2207026." }))
+    expect(await estadoContenedor({ token: TOKEN, contenedorId: "1" })).toMatchObject({ detalle: "código 2207026" })
+    capturando(() => HttpResponse.json({ id: "1", status_code: "ERROR", status: "Marcela contó" }))
+    expect(await estadoContenedor({ token: TOKEN, contenedorId: "1" })).toMatchObject({
+      detalle: "motivo de 13 caracteres",
     })
   })
 
@@ -214,18 +224,24 @@ describe("errors", () => {
   })
 
   it("treats any other 4xx as a definitive configuration error", async () => {
-    capturando(errorDeMeta(400, 100, "Invalid parameter"))
+    capturando(errorDeMeta(400, 100, "Invalid parameter", 33))
     const error = await rechazo(
       crearContenedorReel({ token: TOKEN, cuentaId: CUENTA, videoUrl: URL_VIDEO, texto: "t", esAvatar: true }),
     )
     expect(error).toBeInstanceOf(FallaDeConfiguracion)
-    expect(error.message).toContain("Invalid parameter")
+    expect(error.message).toBe("Instagram respondió HTTP 400 (código 100, subcódigo 33, pedido x)")
   })
 
   it("treats 5xx and unreadable bodies as plain errors that are retried", async () => {
     capturando(() => new HttpResponse("<html>Bad gateway</html>", { status: 502 }))
     const error = await rechazo(leerPublicacion({ token: TOKEN, mediaId: "1" }))
     expect(esReintentable(error)).toBe(true)
+  })
+
+  it("does not copy a stretch of an answer that is not JSON", async () => {
+    capturando(() => new HttpResponse("Marcela contó en sesión", { status: 200 }))
+    const error = await rechazo(leerPublicacion({ token: TOKEN, mediaId: "1" }))
+    expect(detalleTecnico(error)).toBe("Error: Instagram devolvió una respuesta ilegible.")
   })
 
   it("treats a dropped connection as a plain error that is retried", async () => {
