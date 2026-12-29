@@ -74,7 +74,8 @@ export function mensajeErrorElevenlabs(cuerpo: string): string {
     const partes = [detalle.status, detalle.message]
       .filter((parte): parte is string => typeof parte === "string" && parte.trim() !== "")
       .map((parte) => parte.trim())
-    return (partes.join(" · ") || crudo).slice(0, LARGO_MAXIMO)
+    if (partes.length > 0) return partes.join(" · ").slice(0, LARGO_MAXIMO)
   }
-  return crudo
+  // An unknown shape can repeat the text we sent: only its size goes on.
+  return `respuesta sin motivo legible (${texto.length} caracteres)`
 }
