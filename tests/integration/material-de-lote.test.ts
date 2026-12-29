@@ -88,8 +88,7 @@ const LOTE = () => ({
 })
 
 beforeAll(async () => {
-  // Closed in production for now: these are about what happens once it opens.
-  vi.stubEnv("SUBIR_CARPETA_ABIERTA", "1")
+  vi.stubEnv("SUBIR_CARPETA_ABIERTA", undefined)
   coni = await clienteDeConi()
   autor = await sembrarAutor(`Autora de lote ${randomUUID().slice(0, 8)}`)
 })
@@ -117,7 +116,7 @@ describe("un material de una carpeta", () => {
   it("refuses a batch, and a material in one, while the folder screen is closed; a single upload goes on", async () => {
     const lote = await crearLote({ db: coni }, LOTE())
     if (!lote.ok) throw new Error(lote.error)
-    vi.stubEnv("SUBIR_CARPETA_ABIERTA", "")
+    vi.stubEnv("SUBIR_CARPETA_ABIERTA", "0")
     try {
       const cerrada = { ok: false, error: "Subir una carpeta todavía no está disponible." }
       expect(await crearLote({ db: coni }, LOTE())).toEqual(cerrada)
@@ -125,7 +124,7 @@ describe("un material de una carpeta", () => {
       const suelto = await subir(pdf(huella()))
       expect(solos).toEqual([suelto])
     } finally {
-      vi.stubEnv("SUBIR_CARPETA_ABIERTA", "1")
+      vi.stubEnv("SUBIR_CARPETA_ABIERTA", undefined)
     }
   })
 
