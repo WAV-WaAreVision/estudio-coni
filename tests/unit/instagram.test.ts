@@ -2,6 +2,7 @@
 import { HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
 import { Falla, FallaDeConfiguracion } from "@/lib/dominio/falla"
+import { detalleTecnico } from "@/lib/produccion/fallas"
 import {
   crearContenedorReel,
   estadoContenedor,
@@ -214,18 +215,24 @@ describe("errors", () => {
   })
 
   it("treats any other 4xx as a definitive configuration error", async () => {
-    capturando(errorDeMeta(400, 100, "Invalid parameter"))
+    capturando(errorDeMeta(400, 100, "Invalid parameter", 33))
     const error = await rechazo(
       crearContenedorReel({ token: TOKEN, cuentaId: CUENTA, videoUrl: URL_VIDEO, texto: "t", esAvatar: true }),
     )
     expect(error).toBeInstanceOf(FallaDeConfiguracion)
-    expect(error.message).toContain("Invalid parameter")
+    expect(error.message).toBe("Instagram respondió HTTP 400 (código 100, subcódigo 33, pedido x)")
   })
 
   it("treats 5xx and unreadable bodies as plain errors that are retried", async () => {
     capturando(() => new HttpResponse("<html>Bad gateway</html>", { status: 502 }))
     const error = await rechazo(leerPublicacion({ token: TOKEN, mediaId: "1" }))
     expect(esReintentable(error)).toBe(true)
+  })
+
+  it("does not copy a stretch of an answer that is not JSON", async () => {
+    capturando(() => new HttpResponse("Marcela contó en sesión", { status: 200 }))
+    const error = await rechazo(leerPublicacion({ token: TOKEN, mediaId: "1" }))
+    expect(detalleTecnico(error)).toBe("Error: Instagram devolvió una respuesta ilegible.")
   })
 
   it("treats a dropped connection as a plain error that is retried", async () => {

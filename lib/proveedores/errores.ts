@@ -5,28 +5,33 @@ function esRegistro(valor: unknown): valor is Record<string, unknown> {
   return typeof valor === "object" && valor !== null && !Array.isArray(valor)
 }
 
+// What a machine-readable code looks like: no spaces, so a sentence in its place is not copied.
+const CODIGO = /^[\w.:-]{1,80}$/
+
+export function esCodigo(valor: unknown): boolean {
+  return typeof valor === "number" || (typeof valor === "string" && CODIGO.test(valor))
+}
+
 /**
- * Readable reason from a HeyGen error body: `{"error": {"code", "message", ...}}` from the v3 API, plus
- * `hint` from the CLI. Same rules as coni.py, but never empty and never longer than 400 characters.
+ * What a provider's error body says in codes: the fields named in `campos` (at the root or inside `error`), each with
+ * its label. Its message is left out because it can quote what we sent. With no code to read, only the size of the body.
  */
-export function mensajeErrorHeygen(cuerpo: string): string {
-  const texto = cuerpo.trim()
-  const crudo = texto.slice(0, LARGO_MAXIMO) || "sin detalle"
+export function codigosDeError(cuerpo: string, campos: Record<string, string>): string {
+  const medida = `${cuerpo.length} caracteres`
   let datos: unknown
   try {
-    datos = JSON.parse(texto)
+    datos = JSON.parse(cuerpo)
   } catch {
-    // Not JSON (a proxy page, a plain-text error): the raw text is the best explanation we have.
-    return crudo
+    // Not JSON (a gateway page, plain text): there are no codes to read.
+    return medida
   }
-  const error = esRegistro(datos) ? datos.error : undefined
-  if (!esRegistro(error)) {
-    return crudo
-  }
-  const partes = [error.message, error.hint]
-    .filter((parte): parte is string => typeof parte === "string" && parte.trim() !== "")
-    .map((parte) => parte.trim())
-  return (partes.join(" · ") || "sin detalle").slice(0, LARGO_MAXIMO)
+  if (!esRegistro(datos)) return medida
+  const error = esRegistro(datos.error) ? datos.error : datos
+  const codigos = Object.entries(campos).flatMap(([campo, nombre]) => {
+    const valor = error[campo]
+    return esCodigo(valor) ? [`${nombre} ${valor}`] : []
+  })
+  return codigos.join(", ") || medida
 }
 
 /** Machine-readable `error.code` of a HeyGen v3 error body (`content_policy_violation`, `unauthorized`, ...), if any. */

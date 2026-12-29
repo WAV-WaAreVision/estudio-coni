@@ -482,7 +482,7 @@ async function avanzar(contexto: Contexto): Promise<ResultadoGrabacion> {
         throw new PausaDeProveedor(
           "heygen",
           "cuota",
-          `HeyGen no terminó el video ${videoId}: ${video.fallo.codigo} · ${video.fallo.mensaje}`,
+          `HeyGen no terminó el video ${videoId}: ${video.fallo.codigo}`,
           null,
         )
       }

@@ -1,12 +1,12 @@
 import { z } from "zod"
 import { Falla, FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PausaDeProveedor } from "@/lib/dominio/pausas"
-import { codigoErrorHeygen, mensajeErrorHeygen } from "@/lib/proveedores/errores"
+import { codigoErrorHeygen, codigosDeError } from "@/lib/proveedores/errores"
 import type { PedidoHeygen } from "@/lib/proveedores/heygen"
 
 // HeyGen v3 only (repo rule: no v1/v2). Every call below cites the page of the official reference it follows.
 // Authentication: header `X-Api-Key`, https://developers.heygen.com/docs/api-key.md
-// Error body `{ "error": { "code", "message", "doc_url" } }` and its codes: https://developers.heygen.com/docs/error-codes.md
+// Error body `{ "error": { "code", "message", "param", "doc_url", "request_id" } }` and its codes: https://developers.heygen.com/docs/error-codes.md
 const BASE = "https://api.heygen.com"
 
 /** Largest file a HeyGen asset accepts (https://developers.heygen.com/reference/upload-asset.md; same as coni.py). */
@@ -35,7 +35,7 @@ export class PoliticaDeContenido extends Falla {
 export type EstadoVideo =
   | { estado: "pendiente" | "procesando" }
   | { estado: "listo"; videoUrl: string; subtitleUrl?: string; duracion?: number }
-  | { estado: "fallido"; fallo: { codigo: string; mensaje: string } }
+  | { estado: "fallido"; fallo: { codigo: string } }
 
 export function esFallaPorCreditos(codigo: string): boolean {
   return /insufficient[_-]?credit/i.test(codigo)
@@ -45,6 +45,9 @@ function sinLlave(texto: string, clave: string): string {
   return clave ? texto.split(clave).join("[llave]") : texto
 }
 
+// HeyGen's own words stay out: `request_id` finds the call in its dashboard's request logs.
+const CAMPOS_DE_ERROR = { code: "código", param: "campo", request_id: "pedido" }
+
 /**
  * What each answer means to the retry policy. A 4xx that is not "too early", "conflict" or "too many requests" will
  * not change by retrying, so it is for WAV; the rest is a plain Error, which Trigger.dev retries.
@@ -53,7 +56,7 @@ async function errorDeRespuesta(respuesta: Response, clave: string): Promise<Err
   // Redacted before parsing and capping: a key cut in half by the 400-character cap would leak a prefix.
   const cuerpo = sinLlave(await respuesta.text(), clave)
   const { status } = respuesta
-  const mensaje = `HeyGen respondió HTTP ${status}: ${mensajeErrorHeygen(cuerpo)}`
+  const mensaje = `HeyGen respondió HTTP ${status} (${codigosDeError(cuerpo, CAMPOS_DE_ERROR)})`
   if (codigoErrorHeygen(cuerpo) === CODIGO_POLITICA) return new PoliticaDeContenido()
   // Spec 2026-11-07, decision 1. Every 402 code (https://developers.heygen.com/docs/error-codes.md) needs money or a
   // plan change from WAV; 401 is the key.
@@ -77,7 +80,8 @@ async function pedir(url: string, init: RequestInit, esperaMs: number, clave: st
   try {
     return await respuesta.json()
   } catch (error) {
-    if (error instanceof SyntaxError) throw new Error("HeyGen devolvió una respuesta ilegible.", { cause: error })
+    // Without its cause: the parser quotes a stretch of the answer.
+    if (error instanceof SyntaxError) throw new Error("HeyGen devolvió una respuesta ilegible.")
     throw error
   }
 }
@@ -168,7 +172,6 @@ const RespuestaVideo = z.object({
     subtitle_url: z.string().nullish(),
     duration: z.number().nullish(),
     failure_code: z.string().nullish(),
-    failure_message: z.string().nullish(),
   }),
 })
 
@@ -209,7 +212,7 @@ export async function leerVideo(entrada: { clave: string; videoId: string }): Pr
     case "failed":
       return {
         estado: "fallido",
-        fallo: { codigo: video.failure_code || "desconocido", mensaje: video.failure_message || "sin detalle" },
+        fallo: { codigo: video.failure_code || "desconocido" },
       }
     default:
       // A status the docs do not list: a plain Error, so the retry reads it again instead of guessing.

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { HttpResponse } from "msw"
 import { describe, expect, it } from "vitest"
+import { detalleTecnico } from "@/lib/produccion/fallas"
 import {
   crearPost,
   estadoDelVideo,
@@ -124,6 +125,33 @@ describe("errors", () => {
     expect(error).toBeInstanceOf(Error)
     expect(error).not.toBeInstanceOf(RechazoDeLinkedin)
     expect(error).not.toBeInstanceOf(TokenDeLinkedinVencido)
+  })
+
+  it("names a rejection by its codes, never by LinkedIn's message", async () => {
+    const cuerpo = { status: 422, code: "VALIDATION_ERROR", serviceErrorCode: 100, message: "Marcela contó en sesión" }
+    simularLinkedin({ iniciar: () => HttpResponse.json(cuerpo, { status: 422 }) })
+    const error = await subirVideo({ token: TOKEN, miembro: MIEMBRO, datos: new Uint8Array(100_000) }).catch(
+      (e: unknown) => e,
+    )
+    expect((error as Error).message).toBe(
+      "LinkedIn respondió HTTP 422 en initializeUpload (código VALIDATION_ERROR, servicio 100)",
+    )
+  })
+
+  it("does not copy a stretch of an answer that is not JSON", async () => {
+    simularLinkedin({ iniciar: () => new HttpResponse("Marcela contó en sesión", { status: 200 }) })
+    const error = await subirVideo({ token: TOKEN, miembro: MIEMBRO, datos: new Uint8Array(100_000) }).catch(
+      (e: unknown) => e,
+    )
+    expect(detalleTecnico(error)).toBe("Error: LinkedIn devolvió una respuesta ilegible en initializeUpload.")
+  })
+
+  it("measures the reason of a failed video", async () => {
+    simularLinkedin({ estados: ["PROCESSING_FAILED"] })
+    expect(await estadoDelVideo({ token: TOKEN, video: "urn:li:video:C5505AQprueba" })).toEqual({
+      estado: "fallido",
+      detalle: "motivo de 20 caracteres",
+    })
   })
 
   it("never puts the token in an error message", async () => {
