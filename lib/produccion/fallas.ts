@@ -105,9 +105,7 @@ export async function avisarFalla(deps: DepsFalla, entrada: EntradaDeFalla): Pro
 
   const lineas = [`Tarea: ${entrada.tarea}`, `Corrida: ${entrada.corrida}`]
   if (entrada.piezaId) {
-    lineas.push(
-      fila ? `${piezaParaWav(fila.id)}, estado ${fila.estado}` : `Pieza: ${entrada.piezaId} (no existe)`,
-    )
+    lineas.push(fila ? `${piezaParaWav(fila.id)}, estado ${fila.estado}` : `Pieza: ${entrada.piezaId} (no existe)`)
   }
   lineas.push(detalleTecnico(entrada.error))
 
