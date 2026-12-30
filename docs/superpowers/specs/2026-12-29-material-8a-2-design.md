@@ -143,3 +143,10 @@ database. Migration, merge and Trigger wait for Federico's OK.
 7. **The Biblioteca has a link to the folders**, so a finished one can be opened again.
 8. **A confirmation that arrives after the deletion of a cancelled folder** may answer «No encontré ese material» for that
    file; the loop stops at the next one.
+9. **A material she reprocesses leaves its folder's rules** (`materiales.reprocesado_en`): the pause, the brake and the
+   cancellation no longer reach it, and its spend is not the folder's. Found in review: without it, reprocessing in a
+   cancelled folder dropped the ideas and left the material stuck.
+10. **A run that arrives after its folder ended opens it again**, so its spend, the brake and «Pausar» still hold.
+11. **An upload the maintenance had to close says so**: «La subida se cortó: puede que falten archivos.»
+12. **Rollout:** migration, Trigger and merge back to back, with no folder open. In between, a brake would store a kind
+    of notice the old app does not know, and Inicio would fail.

@@ -1121,6 +1121,13 @@ pagada en staging, la migración `20261231000100`, Trigger y el merge, cada uno 
   `MOTIVO_LOTE_EN_PAUSA`: si se cambia uno, se cambia el otro (hay una prueba).
 - **El freno** se dispara al pasar 1,2 veces el máximo estimado; «Seguir» deja gastar otro 20% del máximo o US$ 1.
   `gastos.lote_id` lo pone un trigger a partir de la clave `material:<id>:`, así el gasto sobrevive al borrado.
+- **Un material reprocesado deja de depender de su carpeta** (`materiales.reprocesado_en`): no lo alcanzan la pausa, el
+  freno ni «Cancelar», y su gasto no es de la carpeta. Sin esa regla, reprocesar en una carpeta cancelada borraba las
+  ideas y dejaba el material trabado.
+- **Una corrida que llega tarde reabre su carpeta** (`revisar_lote`), y la fila de una carpeta abierta no se da por
+  perdida a las 24 horas mientras alguna carpeta haya pagado algo en ese tiempo.
+- **Salida a producción:** migración, Trigger y merge **seguidos y sin ninguna carpeta abierta**. Entre Trigger y el
+  merge, un freno guardaría un aviso de tipo `lote_en_pausa` que la app antigua no conoce, y Inicio fallaría.
 - **Orden de los candados, siempre:** `materiales:repetidos`, la fila de `lotes`, los materiales.
 - **El mantenimiento de cada 10 minutos** cierra las subidas abandonadas (30 minutos sin novedad), termina las carpetas
   y manda el aviso del freno.
