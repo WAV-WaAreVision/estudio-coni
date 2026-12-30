@@ -1924,6 +1924,7 @@ export type Database = {
           estado: string
           estimado_usd: number
           id: number
+          lote_id: string | null
           mes: string
           paso: string
           pieza_id: string | null
@@ -1938,6 +1939,7 @@ export type Database = {
           estado?: string
           estimado_usd: number
           id?: never
+          lote_id?: string | null
           mes: string
           paso: string
           pieza_id?: string | null
@@ -1952,6 +1954,7 @@ export type Database = {
           estado?: string
           estimado_usd?: number
           id?: never
+          lote_id?: string | null
           mes?: string
           paso?: string
           pieza_id?: string | null
@@ -1961,6 +1964,13 @@ export type Database = {
           sin_cobro?: boolean
         }
         Relationships: [
+          {
+            foreignKeyName: "gastos_lote_id_fkey"
+            columns: ["lote_id"]
+            isOneToOne: false
+            referencedRelation: "lotes"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "gastos_pieza_id_fkey"
             columns: ["pieza_id"]
@@ -2617,6 +2627,7 @@ export type Database = {
         Row: {
           archivos: number
           autor_id: string | null
+          cancelado_en: string | null
           creado_en: string
           creado_por: string
           declaracion_sin_pacientes_en: string
@@ -2625,12 +2636,19 @@ export type Database = {
           estimado_min_usd: number
           fuente_id: string | null
           id: string
+          motivo_pausa: string | null
+          pausado_en: string | null
           repetidos: number
           rol: string
+          sin_subir: number
+          subida_cerrada_en: string | null
+          terminado_en: string | null
+          tope_usd: number | null
         }
         Insert: {
           archivos: number
           autor_id?: string | null
+          cancelado_en?: string | null
           creado_en?: string
           creado_por?: string
           declaracion_sin_pacientes_en?: string
@@ -2639,12 +2657,19 @@ export type Database = {
           estimado_min_usd: number
           fuente_id?: string | null
           id?: string
+          motivo_pausa?: string | null
+          pausado_en?: string | null
           repetidos?: number
           rol: string
+          sin_subir?: number
+          subida_cerrada_en?: string | null
+          terminado_en?: string | null
+          tope_usd?: number | null
         }
         Update: {
           archivos?: number
           autor_id?: string | null
+          cancelado_en?: string | null
           creado_en?: string
           creado_por?: string
           declaracion_sin_pacientes_en?: string
@@ -2653,8 +2678,14 @@ export type Database = {
           estimado_min_usd?: number
           fuente_id?: string | null
           id?: string
+          motivo_pausa?: string | null
+          pausado_en?: string | null
           repetidos?: number
           rol?: string
+          sin_subir?: number
+          subida_cerrada_en?: string | null
+          terminado_en?: string | null
+          tope_usd?: number | null
         }
         Relationships: [
           {
@@ -5122,7 +5153,12 @@ export type Database = {
         Args: { p_meses: number; p_red: string }
         Returns: undefined
       }
+      cancelar_lote: { Args: { p_lote: string }; Returns: number }
       cerrar_pausa_de_proveedor: { Args: { p_id: string }; Returns: boolean }
+      cerrar_subida_de_lote: {
+        Args: { p_lote: string; p_sin_subir: number }
+        Returns: undefined
+      }
       conectar_instagram: {
         Args: { p_cuenta: string; p_expira_en: string; p_token: string }
         Returns: undefined
@@ -5183,6 +5219,7 @@ export type Database = {
           estado: string
           estimado_usd: number
           id: number
+          lote_id: string | null
           mes: string
           paso: string
           pieza_id: string | null
@@ -5269,9 +5306,17 @@ export type Database = {
       }
       descartar_sugerencia: { Args: { p_id: string }; Returns: undefined }
       desconectar_linkedin: { Args: never; Returns: undefined }
+      deshacer_cancelacion_de_lote: {
+        Args: { p_lote: string }
+        Returns: undefined
+      }
       deshacer_fusion: { Args: { p_fusion: string }; Returns: undefined }
       deshacer_lote_de_pilares: { Args: { p_lote: string }; Returns: Json }
       deshacer_reaccion: { Args: { p_opcion: string }; Returns: undefined }
+      detener_lote: {
+        Args: { p_lote: string; p_motivo: string }
+        Returns: undefined
+      }
       editar_fuente: {
         Args: {
           p_anio?: number
@@ -5583,6 +5628,7 @@ export type Database = {
         Args: { p_fusion?: string; p_ganador: string; p_perdedor: string }
         Returns: string
       }
+      gastado_de_lote: { Args: { p_lote: string }; Returns: number }
       guardar_acortado: {
         Args: {
           p_carrusel: string
@@ -5927,6 +5973,7 @@ export type Database = {
           estado: string
           estimado_usd: number
           id: number
+          lote_id: string | null
           mes: string
           paso: string
           pieza_id: string | null
@@ -6027,6 +6074,7 @@ export type Database = {
           red: string
         }[]
       }
+      mantener_lotes: { Args: never; Returns: number }
       marcar_autor_para_borrar: {
         Args: { p_borrar: boolean; p_id: string }
         Returns: undefined
@@ -6114,6 +6162,7 @@ export type Database = {
         }[]
       }
       modelo_de_huellas_vigente: { Args: never; Returns: string }
+      motivo_lote_en_pausa: { Args: never; Returns: string }
       motor_afirmaciones_de_tema: {
         Args: { p_limite: number; p_tema: string }
         Returns: {
@@ -6163,6 +6212,7 @@ export type Database = {
         Args: { p_limite?: number; p_umbral: number }
         Returns: Json
       }
+      pausar_lote: { Args: { p_lote: string }; Returns: undefined }
       pedir_cambio_de_carrusel: {
         Args: { p_pedido: string; p_pieza: string; p_version: number }
         Returns: {
@@ -6359,6 +6409,7 @@ export type Database = {
         Args: { p_archivos?: Json; p_datos: Json; p_id: string }
         Returns: Json
       }
+      reintentar_lote: { Args: { p_lote: string }; Returns: string[] }
       reintentar_material: { Args: { p_id: string }; Returns: undefined }
       reintentar_ronda: { Args: { p_ronda: string }; Returns: number }
       renombrar_categoria: {
@@ -6388,6 +6439,7 @@ export type Database = {
           estado: string
           estimado_usd: number
           id: number
+          lote_id: string | null
           mes: string
           paso: string
           pieza_id: string | null
@@ -6417,6 +6469,7 @@ export type Database = {
           estado: string
           estimado_usd: number
           id: number
+          lote_id: string | null
           mes: string
           paso: string
           pieza_id: string | null
@@ -6462,6 +6515,7 @@ export type Database = {
           revertidas: number
         }[]
       }
+      revisar_lote: { Args: { p_material: string }; Returns: string }
       ritmos_de_interes: {
         Args: never
         Returns: {
@@ -6469,11 +6523,16 @@ export type Database = {
           red: string
         }[]
       }
+      seguir_lote: { Args: { p_lote: string }; Returns: string[] }
       semana_del_taller: { Args: never; Returns: string }
       siguiente_version_de_guion: { Args: { p_pieza: string }; Returns: number }
       sin_repetidos: { Args: { p: string[] }; Returns: boolean }
       soltar_aviso_a_federico: { Args: { p_clave: string }; Returns: undefined }
       soltar_aviso_de_pausa: { Args: { p_id: string }; Returns: undefined }
+      soltar_material_de_lote: {
+        Args: { p_corrida: string; p_material: string }
+        Returns: string
+      }
       soltar_tema: {
         Args: { p_red: string; p_tema: string }
         Returns: undefined
@@ -6551,6 +6610,37 @@ export type Database = {
           nombre: string
         }[]
       }
+      terminar_lote: { Args: { p_lote: string }; Returns: boolean }
+      tomar_lote: {
+        Args: { p_lote: string }
+        Returns: {
+          archivos: number
+          autor_id: string | null
+          cancelado_en: string | null
+          creado_en: string
+          creado_por: string
+          declaracion_sin_pacientes_en: string
+          desglose: Json
+          estimado_max_usd: number
+          estimado_min_usd: number
+          fuente_id: string | null
+          id: string
+          motivo_pausa: string | null
+          pausado_en: string | null
+          repetidos: number
+          rol: string
+          sin_subir: number
+          subida_cerrada_en: string | null
+          terminado_en: string | null
+          tope_usd: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "lotes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       tomar_para_publicar: {
         Args: { p_ahora: string; p_arriendo_segundos?: number }
         Returns: {
@@ -6604,6 +6694,10 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      tope_de_lote: {
+        Args: { p_lote: Database["public"]["Tables"]["lotes"]["Row"] }
+        Returns: number
       }
       transparencia_vigente: {
         Args: never

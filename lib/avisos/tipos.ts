@@ -16,6 +16,7 @@ export const TIPOS_DE_AVISO = [
   "limite_alcanzado",
   "equilibrio_de_angulo",
   "pausa_cerrada",
+  "lote_en_pausa",
 ] as const
 export type TipoDeAviso = (typeof TIPOS_DE_AVISO)[number]
 
@@ -63,6 +64,7 @@ const CUERPO_DE_PUSH: Record<TipoDeAviso, string> = {
   limite_alcanzado: "Llegaste a tu límite de gasto de este mes",
   equilibrio_de_angulo: "Un ángulo de tus pilares necesita piezas",
   pausa_cerrada: "Ya puedes seguir con lo que estaba en pausa",
+  lote_en_pausa: "Una carpeta costó más de lo estimado y quedó en pausa",
 }
 
 /** The mark a notice's route carries (change 28a): on that screen «Volver» goes to Inicio, not back. */
@@ -89,13 +91,14 @@ function pantallaDeAviso(aviso: { tipo: TipoDeAviso; piezaId?: string | null }):
   if (aviso.tipo === "revision_de_inventario") return "/ajustes/datos-personales"
   if (aviso.tipo === "limite_alcanzado") return "/ajustes/presupuesto"
   if (aviso.tipo === "equilibrio_de_angulo") return "/biblioteca/temas"
+  if (aviso.tipo === "lote_en_pausa") return "/biblioteca/carpetas"
   if (!aviso.piezaId) return "/"
   return aviso.tipo === "guion_listo" ? `/guion/${aviso.piezaId}` : `/video/${aviso.piezaId}`
 }
 
 /**
  * Where tapping a notice leads: the piece it is about, the register for the yearly review, the budget for the month's
- * limit, Temas for an angle that falls short, or Inicio. Never an approve action. Marked as a notice's (change 28a).
+ * limit, Temas for an angle that falls short, the folders for one the brake stopped, or Inicio. Never an approve action. Marked as a notice's (change 28a).
  */
 export function rutaDeAviso(aviso: { tipo: TipoDeAviso; piezaId?: string | null }): string {
   return conMarcaDeAviso(pantallaDeAviso(aviso))
