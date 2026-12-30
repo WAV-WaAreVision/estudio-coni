@@ -17,6 +17,9 @@ export function marcadoConMotivo(motivo: string | null): motivo is string {
   return motivo !== null
 }
 
+/** What she reads when the real reason is technical. */
+export const MOTIVO_GENERICO = "No pude procesar el material. WAV ya está revisando."
+
 /** The reason of a material that waits for its paused folder: the text of `motivo_lote_en_pausa()` (8a-2). */
 export const MOTIVO_LOTE_EN_PAUSA = "La carpeta está en pausa."
 
@@ -56,7 +59,7 @@ export interface EstadoVisible {
   icono: IconoDeEstado
 }
 
-export function presentarEstado(material: EstadoDeProceso): EstadoVisible {
+export function presentarEstado(material: Pick<EstadoDeProceso, "estado" | "motivo_fallo">): EstadoVisible {
   if (material.estado === "listo") return { palabra: "Listo", tipo: "ok", icono: null }
   if (material.estado === "fallido") return { palabra: "Con error", tipo: "error", icono: null }
   if (material.estado === "procesando" && marcadoConMotivo(material.motivo_fallo)) {

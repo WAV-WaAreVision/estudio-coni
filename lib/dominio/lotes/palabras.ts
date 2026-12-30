@@ -67,5 +67,3 @@ export function avanceEnPalabras({ listos, total, conProblemas }: Avance): strin
   const problemas = conProblemas > 0 ? ` · ${conProblemas} con problemas` : ""
   return `${listos} de ${total} ${total === 1 ? "listo" : "listos"}${problemas}`
 }
-
-export const ideasEnTotal = (cuantas: number): string => (cuantas === 1 ? "1 idea" : `${cuantas} ideas`)

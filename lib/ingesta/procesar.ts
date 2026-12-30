@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
 import type { Linea } from "@/lib/atribucion/json3"
 import { estimarTurnos, turnosDelMaterial } from "@/lib/atribucion/turnos"
+import { MOTIVO_GENERICO } from "@/lib/dominio/biblioteca/estado"
 import { hablantesDistintos } from "@/lib/dominio/biblioteca/voces"
 import { idDeVideo } from "@/lib/dominio/biblioteca/youtube"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
@@ -19,7 +20,7 @@ import {
   type PaginaExtraida,
   SinTexto,
 } from "@/lib/ingesta/extraer"
-import { MaterialNoProcesable, MOTIVO_GENERICO, marcarFallido, motivoDefinitivo } from "@/lib/ingesta/falla-material"
+import { MaterialNoProcesable, marcarFallido, motivoDefinitivo } from "@/lib/ingesta/falla-material"
 import {
   buscarFfmpegBasico,
   deduplicarFotogramas,

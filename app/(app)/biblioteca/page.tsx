@@ -13,15 +13,18 @@ import {
   listarAutores,
   listarMateriales,
 } from "@/lib/datos/biblioteca"
+import { leerLoteEnCurso } from "@/lib/datos/lotes"
 import { leerPausasAbiertas } from "@/lib/datos/pausas"
 import { TEXTO_FICHA_ILEGIBLE } from "@/lib/dominio/avisar-a-federico"
 import { ID_DEL_TITULO_DE_LA_LISTA, leerBorrado } from "@/lib/dominio/biblioteca/borrado"
 import { AVISO_TRAS_SUBIR, RUTA_DE_SUBIR, vieneDeSubir } from "@/lib/dominio/biblioteca/borrador-de-subida"
 import { REFRESCO_DE_LA_BIBLIOTECA_MS } from "@/lib/dominio/biblioteca/estado"
 import { hayFiltros, leerFiltros, leerSeleccion } from "@/lib/dominio/biblioteca/filtros"
+import { RUTA_DE_CARPETAS } from "@/lib/dominio/lotes/estado"
 import { textoDePausaDeBiblioteca } from "@/lib/dominio/pausas"
 import { exigirConi } from "@/lib/sesion/coni"
 import { AvisoDeBorrado } from "./aviso-de-borrado"
+import { LineaDeCarpeta } from "./carpetas/linea-de-carpeta"
 import { FiltrosRapidos } from "./filtros-rapidos"
 import { FocoDelPanel } from "./foco-del-panel"
 import { MasFiltros } from "./mas-filtros"
@@ -40,13 +43,14 @@ export default async function Materiales({
   const filtros = leerFiltros(params)
   const seleccion = leerSeleccion(params)
   const borrado = leerBorrado(params)
-  const [materiales, conteos, autores, panel, loBorrado, pausas] = await Promise.all([
+  const [materiales, conteos, autores, panel, loBorrado, pausas, carpeta] = await Promise.all([
     listarMateriales(db, filtros),
     contarPorEstado(db),
     listarAutores(db),
     seleccion ? leerPanelDelMaterial(db, seleccion) : null,
     borrado ? leerNombreDeLoBorrado(db, "material", borrado) : null,
     leerPausasAbiertas(db),
+    leerLoteEnCurso(db),
   ])
   const pausa = textoDePausaDeBiblioteca(pausas)
   // A ready strategy card that does not read is WAV's to fix (spec 2026-11-07, A11): the panel offers to tell him.
@@ -88,10 +92,16 @@ export default async function Materiales({
           <h1 id={ID_DEL_TITULO_DE_LA_LISTA} tabIndex={-1} className="text-pantalla outline-none">
             Biblioteca
           </h1>
-          {subir}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <Link href={RUTA_DE_CARPETAS} className={clasesDeBoton({ variante: "callado" })}>
+              Carpetas
+            </Link>
+            {subir}
+          </div>
         </div>
         {vieneDeSubir(params) ? <LineaDeEstado tipo="neutro" titulo={AVISO_TRAS_SUBIR} /> : null}
         <NavDeBiblioteca actual="materiales" />
+        {carpeta ? <LineaDeCarpeta carpeta={carpeta} /> : null}
         <div className="flex flex-wrap items-start gap-2">
           <FiltrosRapidos filtros={filtros} conteos={conteos} />
           <MasFiltros filtros={filtros} autores={autores} />

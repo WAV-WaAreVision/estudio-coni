@@ -19,6 +19,7 @@ import { textoDeVocesPorConfirmar } from "@/lib/dominio/biblioteca/voces"
 import { BotonBorrar } from "./boton-borrar"
 import { BotonReintentar } from "./boton-reintentar"
 import { EstadoDeMaterial } from "./estado-de-material"
+import { SeguirDesdeSuCarpeta } from "./seguir-desde-su-carpeta"
 
 interface Propiedades {
   panel: PanelDelMaterial
@@ -89,6 +90,7 @@ export function PanelDeMaterial({ panel, filtros, ahora, pausa = null, avisoAFed
           <p className="text-meta text-apagado">{textoDeVocesPorConfirmar(panel.vocesPorConfirmar)}</p>
         ) : null}
       </Seccion>
+      <SeguirDesdeSuCarpeta material={material} />
       {sePuedeReintentar(material) ? (
         <BotonReintentar materialId={material.id} pausa={pausa} costoUsd={material.costo_estimado_usd} />
       ) : null}

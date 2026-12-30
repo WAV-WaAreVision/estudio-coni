@@ -8,6 +8,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 
 import { TarjetaDeMaterial } from "@/app/(app)/biblioteca/tarjeta-de-material"
 import type { MaterialDeLista } from "@/lib/datos/biblioteca"
+import { MOTIVO_LOTE_EN_PAUSA } from "@/lib/dominio/biblioteca/estado"
 
 const AHORA = Date.parse("2026-11-02T15:00:00Z")
 const material: MaterialDeLista = {
@@ -20,6 +21,7 @@ const material: MaterialDeLista = {
   estado: "listo",
   motivo_fallo: null,
   costo_estimado_usd: null,
+  lote_id: null,
   creado_en: "2026-10-31T12:00:00Z",
   tema: { id: "t1", nombre: "Carga mental", otros: 1 },
   vocesPorConfirmar: 0,
@@ -71,5 +73,12 @@ describe("TarjetaDeMaterial", () => {
   it("keeps the topic as text inside its one link, never a link inside a link (deviation 4)", () => {
     const li = tarjeta(material)
     expect(within(li).getAllByRole("link")).toHaveLength(1)
+  })
+
+  it("leads a material of a paused folder to its folder, and offers no retry", () => {
+    const enPausa = { ...material, estado: "procesando", motivo_fallo: MOTIVO_LOTE_EN_PAUSA, lote_id: "l1" }
+    const { getByRole, queryByRole } = within(tarjeta(enPausa))
+    expect(getByRole("link", { name: "Ver la carpeta" })).toHaveAttribute("href", "/biblioteca/carpetas/l1")
+    expect(queryByRole("button", { name: /Reintentar/ })).toBeNull()
   })
 })

@@ -27,6 +27,7 @@ import { exigirConi } from "@/lib/sesion/coni"
 import { BotonBorrar } from "../../boton-borrar"
 import { BotonReintentar } from "../../boton-reintentar"
 import { EstadoDeMaterial } from "../../estado-de-material"
+import { SeguirDesdeSuCarpeta } from "../../seguir-desde-su-carpeta"
 import { BotonLeerPantalla } from "./boton-leer-pantalla"
 import { BotonReprocesar } from "./boton-reprocesar"
 import { EditarAutorYRol } from "./editar-autor-y-rol"
@@ -75,7 +76,9 @@ export default async function DetalleDeMaterial({ params }: { params: Promise<{ 
       pausa={textoDePausaDeBiblioteca(pausas)}
       costoUsd={material.costo_estimado_usd}
     />
-  ) : null
+  ) : (
+    <SeguirDesdeSuCarpeta material={material} />
+  )
   const aviso = avisoDeProceso(material)
   const editar = (
     <EditarAutorYRol

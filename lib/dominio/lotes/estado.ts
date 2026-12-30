@@ -20,6 +20,9 @@ export function estadoDeLote(lote: FechasDeLote): EstadoDeLote {
   return lote.subida_cerrada_en === null ? "subiendo" : "procesando"
 }
 
+/** Neither paused nor over: something may still change on its own. */
+export const estaEnMarcha = (estado: EstadoDeLote): boolean => estado === "subiendo" || estado === "procesando"
+
 export interface AvanceDeMaterial {
   estado: string
   motivo_fallo: string | null
@@ -60,7 +63,7 @@ export interface AccionesDeLote {
 
 /** What the database would accept in each state, so no button is drawn to be refused. */
 export function accionesDeLote(estado: EstadoDeLote, conProblemas: number): AccionesDeLote {
-  const enMarcha = estado === "subiendo" || estado === "procesando"
+  const enMarcha = estaEnMarcha(estado)
   return {
     pausar: enMarcha,
     seguir: estado === "pausado",

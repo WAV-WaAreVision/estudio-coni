@@ -56,13 +56,15 @@ export interface MaterialDeLista {
   estado: string
   motivo_fallo: string | null
   costo_estimado_usd: number | null
+  /** The folder it came in (8a-1); null when it was uploaded alone. */
+  lote_id: string | null
   creado_en: string
   tema: TemaPrincipal | null
   /** Voices still waiting for her (5b-2): «N voces por confirmar» on the row. */
   vocesPorConfirmar: number
 }
 
-const COLUMNAS = "id, titulo, autor_id, rol, tipo, estado, motivo_fallo, costo_estimado_usd, creado_en"
+const COLUMNAS = "id, titulo, autor_id, rol, tipo, estado, motivo_fallo, costo_estimado_usd, lote_id, creado_en"
 
 /**
  * The main topic of each listed material, from their non-excluded ideas with a topic, paged by id past the 1000-row

@@ -1,6 +1,7 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest"
+import { MOTIVO_GENERICO } from "@/lib/dominio/biblioteca/estado"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
-import { alFallarMaterial, MOTIVO_GENERICO } from "@/lib/ingesta/falla-material"
+import { alFallarMaterial } from "@/lib/ingesta/falla-material"
 import { buscarFfmpegBasico } from "@/lib/ingesta/fotogramas"
 import { estimarCostoRestante, procesarMaterial } from "@/lib/ingesta/procesar"
 import { TEXTO_LIMITE } from "@/lib/presupuesto/limite"
