@@ -54,7 +54,13 @@ export function preguntaDeCancelar({ listos, porBorrar }: { listos: number; porB
 }
 
 /** What of the folder is not in the list of materials: one line each, none when there is nothing to say. */
-export function textoDeResumen(lote: { repetidos: number; archivos: number; sinSubir: number }): string[] {
+export function textoDeResumen(lote: {
+  repetidos: number
+  archivos: number
+  sinSubir: number
+  /** The tab closed before it could say how many were missing. */
+  subidaCortada?: boolean
+}): string[] {
   const lineas: string[] = []
   if (lote.repetidos > 0)
     lineas.push(
@@ -62,6 +68,7 @@ export function textoDeResumen(lote: { repetidos: number; archivos: number; sinS
     )
   if (lote.sinSubir > 0)
     lineas.push(lote.sinSubir === 1 ? "1 no se pudo subir." : `${lote.sinSubir} no se pudieron subir.`)
+  if (lote.subidaCortada) lineas.push("La subida se cortó: puede que falten archivos.")
   return lineas
 }
 

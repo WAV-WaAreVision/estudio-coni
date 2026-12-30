@@ -2642,6 +2642,7 @@ export type Database = {
           rol: string
           sin_subir: number
           subida_cerrada_en: string | null
+          subida_cortada: boolean
           terminado_en: string | null
           tope_usd: number | null
         }
@@ -2663,6 +2664,7 @@ export type Database = {
           rol: string
           sin_subir?: number
           subida_cerrada_en?: string | null
+          subida_cortada?: boolean
           terminado_en?: string | null
           tope_usd?: number | null
         }
@@ -2684,6 +2686,7 @@ export type Database = {
           rol?: string
           sin_subir?: number
           subida_cerrada_en?: string | null
+          subida_cortada?: boolean
           terminado_en?: string | null
           tope_usd?: number | null
         }
@@ -2799,6 +2802,7 @@ export type Database = {
           motivo_fallo: string | null
           origen_url: string | null
           repetido_aceptado_en: string | null
+          reprocesado_en: string | null
           rol: string
           subido_por: string
           texto_clave: string | null
@@ -2835,6 +2839,7 @@ export type Database = {
           motivo_fallo?: string | null
           origen_url?: string | null
           repetido_aceptado_en?: string | null
+          reprocesado_en?: string | null
           rol?: string
           subido_por?: string
           texto_clave?: string | null
@@ -2871,6 +2876,7 @@ export type Database = {
           motivo_fallo?: string | null
           origen_url?: string | null
           repetido_aceptado_en?: string | null
+          reprocesado_en?: string | null
           rol?: string
           subido_por?: string
           texto_clave?: string | null
@@ -6631,6 +6637,7 @@ export type Database = {
           rol: string
           sin_subir: number
           subida_cerrada_en: string | null
+          subida_cortada: boolean
           terminado_en: string | null
           tope_usd: number | null
         }

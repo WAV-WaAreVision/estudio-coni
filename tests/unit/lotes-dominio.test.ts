@@ -4,6 +4,7 @@ import {
   type AvanceDeMaterial,
   accionesDeLote,
   contarAvance,
+  contarPorBorrar,
   estadoDeLote,
   type FechasDeLote,
   siguienteTope,
@@ -119,6 +120,9 @@ describe("palabras", () => {
     ])
     expect(textoDeResumen({ repetidos: 0, archivos: 5, sinSubir: 1 })).toEqual(["1 no se pudo subir."])
     expect(textoDeResumen({ repetidos: 0, archivos: 5, sinSubir: 0 })).toEqual([])
+    expect(textoDeResumen({ repetidos: 0, archivos: 5, sinSubir: 0, subidaCortada: true })).toEqual([
+      "La subida se cortó: puede que falten archivos.",
+    ])
   })
 })
 
@@ -154,4 +158,16 @@ describe("resumirIdeas", () => {
       ],
     })
   })
+})
+
+it("counts for «Cancelar» neither the ready ones nor what she is reprocessing", () => {
+  const material = (estado: string, reprocesado_en: string | null = null) => ({ estado, reprocesado_en })
+  expect(
+    contarPorBorrar([
+      material("listo"),
+      material("procesando"),
+      material("fallido"),
+      material("procesando", "2026-12-29T12:00:00Z"),
+    ]),
+  ).toBe(2)
 })

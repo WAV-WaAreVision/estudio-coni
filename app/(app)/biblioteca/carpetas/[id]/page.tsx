@@ -7,7 +7,7 @@ import { leerLote } from "@/lib/datos/lotes"
 import { leerPausasAbiertas } from "@/lib/datos/pausas"
 import { REFRESCO_DE_LA_BIBLIOTECA_MS } from "@/lib/dominio/biblioteca/estado"
 import { subidoHace, ZONA_DE_LA_BIBLIOTECA } from "@/lib/dominio/biblioteca/fechas"
-import { contarAvance, estaEnMarcha, RUTA_DE_CARPETAS } from "@/lib/dominio/lotes/estado"
+import { contarAvance, contarPorBorrar, estaEnMarcha, RUTA_DE_CARPETAS } from "@/lib/dominio/lotes/estado"
 import { sinPartirMontos, textoDePausa, textoDeResumen, tituloDeCarpeta } from "@/lib/dominio/lotes/palabras"
 import { resumirIdeas } from "@/lib/dominio/lotes/resumen"
 import { textoDePausaDeBiblioteca } from "@/lib/dominio/pausas"
@@ -69,6 +69,7 @@ export default async function PaginaDeCarpeta({ params }: { params: Promise<{ id
           loteId={lote.id}
           estado={lote.estado}
           avance={avance}
+          porBorrar={contarPorBorrar(materiales)}
           pausa={textoDePausaDeBiblioteca(pausas)}
         />
       </aside>

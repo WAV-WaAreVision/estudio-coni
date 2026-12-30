@@ -150,6 +150,7 @@ describe("el gasto de una carpeta", () => {
       const m = await nuevoMaterial(c, id)
       await dejar(c, m, "listo")
       await c.query("select public.cerrar_subida_de_lote($1, 0)", [id])
+      await c.query("select public.reprocesar_material($1)", [m])
       await pagar(c, m, 0.3)
       await con(
         c,
@@ -388,8 +389,96 @@ describe("terminar y reintentar", () => {
         [a],
       )
       await con(c, comoServicio, "select public.mantener_lotes()")
-      expect((await lote(c, vieja)).terminado_en).not.toBeNull()
-      expect(await lote(c, viva)).toMatchObject({ subida_cerrada_en: null, terminado_en: null })
+      expect(await lote(c, vieja)).toMatchObject({ terminado_en: expect.any(Date), subida_cortada: true })
+      expect(await lote(c, viva)).toMatchObject({ subida_cerrada_en: null, terminado_en: null, subida_cortada: false })
+      // The tab was only slow: its own count is the good one.
+      await c.query("select public.cerrar_subida_de_lote($1, 1)", [vieja])
+      expect(await lote(c, vieja)).toMatchObject({ sin_subir: 1, subida_cortada: false })
     })
+  })
+})
+
+describe("un material reprocesado ya no depende de su carpeta", () => {
+  async function reprocesado(c: pg.PoolClient) {
+    const id = await nuevoLote(c)
+    const [m, otro] = [await nuevoMaterial(c, id), await nuevoMaterial(c, id)]
+    await dejar(c, m, "listo")
+    await c.query("select public.reprocesar_material($1)", [m])
+    return { id, m, otro }
+  }
+
+  it("goes on in a paused folder, and the pause leaves no reason on it", async () => {
+    await como(comoConi, async (c) => {
+      const { id, m, otro } = await reprocesado(c)
+      await c.query("select public.pausar_lote($1)", [id])
+      expect([await revisar(c, m), await revisar(c, otro)]).toEqual(["sigue", "pausado"])
+      expect((await material(c, m)).motivo_fallo).toBeNull()
+    })
+  })
+
+  it("survives the cancellation of its folder, and goes on after it", async () => {
+    await como(comoConi, async (c) => {
+      const { id, m, otro } = await reprocesado(c)
+      const { rows } = await c.query("select public.cancelar_lote($1) as n", [id])
+      expect(rows).toEqual([{ n: 1 }])
+      expect((await material(c, m)).borrar_desde).toBeNull()
+      expect([await revisar(c, m), await revisar(c, otro)]).toEqual(["sigue", "cancelado"])
+      await c.query("select public.deshacer_cancelacion_de_lote($1)", [id])
+      expect((await material(c, m)).motivo_fallo).toBeNull()
+    })
+  })
+
+  it("can be reprocessed after its folder was cancelled, and retried if it fails", async () => {
+    await como(comoConi, async (c) => {
+      const id = await nuevoLote(c)
+      const m = await nuevoMaterial(c, id)
+      await dejar(c, m, "listo")
+      await c.query("select public.cancelar_lote($1)", [id])
+      await c.query("select public.reprocesar_material($1)", [m])
+      expect(await revisar(c, m)).toBe("sigue")
+      await dejar(c, m, "fallido", "x")
+      await c.query("select public.reintentar_material($1)", [m])
+      expect(await revisar(c, m)).toBe("sigue")
+    })
+  })
+
+  it("does not keep its folder open, nor open it again", async () => {
+    await como(comoConi, async (c) => {
+      const { id, m, otro } = await reprocesado(c)
+      await dejar(c, otro, "listo")
+      await c.query("select public.cerrar_subida_de_lote($1, 0)", [id])
+      expect((await lote(c, id)).terminado_en).not.toBeNull()
+      expect(await revisar(c, m)).toBe("sigue")
+      await dejar(c, m, "fallido", "x")
+      await c.query("select public.reintentar_material($1)", [m])
+      expect((await lote(c, id)).terminado_en).not.toBeNull()
+    })
+  })
+})
+
+describe("una corrida que llega tarde", () => {
+  it("opens its ended folder, so the spend, the brake and Pausar still hold", async () => {
+    await como(comoConi, async (c) => {
+      const id = await nuevoLote(c)
+      const m = await nuevoMaterial(c, id)
+      await dejar(c, m, "procesando", "No alcanzó a empezar. Toca Reintentar.")
+      await c.query("select public.cerrar_subida_de_lote($1, 0)", [id])
+      expect((await lote(c, id)).terminado_en).not.toBeNull()
+      expect(await revisar(c, m)).toBe("sigue")
+      expect((await lote(c, id)).terminado_en).toBeNull()
+      await pagar(c, m, 1.3)
+      expect(await revisar(c, m)).toBe("pausado")
+    })
+  })
+})
+
+it("keeps what could not go up when the folder was cancelled meanwhile", async () => {
+  await como(comoConi, async (c) => {
+    const id = await nuevoLote(c)
+    await nuevoMaterial(c, id)
+    await c.query("select public.cancelar_lote($1)", [id])
+    await c.query("select public.cerrar_subida_de_lote($1, 2)", [id])
+    await c.query("select public.deshacer_cancelacion_de_lote($1)", [id])
+    expect(await lote(c, id)).toMatchObject({ sin_subir: 2, subida_cerrada_en: expect.any(Date) })
   })
 })

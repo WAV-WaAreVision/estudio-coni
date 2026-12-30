@@ -22,22 +22,38 @@ import {
 /** Where the focus lands when what held it goes away. */
 export const ID_DEL_TITULO_DE_CARPETA = "titulo-de-carpeta"
 
+/** What held the focus may have gone: then it goes to the title instead of falling to the page. */
+function enfocarTituloSiSePerdio(): void {
+  const activo = document.activeElement
+  if (activo === null || activo === document.body) document.getElementById(ID_DEL_TITULO_DE_CARPETA)?.focus()
+}
+
 interface Propiedades {
   loteId: string
   estado: EstadoDeLote
   avance: Avance
+  /** How many the cancellation would delete. */
+  porBorrar: number
   /** The Biblioteca's pause text while a provider is paused: what spends closes with it. */
   pausa: string | null
 }
 
 /** What she can do with the folder now. Always mounted, so the toast of a cancellation outlives its buttons. */
-export function AccionesDeCarpeta({ loteId, estado, avance, pausa }: Propiedades) {
+export function AccionesDeCarpeta({ loteId, estado, avance, porBorrar, pausa }: Propiedades) {
   const idDeLaPausa = useId()
   const { pendiente, error, ejecutar } = useAccion()
   const redibujar = useRedibujar()
   const [aviso, setAviso] = useState<{ mensaje: string; conDeshacer: boolean } | null>(null)
   const puede = accionesDeLote(estado, avance.conProblemas)
   const cerrada = puede.seguir && pausa !== null
+  // Only after her own tap: a redraw by the clock must not move the focus of someone reading.
+  const seTocoAlgo = useRef(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: these two say which buttons are left.
+  useEffect(() => {
+    if (!seTocoAlgo.current) return
+    seTocoAlgo.current = false
+    enfocarTituloSiSePerdio()
+  }, [estado, avance.conProblemas])
   return (
     <div className="grid justify-items-start gap-3 empty:hidden">
       {/* One button that changes its word, so the focus stays on it. */}
@@ -48,7 +64,14 @@ export function AccionesDeCarpeta({ loteId, estado, avance, pausa }: Propiedades
           deshabilitado={cerrada}
           aria-describedby={cerrada ? idDeLaPausa : undefined}
           onClick={() =>
-            ejecutar(() => (puede.seguir ? seguirLoteAccion(loteId) : pausarLoteAccion(loteId)), redibujar, redibujar)
+            ejecutar(
+              () => (puede.seguir ? seguirLoteAccion(loteId) : pausarLoteAccion(loteId)),
+              () => {
+                seTocoAlgo.current = true
+                redibujar()
+              },
+              redibujar,
+            )
           }
         >
           {puede.seguir ? "Seguir" : "Pausar"}
@@ -63,7 +86,11 @@ export function AccionesDeCarpeta({ loteId, estado, avance, pausa }: Propiedades
           etiqueta="Reintentar los que fallaron"
           pregunta={PREGUNTA_REINTENTAR_LOTE}
           confirmar="Sí, reintentar"
-          alConfirmar={() => reintentarLoteAccion(loteId)}
+          alConfirmar={async () => {
+            const resultado = await reintentarLoteAccion(loteId)
+            seTocoAlgo.current = resultado.ok
+            return resultado
+          }}
           deshabilitado={pausa !== null}
           idDeLaRazon={idDeLaPausa}
         />
@@ -71,7 +98,7 @@ export function AccionesDeCarpeta({ loteId, estado, avance, pausa }: Propiedades
       {puede.cancelar ? (
         <CancelarCarpeta
           loteId={loteId}
-          pregunta={preguntaDeCancelar({ listos: avance.listos, porBorrar: avance.total - avance.listos })}
+          pregunta={preguntaDeCancelar({ listos: avance.listos, porBorrar })}
           alCancelar={(borrados) => {
             setAviso({ mensaje: CANCELADA, conDeshacer: borrados > 0 })
             redibujar()
@@ -161,10 +188,7 @@ function AvisoDeCarpeta({
   // Its «Deshacer», or the question it replaced, held the focus: it must not fall to the page.
   useEffect(
     () => () => {
-      setTimeout(() => {
-        const activo = document.activeElement
-        if (activo === null || activo === document.body) document.getElementById(ID_DEL_TITULO_DE_CARPETA)?.focus()
-      })
+      setTimeout(enfocarTituloSiSePerdio)
     },
     [],
   )

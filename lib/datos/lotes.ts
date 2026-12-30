@@ -16,7 +16,7 @@ type Db = SupabaseClient<Database>
 export const MAXIMO_DE_CARPETAS = 50
 
 const COLUMNAS =
-  "id, creado_en, archivos, repetidos, sin_subir, estimado_min_usd, estimado_max_usd, subida_cerrada_en, pausado_en, motivo_pausa, cancelado_en, terminado_en, autores ( nombre )"
+  "id, creado_en, archivos, repetidos, sin_subir, subida_cortada, estimado_min_usd, estimado_max_usd, subida_cerrada_en, pausado_en, motivo_pausa, cancelado_en, terminado_en, autores ( nombre )"
 
 export interface LoteLeido {
   id: string
@@ -28,6 +28,7 @@ export interface LoteLeido {
   archivos: number
   repetidos: number
   sinSubir: number
+  subidaCortada: boolean
   estimado: { min: number; max: number }
 }
 
@@ -35,6 +36,8 @@ export interface MaterialDeLote extends AvanceDeMaterial {
   id: string
   titulo: string | null
   tipo: string
+  /** Not null once she sent it through again: it no longer follows the folder. */
+  reprocesado_en: string | null
 }
 
 export interface LoteConDetalle {
@@ -74,6 +77,7 @@ function aLote(fila: Fila): LoteLeido {
     archivos: fila.archivos,
     repetidos: fila.repetidos,
     sinSubir: fila.sin_subir,
+    subidaCortada: fila.subida_cortada,
     estimado: { min: fila.estimado_min_usd, max: fila.estimado_max_usd },
   }
 }
@@ -83,7 +87,7 @@ function materialesDe(db: Db, lotes: readonly string[]) {
   return leerTodas("los materiales de las carpetas", (despuesDe, limite) => {
     const consulta = db
       .from("materiales")
-      .select("id, lote_id, titulo, tipo, estado, motivo_fallo, corrida_desde, creado_en")
+      .select("id, lote_id, titulo, tipo, estado, motivo_fallo, corrida_desde, reprocesado_en, creado_en")
       .in("lote_id", [...lotes])
       .is("borrar_desde", null)
     return (despuesDe === null ? consulta : consulta.gt("id", despuesDe)).order("id").limit(limite)

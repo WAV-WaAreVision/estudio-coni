@@ -54,6 +54,10 @@ export function contarAvance(materiales: readonly AvanceDeMaterial[]): Avance {
   return avance
 }
 
+/** How many «Cancelar» would delete: a ready one stays, and so does one she is reprocessing. */
+export const contarPorBorrar = (materiales: readonly { estado: string; reprocesado_en: string | null }[]): number =>
+  materiales.filter(({ estado, reprocesado_en }) => estado !== "listo" && reprocesado_en === null).length
+
 export interface AccionesDeLote {
   pausar: boolean
   seguir: boolean

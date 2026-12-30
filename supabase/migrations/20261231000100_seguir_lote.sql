@@ -4,6 +4,8 @@
 alter table public.lotes
   add column subida_cerrada_en timestamptz,
   add column sin_subir integer not null default 0 check (sin_subir >= 0),
+  -- The maintenance closed the upload: nobody knows how many files never went up.
+  add column subida_cortada boolean not null default false,
   add column pausado_en timestamptz,
   add column motivo_pausa text check (motivo_pausa in ('coni', 'desvio')),
   add column cancelado_en timestamptz,
@@ -13,6 +15,10 @@ alter table public.lotes
   add constraint lotes_pausa_con_motivo check ((pausado_en is null) = (motivo_pausa is null));
 update public.lotes set subida_cerrada_en = creado_en, terminado_en = creado_en;
 
+-- Set when a ready material goes through the process again. From then on it no longer follows its folder: no pause,
+-- brake or cancellation reaches it, its spend is not the folder's, and it neither keeps the folder open nor opens it.
+alter table public.materiales add column reprocesado_en timestamptz;
+
 -- The spend of a folder, which must outlive its materials: the key only names the material.
 alter table public.gastos add column lote_id uuid references public.lotes (id) on delete set null;
 create index gastos_lote on public.gastos (lote_id) where lote_id is not null;
@@ -21,10 +27,11 @@ create function public.gastos_de_su_lote() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if new.clave ~ '^material:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}:' then
-    -- Only while it is open: reprocessing a material of a finished folder is not the folder's cost.
+    -- Only while it is open, and never what she reprocesses.
     select l.id into new.lote_id
       from public.materiales m join public.lotes l on l.id = m.lote_id
-     where m.id = split_part(new.clave, ':', 2)::uuid and l.terminado_en is null and l.cancelado_en is null;
+     where m.id = split_part(new.clave, ':', 2)::uuid and m.reprocesado_en is null
+       and l.terminado_en is null and l.cancelado_en is null;
   end if;
   return new;
 end $$;
@@ -56,22 +63,25 @@ begin
   update public.lotes set pausado_en = now(), motivo_pausa = p_motivo where id = p_lote;
   update public.materiales set motivo_fallo = public.motivo_lote_en_pausa(), corrida_desde = null
    where lote_id = p_lote and estado = 'procesando' and confirmado_en is not null and motivo_fallo is null
-     and corrida_id is null and borrar_desde is null;
+     and corrida_id is null and borrar_desde is null and reprocesado_en is null;
 end $$;
 revoke execute on function public.detener_lote(uuid, text) from public, anon, authenticated;
 
 -- service_role: asked before taking a material and before each paid step. Two runs arriving together pause it once.
+-- A run that comes after its folder ended (it waited too long in the queue) opens it, so the brake still holds.
 create function public.revisar_lote(p_material uuid) returns text
 language plpgsql security definer set search_path = '' as $$
 declare
   v_lote public.lotes;
 begin
   select l.* into v_lote from public.lotes l
-   where l.id = (select lote_id from public.materiales where id = p_material) for update;
+   where l.id = (select lote_id from public.materiales where id = p_material and reprocesado_en is null) for update;
   if not found then return 'sigue'; end if;
   if v_lote.cancelado_en is not null then return 'cancelado'; end if;
   if v_lote.pausado_en is not null then return 'pausado'; end if;
-  if v_lote.terminado_en is not null then return 'sigue'; end if;
+  if v_lote.terminado_en is not null then
+    update public.lotes set terminado_en = null where id = v_lote.id;
+  end if;
   if public.gastado_de_lote(v_lote.id) > public.tope_de_lote(v_lote) then
     perform public.detener_lote(v_lote.id, 'desvio');
     return 'pausado';
@@ -109,7 +119,7 @@ begin
    where id = p_lote and subida_cerrada_en is not null and terminado_en is null and pausado_en is null
      and cancelado_en is null
      and not exists (select 1 from public.materiales where lote_id = p_lote and estado = 'procesando'
-                        and motivo_fallo is null and borrar_desde is null);
+                        and motivo_fallo is null and borrar_desde is null and reprocesado_en is null);
   return found;
 end $$;
 revoke execute on function public.terminar_lote(uuid) from public, anon, authenticated;
@@ -124,7 +134,7 @@ declare
 begin
   for v_id in select id from public.lotes where terminado_en is null and cancelado_en is null loop
     perform 1 from public.lotes where id = v_id for update;
-    update public.lotes l set subida_cerrada_en = now()
+    update public.lotes l set subida_cerrada_en = now(), subida_cortada = true
      where l.id = v_id and l.subida_cerrada_en is null and l.creado_en < now() - interval '30 minutes'
        and not exists (select 1 from public.materiales m where m.lote_id = v_id
                           and ((m.estado = 'procesando' and m.confirmado_en is null and m.motivo_fallo is null)
@@ -153,7 +163,8 @@ create function public.cerrar_subida_de_lote(p_lote uuid, p_sin_subir integer) r
 language plpgsql security definer set search_path = '' as $$
 begin
   perform public.tomar_lote(p_lote);
-  update public.lotes set subida_cerrada_en = now(), sin_subir = p_sin_subir where id = p_lote and cancelado_en is null;
+  -- A cancelled one too: «Deshacer» may bring it back.
+  update public.lotes set subida_cerrada_en = now(), sin_subir = p_sin_subir, subida_cortada = false where id = p_lote;
   perform public.terminar_lote(p_lote);
 end $$;
 
@@ -208,7 +219,7 @@ begin
   update public.lotes set cancelado_en = now(), pausado_en = null, motivo_pausa = null where id = p_lote;
   -- Same instant as cancelado_en: it is how the undo knows them from one she deleted before.
   update public.materiales set borrar_desde = now()
-   where lote_id = p_lote and estado <> 'listo' and borrar_desde is null;
+   where lote_id = p_lote and estado <> 'listo' and borrar_desde is null and reprocesado_en is null;
   get diagnostics v_cuantos = row_count;
   return v_cuantos;
 end $$;
@@ -232,7 +243,7 @@ begin
   -- A run that met the deletion left its own reason: they all wait for the folder now.
   update public.materiales set motivo_fallo = public.motivo_lote_en_pausa(), corrida_desde = null
    where lote_id = p_lote and estado = 'procesando' and confirmado_en is not null and corrida_id is null
-     and borrar_desde is null;
+     and borrar_desde is null and reprocesado_en is null;
 end $$;
 
 -- Every material that failed or stopped with a reason, as one tap. A copy of something uploaded since is left as it is.
@@ -359,7 +370,7 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtext('materiales:repetidos'));
   select l.* into v_lote from public.lotes l
-   where l.id = (select lote_id from public.materiales where id = p_id) for update;
+   where l.id = (select lote_id from public.materiales where id = p_id and reprocesado_en is null) for update;
   if v_lote.pausado_en is not null then
     raise exception using errcode = '22023', message = 'lote_en_pausa';
   end if;
@@ -378,6 +389,42 @@ begin
     raise exception using errcode = '22023', message = 'no_reintentable';
   end if;
   update public.lotes set terminado_en = null where id = v_lote.id and terminado_en is not null;
+end $$;
+
+-- Same as 20261109000100, plus the mark that takes the material out of its folder's rules.
+create or replace function public.reprocesar_material(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  actualizado int;
+  tema uuid;
+  afectados uuid[];
+  rol_actual text;
+begin
+  if not (public.es_coni() or public.es_mantenedor()) then
+    raise exception using errcode = '42501', message = 'sin_permiso';
+  end if;
+  update public.materiales
+     set estado = 'procesando', motivo_fallo = null, costo_estimado_usd = null, costo_confirmado_en = null,
+         en_cola_desde = now(), reprocesado_en = now()
+   where id = p_id and estado = 'listo'
+  returning rol into rol_actual;
+  get diagnostics actualizado = row_count;
+  if actualizado = 0 then
+    raise exception using errcode = '22023', message = 'no_reprocesable';
+  end if;
+
+  select coalesce(array_agg(distinct tema_id), '{}') into afectados
+    from public.afirmaciones where material_id = p_id and tema_id is not null;
+  delete from public.afirmaciones where material_id = p_id;
+
+  -- The delete trigger already recalculates these; the explicit pass keeps the contract visible and is idempotent.
+  foreach tema in array afectados loop
+    perform public.recalcular_tema(tema);
+  end loop;
+
+  if rol_actual <> 'estrategia' then
+    delete from public.fichas where material_id = p_id;
+  end if;
 end $$;
 
 -- `lote_en_pausa`: the brake stopped a folder. The full list (20261107000100 plus this kind).

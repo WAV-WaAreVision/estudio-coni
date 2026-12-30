@@ -12,6 +12,8 @@ import {
   reintentarLote,
   seguirLote,
 } from "@/lib/acciones/lotes"
+import { registrarAviso } from "@/lib/avisos/registro"
+import type { DatosDeAviso } from "@/lib/avisos/tipos"
 import { CARPETA_CANCELADA } from "@/lib/dominio/biblioteca/subir"
 import { atenderLotes } from "@/lib/mantenimiento/lotes"
 import { almacenEnMemoria } from "@/lib/proveedores/almacen"
@@ -163,5 +165,27 @@ describe("mantenimiento de carpetas", () => {
     const claves = avisos.avisosEnviados.map(({ clave }) => clave)
     expect(claves).toHaveLength(1)
     expect(claves[0]).toContain(`lote-desvio:${frenada}:`)
+  })
+
+  it("fails the run only the first time a notice cannot go out, and still tells about the other folders", async () => {
+    const [una, otra] = [await nuevoLote(), await nuevoLote()]
+    await pool.query("update public.lotes set pausado_en = now(), motivo_pausa = 'desvio' where id = any($1)", [
+      [una, otra],
+    ])
+    const avisos = notificadorEnMemoria()
+    const db = clienteDeServicio()
+    const intentos: string[] = []
+    const roto = {
+      ...avisos,
+      aConi: async (mensaje: string, _urgente?: boolean, datos?: DatosDeAviso) => {
+        if (!datos) throw new Error("Sin datos")
+        intentos.push(datos.clave)
+        await registrarAviso(db, datos, mensaje)
+        throw new Error("Resend no responde")
+      },
+    }
+    await expect(atenderLotes({ db, avisos: roto })).rejects.toThrow("Resend no responde")
+    expect(intentos).toHaveLength(2)
+    expect(await atenderLotes({ db, avisos: roto })).toMatchObject({ frenados: 2, avisosPendientes: 2 })
   })
 })

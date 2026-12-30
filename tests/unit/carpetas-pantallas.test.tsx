@@ -14,7 +14,7 @@ vi.mock("@/app/(app)/biblioteca/carpetas/acciones", () => acciones)
 vi.mock("@/components/use-redibujar", () => ({ useRedibujar: () => redibujar, hayRedibujoEnVuelo: () => false }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }))
 
-import { AccionesDeCarpeta } from "@/app/(app)/biblioteca/carpetas/acciones-de-carpeta"
+import { AccionesDeCarpeta, ID_DEL_TITULO_DE_CARPETA } from "@/app/(app)/biblioteca/carpetas/acciones-de-carpeta"
 import { CuentasDeCarpeta } from "@/app/(app)/biblioteca/carpetas/cuentas-de-carpeta"
 import { ListaDeCarpetas } from "@/app/(app)/biblioteca/carpetas/lista-de-carpetas"
 import { MaterialesDeCarpeta } from "@/app/(app)/biblioteca/carpetas/materiales-de-carpeta"
@@ -31,7 +31,7 @@ beforeEach(() => {
 })
 
 const botones = (extra: Partial<Parameters<typeof AccionesDeCarpeta>[0]> = {}) => (
-  <AccionesDeCarpeta loteId={LOTE} estado="procesando" avance={AVANCE} pausa={null} {...extra} />
+  <AccionesDeCarpeta loteId={LOTE} estado="procesando" avance={AVANCE} porBorrar={2} pausa={null} {...extra} />
 )
 const boton = (name: string) => screen.getByRole("button", { name })
 
@@ -80,7 +80,7 @@ describe("AccionesDeCarpeta", () => {
 
   it("offers no undo when nothing was deleted", async () => {
     acciones.cancelarLoteAccion.mockResolvedValue({ ok: true, borrados: 0 })
-    render(botones({ avance: { ...AVANCE, enEspera: 0, total: 3 } }))
+    render(botones({ avance: { ...AVANCE, enEspera: 0, total: 3 }, porBorrar: 0 }))
     fireEvent.click(boton("Cancelar la carpeta"))
     fireEvent.click(boton("Sí, cancelar"))
     expect(await screen.findByText("Carpeta cancelada.")).toBeInTheDocument()
@@ -94,6 +94,22 @@ describe("AccionesDeCarpeta", () => {
     fireEvent.click(boton("Reintentar los que fallaron"))
     await act(async () => fireEvent.click(boton("Sí, reintentar")))
     expect(acciones.reintentarLoteAccion).toHaveBeenCalledWith(LOTE)
+  })
+
+  it("moves the focus to the title when the button she used goes away", async () => {
+    const pantalla = (extra: Parameters<typeof botones>[0]) => (
+      <>
+        <h1 id={ID_DEL_TITULO_DE_CARPETA} tabIndex={-1}>
+          Carpeta
+        </h1>
+        {botones(extra)}
+      </>
+    )
+    const { rerender } = render(pantalla({ estado: "pausado" }))
+    boton("Seguir").focus()
+    await act(async () => fireEvent.click(boton("Seguir")))
+    rerender(pantalla({ estado: "terminado" }))
+    await waitFor(() => expect(screen.getByRole("heading")).toHaveFocus())
   })
 })
 
@@ -132,6 +148,7 @@ const material = (extra: Partial<MaterialDeLote>): MaterialDeLote => ({
   estado: "procesando",
   motivo_fallo: null,
   corrida_desde: null,
+  reprocesado_en: null,
   ...extra,
 })
 
@@ -199,6 +216,7 @@ describe("ListaDeCarpetas", () => {
     archivos: 5,
     repetidos: 0,
     sinSubir: 0,
+    subidaCortada: false,
     estimado: { min: 0.1, max: 0.2 },
     avance: { ...AVANCE, conProblemas: 1 },
   }

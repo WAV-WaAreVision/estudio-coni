@@ -58,6 +58,7 @@ function carpeta(lote: Partial<LoteLeido>, extra: Partial<LoteConDetalle> = {}):
       archivos: 1,
       repetidos: 0,
       sinSubir: 0,
+      subidaCortada: false,
       estimado: { min: 0.1, max: 1 },
       ...lote,
     },
@@ -111,6 +112,7 @@ describe("the folders' pages", () => {
       tipo: "documento",
       estado: "procesando",
       motivo_fallo: null,
+      reprocesado_en: null,
       corrida_desde: "2026-12-29T12:00:00Z",
     }
     datos.leerLote.mockResolvedValueOnce(
