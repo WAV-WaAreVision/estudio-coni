@@ -38,16 +38,16 @@ function Fila({ material }: { material: MaterialDeLote }) {
   const enCola = material.estado === "procesando" && material.motivo_fallo === null && material.corrida_desde === null
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-hilo py-3 last:border-b-0">
-      <div className="grid min-w-0 flex-[1_1_14rem] gap-1">
+      <div className="grid min-w-0 flex-[1_1_9rem]">
         <Link
           href={`/biblioteca/materiales/${material.id}`}
-          className="flex min-h-objetivo items-center text-cuerpo font-semibold break-words text-tinta underline-offset-4 hover:underline"
+          className="flex min-h-objetivo items-center py-2.5 text-cuerpo font-semibold break-words text-tinta underline-offset-4 hover:underline"
         >
           {material.titulo ?? "Sin título"}
         </Link>
-        <p className="text-meta text-apagado">{etiquetaDeTipo(material.tipo)}</p>
+        <p className="-mt-1.5 text-meta text-apagado">{etiquetaDeTipo(material.tipo)}</p>
         {tieneProblema(material) ? (
-          <p className="text-meta text-tinta">
+          <p className="mt-1 text-meta text-tinta">
             {separarParaConi(material.motivo_fallo?.trim() || MOTIVO_GENERICO, MOTIVO_GENERICO).texto}
           </p>
         ) : null}

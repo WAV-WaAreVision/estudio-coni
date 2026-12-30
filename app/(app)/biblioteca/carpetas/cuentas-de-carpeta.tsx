@@ -1,6 +1,6 @@
 import { Panel } from "@/components/ui/panel"
 import type { Avance } from "@/lib/dominio/lotes/estado"
-import { textoDeGasto } from "@/lib/dominio/lotes/palabras"
+import { sinPartirMontos, textoDeGasto } from "@/lib/dominio/lotes/palabras"
 
 interface Propiedades {
   avance: Avance
@@ -32,7 +32,7 @@ export function CuentasDeCarpeta({ avance, gastado, estimado, notas }: Propiedad
         ))}
       </dl>
       <div className="grid gap-1 text-meta text-apagado">
-        <p className="tabular-nums">{textoDeGasto({ gastado, ...estimado })}</p>
+        <p className="tabular-nums">{sinPartirMontos(textoDeGasto({ gastado, ...estimado }))}</p>
         {notas.map((nota) => (
           <p key={nota}>{nota}</p>
         ))}

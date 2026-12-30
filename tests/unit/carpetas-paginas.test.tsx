@@ -100,7 +100,7 @@ describe("the folders' pages", () => {
   it("explains the brake with its figures, and stops asking", async () => {
     datos.leerLote.mockResolvedValueOnce(carpeta({ estado: "pausado", motivoDePausa: "desvio" }))
     const arbol = await abrir()
-    expect(de(arbol, LineaDeEstado)?.titulo).toContain("ya costó US$ 1,30 y el máximo estimado era US$ 1,00")
+    expect(de(arbol, LineaDeEstado)?.titulo).toContain("ya costó US$\u00a01,30 y el máximo estimado era US$\u00a01,00")
     expect(de(arbol, RefrescoAutomatico)).toMatchObject({ activo: false })
   })
 

@@ -8,7 +8,7 @@ import { leerPausasAbiertas } from "@/lib/datos/pausas"
 import { REFRESCO_DE_LA_BIBLIOTECA_MS } from "@/lib/dominio/biblioteca/estado"
 import { subidoHace, ZONA_DE_LA_BIBLIOTECA } from "@/lib/dominio/biblioteca/fechas"
 import { contarAvance, estaEnMarcha, RUTA_DE_CARPETAS } from "@/lib/dominio/lotes/estado"
-import { textoDePausa, textoDeResumen, tituloDeCarpeta } from "@/lib/dominio/lotes/palabras"
+import { sinPartirMontos, textoDePausa, textoDeResumen, tituloDeCarpeta } from "@/lib/dominio/lotes/palabras"
 import { resumirIdeas } from "@/lib/dominio/lotes/resumen"
 import { textoDePausaDeBiblioteca } from "@/lib/dominio/pausas"
 import { exigirConi } from "@/lib/sesion/coni"
@@ -54,12 +54,14 @@ export default async function PaginaDeCarpeta({ params }: { params: Promise<{ id
         {lote.motivoDePausa !== null && lote.estado === "pausado" ? (
           <LineaDeEstado
             tipo="aviso"
-            titulo={textoDePausa({
-              motivo: lote.motivoDePausa,
-              gastado,
-              max: lote.estimado.max,
-              enProceso: avance.enProceso,
-            })}
+            titulo={sinPartirMontos(
+              textoDePausa({
+                motivo: lote.motivoDePausa,
+                gastado,
+                max: lote.estimado.max,
+                enProceso: avance.enProceso,
+              }),
+            )}
           />
         ) : null}
         <CuentasDeCarpeta avance={avance} gastado={gastado} estimado={lote.estimado} notas={textoDeResumen(lote)} />

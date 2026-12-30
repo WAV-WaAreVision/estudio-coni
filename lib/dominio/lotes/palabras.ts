@@ -19,6 +19,9 @@ export const SIN_AGRUPAR = "Las agrupo por tema en unos minutos."
 
 const minuscula = (texto: string) => texto.charAt(0).toLowerCase() + texto.slice(1)
 
+/** Keeps each figure on one line with its currency. */
+export const sinPartirMontos = (texto: string): string => texto.replaceAll("US$ ", "US$\u00a0")
+
 export function textoDeGasto({ gastado, min, max }: { gastado: number; min: number; max: number }): string {
   return `${dolares(gastado)} gastados. Estimado: ${minuscula(textoDeRango({ min, max }))}.`
 }

@@ -101,6 +101,13 @@ describe("leerLoteEnCurso", () => {
     await pool.query("update public.lotes set terminado_en = now() where id = $1", [abierta])
     expect((await leerLoteEnCurso(coni))?.id).not.toBe(abierta)
   })
+
+  it("is not hidden by a newer open folder that has nothing in it", async () => {
+    const abierta = await nuevoLote()
+    await enLote(abierta, "a", "procesando")
+    await nuevoLote()
+    expect((await leerLoteEnCurso(coni))?.id).toBe(abierta)
+  })
 })
 
 describe("the reason of a paused folder", () => {

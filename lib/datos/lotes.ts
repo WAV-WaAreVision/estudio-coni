@@ -122,10 +122,10 @@ export async function leerLoteEnCurso(db: Db): Promise<LoteDeLista | null> {
     .is("terminado_en", null)
     .is("cancelado_en", null)
     .order("creado_en", { ascending: false })
-    .limit(1)
+    .limit(MAXIMO_DE_CARPETAS)
   if (error) throw fallo("la carpeta en curso", error)
-  const [lote] = await conAvance(db, data)
-  return lote && lote.avance.total > 0 ? lote : null
+  // One that never got a material stays open until the maintenance closes it.
+  return (await conAvance(db, data)).find(({ avance }) => avance.total > 0) ?? null
 }
 
 async function gastadoDe(db: Db, lote: string): Promise<number> {

@@ -31,7 +31,7 @@ test("Coni uploads 45 images and 3 videos at once, and the same folder again add
   await responder(page)
   await capturar(page, "telefono-revision")
   await page.getByRole("button", { name: "Subir 4 materiales" }).click()
-  await expect(page.getByRole("button", { name: "Ver mi Biblioteca" })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("button", { name: "Ver cómo va" })).toBeVisible({ timeout: 60_000 })
 
   const materiales = await materialesDeLotes()
   expect(materiales.map(({ tipo, titulo, imagenes }) => [tipo, titulo, imagenes])).toEqual([
@@ -47,7 +47,7 @@ test("Coni uploads 45 images and 3 videos at once, and the same folder again add
   ).toEqual(materiales.map((m) => m.id).sort())
   expect(disparosDeMateriales()).toEqual([])
   // Nothing is left to answer: only the way to her Biblioteca.
-  await expect(page.getByRole("button", { name: "Ver mi Biblioteca" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Ver cómo va" })).toBeVisible()
   await expect(page.getByRole("radio", { name: "Referente" })).toHaveCount(0)
   await capturar(page, "telefono-final")
 
@@ -125,7 +125,7 @@ test("one file that fails does not stop the others, and only it is tried again",
   await expect(page.getByText(/^No se pudo subir/)).toHaveCount(1)
   await expect.poll(async () => (await materialesDeLotes()).length).toBe(2)
   await page.getByRole("button", { name: "Reintentar los que fallaron" }).click()
-  await expect(page.getByRole("button", { name: "Ver mi Biblioteca" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Ver cómo va" })).toBeVisible()
   expect(await materialesDeLotes()).toHaveLength(3)
 })
 

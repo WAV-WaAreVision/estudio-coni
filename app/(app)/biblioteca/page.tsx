@@ -93,14 +93,28 @@ export default async function Materiales({
             Biblioteca
           </h1>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            <Link href={RUTA_DE_CARPETAS} className={clasesDeBoton({ variante: "callado" })}>
+            <Link
+              href={RUTA_DE_CARPETAS}
+              className={clasesDeBoton({ variante: "callado", className: "hidden md:inline-flex" })}
+            >
               Carpetas
             </Link>
             {subir}
           </div>
         </div>
         {vieneDeSubir(params) ? <LineaDeEstado tipo="neutro" titulo={AVISO_TRAS_SUBIR} /> : null}
-        <NavDeBiblioteca actual="materiales" />
+        {/* On the phone the section menu leaves its row half empty: the folders go there instead of a second row above. */}
+        <div className="flex min-w-0 items-center justify-between gap-4">
+          <div className="min-w-0 md:flex-1">
+            <NavDeBiblioteca actual="materiales" />
+          </div>
+          <Link
+            href={RUTA_DE_CARPETAS}
+            className={clasesDeBoton({ variante: "callado", className: "shrink-0 md:hidden" })}
+          >
+            Carpetas
+          </Link>
+        </div>
         {carpeta ? <LineaDeCarpeta carpeta={carpeta} /> : null}
         <div className="flex flex-wrap items-start gap-2">
           <FiltrosRapidos filtros={filtros} conteos={conteos} />
