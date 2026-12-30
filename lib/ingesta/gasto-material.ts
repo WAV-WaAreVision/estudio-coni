@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
 import { confirmarGasto, liberarGasto, reservarGastoGeneral } from "@/lib/datos/repositorio"
+import { LoteDetenido, loteEnMarcha } from "@/lib/ingesta/lote"
 import type { DepsProcesar } from "@/lib/ingesta/procesar"
 import type { Almacen } from "@/lib/proveedores/almacen"
 import { costoDeFallaDeClaude } from "@/lib/proveedores/anthropic"
@@ -83,7 +84,10 @@ function contextoDePagoDeMaterial(ctx: Contexto): ContextoDePago {
     almacen,
     ahora,
     clave: (paso) => `material:${ctx.material.id}:${paso}:${crypto.randomUUID()}`,
-    verificar: () => exigirMaterial(db, ctx.material.id),
+    verificar: async () => {
+      await exigirMaterial(db, ctx.material.id)
+      if (ctx.material.lote_id && !(await loteEnMarcha(db, ctx.material.id))) throw new LoteDetenido()
+    },
   }
 }
 
