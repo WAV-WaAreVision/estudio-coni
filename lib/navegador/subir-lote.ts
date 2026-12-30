@@ -1,5 +1,5 @@
 import { ERROR_SESION_VENCIDA, type Resultado } from "@/lib/acciones/resultado"
-import { GUARDADO_SIN_INICIAR, YA_LO_SUBISTE } from "@/lib/dominio/biblioteca/subir"
+import { CARPETA_CANCELADA, GUARDADO_SIN_INICIAR, YA_LO_SUBISTE } from "@/lib/dominio/biblioteca/subir"
 import { TEXTO_PAUSA_DE_BIBLIOTECA } from "@/lib/dominio/pausas"
 
 /** How one material of the folder is going. `sin_iniciar`: saved, but only «Reintentar» on its page processes it. */
@@ -36,8 +36,8 @@ export const FOTOS_SUBIDAS_EN_OTRA_PARTE =
   "Mientras subía, alguna de estas fotos entró a tu Biblioteca por otro lado. Reintenta y subo solo las nuevas."
 export const NO_PUDE_SUBIRLO = "No pude subirlo. Revisa tu conexión."
 
-/** Refusals about the session or a pause, not about the material. */
-const DE_TODOS: readonly string[] = [ERROR_SESION_VENCIDA, TEXTO_PAUSA_DE_BIBLIOTECA]
+/** Refusals about the session, a pause or the whole folder, not about the material. */
+const DE_TODOS: readonly string[] = [ERROR_SESION_VENCIDA, TEXTO_PAUSA_DE_BIBLIOTECA, CARPETA_CANCELADA]
 
 /** Reasons that would repeat for every file left: the loop stops instead of failing them one by one. */
 export type Detenido = { detenido: string } | { detenido: null }

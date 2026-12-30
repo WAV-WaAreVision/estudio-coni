@@ -65,6 +65,8 @@ export interface DisparosDeBiblioteca {
   material(materialId: string, intento?: string): Promise<void>
   /** The first run of a material of a folder, in the folders' own queue. */
   materialDeLote(materialId: string): Promise<void>
+  /** Seguir and «Reintentar los que fallaron»: one run per material in that queue, all under one new attempt. */
+  materialesDeLote(materialIds: readonly string[], intento: string): Promise<void>
   /** `intento`: the `creada_en` of the failed or stale run a retry replaces; none on a week with no run yet. */
   motor(semana: string, intento?: string): Promise<void>
   /** One attempt of one Taller round; `intento` is part of the key, so a retry is never answered with the failed run. */

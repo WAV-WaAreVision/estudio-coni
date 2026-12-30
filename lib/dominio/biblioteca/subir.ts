@@ -15,6 +15,7 @@ export const FALTA_EL_ARCHIVO = "No encontré el archivo que subiste. Inténtalo
 export const GUARDADO_SIN_INICIAR =
   "El material quedó guardado, pero no pude iniciar su procesamiento. Toca Reintentar en un rato."
 export const YA_LO_SUBISTE = "Ese material ya estaba en tu Biblioteca, así que no lo subí de nuevo."
+export const CARPETA_CANCELADA = "Cancelaste esta carpeta. Para subirla, elígela de nuevo."
 export const NO_ENCONTRE = "No encontré ese material."
 export const DEMASIADAS_IMAGENES = `Puedes subir hasta ${MAXIMO_DE_IMAGENES} imágenes.`
 const SIN_MARCAS_DE_TIEMPO =
