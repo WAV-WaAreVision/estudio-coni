@@ -5,6 +5,7 @@ import {
   accionesDeLote,
   contarAvance,
   contarPorBorrar,
+  contarPorTerminar,
   estadoDeLote,
   type FechasDeLote,
   siguienteTope,
@@ -170,4 +171,15 @@ it("counts for «Cancelar» neither the ready ones nor what she is reprocessing"
       material("procesando", "2026-12-29T12:00:00Z"),
     ]),
   ).toBe(2)
+})
+
+it("counts as ending with the pause only what the pause reaches", () => {
+  const material = (corrida_desde: string | null, reprocesado_en: string | null = null) => ({
+    estado: "procesando",
+    motivo_fallo: null,
+    corrida_desde,
+    reprocesado_en,
+  })
+  const hoy = "2026-12-29T12:00:00Z"
+  expect(contarPorTerminar([material(hoy), material(null), material(hoy, hoy)])).toBe(1)
 })

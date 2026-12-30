@@ -105,11 +105,16 @@ describe("AccionesDeCarpeta", () => {
         {botones(extra)}
       </>
     )
+    // The notice of an earlier test hands its focus over in a timer.
+    await new Promise((listo) => setTimeout(listo))
     const { rerender } = render(pantalla({ estado: "pausado" }))
-    boton("Seguir").focus()
+    // Safari does not focus a tapped button: nothing was lost, so nothing moves.
     await act(async () => fireEvent.click(boton("Seguir")))
+    rerender(pantalla({ estado: "procesando" }))
+    expect(document.body).toHaveFocus()
+    boton("Pausar").focus()
     rerender(pantalla({ estado: "terminado" }))
-    await waitFor(() => expect(screen.getByRole("heading")).toHaveFocus())
+    expect(screen.getByRole("heading")).toHaveFocus()
   })
 })
 

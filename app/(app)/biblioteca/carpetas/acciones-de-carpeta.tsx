@@ -25,7 +25,8 @@ export const ID_DEL_TITULO_DE_CARPETA = "titulo-de-carpeta"
 /** What held the focus may have gone: then it goes to the title instead of falling to the page. */
 function enfocarTituloSiSePerdio(): void {
   const activo = document.activeElement
-  if (activo === null || activo === document.body) document.getElementById(ID_DEL_TITULO_DE_CARPETA)?.focus()
+  if (activo === null || activo === document.body)
+    document.getElementById(ID_DEL_TITULO_DE_CARPETA)?.focus({ preventScroll: true })
 }
 
 interface Propiedades {
@@ -46,16 +47,24 @@ export function AccionesDeCarpeta({ loteId, estado, avance, porBorrar, pausa }: 
   const [aviso, setAviso] = useState<{ mensaje: string; conDeshacer: boolean } | null>(null)
   const puede = accionesDeLote(estado, avance.conProblemas)
   const cerrada = puede.seguir && pausa !== null
-  // Only after her own tap: a redraw by the clock must not move the focus of someone reading.
-  const seTocoAlgo = useRef(false)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: these two say which buttons are left.
+  // The button of this block that holds the focus. A redraw may take it away; one she only tapped never held it.
+  const enfocado = useRef<Element | null>(null)
   useEffect(() => {
-    if (!seTocoAlgo.current) return
-    seTocoAlgo.current = false
+    if (enfocado.current === null || enfocado.current.isConnected) return
+    enfocado.current = null
     enfocarTituloSiSePerdio()
-  }, [estado, avance.conProblemas])
+  })
   return (
-    <div className="grid justify-items-start gap-3 empty:hidden">
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only remembers which of its buttons holds the focus.
+    <div
+      className="grid justify-items-start gap-3 empty:hidden"
+      onFocus={(evento) => {
+        enfocado.current = evento.target
+      }}
+      onBlur={() => {
+        enfocado.current = null
+      }}
+    >
       {/* One button that changes its word, so the focus stays on it. */}
       {puede.pausar || puede.seguir ? (
         <Boton
@@ -64,14 +73,7 @@ export function AccionesDeCarpeta({ loteId, estado, avance, porBorrar, pausa }: 
           deshabilitado={cerrada}
           aria-describedby={cerrada ? idDeLaPausa : undefined}
           onClick={() =>
-            ejecutar(
-              () => (puede.seguir ? seguirLoteAccion(loteId) : pausarLoteAccion(loteId)),
-              () => {
-                seTocoAlgo.current = true
-                redibujar()
-              },
-              redibujar,
-            )
+            ejecutar(() => (puede.seguir ? seguirLoteAccion(loteId) : pausarLoteAccion(loteId)), redibujar, redibujar)
           }
         >
           {puede.seguir ? "Seguir" : "Pausar"}
@@ -86,11 +88,7 @@ export function AccionesDeCarpeta({ loteId, estado, avance, porBorrar, pausa }: 
           etiqueta="Reintentar los que fallaron"
           pregunta={PREGUNTA_REINTENTAR_LOTE}
           confirmar="Sí, reintentar"
-          alConfirmar={async () => {
-            const resultado = await reintentarLoteAccion(loteId)
-            seTocoAlgo.current = resultado.ok
-            return resultado
-          }}
+          alConfirmar={() => reintentarLoteAccion(loteId)}
           deshabilitado={pausa !== null}
           idDeLaRazon={idDeLaPausa}
         />

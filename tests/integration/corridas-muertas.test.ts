@@ -152,6 +152,12 @@ describe("rescatarSinCorrida", () => {
       )
       const rescatar = async () => (await rescatarSinCorrida({ db: clienteDeServicio(), ahora })).materiales
       expect(await rescatar()).not.toContain(enFila)
+      // Its queue is another one, and three days is no queue at all.
+      const [suelto, perdido] = [await enCola(25, true), await enCola(73, true)]
+      await pool.query("update public.materiales set lote_id = $2 where id = any($1)", [[suelto, perdido], carpeta])
+      await pool.query("update public.materiales set reprocesado_en = now() where id = $1", [suelto])
+      expect(await rescatar()).toEqual(expect.arrayContaining([suelto, perdido]))
+      expect((await fila(enFila))?.motivo_fallo).toBeNull()
       await pool.query("update public.gastos set creado_en = $2 where clave = $1", [clave, haceHoras(25)])
       expect(await rescatar()).toContain(enFila)
     } finally {

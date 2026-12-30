@@ -1128,6 +1128,9 @@ pagada en staging, la migración `20261231000100`, Trigger y el merge, cada uno 
   perdida a las 24 horas mientras alguna carpeta haya pagado algo en ese tiempo.
 - **Salida a producción:** migración, Trigger y merge **seguidos y sin ninguna carpeta abierta**. Entre Trigger y el
   merge, un freno guardaría un aviso de tipo `lote_en_pausa` que la app antigua no conoce, y Inicio fallaría.
+  Justo antes de migrar, esto debe dar cero filas: `select id, lote_id, estado from materiales where lote_id is not null
+  and estado <> 'listo' and borrar_desde is null`. Si queda alguna que ya estuvo lista, ponerle `reprocesado_en` después
+  de migrar, para que «Cancelar» nunca la borre.
 - **Orden de los candados, siempre:** `materiales:repetidos`, la fila de `lotes`, los materiales.
 - **El mantenimiento de cada 10 minutos** cierra las subidas abandonadas (30 minutos sin novedad), termina las carpetas
   y manda el aviso del freno.

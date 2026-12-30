@@ -39,15 +39,19 @@ export async function rescatarCorridasMuertas(deps: DepsCorridasMuertas): Promis
 /** A confirmed material nobody took for a day: its run never reached the queue, or was lost there (8a-1). */
 export const EDAD_SIN_CORRIDA_MS = 24 * 60 * 60 * 1000
 
+/** However busy the queue of the folders is, what waited this long was lost. */
+export const EDAD_PERDIDA_EN_FILA_MS = 72 * 60 * 60 * 1000
+
 export const MOTIVO_SIN_CORRIDA = "No alcanzó a empezar. Toca Reintentar."
 
 /**
  * Offers «Reintentar» for what the sweep of abandoned uploads no longer deletes. A big folder can keep its last
- * materials in the queue for more than a day: while any folder paid something in that time, the open ones wait. If the lost run does start later, it
+ * materials in the queue for more than a day: while any folder paid something in that time, the open ones wait, up to three days. If the lost run does start later, it
  * takes the material once and clears the reason: two runs never work on it together.
  */
 export async function rescatarSinCorrida(deps: DepsCorridasMuertas): Promise<{ materiales: string[] }> {
   const corte = new Date(Date.parse(deps.ahora()) - EDAD_SIN_CORRIDA_MS).toISOString()
+  const perdido = new Date(Date.parse(deps.ahora()) - EDAD_PERDIDA_EN_FILA_MS).toISOString()
   const enFila = await carpetasEnFila(deps.db, corte)
   const consulta = deps.db
     .from("materiales")
@@ -61,7 +65,10 @@ export async function rescatarSinCorrida(deps: DepsCorridasMuertas): Promise<{ m
     .lt("en_cola_desde", corte)
   const { data, error } = await (enFila.length === 0
     ? consulta
-    : consulta.or(`lote_id.is.null,lote_id.not.in.(${enFila.join(",")})`)
+    : consulta.or(
+        // What she reprocesses goes by the general queue.
+        `lote_id.is.null,lote_id.not.in.(${enFila.join(",")}),reprocesado_en.not.is.null,en_cola_desde.lt."${perdido}"`,
+      )
   ).select("id")
   if (error) throw new Error(`No pude rescatar los materiales sin corrida: ${error.message}`, { cause: error })
   return { materiales: data.map((fila) => fila.id) }

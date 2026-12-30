@@ -54,6 +54,10 @@ export function contarAvance(materiales: readonly AvanceDeMaterial[]): Avance {
   return avance
 }
 
+/** How many are in a step that a pause lets end: what she reprocesses goes on whatever the folder does. */
+export const contarPorTerminar = (materiales: readonly (AvanceDeMaterial & { reprocesado_en: string | null })[]) =>
+  contarAvance(materiales.filter(({ reprocesado_en }) => reprocesado_en === null)).enProceso
+
 /** How many «Cancelar» would delete: a ready one stays, and so does one she is reprocessing. */
 export const contarPorBorrar = (materiales: readonly { estado: string; reprocesado_en: string | null }[]): number =>
   materiales.filter(({ estado, reprocesado_en }) => estado !== "listo" && reprocesado_en === null).length
