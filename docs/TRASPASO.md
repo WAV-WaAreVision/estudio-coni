@@ -1105,7 +1105,28 @@ final; plan `docs/superpowers/plans/2026-12-28-material-8a-1.md`; PR #192, merge
   mínimo puede quedar sobre el costo real.
 - **CORS del bucket de producción:** acepta `conidolly.vercel.app`, `conidolly-ingesta.vercel.app` y
   `conidolly.wearevision.cl` (este último todavía sin DNS).
-- **Sigue 8a-2:** progreso, pausa, cancelar, reintentar fallidos, freno al 20% sobre lo estimado y resumen final.
+- **Probada en producción el 29-12-2026** con la sesión de Coni en manos de Federico: 2 de 2 archivos, US$ 0,041 (estimado
+  0,14 a 0,28). El material de la prueba se borró y la Biblioteca quedó como antes.
+
+## Cambio 8a-2 (Seguir una carpeta, issue #27)
+
+Segunda parte del cambio 8 (spec `docs/superpowers/specs/2026-12-29-material-8a-2-design.md`, con sus desviaciones al
+final; plan `docs/superpowers/plans/2026-12-29-material-8a-2.md`). **Todavía no está en producción:** faltan la prueba
+pagada en staging, la migración `20261231000100`, Trigger y el merge, cada uno con OK de Federico y en ese orden.
+
+- **Dónde vive:** el estado, en fechas de `lotes` (`estadoDeLote` las lee); las reglas, en funciones de la base
+  (`20261231000100_seguir_lote.sql`); las pantallas, en `/biblioteca/carpetas` y `/biblioteca/carpetas/[id]`.
+- **La pausa** se mira antes de cada paso pagado (`loteEnMarcha` en `lib/ingesta/lote.ts`); lo pagado queda guardado.
+  Un material en espera lleva el motivo «La carpeta está en pausa.», igual en la base y en
+  `MOTIVO_LOTE_EN_PAUSA`: si se cambia uno, se cambia el otro (hay una prueba).
+- **El freno** se dispara al pasar 1,2 veces el máximo estimado; «Seguir» deja gastar otro 20% del máximo o US$ 1.
+  `gastos.lote_id` lo pone un trigger a partir de la clave `material:<id>:`, así el gasto sobrevive al borrado.
+- **Orden de los candados, siempre:** `materiales:repetidos`, la fila de `lotes`, los materiales.
+- **El mantenimiento de cada 10 minutos** cierra las subidas abandonadas (30 minutos sin novedad), termina las carpetas
+  y manda el aviso del freno.
+- **El costo que muestra la carpeta** no incluye agrupar por temas (cerca de US$ 0,007 en la prueba de producción).
+- **Cómo probar:** `pnpm test:db tests/integration/seguir-lote-esquema.test.ts`, `procesar-lote`, `acciones-lotes` y
+  `datos-lotes`; `pnpm exec playwright test tests/e2e/carpetas.spec.ts tests/e2e/carpetas.escritorio.ts`.
 
 ## Siguiente
 

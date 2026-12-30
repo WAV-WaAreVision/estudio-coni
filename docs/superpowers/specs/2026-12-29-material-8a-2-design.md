@@ -128,3 +128,18 @@ database. Migration, merge and Trigger wait for Federico's OK.
 2. **A low maximum trips the brake.** A video with almost no speech has its screen read, which the estimate leaves out on
    purpose. The pause explains the figures and Seguir is one tap.
 3. **Reprocessing one material while its folder still works** counts for the folder. Rare, and at worst it asks early.
+
+## Deviations while building it (29-12-2026)
+
+1. **A definitive failure does not end the folder at once.** The maintenance does it within ten minutes.
+2. **If the new runs cannot start**, the folder goes back to paused and says so, instead of giving each material a
+   reason: one state she already knows and one button.
+3. **The cost of a folder leaves out grouping its ideas into topics** (about US$ 0.007 in the production test). That
+   step works for the whole Biblioteca and belongs to no material.
+4. **The materials with problems come first**, in their own list, whatever the state of the folder.
+5. **Technical reasons are replaced** by «No pude procesar el material. WAV ya está revisando.»; the original stays
+   under «Detalle para WAV» of the material.
+6. **«Ver mi Biblioteca» stays** when every file was already there: that folder has nothing to follow.
+7. **The Biblioteca has a link to the folders**, so a finished one can be opened again.
+8. **A confirmation that arrives after the deletion of a cancelled folder** may answer «No encontré ese material» for that
+   file; the loop stops at the next one.
