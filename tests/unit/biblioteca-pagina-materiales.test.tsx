@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 // The page gates itself: a layout does not run again on client navigation and renders in parallel with its pages.
-const { esConi, datos, leerAvisoAFederico } = vi.hoisted(() => ({
+const { esConi, datos, leerAvisoAFederico, leerLoteEnCurso } = vi.hoisted(() => ({
+  leerLoteEnCurso: vi.fn(async (): Promise<unknown> => null),
   leerAvisoAFederico: vi.fn(async (): Promise<{ avisado: boolean } | null> => null),
   esConi: { valor: false },
   datos: {
@@ -29,6 +30,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
 }))
 vi.mock("@/lib/datos/biblioteca", () => datos)
+vi.mock("@/lib/datos/lotes", () => ({ leerLoteEnCurso }))
 vi.mock("@/lib/datos/aviso-a-federico", () => ({ leerAvisoAFederico }))
 vi.mock("@/app/(app)/acciones-avisar", () => ({ avisarAFedericoAccion: vi.fn() }))
 // No provider paused: the pages read the open pauses through the same session.
@@ -40,6 +42,7 @@ vi.mock("@/app/(app)/biblioteca/acciones", () => ({
 
 import type { ReactElement, ReactNode } from "react"
 import { AvisoDeBorrado } from "@/app/(app)/biblioteca/aviso-de-borrado"
+import { LineaDeCarpeta } from "@/app/(app)/biblioteca/carpetas/linea-de-carpeta"
 import Materiales from "@/app/(app)/biblioteca/page"
 import { PanelDeMaterial } from "@/app/(app)/biblioteca/panel-de-material"
 import { TrasElAviso } from "@/app/(app)/biblioteca/tras-el-aviso"
@@ -123,6 +126,16 @@ describe("the Materiales page", () => {
     esConi.valor = true
     expect(conAviso(elementos(await Materiales({ searchParams: Promise.resolve({ subido: "1" }) })))).toBe(true)
     expect(conAviso(elementos(await Materiales({ searchParams: sinFiltros() })))).toBe(false)
+  })
+
+  it("draws the line of the folder that is still going, and none without one", async () => {
+    esConi.valor = true
+    const linea = async () =>
+      elementos(await Materiales({ searchParams: sinFiltros() })).find((e) => e.type === LineaDeCarpeta)
+    expect(await linea()).toBeUndefined()
+    const carpeta = { id: "l1" }
+    leerLoteEnCurso.mockResolvedValueOnce(carpeta)
+    expect((await linea())?.props).toMatchObject({ carpeta })
   })
 })
 

@@ -16,6 +16,7 @@ import {
   pagar,
   redondear,
 } from "@/lib/ingesta/gasto-material"
+import { LoteDetenido } from "@/lib/ingesta/lote"
 import { type Parte, type PistaDeHablante, Ubicacion } from "@/lib/ingesta/partes"
 import { exigirTiempo, LLAMADA_A_CLAUDE_MS } from "@/lib/ingesta/presupuesto-de-corrida"
 import { asignarATemas, recalcularTema } from "@/lib/ingesta/temas"
@@ -218,7 +219,7 @@ async function embeberAfirmaciones(
       })
     }
   } catch (error) {
-    if (error instanceof MaterialBorrado) throw error
+    if (error instanceof MaterialBorrado || error instanceof LoteDetenido) throw error
     // The claims still wait for maintenance, but a payment or key failure is WAV's to fix now (spec 2026-11-07).
     if (error instanceof PausaDeProveedor) {
       try {

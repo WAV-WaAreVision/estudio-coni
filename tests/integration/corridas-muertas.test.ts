@@ -8,7 +8,7 @@ import {
   rescatarCorridasMuertas,
   rescatarSinCorrida,
 } from "@/lib/mantenimiento/corridas-muertas"
-import { como, comoConi, pool } from "./db"
+import { CONI, como, comoConi, pool } from "./db"
 import { almacenEnMemoria, crearMaterial, deps, limpiar, simularClaude, TEXTO_CHILENO } from "./procesar-comun"
 import { clienteDeServicio } from "./servicio"
 import { borrarSembrado, sembrarAutor, sembrarMaterial } from "./siembra-biblioteca"
@@ -131,6 +131,39 @@ describe("rescatarSinCorrida", () => {
     expect(rescatados).toContain(perdido)
     expect((await fila(perdido))?.motivo_fallo).toBe(MOTIVO_SIN_CORRIDA)
     for (const id of [esperando, sinConfirmar]) expect((await fila(id))?.motivo_fallo).toBeNull()
+  })
+
+  it("waits for the queue of a folder while a folder is still paying, and only then", async () => {
+    const { rows } = await pool.query<{ id: string }>(
+      `insert into public.lotes (autor_id, rol, archivos, repetidos, estimado_min_usd, estimado_max_usd, desglose,
+         declaracion_sin_pacientes_en, creado_por)
+       select id, 'referente', 1, 0, 0, 1, '{}', now(), $1 from public.autores where tipo = 'coni' returning id`,
+      [CONI],
+    )
+    const carpeta = rows[0]?.id
+    const clave = `prueba:${randomUUID()}`
+    try {
+      const enFila = await enCola(25, true)
+      await pool.query("update public.materiales set lote_id = $2 where id = $1", [enFila, carpeta])
+      await pool.query(
+        `insert into public.gastos (proveedor, paso, mes, estimado_usd, real_usd, estado, clave, lote_id)
+         values ('anthropic', 'afirmaciones', date_trunc('month', now())::date, 0.01, 0.01, 'confirmado', $1, $2)`,
+        [clave, carpeta],
+      )
+      const rescatar = async () => (await rescatarSinCorrida({ db: clienteDeServicio(), ahora })).materiales
+      expect(await rescatar()).not.toContain(enFila)
+      // Its queue is another one, and three days is no queue at all.
+      const [suelto, perdido] = [await enCola(25, true), await enCola(73, true)]
+      await pool.query("update public.materiales set lote_id = $2 where id = any($1)", [[suelto, perdido], carpeta])
+      await pool.query("update public.materiales set reprocesado_en = now() where id = $1", [suelto])
+      expect(await rescatar()).toEqual(expect.arrayContaining([suelto, perdido]))
+      expect((await fila(enFila))?.motivo_fallo).toBeNull()
+      await pool.query("update public.gastos set creado_en = $2 where clave = $1", [clave, haceHoras(25)])
+      expect(await rescatar()).toContain(enFila)
+    } finally {
+      await pool.query("delete from public.gastos where clave = $1", [clave])
+      await pool.query("delete from public.lotes where id = $1", [carpeta])
+    }
   })
 
   it("leaves alone what a live run holds, what is between two chained runs, what has a reason and what she deleted", async () => {

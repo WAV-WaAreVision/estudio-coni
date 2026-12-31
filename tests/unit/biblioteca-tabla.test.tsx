@@ -14,6 +14,7 @@ const fila = (id: string, titulo: string, creado_en: string): MaterialDeLista =>
   estado: "listo",
   motivo_fallo: null,
   costo_estimado_usd: null,
+  lote_id: null,
   creado_en,
   tema: { id: "t1", nombre: "Carga mental", otros: 0 },
   vocesPorConfirmar: 0,

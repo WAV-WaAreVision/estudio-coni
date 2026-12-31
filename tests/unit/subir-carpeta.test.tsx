@@ -13,6 +13,7 @@ const {
   crearAutorAccion,
   push,
   cerrarHuellas,
+  cerrarSubidaAccion,
 } = vi.hoisted(() => ({
   crearLoteAccion: vi.fn(),
   crearMaterialAccion: vi.fn(),
@@ -22,6 +23,7 @@ const {
   crearAutorAccion: vi.fn(),
   push: vi.fn(),
   cerrarHuellas: vi.fn(),
+  cerrarSubidaAccion: vi.fn(),
 }))
 vi.mock("@/app/(app)/biblioteca/acciones", () => ({
   crearLoteAccion,
@@ -32,6 +34,7 @@ vi.mock("@/app/(app)/biblioteca/acciones", () => ({
   crearAutorAccion,
   crearFuenteAccion: vi.fn(),
 }))
+vi.mock("@/app/(app)/biblioteca/carpetas/acciones", () => ({ cerrarSubidaAccion }))
 vi.mock("@/app/(app)/biblioteca/subir/subida-cliente", () => ({ subirArchivos }))
 vi.mock("@/lib/navegador/huella", () => ({ abrirHuellas: () => ({ de: vi.fn(), cerrar: cerrarHuellas }) }))
 vi.mock("@/lib/navegador/revisar-carpeta", async (original) => ({
@@ -104,6 +107,7 @@ function irse() {
 beforeEach(() => {
   vi.clearAllMocks()
   crearLoteAccion.mockResolvedValue({ ok: true, loteId: LOTE })
+  cerrarSubidaAccion.mockResolvedValue({ ok: true })
   crearMaterialAccion.mockResolvedValue({ ok: true, estado: "creado", materialId: "m", subidas: [] })
   confirmarMaterialAccion.mockResolvedValue({ ok: true })
 })
@@ -207,7 +211,7 @@ describe("SubirCarpeta", () => {
     expect(await screen.findByText(/Deja esta pantalla abierta/)).toBeInTheDocument()
     expect(irse()).toBe(true)
     envio.resolve(undefined)
-    await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+    await screen.findByRole("button", { name: "Ver cómo va" })
     expect(irse()).toBe(false)
   })
 
@@ -248,7 +252,7 @@ describe("SubirCarpeta", () => {
       confirmar.mockReturnValue(true)
       expect(seguir(menu)).toBe(true)
       envio.resolve(undefined)
-      await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+      await screen.findByRole("button", { name: "Ver cómo va" })
       expect(seguir(menu)).toBe(true)
       expect(confirmar).toHaveBeenCalledTimes(3)
     } finally {
@@ -280,8 +284,30 @@ describe("SubirCarpeta", () => {
     expect(enlace).toHaveAttribute("href", "/biblioteca/materiales/m")
     expect(screen.getByText(/Guardado, falta procesarlo/)).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /Reintentar|^Subir/ })).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "Ver mi Biblioteca" }))
-    // Nothing is being processed: the Biblioteca must not say it is.
+    fireEvent.click(screen.getByRole("button", { name: "Ver cómo va" }))
+    expect(push).toHaveBeenCalledWith(`/biblioteca/carpetas/${LOTE}`)
+  })
+
+  it("closes the upload with how many stayed out, and again after the retry", async () => {
+    crearMaterialAccion.mockResolvedValueOnce({ ok: false, error: "No entró." })
+    await elegir([revisado("a.pdf"), revisado("b.pdf")])
+    responder()
+    fireEvent.click(screen.getByRole("button", { name: "Subir 2 materiales" }))
+    await waitFor(() => expect(cerrarSubidaAccion).toHaveBeenCalledWith({ loteId: LOTE, sinSubir: 1 }))
+    expect(await screen.findByRole("button", { name: "Ver cómo va lo que subió" })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar los que fallaron" }))
+    await screen.findByRole("button", { name: "Ver cómo va" })
+    expect(cerrarSubidaAccion).toHaveBeenLastCalledWith({ loteId: LOTE, sinSubir: 0 })
+  })
+
+  it("leads to the Biblioteca when everything was there already, even if the upload could not be closed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    cerrarSubidaAccion.mockRejectedValueOnce(new Error("sin red"))
+    crearMaterialAccion.mockResolvedValue({ ok: true, estado: "repetido", repetidos: [] })
+    await elegir([revisado("a.pdf")])
+    responder()
+    fireEvent.click(screen.getByRole("button", { name: "Subir 1 material" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Ver mi Biblioteca" }))
     expect(push).toHaveBeenCalledWith("/biblioteca")
   })
 
@@ -350,7 +376,7 @@ describe("SubirCarpeta", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Elige el autor y quién es para ti")
     enElPanel((panel) => fireEvent.click(within(panel).getByRole("button", { name: "Estudio o libro" })))
     fireEvent.click(screen.getByRole("button", { name: "Subir 2 materiales" }))
-    await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+    await screen.findByRole("button", { name: "Ver cómo va" })
     expect(crearLoteAccion.mock.calls[0]?.[0]).toMatchObject({ autorId: DANIELA, rol: "evidencia" })
     expect(crearMaterialAccion.mock.calls.map(([datos]) => datos.rol)).toEqual(["evidencia", "evidencia"])
   })
@@ -361,7 +387,7 @@ describe("SubirCarpeta", () => {
     const boton = screen.getByRole("button", { name: "Subir 1 material" })
     fireEvent.click(boton)
     fireEvent.click(boton)
-    await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+    await screen.findByRole("button", { name: "Ver cómo va" })
     expect(crearLoteAccion).toHaveBeenCalledTimes(1)
     expect(crearMaterialAccion).toHaveBeenCalledTimes(1)
   })
@@ -374,7 +400,7 @@ describe("SubirCarpeta", () => {
     fireEvent.click(screen.getByRole("button", { name: "a.pdf no es de pacientes" }))
     responder()
     fireEvent.click(screen.getByRole("button", { name: "Subir 2 materiales" }))
-    await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+    await screen.findByRole("button", { name: "Ver cómo va" })
     const avisos = crearMaterialAccion.mock.calls.map(([datos]) => [datos.titulo, datos.avisoRevisado])
     expect(avisos).toEqual([
       ["a", true],
@@ -402,7 +428,7 @@ describe("SubirCarpeta", () => {
     expect(respuestas()).toEqual([])
     expect(screen.getByText(/con las respuestas que diste/)).toBeInTheDocument()
     fireEvent.click(reintentar)
-    await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+    await screen.findByRole("button", { name: "Ver cómo va" })
     const [primera, , otraVez] = crearMaterialAccion.mock.calls
     expect(otraVez).toEqual(primera)
     revisarCarpeta.mockResolvedValueOnce({ ok: true, archivos: [revisado("c.pdf")] })
@@ -421,7 +447,7 @@ describe("SubirCarpeta", () => {
     const lista = screen.getByRole("heading", { name: /Listos/ }).closest("section") as HTMLElement
     expect(within(lista).getByText(/No pude subir a.pdf/)).toBeInTheDocument()
     fireEvent.click(reintentar)
-    await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+    await screen.findByRole("button", { name: "Ver cómo va" })
     expect(crearLoteAccion).toHaveBeenCalledTimes(1)
     expect(crearMaterialAccion).toHaveBeenCalledTimes(3)
     expect(crearMaterialAccion.mock.calls[0]?.[0]).toMatchObject({ loteId: LOTE, autorId: DANIELA, declaracion: true })
@@ -466,7 +492,7 @@ describe("SubirCarpeta", () => {
     fireEvent.click(screen.getByRole("button", { name: "Subir 1 material" }))
     await screen.findByText("2 de estas 3 fotos ya estaban en tu Biblioteca. Falta subir la nueva.")
     fireEvent.click(screen.getByRole("button", { name: "Subir 1 material" }))
-    await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+    await screen.findByRole("button", { name: "Ver cómo va" })
     const enviadas = crearMaterialAccion.mock.calls.map(([datos]) =>
       datos.archivos.map(({ huella }: { huella: string }) => huella),
     )
@@ -494,7 +520,7 @@ describe("SubirCarpeta", () => {
     const otraVez = await screen.findByRole("button", { name: boton })
     expect(costo()).toHaveTextContent("US$ 0,14")
     fireEvent.click(otraVez)
-    await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+    await screen.findByRole("button", { name: "Ver cómo va" })
     expect(crearMaterialAccion.mock.calls.map(([datos]) => datos.archivos.length)).toEqual([21, 20, 20])
   })
 
@@ -532,7 +558,7 @@ describe("SubirCarpeta", () => {
     revision.resolve({ ok: true, archivos })
     await screen.findByRole("heading", { name: "Listos para subir (8)" })
     expect(anuncios.splice(0)).toEqual([
-      "Revisando 40 archivos en tu computador.",
+      "Revisando 40 archivos en tu dispositivo.",
       "Revisión: 25%.",
       "Revisión: 50%.",
       "Revisión: 75%.",
@@ -546,7 +572,7 @@ describe("SubirCarpeta", () => {
     expect(anuncios.at(-1)).toBe("Terminó la subida: 7 de 8 materiales en tu Biblioteca. No se pudo subir: 1.")
     expect(anuncios.length).toBeLessThanOrEqual(5)
     fireEvent.click(screen.getByRole("button", { name: "Reintentar los que fallaron" }))
-    await screen.findByRole("button", { name: "Ver mi Biblioteca" })
+    await screen.findByRole("button", { name: "Ver cómo va" })
     await waitFor(() => expect(anuncios.at(-1)).toBe("Terminó la subida: 8 de 8 materiales en tu Biblioteca."))
     observador.disconnect()
   })

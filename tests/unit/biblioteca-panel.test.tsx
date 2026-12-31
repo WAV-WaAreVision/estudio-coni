@@ -25,6 +25,7 @@ const panel: PanelDelMaterial = {
     estado: "listo",
     motivo_fallo: null,
     costo_estimado_usd: null,
+    lote_id: null,
     creado_en: "2026-10-31T12:00:00Z",
     idioma_original: "es",
     origen_url: null,

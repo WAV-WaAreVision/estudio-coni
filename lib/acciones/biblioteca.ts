@@ -25,6 +25,7 @@ import {
 } from "@/lib/dominio/biblioteca/fuentes"
 import { ROLES, TIPOS_DE_AUTOR_NUEVO } from "@/lib/dominio/biblioteca/modelo"
 import {
+  CARPETA_CANCELADA,
   extensionDe,
   FALTA_EL_ARCHIVO,
   GUARDADO_SIN_INICIAR,
@@ -108,6 +109,7 @@ const CLAVE_FORANEA = "23503"
 const NO_EXISTE = "P0002"
 const NO_SE_PUDO_MARCAR = "no_se_pudo_marcar"
 const LOTE_INEXISTENTE = "No encontré el registro de esta carpeta. Elígela de nuevo."
+const CARPETA_EN_PAUSA = "Su carpeta está en pausa. Ábrela y toca Seguir."
 const CARPETA_CERRADA = "Subir una carpeta todavía no está disponible."
 const AUTOR_INEXISTENTE = "Ese autor ya no existe."
 const IDEA_INEXISTENTE = "Esa idea ya no existe."
@@ -171,6 +173,7 @@ function moverYProcesar(nombre: string, rpc: RpcDeMaterial, siNoCorresponde: str
       if (error) {
         // Raised with the same code as a state that does not fit: a material nobody confirmed, uploaded again since.
         if (error.message === "material_repetido") throw new Falla(YA_LO_SUBISTE)
+        if (error.message === "lote_en_pausa") throw new Falla(CARPETA_EN_PAUSA)
         if (error.code === NO_ES_EL_ESTADO) throw new Falla(siNoCorresponde)
         throw new Error(`No pude ${cuando} el material ${materialId}: ${error.message}`, { cause: error })
       }
@@ -614,6 +617,7 @@ export function crearMaterial(deps: DepsSubir, entrada: unknown): Promise<Result
         : [],
     })
     if (error) {
+      if (error.message === "lote_cancelado") throw new Falla(CARPETA_CANCELADA)
       if (error.message === "fuente_no_existe") throw new Falla(FUENTE_INEXISTENTE)
       // The refusal names the key that failed: the folder's record or the author.
       if (error.code === CLAVE_FORANEA && error.message.includes("materiales_lote_id_fkey"))
@@ -723,6 +727,7 @@ export function confirmarMaterial(deps: DepsSubir, materialId: string): Promise<
       if (await borrarMaterialSinSubir(deps.db, materialId)) await borrarCarpeta(deps.almacen, materialId)
       throw new Falla(YA_LO_SUBISTE)
     }
+    if (errorDeCola?.message === "lote_cancelado") throw new Falla(CARPETA_CANCELADA)
     if (errorDeCola)
       throw new Error(`No pude poner en cola el material ${materialId}: ${errorDeCola.message}`, { cause: errorDeCola })
     if (!enCola) throw new Falla(NO_ENCONTRE)

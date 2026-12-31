@@ -335,3 +335,13 @@ describe("la marca de aviso (cambio 28a)", () => {
     expect(seguirMarcaDeAviso("/guion/p1", "otra")).toBe("/guion/p1")
   })
 })
+
+describe("aviso de carpeta en pausa", () => {
+  it("words the brake for a lock screen and opens the folders", () => {
+    expect(mensajePush({ tipo: "lote_en_pausa" })).toEqual({
+      titulo: TITULO_DE_PUSH,
+      cuerpo: "Una carpeta costó más de lo estimado y quedó en pausa",
+      url: "/biblioteca/carpetas?desde=aviso",
+    })
+  })
+})

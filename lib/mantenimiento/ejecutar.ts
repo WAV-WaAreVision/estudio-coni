@@ -14,6 +14,7 @@ import { conciliarRenders, type DepsConciliacion } from "./conciliar"
 import { rescatarCorridasMuertas, rescatarSinCorrida } from "./corridas-muertas"
 import { barrerGastos } from "./gastos"
 import { borrarHuellaDeVisitas, type DepsHuella } from "./huella"
+import { atenderLotes } from "./lotes"
 import { barrerMaterialesAbandonados } from "./materiales-abandonados"
 import { cerrarPausas, type DepsPausas } from "./pausas"
 import { limpiarPruebasDeModelo } from "./pruebas-de-modelo"
@@ -97,7 +98,7 @@ async function avisarLimiteCadaDiezMinutos(deps: DepsFrecuente): Promise<{ aviso
   }
 }
 
-/** Every ten minutes: the provider pauses that can close, what Coni deleted (a minute after «Borrar»), materials of dead runs, runs that never started, renders that lost their callback, voices that never finished, reservations that outlived their run and the topics (embeddings, assignment, formation). */
+/** Every ten minutes: the provider pauses that can close, what Coni deleted (a minute after «Borrar»), materials of dead runs, runs that never started, folders, renders that lost their callback, voices that never finished, reservations that outlived their run and the topics (embeddings, assignment, formation). */
 export function mantenimientoFrecuente(deps: DepsFrecuente) {
   return enSerie({
     // First: a pause that closes now lets the jobs below call its provider on this same tick.
@@ -110,6 +111,8 @@ export function mantenimientoFrecuente(deps: DepsFrecuente) {
     corridas_muertas: () => rescatarCorridasMuertas({ db: deps.db, ahora: deps.ahora }),
     // Confirmed uploads whose run never started (8a-1): the sweep above no longer deletes them.
     sin_corrida: () => rescatarSinCorrida({ db: deps.db, ahora: deps.ahora }),
+    // After the rescues, which give a reason to what died: a folder with only that left has ended (8a-2).
+    lotes: () => atenderLotes(deps),
     arranques: () => reanudarArranques(deps),
     renders: () => conciliarRenders(deps),
     voces: () => devolverVocesTrabadas(deps),

@@ -12,10 +12,10 @@ import { LineaDeError } from "@/components/ui/linea-de-error"
 import { Volver } from "@/components/ui/volver"
 import { ERROR_GENERICO, ERROR_SESION_VENCIDA } from "@/lib/acciones/resultado"
 import type { AutorDeLista } from "@/lib/dominio/biblioteca/autores"
-import { HREF_TRAS_SUBIR } from "@/lib/dominio/biblioteca/borrador-de-subida"
 import type { FuenteDeLista } from "@/lib/dominio/biblioteca/fuentes"
 import { AYUDA_DE_ROL, ETIQUETA_DE_ROL, ROLES, type Rol } from "@/lib/dominio/biblioteca/modelo"
 import { PALABRAS } from "@/lib/dominio/biblioteca/palabras"
+import { rutaDeCarpeta } from "@/lib/dominio/lotes/estado"
 import { estimarLote, type Tarifas } from "@/lib/dominio/material-de-lote/estimar"
 import { DEJA_ABIERTA, SALIR_MIENTRAS_SUBE } from "@/lib/dominio/material-de-lote/palabras"
 import {
@@ -41,6 +41,7 @@ import {
   crearMaterialAccion,
   descartarMaterialAccion,
 } from "../../acciones"
+import { cerrarSubidaAccion } from "../../carpetas/acciones"
 import { SelectorDeAutor } from "../../selector-de-autor"
 import { SelectorDeFuente } from "../../selector-de-fuente"
 import { subirArchivos } from "../subida-cliente"
@@ -124,6 +125,16 @@ function loQueFalta(material: Material, yaEstaban: readonly string[] = []): PorE
 
 const SIN_RESPONDER: Respuestas = { autorId: "", fuenteId: null, rol: "referente", leerPantalla: false }
 const SIN_DECIDIR: Decisiones = { subirIgual: new Set(), noEsPaciente: new Set(), cambios: new Map() }
+
+/** From here the folder can end. If this does not arrive, the maintenance closes it later: nothing for her to do. */
+async function cerrar(loteId: string, sinSubir: number): Promise<void> {
+  try {
+    const cierre = await cerrarSubidaAccion({ loteId, sinSubir })
+    if (!cierre.ok) console.error(`No cerré la subida de la carpeta: ${cierre.error}`)
+  } catch (falla) {
+    console.error("No cerré la subida de la carpeta", falla)
+  }
+}
 
 /** The folder on the screen; `hoy` is when its review ended, so the server never writes a date of it. */
 interface Revision {
@@ -323,17 +334,20 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
         lote.current = creado.loteId
       }
       const loteId = lote.current
+      const alFinal = new Map<string, MarcaDeSubida>()
       const { detenido } = await subirLote(
         materiales.map((material) => porSubir(material, loteId)),
         {
           confirmar: confirmarMaterialAccion,
           descartar: descartarMaterialAccion,
           alCambiar: (material, marca) => {
+            alFinal.set(material, marca)
             setMarcas((previas) => new Map(previas).set(material, marca))
             if (marca.estado === "en_parte") setYaEstaban((previas) => new Map(previas).set(material, marca.yaEstaban))
           },
         },
       )
+      await cerrar(loteId, materiales.filter(({ id: material }) => faltaSubir(alFinal.get(material))).length)
       if (detenido !== null) fallar(detenido)
     } catch (falla) {
       console.error("La subida de la carpeta no terminó", falla)
@@ -361,7 +375,14 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
 
   const guardados = propuesta.listos.length - faltan.length
   const terminado = empezo && faltan.length === 0 && !subiendo
-  const algunoProcesando = propuesta.listos.some(({ id: material }) => marcas.get(material)?.estado === "listo")
+  // A folder whose files were all in her Biblioteca already has nothing to follow.
+  const conCarpeta = propuesta.listos.some(({ id: material }) => {
+    const estado = marcas.get(material)?.estado
+    return estado === "listo" || estado === "sin_iniciar"
+  })
+  const verLaCarpeta = () => {
+    if (lote.current !== null) router.push(rutaDeCarpeta(lote.current))
+  }
   const paraCambiar = {
     marcados: elegidos,
     conRol,
@@ -413,12 +434,12 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
           />
           {avance ? (
             <p className="text-cuerpo text-tinta tabular-nums">
-              {`Revisando ${avance.hechos} de ${avance.total} en tu computador`}
+              {`Revisando ${avance.hechos} de ${avance.total} en tu dispositivo`}
             </p>
           ) : null}
           {revisada === null && avance === null ? (
             <div className="grid max-w-prose gap-2 text-cuerpo leading-prosa text-apagado">
-              <p>Primero la reviso en tu computador y te muestro qué entra, cuánto puede costar y qué queda fuera.</p>
+              <p>Primero la reviso en tu dispositivo y te muestro qué entra, cuánto puede costar y qué queda fuera.</p>
               <p>Las imágenes de una misma subcarpeta quedan juntas, como un solo material.</p>
             </div>
           ) : null}
@@ -520,9 +541,11 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
             ) : null}
             {subiendo ? <p className="text-meta text-apagado">{DEJA_ABIERTA}</p> : null}
             {terminado ? (
-              <Boton onClick={() => router.push(algunoProcesando ? HREF_TRAS_SUBIR : "/biblioteca")}>
-                Ver mi Biblioteca
-              </Boton>
+              conCarpeta ? (
+                <Boton onClick={verLaCarpeta}>Ver cómo va</Boton>
+              ) : (
+                <Boton onClick={() => router.push("/biblioteca")}>Ver mi Biblioteca</Boton>
+              )
             ) : (
               <Boton
                 cargando={subiendo}
@@ -539,6 +562,11 @@ export function SubirCarpeta({ autores: deLaPagina, fuentes, pausa, tarifas, que
                       : `Subir ${cuantosMateriales(faltan.length)}`}
               </Boton>
             )}
+            {empezo && !subiendo && !terminado && conCarpeta ? (
+              <Boton variante="callado" onClick={verLaCarpeta}>
+                Ver cómo va lo que subió
+              </Boton>
+            ) : null}
           </div>
         </div>
       </div>

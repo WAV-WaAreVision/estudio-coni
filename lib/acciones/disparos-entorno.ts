@@ -88,6 +88,9 @@ export function disparosDeEntorno(entorno: Entorno = process.env): Disparos {
   return disparosReales()
 }
 
+/** Half of what Trigger.dev takes in one batch call. */
+const MATERIALES_POR_LLAMADA = 500
+
 function disparosDeBibliotecaReales(): DisparosDeBiblioteca {
   return {
     async material(materialId, intento) {
@@ -103,6 +106,21 @@ function disparosDeBibliotecaReales(): DisparosDeBiblioteca {
         { materialId },
         { idempotencyKey: await claveGlobal(claveProcesarMaterial(materialId)), idempotencyKeyTTL: "10m" },
       )
+    },
+    async materialesDeLote(materialIds, intento) {
+      for (let desde = 0; desde < materialIds.length; desde += MATERIALES_POR_LLAMADA) {
+        const grupo = materialIds.slice(desde, desde + MATERIALES_POR_LLAMADA)
+        const items = await Promise.all(
+          grupo.map(async (materialId) => ({
+            payload: { materialId },
+            options: {
+              idempotencyKey: await claveGlobal(claveProcesarMaterial(materialId, intento)),
+              idempotencyKeyTTL: "10m",
+            },
+          })),
+        )
+        await tasks.batchTrigger<typeof procesarMaterialDeLoteTask>("procesar-material-de-lote", items)
+      }
     },
     async motor(semana, intento) {
       await tasks.trigger<typeof motorManualTask>(
@@ -128,6 +146,10 @@ function disparosDeBibliotecaDePrueba(archivo: string): DisparosDeBiblioteca {
       anotar({ tarea: "procesar-material", materialId, clave: claveProcesarMaterial(materialId, intento) }),
     materialDeLote: async (materialId) =>
       anotar({ tarea: "procesar-material-de-lote", materialId, clave: claveProcesarMaterial(materialId) }),
+    materialesDeLote: async (materialIds, intento) => {
+      for (const materialId of materialIds)
+        anotar({ tarea: "procesar-material-de-lote", materialId, clave: claveProcesarMaterial(materialId, intento) })
+    },
     motor: async (semana, intento) => anotar({ tarea: "motor-manual", semana, clave: claveMotor(semana, intento) }),
     taller: async (rondaId, intento) =>
       anotar({ tarea: "taller-combinar", rondaId, intento, clave: claveTaller(rondaId, intento) }),

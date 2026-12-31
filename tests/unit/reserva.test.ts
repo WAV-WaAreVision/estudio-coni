@@ -16,6 +16,7 @@ const GASTO: FilaDeGasto = {
   creado_en: "2026-11-02T12:00:00Z",
   sin_cobro: false,
   reservado_por: null,
+  lote_id: null,
 }
 
 describe("resultadoDeReserva", () => {

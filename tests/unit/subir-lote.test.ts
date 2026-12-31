@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import { ERROR_SESION_VENCIDA } from "@/lib/acciones/resultado"
-import { GUARDADO_SIN_INICIAR, YA_LO_SUBISTE } from "@/lib/dominio/biblioteca/subir"
+import { CARPETA_CANCELADA, GUARDADO_SIN_INICIAR, YA_LO_SUBISTE } from "@/lib/dominio/biblioteca/subir"
 import { TEXTO_PAUSA_DE_BIBLIOTECA } from "@/lib/dominio/pausas"
 import {
   type EstadoDeSubida,
@@ -120,5 +120,13 @@ describe("subirLote", () => {
     const { finales, pasos } = preparar()
     await subirLote([{ id: "a", crear: () => Promise.reject(new Error("red")) }, material("b")], pasos)
     expect([finales.get("a"), finales.get("b")]).toEqual(["fallo", "listo"])
+  })
+
+  it("stops when the folder was cancelled somewhere else, and leaves the rest waiting", async () => {
+    const { finales, pasos } = preparar({ confirmar: async () => ({ ok: false, error: CARPETA_CANCELADA }) })
+    const { detenido } = await subirLote([material("a"), material("b"), material("c")], pasos)
+    expect(detenido).toBe(CARPETA_CANCELADA)
+    expect(finales.get("a")).toBe("espera")
+    expect(finales.has("c")).toBe(false)
   })
 })

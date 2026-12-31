@@ -6,6 +6,7 @@ import { etiquetaDeRol, etiquetaDeTipo } from "@/lib/dominio/biblioteca/modelo"
 import { textoDeVocesPorConfirmar } from "@/lib/dominio/biblioteca/voces"
 import { BotonReintentar } from "./boton-reintentar"
 import { EstadoDeMaterial } from "./estado-de-material"
+import { SeguirDesdeSuCarpeta } from "./seguir-desde-su-carpeta"
 import { TemaDelMaterial } from "./tema-del-material"
 
 /** A material on the phone list: the text opens the detail; Reintentar stays on the card. */
@@ -41,6 +42,7 @@ export function TarjetaDeMaterial({
           </span>
         ) : null}
       </div>
+      <SeguirDesdeSuCarpeta material={material} />
       {sePuedeReintentar(material) ? (
         <BotonReintentar materialId={material.id} pausa={pausa} costoUsd={material.costo_estimado_usd} />
       ) : null}

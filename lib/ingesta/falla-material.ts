@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { MOTIVO_GENERICO } from "@/lib/dominio/biblioteca/estado"
 import { Falla } from "@/lib/dominio/falla"
 import { PausaDeProveedor, TEXTO_PAUSA_DE_BIBLIOTECA } from "@/lib/dominio/pausas"
 import { DemasiadoLargo, SinTexto } from "@/lib/ingesta/extraer"
@@ -19,7 +20,6 @@ export class MaterialNoProcesable extends Falla {
   }
 }
 
-export const MOTIVO_GENERICO = "No pude procesar el material. WAV ya está revisando."
 const MOTIVO_DE_RECHAZO = "Claude no quiso procesar este material. Prueba con otro."
 
 /** What Coni reads: her own message when the error was written for her, a generic notice when it was written for WAV. */

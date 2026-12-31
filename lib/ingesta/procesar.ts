@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
 import type { Linea } from "@/lib/atribucion/json3"
 import { estimarTurnos, turnosDelMaterial } from "@/lib/atribucion/turnos"
+import { MOTIVO_GENERICO } from "@/lib/dominio/biblioteca/estado"
 import { hablantesDistintos } from "@/lib/dominio/biblioteca/voces"
 import { idDeVideo } from "@/lib/dominio/biblioteca/youtube"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
@@ -19,7 +20,7 @@ import {
   type PaginaExtraida,
   SinTexto,
 } from "@/lib/ingesta/extraer"
-import { MaterialNoProcesable, MOTIVO_GENERICO, marcarFallido, motivoDefinitivo } from "@/lib/ingesta/falla-material"
+import { MaterialNoProcesable, marcarFallido, motivoDefinitivo } from "@/lib/ingesta/falla-material"
 import {
   buscarFfmpegBasico,
   deduplicarFotogramas,
@@ -47,6 +48,7 @@ import {
   lineasDeTranscripcionDeYoutube,
   partesDeTranscripcionDeYoutube,
 } from "@/lib/ingesta/limpiar-transcripcion-youtube"
+import { LoteDetenido, loteEnMarcha, soltarDeLote, terminarLote } from "@/lib/ingesta/lote"
 import { enCarpeta, extraerAudio, type InfoDeMedio, imagenAJpeg, sondearMedio } from "@/lib/ingesta/medios"
 import { Parte, PistaDeHablante } from "@/lib/ingesta/partes"
 import {
@@ -113,6 +115,7 @@ export type ResultadoProcesar =
   | { resultado: "en_curso" }
   | { resultado: "borrado" }
   | { resultado: "sigue" }
+  | { resultado: "en_pausa" }
 
 /** The task's `maxDuration` (1800 s) plus a margin: a claim older than this belongs to a run that is gone. */
 export const VIGENCIA_DE_CORRIDA_SEGUNDOS = 1800 + 300
@@ -868,6 +871,19 @@ async function detenidoPorLimite(ctx: Contexto): Promise<ResultadoProcesar> {
  */
 export async function procesarMaterial(deps: DepsProcesar, materialId: string): Promise<ResultadoProcesar> {
   const leido = await leerMaterial(deps.db, materialId)
+  const resultado = await procesarLeido(deps, materialId, leido)
+  if (leido?.lote_id && !SIN_TERMINAR.has(resultado.resultado)) await terminarLote(deps.db, leido.lote_id)
+  return resultado
+}
+
+/** The material still has work ahead, here or in another run, so its folder cannot have ended. */
+const SIN_TERMINAR: ReadonlySet<ResultadoProcesar["resultado"]> = new Set(["en_curso", "sigue", "en_pausa"])
+
+async function procesarLeido(
+  deps: DepsProcesar,
+  materialId: string,
+  leido: Material | null,
+): Promise<ResultadoProcesar> {
   // Deleted, or marked with «Deshacer»: finished without error, nothing more spent (spec decision 5).
   if (leido === null) return { resultado: "borrado" }
   if (leido.borrar_desde !== null) return soltarPorBorrado(deps, materialId)
@@ -875,6 +891,8 @@ export async function procesarMaterial(deps: DepsProcesar, materialId: string): 
   // A late run (a retry that outlived a failure) must not revive a material that already failed: retrying it sets
   // it back to procesando first.
   if (leido.estado === "fallido") return { resultado: "fallido", motivo: leido.motivo_fallo ?? MOTIVO_GENERICO }
+  // Before taking it: taking clears the reason, and a queued run of a paused folder must leave no trace.
+  if (leido.lote_id && !(await loteEnMarcha(deps.db, materialId))) return detenidoPorLote(deps, materialId)
   const material = await tomarMaterial(deps, materialId)
   if (!material) return { resultado: "en_curso" }
   try {
@@ -883,12 +901,20 @@ export async function procesarMaterial(deps: DepsProcesar, materialId: string): 
     if (error instanceof MaterialBorrado || !(await existeMaterial(deps.db, materialId))) {
       return soltarPorBorrado(deps, materialId)
     }
+    if (error instanceof LoteDetenido) return detenidoPorLote(deps, materialId)
     if (error instanceof SigueEnOtraCorrida) return seguirEnOtraCorrida(deps, materialId)
     const motivo = motivoDefinitivo(error)
     if (motivo === null) throw error
     await marcarFallido(deps.db, materialId, motivo)
     return { resultado: "fallido", motivo }
   }
+}
+
+/** The folder is paused: the material waits with the reason. If she went on while this run was stopping, a new run takes it. */
+async function detenidoPorLote(deps: DepsProcesar, id: string): Promise<ResultadoProcesar> {
+  if (await soltarDeLote(deps.db, id, deps.corrida)) return { resultado: "en_pausa" }
+  await deps.seguir(id)
+  return { resultado: "sigue" }
 }
 
 /**

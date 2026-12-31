@@ -69,6 +69,7 @@ export function disparosDeBibliotecaDeLaApp(): DisparosDeBiblioteca {
   return {
     material: (materialId, intento) => disparosDeBibliotecaDeEntorno().material(materialId, intento),
     materialDeLote: (materialId) => disparosDeBibliotecaDeEntorno().materialDeLote(materialId),
+    materialesDeLote: (materialIds, intento) => disparosDeBibliotecaDeEntorno().materialesDeLote(materialIds, intento),
     motor: (semana, intento) => disparosDeBibliotecaDeEntorno().motor(semana, intento),
     taller: (rondaId, intento) => disparosDeBibliotecaDeEntorno().taller(rondaId, intento),
   }

@@ -206,6 +206,7 @@ export async function vaciarBiblioteca(): Promise<void> {
   // seeded materials) and leave them for `pnpm test:db` to count: the engine's seed goes first.
   await vaciarMotor()
   await pool.query("delete from public.materiales")
+  await pool.query("delete from public.lotes")
   // Their materials are gone (the key is on delete restrict): the events a spec created go after them.
   await pool.query("delete from public.fuentes where nombre = any($1::text[])", [[EVENTO, EVENTO_RENOMBRADO]])
   await pool.query("delete from public.decisiones_de_tema where tema_nombre = any($1::text[])", [TEMAS_DE_FUSIONES])

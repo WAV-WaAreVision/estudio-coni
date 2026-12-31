@@ -17,8 +17,20 @@ export function marcadoConMotivo(motivo: string | null): motivo is string {
   return motivo !== null
 }
 
+/** What she reads when the real reason is technical. */
+export const MOTIVO_GENERICO = "No pude procesar el material. WAV ya está revisando."
+
+/** The reason of a material that waits for its paused folder: the text of `motivo_lote_en_pausa()` (8a-2). */
+export const MOTIVO_LOTE_EN_PAUSA = "La carpeta está en pausa."
+
+/** It goes on from its folder («Seguir»), never on its own. */
+export function esperaASuCarpeta(material: Pick<EstadoDeProceso, "estado" | "motivo_fallo">): boolean {
+  return material.estado === "procesando" && material.motivo_fallo === MOTIVO_LOTE_EN_PAUSA
+}
+
 /** A material that failed, or one stopped with a reason (the monthly limit, a run that could not start): retryable. */
-export function sePuedeReintentar(material: EstadoDeProceso): boolean {
+export function sePuedeReintentar(material: Pick<EstadoDeProceso, "estado" | "motivo_fallo">): boolean {
+  if (esperaASuCarpeta(material)) return false
   return material.estado === "fallido" || (material.estado === "procesando" && marcadoConMotivo(material.motivo_fallo))
 }
 
@@ -47,7 +59,7 @@ export interface EstadoVisible {
   icono: IconoDeEstado
 }
 
-export function presentarEstado(material: EstadoDeProceso): EstadoVisible {
+export function presentarEstado(material: Pick<EstadoDeProceso, "estado" | "motivo_fallo">): EstadoVisible {
   if (material.estado === "listo") return { palabra: "Listo", tipo: "ok", icono: null }
   if (material.estado === "fallido") return { palabra: "Con error", tipo: "error", icono: null }
   if (material.estado === "procesando" && marcadoConMotivo(material.motivo_fallo)) {

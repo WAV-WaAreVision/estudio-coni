@@ -14,7 +14,7 @@ export const cuantosMateriales = (total: number) => (total === 1 ? "1 material" 
 
 export const anuncioDeRevision = (hechos: number, total: number): string =>
   porCuartos(
-    `Revisando ${total === 1 ? "1 archivo" : `${total} archivos`} en tu computador.`,
+    `Revisando ${total === 1 ? "1 archivo" : `${total} archivos`} en tu dispositivo.`,
     "Revisión",
     hechos,
     total,
