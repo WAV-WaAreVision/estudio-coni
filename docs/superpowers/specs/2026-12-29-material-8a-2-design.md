@@ -150,3 +150,5 @@ database. Migration, merge and Trigger wait for Federico's OK.
 11. **An upload the maintenance had to close says so**: «La subida se cortó: puede que falten archivos.»
 12. **Rollout:** migration, Trigger and merge back to back, with no folder open. In between, a brake would store a kind
     of notice the old app does not know, and Inicio would fail.
+13. **Ideas without a topic promise nothing**: «Un tema se forma cuando varias ideas hablan de lo mismo.» The paid
+    staging test left 5 of 9 loose after the grouping, so «en unos minutos» was not always true.

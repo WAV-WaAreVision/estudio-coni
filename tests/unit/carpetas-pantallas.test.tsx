@@ -213,7 +213,7 @@ describe("ResumenDeCarpeta", () => {
     expect(screen.getByRole("link", { name: "Tema 0" }).closest("li")).toHaveTextContent("Nuevo")
     expect(screen.getByRole("link", { name: "Tema 1" }).closest("li")).not.toHaveTextContent("Nuevo")
     expect(screen.getByText("Ver 2 temas más")).toBeInTheDocument()
-    expect(screen.getByText(/2 ideas sin tema/)).toHaveTextContent("Las agrupo por tema en unos minutos.")
+    expect(screen.getByText(/2 ideas sin tema/)).toHaveTextContent("Un tema se forma cuando varias ideas hablan de lo mismo.")
     expect(screen.getByRole("link", { name: "Ana" })).toHaveAttribute("href", "/biblioteca/autores/a1")
     expect(screen.getByText("Autor por confirmar")).toBeInTheDocument()
   })

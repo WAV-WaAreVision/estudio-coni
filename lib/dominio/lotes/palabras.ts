@@ -15,7 +15,7 @@ export const PREGUNTA_REINTENTAR_LOTE =
   "Vuelvo a procesar los que fallaron desde donde quedaron. Puede costar un poco más; los listos no se tocan."
 export const CANCELADA = "Carpeta cancelada."
 export const RECUPERADA = "La recuperé. Está en pausa: toca Seguir cuando quieras."
-export const SIN_AGRUPAR = "Las agrupo por tema en unos minutos."
+export const SIN_AGRUPAR = "Un tema se forma cuando varias ideas hablan de lo mismo."
 
 const minuscula = (texto: string) => texto.charAt(0).toLowerCase() + texto.slice(1)
 
