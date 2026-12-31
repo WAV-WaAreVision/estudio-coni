@@ -156,7 +156,11 @@ function CancelarCarpeta({
       alConfirmar={() =>
         ejecutar(
           () => cancelarLoteAccion(loteId),
-          ({ borrados }) => alCancelar(borrados),
+          ({ borrados }) => {
+            // The redraw takes a moment: if she undoes before it, the question must not still be open.
+            setPreguntando(false)
+            alCancelar(borrados)
+          },
         )
       }
       alVolver={() => {

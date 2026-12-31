@@ -1111,8 +1111,8 @@ final; plan `docs/superpowers/plans/2026-12-28-material-8a-1.md`; PR #192, merge
 ## Cambio 8a-2 (Seguir una carpeta, issue #27)
 
 Segunda parte del cambio 8 (spec `docs/superpowers/specs/2026-12-29-material-8a-2-design.md`, con sus desviaciones al
-final; plan `docs/superpowers/plans/2026-12-29-material-8a-2.md`). **Todavía no está en producción:** faltan la prueba
-pagada en staging, la migración `20261231000100`, Trigger y el merge, cada uno con OK de Federico y en ese orden.
+final; plan `docs/superpowers/plans/2026-12-29-material-8a-2.md`). **Todavía no está en producción:** faltan la
+migración `20261231000100`, Trigger y el merge, cada uno con OK de Federico y en ese orden.
 
 - **Dónde vive:** el estado, en fechas de `lotes` (`estadoDeLote` las lee); las reglas, en funciones de la base
   (`20261231000100_seguir_lote.sql`); las pantallas, en `/biblioteca/carpetas` y `/biblioteca/carpetas/[id]`.
@@ -1135,6 +1135,9 @@ pagada en staging, la migración `20261231000100`, Trigger y el merge, cada uno 
 - **El mantenimiento de cada 10 minutos** cierra las subidas abandonadas (30 minutos sin novedad), termina las carpetas
   y manda el aviso del freno.
 - **El costo que muestra la carpeta** no incluye agrupar por temas (cerca de US$ 0,007 en la prueba de producción).
+- **Probada con pago en staging el 31-12-2026** (Trigger `20261230.1`): 4 materiales, US$ 0,054 (estimado 0,17 a 0,42).
+  Pausar no dejó pagar nada más; el freno, con el estimado bajado a mano, detuvo la carpeta tras un paso; cancelar y
+  deshacer conservaron los 4; el reintento de una lámina en blanco volvió a fallar sin cobrar. Un solo cobro por material.
 - **Cómo probar:** `pnpm test:db tests/integration/seguir-lote-esquema.test.ts`, `procesar-lote`, `acciones-lotes` y
   `datos-lotes`; `pnpm exec playwright test tests/e2e/carpetas.spec.ts tests/e2e/carpetas.escritorio.ts`.
 

@@ -78,6 +78,19 @@ describe("AccionesDeCarpeta", () => {
     expect(acciones.deshacerCancelacionAccion).toHaveBeenCalledWith(LOTE)
   })
 
+  it("closes the question once cancelled, so undoing before the redraw does not leave it open", async () => {
+    acciones.cancelarLoteAccion.mockResolvedValue({ ok: true, borrados: 2 })
+    render(botones({ estado: "pausado" }))
+    fireEvent.click(boton("Cancelar la carpeta"))
+    fireEvent.click(boton("Sí, cancelar"))
+    const deshacer = await screen.findByRole("button", { name: "Deshacer" })
+    expect(screen.queryByRole("button", { name: "Sí, cancelar" })).toBeNull()
+    await waitFor(() => expect(deshacer).toHaveFocus())
+    fireEvent.click(deshacer)
+    expect(await screen.findByText("La recuperé. Está en pausa: toca Seguir cuando quieras.")).toBeInTheDocument()
+    expect(boton("Cancelar la carpeta")).toBeInTheDocument()
+  })
+
   it("offers no undo when nothing was deleted", async () => {
     acciones.cancelarLoteAccion.mockResolvedValue({ ok: true, borrados: 0 })
     render(botones({ avance: { ...AVANCE, enEspera: 0, total: 3 }, porBorrar: 0 }))
