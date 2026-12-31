@@ -1111,8 +1111,9 @@ final; plan `docs/superpowers/plans/2026-12-28-material-8a-1.md`; PR #192, merge
 ## Cambio 8a-2 (Seguir una carpeta, issue #27)
 
 Segunda parte del cambio 8 (spec `docs/superpowers/specs/2026-12-29-material-8a-2-design.md`, con sus desviaciones al
-final; plan `docs/superpowers/plans/2026-12-29-material-8a-2.md`). **Todavía no está en producción:** faltan la
-migración `20261231000100`, Trigger y el merge, cada uno con OK de Federico y en ese orden.
+final; plan `docs/superpowers/plans/2026-12-29-material-8a-2.md`). **En producción desde el
+31-12-2026:** PR #201 (merge `ef812cc6`), migración `20261231000100`, Trigger `20261231.1`. Falta usarla con una carpeta
+real; el aviso del freno a Coni solo lo cubren las pruebas automáticas.
 
 - **Dónde vive:** el estado, en fechas de `lotes` (`estadoDeLote` las lee); las reglas, en funciones de la base
   (`20261231000100_seguir_lote.sql`); las pantallas, en `/biblioteca/carpetas` y `/biblioteca/carpetas/[id]`.
@@ -1126,7 +1127,7 @@ migración `20261231000100`, Trigger y el merge, cada uno con OK de Federico y e
   ideas y dejaba el material trabado.
 - **Una corrida que llega tarde reabre su carpeta** (`revisar_lote`), y la fila de una carpeta abierta no se da por
   perdida a las 24 horas mientras alguna carpeta haya pagado algo en ese tiempo.
-- **Salida a producción:** migración, Trigger y merge **seguidos y sin ninguna carpeta abierta**. Entre Trigger y el
+- **Salida a producción (hecha así):** migración, Trigger y merge **seguidos y sin ninguna carpeta abierta**. Entre Trigger y el
   merge, un freno guardaría un aviso de tipo `lote_en_pausa` que la app antigua no conoce, y Inicio fallaría.
   Justo antes de migrar, esto debe dar cero filas: `select id, lote_id, estado from materiales where lote_id is not null
   and estado <> 'listo' and borrar_desde is null`. Si queda alguna que ya estuvo lista, ponerle `reprocesado_en` después
