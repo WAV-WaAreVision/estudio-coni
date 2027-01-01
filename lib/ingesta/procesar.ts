@@ -11,6 +11,7 @@ import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { PANTALLAS_POR_VIDEO } from "@/lib/dominio/material-de-lote/estimar"
 import { mensajeTecnico } from "@/lib/dominio/pausas"
 import { afirmarMaterial, autorDelMaterial, estimarAfirmaciones } from "@/lib/ingesta/afirmar"
+import type { bajarAudio } from "@/lib/ingesta/bajar-audio"
 import { estimarLectura } from "@/lib/ingesta/estimar-lectura"
 import {
   extraerArticulo,
@@ -50,6 +51,7 @@ import {
 } from "@/lib/ingesta/limpiar-transcripcion-youtube"
 import { LoteDetenido, loteEnMarcha, soltarDeLote, terminarLote } from "@/lib/ingesta/lote"
 import { enCarpeta, extraerAudio, type InfoDeMedio, imagenAJpeg, sondearMedio } from "@/lib/ingesta/medios"
+import { bajarOriginal } from "@/lib/ingesta/original-de-enlace"
 import { Parte, PistaDeHablante } from "@/lib/ingesta/partes"
 import {
   exigirTiempo,
@@ -86,6 +88,8 @@ export interface DepsProcesar {
   /** Tells Coni, once a month, that the hard limit stopped a material (spec 2026-11-02). */
   avisos: Notificador
   fetch: FetchDeEnlace
+  /** Change 8b: the audio of a link, to disk. */
+  bajarAudio: typeof bajarAudio
   /** DNS, injected so the SSRF guard can be tested without a network. */
   resolver: Resolver
   claude: Anthropic
@@ -246,12 +250,15 @@ interface MedioLocal {
 
 /** The original on this machine's disk while `trabajo` runs: the worker's memory never holds a whole video. */
 async function conMedioLocal<T>(ctx: Contexto, que: string, trabajo: (medio: MedioLocal) => Promise<T>): Promise<T> {
-  const clave = ctx.material.archivo_clave
-  if (!clave) throw new MaterialNoProcesable(`Falta el archivo del ${que}. Súbelo de nuevo.`)
+  const { archivo_clave: clave, audio_url: audioUrl } = ctx.material
+  if (!clave && !audioUrl) throw new MaterialNoProcesable(`Falta el archivo del ${que}. Súbelo de nuevo.`)
   const ffmpeg = await ffmpegDe(ctx.deps)
   return enCarpeta(async (carpeta) => {
-    const archivo = join(carpeta, `original.${extensionDe(clave)}`)
-    await ctx.deps.almacen.bajarAArchivo(clave, archivo)
+    let archivo: string
+    if (clave) {
+      archivo = join(carpeta, `original.${extensionDe(clave)}`)
+      await ctx.deps.almacen.bajarAArchivo(clave, archivo)
+    } else archivo = await bajarOriginal(ctx, audioUrl ?? "", carpeta)
     return trabajo({ archivo, ffmpeg, info: await sondearMedio({ ffmpeg, archivo }) })
   })
 }

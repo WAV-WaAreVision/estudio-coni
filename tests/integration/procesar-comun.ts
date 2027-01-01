@@ -169,6 +169,9 @@ export async function deps(almacen: AlmacenEnMemoria, extra: Partial<DepsProcesa
     avisos: notificadorEnMemoria(),
     fetch: (entrada, init) => fetch(entrada, init),
     resolver: async () => ["93.184.216.34"],
+    bajarAudio: async () => {
+      throw new Error("Esta prueba no esperaba bajar un audio.")
+    },
     claude: new Anthropic({ apiKey: "sk-ant-de-prueba", maxRetries: 0 }),
     llaveElevenlabs: async () => "sk_eleven_de_prueba",
     ffmpeg: await ffmpegDePrueba(),
