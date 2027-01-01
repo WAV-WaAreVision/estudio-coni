@@ -122,6 +122,7 @@ export default defineConfig({
         INSTAGRAM_OAUTH_BASE_URL: URL_SERVICIOS,
         INSTAGRAM_GRAPH_BASE_URL: URL_SERVICIOS,
         PUSH_BASE_URL: URL_SERVICIOS,
+        ENLACES_BASE_URL: URL_SERVICIOS,
         // WAV's emails go to the fake Resend above: its key is not a real one.
         RESEND_BASE_URL: URL_SERVICIOS,
         RESEND_API_KEY: "re_falsa_del_e2e",

@@ -2,6 +2,7 @@
 // Resend, so the app never calls a real service. The specs steer it with POST /__estado and read what it was asked with
 // GET /__registro. It runs as its own web server (playwright.config.ts) because the app is a separate process.
 import { createServer } from "node:http"
+import { internetFalso } from "./internet-falso"
 
 interface Estado {
   anthropic: "ok" | "401" | "500"
@@ -49,6 +50,14 @@ const servidor = createServer((req, res) => {
     const ruta = url.pathname
 
     if (ruta === "/__salud") return responder(res, 200, { ok: true })
+    // Change 8b: any public address the app looks at.
+    if (ruta === "/internet") {
+      const pagina = internetFalso(url.searchParams.get("url") ?? "")
+      if (!pagina) return responder(res, 404, {})
+      res.writeHead(200, { "content-type": pagina.tipo, "content-length": Buffer.byteLength(pagina.cuerpo) })
+      res.end(pagina.cuerpo)
+      return
+    }
     if (ruta === "/__registro") return responder(res, 200, registro)
     if (ruta === "/__estado" && metodo === "POST") {
       estado = { ...INICIAL, ...JSON.parse(cuerpo || "{}") }
