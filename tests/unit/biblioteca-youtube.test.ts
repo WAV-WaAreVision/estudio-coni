@@ -1,14 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import {
-  AVISO_DE_PODCAST,
-  enlaceAlSegundo,
-  esPodcast,
-  esYoutube,
-  idDeVideo,
-  PASOS_DE_YOUTUBE,
-} from "@/lib/dominio/biblioteca/youtube"
+import { enlaceAlSegundo, esPodcast, esYoutube, idDeVideo, PASOS_DE_YOUTUBE } from "@/lib/dominio/biblioteca/youtube"
 
 describe("esYoutube", () => {
   it.each([
@@ -59,10 +52,6 @@ describe("esPodcast", () => {
     "no es un link",
   ])("does not treat %s as a podcast", (url) => {
     expect(esPodcast(url)).toBe(false)
-  })
-
-  it("says only the episode page is read for now", () => {
-    expect(AVISO_DE_PODCAST).toBe("Por ahora leo solo la página del episodio; el audio llega más adelante.")
   })
 })
 

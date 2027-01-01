@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+vi.mock("@/lib/ingesta/tarifas-de-lote", () => ({ leerTarifasDeLote: async () => ({}) }))
 vi.mock("@/lib/sesion/coni", () => ({ exigirConi: async () => ({ db: {} }) }))
 vi.mock("@/lib/datos/biblioteca", () => ({ listarAutores: async () => [], listarFuentes: async () => [] }))
 vi.mock("@/lib/datos/pausas", () => ({ leerPausasAbiertas: async () => [] }))

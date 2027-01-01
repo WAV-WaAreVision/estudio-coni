@@ -44,16 +44,10 @@ vi.mock("@/lib/navegador/revisar-carpeta", async (original) => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn() }) }))
 
 import { SubirCarpeta } from "@/app/(app)/biblioteca/subir/carpeta/subir-carpeta"
+import { TARIFAS } from "./tarifas-de-prueba"
 
 const DANIELA = "d1111111-2222-4333-8444-555555555555"
 const LOTE = "10000000-2222-4333-8444-555555555555"
-const TARIFAS = {
-  transcripcionPorHora: 0.22,
-  porGrupoDeImagenes: 0.13,
-  porTramo: { min: 0.01, max: 0.07 },
-  ficha: { min: 0.02, max: 0.27 },
-  vocesMaximo: 0.05,
-}
 
 const revisado = (ruta: string, cambios: Partial<ArchivoRevisado> = {}): ArchivoRevisado => ({
   archivo: new File(["x"], ruta),

@@ -17,6 +17,7 @@ const {
   subirArchivos: vi.fn(),
 }))
 vi.mock("@/app/(app)/biblioteca/acciones", () => ({
+  revisarEnlaceAccion: async () => ({ ok: true, revision: { clase: "pagina" } }),
   crearMaterialAccion,
   confirmarMaterialAccion,
   descartarMaterialAccion,
@@ -28,7 +29,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 
 import { FormularioDeSubida } from "@/app/(app)/biblioteca/subir/formulario-de-subida"
 import { AYUDA_DEL_CAMPO, NO_RECONOZCO } from "@/lib/dominio/biblioteca/subir"
-import { AVISO_DE_PODCAST } from "@/lib/dominio/biblioteca/youtube"
+
+import { TARIFAS } from "./tarifas-de-prueba"
 
 Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() })
 
@@ -54,7 +56,9 @@ beforeEach(() => vi.clearAllMocks())
 
 describe("FormularioDeSubida: the field and its type", () => {
   it("has one field with its own file button and a hidden native input, and says which files it takes", () => {
-    const { container } = render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
+    const { container } = render(
+      <FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={[]} encabezado={null} />,
+    )
     expect(campo()).toHaveAccessibleDescription(AYUDA_DEL_CAMPO)
     expect(AYUDA_DEL_CAMPO).toMatch(/ Hasta 2 GB\.$/)
     expect(screen.getByRole("button", { name: "Elegir archivo" })).toBeInTheDocument()
@@ -63,7 +67,7 @@ describe("FormularioDeSubida: the field and its type", () => {
   })
 
   it("detects a YouTube link and asks for the pasted transcript with its steps", () => {
-    render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
+    render(<FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={[]} encabezado={null} />)
     pegar("https://youtu.be/abc123")
     expect(screen.getByText("Tipo: Video de YouTube")).toBeInTheDocument()
     expect(screen.getByLabelText("Transcripción del video")).toHaveAccessibleDescription(/Mostrar transcripción/)
@@ -71,22 +75,14 @@ describe("FormularioDeSubida: the field and its type", () => {
   })
 
   it("asks for the transcript of a YouTube link pasted without its scheme", () => {
-    render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
+    render(<FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={[]} encabezado={null} />)
     pegar("youtu.be/abc123")
     expect(screen.getByText("Tipo: Video de YouTube")).toBeInTheDocument()
     expect(screen.getByLabelText("Transcripción del video")).toBeInTheDocument()
   })
 
-  it("warns that a podcast is read from its page only", () => {
-    render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
-    pegar("https://open.spotify.com/episode/abc")
-    expect(screen.getByText("Tipo: Podcast")).toBeInTheDocument()
-    expect(screen.getByText(AVISO_DE_PODCAST)).toBeInTheDocument()
-    expect(screen.queryByLabelText("Transcripción del video")).toBeNull()
-  })
-
   it("lets her change the type, and a new input goes back to what is detected", () => {
-    render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
+    render(<FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={[]} encabezado={null} />)
     pegar("Un texto mío sobre la carga mental")
     expect(screen.getByText("Tipo: Texto")).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Cambiar el tipo" }))
@@ -98,7 +94,9 @@ describe("FormularioDeSubida: the field and its type", () => {
   })
 
   it("shows the name of a picked file and its type, and clears what was pasted", () => {
-    const { container } = render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
+    const { container } = render(
+      <FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={[]} encabezado={null} />,
+    )
     pegar("https://ejemplo.cl/nota")
     elegirArchivos(container, [new File(["x"], "Tesis.PDF", { type: "application/pdf" })])
     expect(within(screen.getByRole("list", { name: "Archivos elegidos" })).getByText("Tesis.PDF")).toBeInTheDocument()
@@ -107,14 +105,18 @@ describe("FormularioDeSubida: the field and its type", () => {
   })
 
   it("says which files it takes when it does not know a picked file", () => {
-    const { container } = render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
+    const { container } = render(
+      <FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={[]} encabezado={null} />,
+    )
     elegirArchivos(container, [new File(["x"], "animacion.gif", { type: "image/gif" })])
     expect(screen.getByText(NO_RECONOZCO)).toBeInTheDocument()
     expect(screen.queryByText(/^Tipo:/)).toBeNull()
   })
 
   it("says NO_RECONOZCO once when it is also the error", () => {
-    const { container } = render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
+    const { container } = render(
+      <FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={[]} encabezado={null} />,
+    )
     elegirArchivos(container, [new File(["x"], "animacion.gif", { type: "image/gif" })])
     fireEvent.click(screen.getByRole("button", { name: "Subir" }))
     expect(screen.getByRole("alert")).toHaveTextContent(NO_RECONOZCO)
@@ -122,7 +124,9 @@ describe("FormularioDeSubida: the field and its type", () => {
   })
 
   it("lists the names, not thumbnails, when she calls a file that is not an image Imagen", () => {
-    const { container } = render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
+    const { container } = render(
+      <FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={[]} encabezado={null} />,
+    )
     elegirArchivos(container, [new File(["%PDF"], "tesis.pdf", { type: "application/pdf" })])
     fireEvent.click(screen.getByRole("button", { name: "Cambiar el tipo" }))
     fireEvent.change(screen.getByRole("combobox", { name: "Tipo" }), { target: { value: "imagen" } })
@@ -132,7 +136,9 @@ describe("FormularioDeSubida: the field and its type", () => {
   })
 
   it("has a quiet Quitar for a single picked file, which gives the focus back to Elegir archivo", () => {
-    const { container } = render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
+    const { container } = render(
+      <FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={[]} encabezado={null} />,
+    )
     elegirArchivos(container, [new File(["%PDF"], "tesis.pdf", { type: "application/pdf" })])
     fireEvent.click(screen.getByRole("button", { name: "Quitar el archivo" }))
     expect(screen.queryByText("tesis.pdf")).toBeNull()
@@ -141,7 +147,9 @@ describe("FormularioDeSubida: the field and its type", () => {
   })
 
   it("lists picked images in order and asks for their reference link", () => {
-    const { container } = render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
+    const { container } = render(
+      <FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={[]} encabezado={null} />,
+    )
     elegirArchivos(
       container,
       ["a.jpg", "b.png", "c.heic"].map((nombre) => new File(["x"], nombre)),
@@ -154,14 +162,18 @@ describe("FormularioDeSubida: the field and its type", () => {
   })
 
   it("gives the focus to Elegir archivo when the last image is removed", () => {
-    const { container } = render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
+    const { container } = render(
+      <FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={[]} encabezado={null} />,
+    )
     elegirArchivos(container, [new File(["x"], "a.jpg")])
     fireEvent.click(screen.getByRole("button", { name: "Quitar la imagen 1" }))
     expect(screen.getByRole("button", { name: "Elegir archivo" })).toHaveFocus()
   })
 
   it("takes a post's text and an optional video of its own", () => {
-    const { container } = render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
+    const { container } = render(
+      <FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={[]} encabezado={null} />,
+    )
     pegar("Hoy quiero hablar del descanso.")
     expect(screen.getByText("Tipo: Texto")).toBeInTheDocument()
     elegir(container, 'input[type="file"][accept=".mp4,.mov"]', [new File(["x"], "clase.mp4", { type: "video/mp4" })])
@@ -174,7 +186,7 @@ describe("FormularioDeSubida: the field and its type", () => {
 
 describe("FormularioDeSubida: author, who it is for her and the declaration", () => {
   it("asks who it is for her in her words (4h), with Coni's four labels", () => {
-    render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
+    render(<FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={[]} encabezado={null} />)
     const grupo = screen.getByRole("group", { name: "¿Quién es para ti?" })
     expect(
       within(grupo)
@@ -185,7 +197,7 @@ describe("FormularioDeSubida: author, who it is for her and the declaration", ()
   })
 
   it("asks after the author whether it is part of an event, optional and empty at first", () => {
-    render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
+    render(<FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={[]} encabezado={null} />)
     const grupo = screen.getByRole("group", { name: "¿Es parte de un evento? (opcional)" })
     expect(within(grupo).getByText("Sin evento")).toBeInTheDocument()
     const autor = screen.getByLabelText("Autor")
@@ -193,14 +205,14 @@ describe("FormularioDeSubida: author, who it is for her and the declaration", ()
   })
 
   it("picks Coni as the author when Lo dijo Coni is chosen with no author", () => {
-    render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
+    render(<FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={[]} encabezado={null} />)
     fireEvent.click(screen.getByRole("radio", { name: "Lo dijo Coni" }))
     expect(screen.getByText("Coni del Rosario")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Cambiar autor" })).toBeInTheDocument()
   })
 
   it("runs the rules before sending anything, and says the first problem", () => {
-    render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
+    render(<FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={[]} encabezado={null} />)
     fireEvent.click(screen.getByRole("button", { name: "Subir" }))
     expect(screen.getByRole("alert")).toHaveTextContent("Pega un enlace o elige un archivo.")
     pegar("https://ejemplo.cl/nota")
@@ -210,14 +222,16 @@ describe("FormularioDeSubida: author, who it is for her and the declaration", ()
   })
 
   it("keeps the progress line out of the layout while it says nothing, still a live region", () => {
-    const { container } = render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
+    const { container } = render(
+      <FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={[]} encabezado={null} />,
+    )
     const progreso = container.querySelector('form > div > output[aria-live="polite"]')
     expect(progreso).toBeEmptyDOMElement()
     expect(progreso?.className).toContain("empty:sr-only")
   })
 
   it("has a quiet Cancelar back to the Biblioteca", () => {
-    render(<FormularioDeSubida autores={AUTORES} fuentes={[]} encabezado={null} />)
+    render(<FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={[]} encabezado={null} />)
     expect(screen.getByRole("link", { name: "Cancelar" })).toHaveAttribute("href", "/biblioteca")
   })
 })
@@ -226,6 +240,7 @@ describe("FormularioDeSubida con Claude en pausa", () => {
   it("disables «Subir» and says the pause above it", () => {
     render(
       <FormularioDeSubida
+        tarifas={TARIFAS}
         autores={AUTORES}
         fuentes={[]}
         encabezado={null}

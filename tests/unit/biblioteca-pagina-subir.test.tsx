@@ -31,7 +31,11 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/datos/biblioteca", () => ({ listarAutores, listarFuentes }))
 // No provider paused: the pages read the open pauses through the same session.
 vi.mock("@/lib/datos/pausas", () => ({ leerPausasAbiertas: async () => [] }))
+vi.mock("@/lib/ingesta/tarifas-de-lote", async () => ({
+  leerTarifasDeLote: async () => (await import("./tarifas-de-prueba")).TARIFAS,
+}))
 vi.mock("@/app/(app)/biblioteca/acciones", () => ({
+  revisarEnlaceAccion: vi.fn(),
   crearMaterialAccion: vi.fn(),
   confirmarMaterialAccion: vi.fn(),
   descartarMaterialAccion: vi.fn(),
@@ -42,6 +46,7 @@ vi.mock("@/app/(app)/biblioteca/acciones", () => ({
 import type { ReactElement, ReactNode } from "react"
 import { FormularioDeSubida } from "@/app/(app)/biblioteca/subir/formulario-de-subida"
 import Subir from "@/app/(app)/biblioteca/subir/page"
+import { TARIFAS } from "./tarifas-de-prueba"
 
 type Elemento = ReactElement<{ children?: ReactNode } & Record<string, unknown>>
 
@@ -68,6 +73,7 @@ describe("the Subir page", () => {
     const formulario = arbol.find((elemento) => elemento.type === FormularioDeSubida)
     expect(formulario?.props.autores).toEqual(AUTORES)
     expect(formulario?.props.fuentes).toEqual(FUENTES)
+    expect(formulario?.props.tarifas).toEqual(TARIFAS)
     const encabezado = elementos(formulario?.props.encabezado as ReactNode)
     expect(encabezado.find((elemento) => elemento.type === "h1")?.props.children).toBe("Subir material")
   })
