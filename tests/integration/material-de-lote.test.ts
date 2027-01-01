@@ -17,6 +17,7 @@ import type { Database } from "@/lib/supabase/database.types"
 import { pool } from "./db"
 import { clienteDeConi } from "./sesion-coni"
 import { borrarSembrado, sembrarAutor } from "./siembra-biblioteca"
+import { SIN_ENLACES } from "./sin-enlaces"
 
 type Db = SupabaseClient<Database>
 
@@ -28,6 +29,7 @@ let coni: Db
 let autor = ""
 
 const deps = (): DepsSubir => ({
+  enlaces: SIN_ENLACES,
   db: coni,
   almacen,
   disparar: {

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
+import type { AudioDeEnlace } from "@/lib/acciones/enlace-de-audio"
 import { exigirBibliotecaSinPausa } from "@/lib/datos/pausas"
 import { filasDePilaresAJson } from "@/lib/datos/pilares"
 import { type AutorDeLista, LARGO_DE_AUTOR_NUEVO } from "@/lib/dominio/biblioteca/autores"
@@ -26,6 +27,7 @@ import {
 import { ROLES, TIPOS_DE_AUTOR_NUEVO } from "@/lib/dominio/biblioteca/modelo"
 import {
   CARPETA_CANCELADA,
+  type DatosDeCreacion,
   extensionDe,
   FALTA_EL_ARCHIVO,
   GUARDADO_SIN_INICIAR,
@@ -42,7 +44,9 @@ import { carpetaAbierta } from "@/lib/dominio/material-de-lote/abierto"
 import { enlaceNormalizado } from "@/lib/dominio/material-de-lote/enlace-normalizado"
 import { Repetido } from "@/lib/dominio/material-de-lote/repetidos"
 import { FUERZAS, REDES } from "@/lib/dominio/pilares"
+import { claveDeEpisodio } from "@/lib/dominio/podcasts/enlace"
 import { type Almacen, claveMaterial, VIGENCIA_DE_SUBIDA_S } from "@/lib/proveedores/almacen"
+import type { EpisodioDePodcast } from "@/lib/proveedores/podcasts"
 import type { Database } from "@/lib/supabase/database.types"
 import type { DisparosDeBiblioteca } from "./disparos"
 import { paraElRegistro } from "./registro"
@@ -482,6 +486,42 @@ export interface DepsSubir {
   almacen: Pick<Almacen, "urlDeSubida" | "tamano" | "borrarCarpeta">
   disparar: Pick<DisparosDeBiblioteca, "material" | "materialDeLote">
   nuevoId: () => string
+  /** Change 8b: where the audio of her link is, asked again here. Both are free. */
+  enlaces: {
+    episodio: (elegido: { podcastId: string; guid: string }) => Promise<EpisodioDePodcast>
+    audio: (url: string) => Promise<AudioDeEnlace | null>
+  }
+}
+
+const MAXIMO_DE_TITULO = 200
+
+/** What a link adds to the row when it leads to something to hear (change 8b); null for any other material. */
+async function audioDeLaEntrada({ enlaces }: Pick<DepsSubir, "enlaces">, datos: DatosDeCreacion) {
+  if (datos.url === null) return null
+  if (datos.episodio) {
+    const episodio = await enlaces.episodio(datos.episodio)
+    return {
+      tipo: episodio.tipo,
+      titulo: datos.titulo ?? episodio.nombre.slice(0, MAXIMO_DE_TITULO),
+      audio_url: episodio.audioUrl,
+      podcast: {
+        nombre: episodio.podcast,
+        episodio: episodio.nombre,
+        publicado: episodio.publicado,
+        segundos: episodio.segundos,
+      },
+      enlace_normalizado: claveDeEpisodio(episodio.podcastId, episodio.guid),
+      leer_pantalla: episodio.tipo === "video" && datos.leerPantalla,
+    }
+  }
+  const audio = datos.esAudio ? await enlaces.audio(datos.url) : null
+  if (!audio) return null
+  return {
+    tipo: audio.tipo,
+    titulo: datos.titulo ?? audio.nombre?.slice(0, MAXIMO_DE_TITULO) ?? null,
+    audio_url: audio.audioUrl,
+    leer_pantalla: audio.tipo === "video" && datos.leerPantalla,
+  }
 }
 
 /**
@@ -582,6 +622,7 @@ export function crearMaterial(deps: DepsSubir, entrada: unknown): Promise<Result
     const { datos } = leida
     if (datos.loteId !== null && !carpetaAbierta()) throw new Falla(CARPETA_CERRADA)
 
+    const delEnlace = await audioDeLaEntrada(deps, datos)
     const materialId = deps.nuevoId()
     const esImagen = datos.tipo === "imagen"
     const claves = datos.archivos.map((archivo, indice) =>
@@ -607,6 +648,7 @@ export function crearMaterial(deps: DepsSubir, entrada: unknown): Promise<Result
         subir_igual: datos.subirIgual,
         aviso_revisado: datos.avisoRevisado,
         leer_pantalla: datos.tipo === "video" && datos.leerPantalla,
+        ...delEnlace,
       },
       p_archivos: esImagen
         ? claves.map((clave, indice) => ({

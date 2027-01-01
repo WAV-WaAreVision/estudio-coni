@@ -45,6 +45,7 @@ import {
   unirAutores,
   urlDelFragmento,
 } from "@/lib/acciones/biblioteca"
+import { audioDelEnlace, EnlaceParaRevisar, revisarEnlace } from "@/lib/acciones/enlace-de-audio"
 import {
   ConfirmacionDeEtiqueta,
   CorreccionDeEtiqueta,
@@ -62,12 +63,15 @@ import {
   soltarTema,
   TemaEnRed,
 } from "@/lib/acciones/interes"
-import type { Resultado } from "@/lib/acciones/resultado"
+import { aResultado, type Resultado } from "@/lib/acciones/resultado"
 import { conSesionDeConi, disparosDeBibliotecaDeLaApp } from "@/lib/acciones/servidor"
 import { hrefDeAutor } from "@/lib/dominio/biblioteca/autores"
 import { destinoTrasOcultar } from "@/lib/dominio/biblioteca/filtros-de-temas"
+import { mirarEnlace } from "@/lib/ingesta/bajar-audio"
+import { resolverDns } from "@/lib/ingesta/red-segura"
 import { almacenReal } from "@/lib/proveedores/almacen"
 import { avisosReales } from "@/lib/proveedores/avisos"
+import { buscarEpisodio, buscarEpisodioElegido } from "@/lib/proveedores/podcasts"
 
 function depsDeBiblioteca(db: DepsBiblioteca["db"]): DepsBiblioteca {
   return {
@@ -79,11 +83,21 @@ function depsDeBiblioteca(db: DepsBiblioteca["db"]): DepsBiblioteca {
   }
 }
 
+const depsDePodcasts = {
+  fetch: (url: string | URL | Request, init?: RequestInit) => fetch(url, init),
+  resolver: resolverDns,
+}
+const mirar = (url: string) => mirarEnlace({ url })
+
 function depsDeSubir(db: DepsSubir["db"]): DepsSubir {
   return {
     db,
     disparar: disparosDeBibliotecaDeLaApp(),
     nuevoId: randomUUID,
+    enlaces: {
+      episodio: (elegido) => buscarEpisodioElegido(depsDePodcasts, elegido),
+      audio: (url) => audioDelEnlace(mirar, url),
+    },
     // Resolved on use, like depsDeBiblioteca: a link needs no R2 variable to be created.
     almacen: {
       urlDeSubida: (clave, segundos, tipo) => almacenReal().urlDeSubida(clave, segundos, tipo),
@@ -177,6 +191,15 @@ export async function urlDelFragmentoAccion(materialId: string) {
       { db, almacen: { urlFirmada: (clave, segundos) => almacenReal().urlFirmada(clave, segundos) } },
       d.materialId,
     ),
+  )
+}
+
+/** What a pasted link is and what it may cost her (change 8b): reads public pages, spends and writes nothing. */
+export async function revisarEnlaceAccion(enlace: string) {
+  return conSesionDeConi("revisarEnlace", EnlaceParaRevisar, { enlace }, (_db, d) =>
+    aResultado("revisarEnlace", async () => ({
+      revision: await revisarEnlace({ buscar: (pegado) => buscarEpisodio(depsDePodcasts, pegado), mirar }, d.enlace),
+    })),
   )
 }
 
