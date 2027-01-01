@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { promisify } from "node:util"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
+import { SOLO_MEDIOS } from "@/lib/ingesta/formato-de-medio"
 import { buscarFfmpeg } from "@/lib/video/ffmpeg"
 
 const ejecutar = promisify(execFile)
@@ -115,6 +116,7 @@ export async function extraerFotogramas(
         "-v",
         "error",
         ...(soloClaves ? ["-skip_frame", "nokey"] : []),
+        ...SOLO_MEDIOS,
         "-i",
         archivo,
         "-vf",
