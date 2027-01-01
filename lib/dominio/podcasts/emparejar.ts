@@ -32,7 +32,7 @@ function diasEntre(a: string | null, b: string | null): number | null {
  * The episodes that may be the one she pasted, the likeliest first. The same name is enough, because she confirms;
  * with another name, the day and the duration must both agree.
  */
-export function emparejar(episodios: readonly Episodio[], buscado: EpisodioBuscado): Episodio[] {
+export function emparejar<E extends Episodio>(episodios: readonly E[], buscado: EpisodioBuscado): E[] {
   const nombre = nombreComparable(buscado.nombre)
   return episodios
     .map((episodio) => {
