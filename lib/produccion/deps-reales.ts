@@ -11,6 +11,7 @@ import { anotadorDeBorrados } from "@/lib/datos-personales/borrados"
 import type { DepsDebates } from "@/lib/debates/revisar"
 import { FallaDeConfiguracion } from "@/lib/dominio/falla"
 import { exigirEnv } from "@/lib/env"
+import { bajarAudio } from "@/lib/ingesta/bajar-audio"
 import { buscarFfmpegBasico } from "@/lib/ingesta/fotogramas"
 import type { DepsProcesar } from "@/lib/ingesta/procesar"
 import { resolverDns } from "@/lib/ingesta/red-segura"
@@ -350,6 +351,7 @@ export async function depsProcesar(corrida: string, seguir: DepsProcesar["seguir
     avisos: avisosReales(),
     fetch: (entrada, init) => fetch(entrada, init),
     resolver: resolverDns,
+    bajarAudio,
     claude: new Anthropic({ apiKey: llaveDeAnthropic, timeout: CLAUDE_ESPERA_MS, maxRetries: 1 }),
     llaveElevenlabs: async () => {
       const llave = await leerSecreto(db, "elevenlabs")

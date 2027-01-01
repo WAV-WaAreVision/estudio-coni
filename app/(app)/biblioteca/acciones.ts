@@ -45,6 +45,8 @@ import {
   unirAutores,
   urlDelFragmento,
 } from "@/lib/acciones/biblioteca"
+import { audioDelEnlace, EnlaceParaRevisar, revisarEnlace } from "@/lib/acciones/enlace-de-audio"
+import { enlacesDeLaApp } from "@/lib/acciones/enlaces-entorno"
 import {
   ConfirmacionDeEtiqueta,
   CorreccionDeEtiqueta,
@@ -62,12 +64,13 @@ import {
   soltarTema,
   TemaEnRed,
 } from "@/lib/acciones/interes"
-import type { Resultado } from "@/lib/acciones/resultado"
+import { aResultado, type Resultado } from "@/lib/acciones/resultado"
 import { conSesionDeConi, disparosDeBibliotecaDeLaApp } from "@/lib/acciones/servidor"
 import { hrefDeAutor } from "@/lib/dominio/biblioteca/autores"
 import { destinoTrasOcultar } from "@/lib/dominio/biblioteca/filtros-de-temas"
 import { almacenReal } from "@/lib/proveedores/almacen"
 import { avisosReales } from "@/lib/proveedores/avisos"
+import { buscarEpisodio, buscarEpisodioElegido } from "@/lib/proveedores/podcasts"
 
 function depsDeBiblioteca(db: DepsBiblioteca["db"]): DepsBiblioteca {
   return {
@@ -84,6 +87,10 @@ function depsDeSubir(db: DepsSubir["db"]): DepsSubir {
     db,
     disparar: disparosDeBibliotecaDeLaApp(),
     nuevoId: randomUUID,
+    enlaces: {
+      episodio: (elegido) => buscarEpisodioElegido(enlacesDeLaApp().podcasts, elegido),
+      audio: (url) => audioDelEnlace(enlacesDeLaApp().mirar, url),
+    },
     // Resolved on use, like depsDeBiblioteca: a link needs no R2 variable to be created.
     almacen: {
       urlDeSubida: (clave, segundos, tipo) => almacenReal().urlDeSubida(clave, segundos, tipo),
@@ -177,6 +184,18 @@ export async function urlDelFragmentoAccion(materialId: string) {
       { db, almacen: { urlFirmada: (clave, segundos) => almacenReal().urlFirmada(clave, segundos) } },
       d.materialId,
     ),
+  )
+}
+
+/** What a pasted link is and what it may cost her (change 8b): reads public pages, spends and writes nothing. */
+export async function revisarEnlaceAccion(enlace: string) {
+  return conSesionDeConi("revisarEnlace", EnlaceParaRevisar, { enlace }, (_db, d) =>
+    aResultado("revisarEnlace", async () => {
+      const { podcasts, mirar } = enlacesDeLaApp()
+      return {
+        revision: await revisarEnlace({ buscar: (pegado) => buscarEpisodio(podcasts, pegado), mirar }, d.enlace),
+      }
+    }),
   )
 }
 

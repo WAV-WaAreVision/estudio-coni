@@ -28,6 +28,7 @@ import {
   sembrarIdeas,
   sembrarMaterial,
 } from "./siembra-biblioteca"
+import { SIN_ENLACES } from "./sin-enlaces"
 
 type Db = SupabaseClient<Database>
 
@@ -97,6 +98,7 @@ describe("actions on a marked material", () => {
         almacen,
         disparar: { material: async (materialId) => void disparados.push(materialId), materialDeLote: async () => {} },
         nuevoId: randomUUID,
+        enlaces: SIN_ENLACES,
       },
       id,
     )

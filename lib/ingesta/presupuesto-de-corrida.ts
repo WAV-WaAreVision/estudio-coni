@@ -12,6 +12,9 @@ const MARGEN_FINAL_MS = 5 * 60 * 1000
  */
 export const LLAMADA_A_CLAUDE_MS = 5 * 60 * 1000
 
+/** Hearing a file: taking its sound out, and the 15 minutes the real client waits for the transcription. */
+export const TRANSCRIPCION_MS = 20 * 60 * 1000
+
 /** Reading a video's screen: taking its frames out, comparing them, and at least one group of them read. */
 export const PANTALLA_DE_VIDEO_MS = 20 * 60 * 1000
 

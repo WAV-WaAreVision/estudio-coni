@@ -4,6 +4,7 @@ import { listarAutores, listarFuentes } from "@/lib/datos/biblioteca"
 import { leerPausasAbiertas } from "@/lib/datos/pausas"
 import { carpetaAbierta } from "@/lib/dominio/material-de-lote/abierto"
 import { textoDePausaDeBiblioteca } from "@/lib/dominio/pausas"
+import { leerTarifasDeLote } from "@/lib/ingesta/tarifas-de-lote"
 import { exigirConi } from "@/lib/sesion/coni"
 import { FormularioDeSubida } from "./formulario-de-subida"
 
@@ -11,12 +12,18 @@ import { FormularioDeSubida } from "./formulario-de-subida"
 // section's own (batch 1). The way back lives in the form: it goes inactive while a file is uploading.
 export default async function Subir() {
   const { db } = await exigirConi()
-  const [autores, fuentes, pausas] = await Promise.all([listarAutores(db), listarFuentes(db), leerPausasAbiertas(db)])
+  const [autores, fuentes, pausas, tarifas] = await Promise.all([
+    listarAutores(db),
+    listarFuentes(db),
+    leerPausasAbiertas(db),
+    leerTarifasDeLote(db),
+  ])
   return (
     <div className="grid w-full gap-6">
       <FormularioDeSubida
         autores={autores}
         fuentes={fuentes}
+        tarifas={tarifas}
         pausa={textoDePausaDeBiblioteca(pausas)}
         encabezado={
           <div className="flex flex-wrap items-center justify-between gap-4">

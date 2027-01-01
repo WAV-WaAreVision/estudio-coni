@@ -30,6 +30,7 @@ const {
   huellaDe: vi.fn(async (_: File): Promise<string> => "a".repeat(64)),
 }))
 vi.mock("@/app/(app)/biblioteca/acciones", () => ({
+  revisarEnlaceAccion: async () => ({ ok: true, revision: { clase: "pagina" } }),
   crearMaterialAccion,
   confirmarMaterialAccion,
   descartarMaterialAccion,
@@ -50,6 +51,7 @@ import { ERROR_GENERICO, ERROR_SESION_VENCIDA } from "@/lib/acciones/resultado"
 import { FALTA_EL_ARCHIVO, GUARDADO_SIN_INICIAR, NO_ENCONTRE } from "@/lib/dominio/biblioteca/subir"
 import { claveDeBorrador } from "@/lib/dominio/borrador"
 import type { Repetido } from "@/lib/dominio/material-de-lote/repetidos"
+import { TARIFAS } from "./tarifas-de-prueba"
 
 const ID = "11111111-2222-4333-8444-555555555555"
 const OTRO_ID = "22222222-2222-4333-8444-555555555555"
@@ -66,7 +68,9 @@ function elegirArchivos(archivos: File[]) {
 }
 
 function conUnPdf() {
-  const { unmount, rerender } = render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
+  const { unmount, rerender } = render(
+    <FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={FUENTES} encabezado={null} />,
+  )
   const pdf = new File(["%PDF-1.4"], "tesis.pdf", { type: "application/pdf" })
   elegirArchivos([pdf])
   fireEvent.change(screen.getByLabelText("Autor"), { target: { value: "Daniela" } })
@@ -160,7 +164,15 @@ describe("FormularioDeSubida: the upload", () => {
       const { rerender } = conUnPdf()
       subir()
       await screen.findByText(AVISO)
-      rerender(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} pausa="En pausa." />)
+      rerender(
+        <FormularioDeSubida
+          tarifas={TARIFAS}
+          autores={AUTORES}
+          fuentes={FUENTES}
+          encabezado={null}
+          pausa="En pausa."
+        />,
+      )
       const igual = screen.getByRole("button", { name: "Subir igual" })
       expect(igual).toHaveAttribute("aria-disabled", "true")
       expect(igual).toHaveAccessibleDescription("En pausa.")
@@ -443,12 +455,14 @@ describe("FormularioDeSubida, drafts (28d)", () => {
   }
 
   it("brings back the link, then the transcription it needs, each on «Usarlo»", async () => {
-    const primera = render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
+    const primera = render(
+      <FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={FUENTES} encabezado={null} />,
+    )
     fireEvent.change(entrada(), { target: { value: ENLACE } })
     fireEvent.change(screen.getByLabelText("Transcripción del video"), { target: { value: PEGADO } })
     primera.unmount()
 
-    render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
+    render(<FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
     await screen.findByText(TEXTOS_DEL_BORRADOR.recuperado)
     fireEvent.click(screen.getByRole("button", { name: TEXTOS_DEL_BORRADOR.usar }))
     expect(entrada()).toHaveValue(ENLACE)
@@ -459,7 +473,7 @@ describe("FormularioDeSubida, drafts (28d)", () => {
 
   it("clears both drafts once the material is saved", async () => {
     crearMaterialAccion.mockResolvedValue({ ok: true, estado: "creado", materialId: ID, subidas: [] })
-    render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
+    render(<FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
     llenarYoutube()
     window.dispatchEvent(new Event("pagehide"))
     expect(window.localStorage.getItem(ENTRADA)).not.toBeNull()
@@ -473,7 +487,7 @@ describe("FormularioDeSubida, drafts (28d)", () => {
   it("clears both drafts when the material is kept but could not start", async () => {
     crearMaterialAccion.mockResolvedValue({ ok: true, estado: "creado", materialId: ID, subidas: [] })
     confirmarMaterialAccion.mockResolvedValueOnce({ ok: false, error: GUARDADO_SIN_INICIAR })
-    render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
+    render(<FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
     llenarYoutube()
     window.dispatchEvent(new Event("pagehide"))
     expect(window.localStorage.getItem(ENTRADA)).not.toBeNull()
@@ -492,7 +506,7 @@ describe("FormularioDeSubida, drafts (28d)", () => {
           soltar = resolver
         }),
     )
-    render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
+    render(<FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
     llenarYoutube()
     subir()
     await waitFor(() => expect(confirmarMaterialAccion).toHaveBeenCalled())
@@ -510,7 +524,7 @@ describe("FormularioDeSubida, drafts (28d)", () => {
 
   it("keeps the drafts when the material could not be created", async () => {
     crearMaterialAccion.mockResolvedValue({ ok: false, error: "No pude guardar el material." })
-    render(<FormularioDeSubida autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
+    render(<FormularioDeSubida tarifas={TARIFAS} autores={AUTORES} fuentes={FUENTES} encabezado={null} />)
     llenarYoutube()
     subir()
     expect(await screen.findByText("No pude guardar el material.")).toBeInTheDocument()

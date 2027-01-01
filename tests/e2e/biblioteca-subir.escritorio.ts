@@ -2,8 +2,9 @@ import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
 import { pool } from "../integration/db"
-import { bloquearRedExterna, disparosDeMateriales, limpiarDisparos, revisarConAxe } from "./ayudas"
+import { bloquearRedExterna, capturar, disparosDeMateriales, limpiarDisparos, revisarConAxe } from "./ayudas"
 import { AUTORA, CREDENCIAL, sembrarBiblioteca } from "./biblioteca-escena"
+import { cajaDe, sobraDeAncho } from "./medidas-de-escritorio"
 
 // Runs only in the `escritorio` project: a computer, 1280 x 900.
 const PDF = Buffer.from("%PDF-1.4\n%%EOF\n")
@@ -75,6 +76,29 @@ test("on a computer the actions stay in view while a YouTube transcript grows th
     return campo && subir ? campo.compareDocumentPosition(subir) & Node.DOCUMENT_POSITION_FOLLOWING : 0
   })
   expect(orden).not.toBe(0)
+})
+
+test("on any computer width the audio of a link fits beside the filing column (8b)", async ({ page }) => {
+  await page.goto("/biblioteca/subir")
+  const campo = page.getByLabel("Pega un enlace o elige un archivo")
+  await campo.fill("https://open.spotify.com/episode/4miIEPqsmod6nMAHSxARtF")
+  await page.getByRole("radio", { name: "La carga mental" }).check()
+  const tarjeta = page.getByRole("region", { name: "Lo que trae el enlace" })
+  await expect(tarjeta).toContainText("US$")
+  for (const width of [768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await sobraDeAncho(page), `${width}`).toBeLessThanOrEqual(0)
+    const [caja, entrada] = [await cajaDe(tarjeta), await cajaDe(campo)]
+    const boton = await cajaDe(page.getByRole("button", { name: "Subir", exact: true }))
+    expect(Math.abs(caja.width - entrada.width), `${width}`).toBeLessThanOrEqual(1)
+    expect(boton.left, `${width}`).toBeGreaterThan(caja.right)
+    await capturar(page, `subir-episodio-${width}`)
+  }
+  expect(await revisarConAxe(page, "subir con un episodio en el computador")).toEqual([])
+
+  await campo.fill("https://cdn.podcast.test/otra.mp3")
+  await expect(tarjeta).toContainText("Es un audio (2 MB)")
+  await capturar(page, "subir-audio-directo-1280")
 })
 
 test("visual: Subir with a document picked", async ({ page }) => {

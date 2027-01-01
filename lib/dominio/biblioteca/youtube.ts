@@ -7,8 +7,6 @@ const ANFITRIONES_DE_PODCAST = new Set(["open.spotify.com", "podcasts.apple.com"
 export const PASOS_DE_YOUTUBE =
   "Abre el video, toca «…más» y luego «Mostrar transcripción». Cópiala con las marcas de tiempo (0:00) y pégala aquí."
 
-export const AVISO_DE_PODCAST = "Por ahora leo solo la página del episodio; el audio llega más adelante."
-
 function anfitrion(direccion: string): string | null {
   try {
     return new URL(direccion.trim()).hostname.toLowerCase()
@@ -25,7 +23,7 @@ export function esYoutube(direccion: string): boolean {
   return ANFITRIONES_DE_YOUTUBE.some((dominio) => host === dominio || host.endsWith(`.${dominio}`))
 }
 
-/** An episode page of Spotify or Apple Podcasts: only the page is read until the audio arrives (a later batch). */
+/** A page of Spotify or Apple Podcasts: its audio is found through the podcast (change 8b). */
 export function esPodcast(direccion: string): boolean {
   const host = anfitrion(direccion)
   return host !== null && ANFITRIONES_DE_PODCAST.has(host)

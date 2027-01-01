@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
-import { createWriteStream } from "node:fs"
-import { writeFile } from "node:fs/promises"
+import { createReadStream, createWriteStream } from "node:fs"
+import { readFile, stat, writeFile } from "node:fs/promises"
 import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import {
@@ -18,6 +18,8 @@ import { exigirEnv } from "@/lib/env"
 /** Private object storage: Cloudflare R2 in production (`almacenR2`), memory in tests. Tasks only see this port. */
 export interface Almacen {
   subir(clave: string, datos: Uint8Array, tipo: string): Promise<void>
+  /** Streams a file of this machine to the store, for what does not fit in memory. */
+  subirArchivo(clave: string, ruta: string, tipo: string): Promise<void>
   bajar(clave: string): Promise<Uint8Array>
   /** Streams the object to a file of this machine: a video of 2 GB does not fit in the worker's memory. */
   bajarAArchivo(clave: string, ruta: string): Promise<void>
@@ -158,6 +160,9 @@ export function almacenEnMemoria(): AlmacenEnMemoria {
     async subir(clave, datos, tipo) {
       // Copied, as a real upload would: the caller may reuse its buffer afterwards.
       objetos.set(clave, { datos: new Uint8Array(datos), tipo })
+    },
+    async subirArchivo(clave, ruta, tipo) {
+      objetos.set(clave, { datos: new Uint8Array(await readFile(ruta)), tipo })
     },
     async bajar(clave) {
       const objeto = objetos.get(clave)
@@ -368,6 +373,15 @@ export function almacenR2(opciones: OpcionesR2): Almacen {
     subir: (clave, datos, tipo) =>
       envolver("subir", clave, async () => {
         await cliente.send(new PutObjectCommand({ Bucket: balde, Key: clave, Body: datos, ContentType: tipo }))
+      }),
+    subirArchivo: (clave, ruta, tipo) =>
+      envolver("subir", clave, async () => {
+        // R2 takes up to 5 GB in one PUT, but not a stream whose length it is not told.
+        const { size } = await stat(ruta)
+        const Body = createReadStream(ruta)
+        await cliente.send(
+          new PutObjectCommand({ Bucket: balde, Key: clave, Body, ContentLength: size, ContentType: tipo }),
+        )
       }),
     bajar: (clave) =>
       envolver("bajar", clave, async () => {

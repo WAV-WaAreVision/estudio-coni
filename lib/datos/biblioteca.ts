@@ -37,6 +37,7 @@ import {
   pilaresDeTema,
   type Red,
 } from "@/lib/dominio/pilares"
+import { type OrigenDelAudio, origenDelAudio } from "@/lib/dominio/podcasts/origen"
 import type { Database } from "@/lib/supabase/database.types"
 import { leerTodas } from "./paginas"
 import { leerPilares } from "./pilares"
@@ -164,6 +165,8 @@ export interface MaterialLeido extends Omit<MaterialDeLista, "tema" | "vocesPorC
   minutos_faltantes: MinutosFaltantes | null
   /** 8a-1: the screen of a video was read, or she asked for it. */
   leer_pantalla: boolean
+  /** 8b: where its audio was published, when it came from a link. */
+  origen_del_audio: OrigenDelAudio | null
 }
 
 /** One material with its author and its card (null while it has none, or when the card cannot be read). */
@@ -186,14 +189,14 @@ export async function leerMaterialConFicha(
   const { data, error } = await db
     .from("materiales")
     .select(
-      `${COLUMNAS}, idioma_original, origen_url, minutos_faltantes, leer_pantalla, autores ( nombre, credencial ), fichas ( resumen, ideas_clave, citas, fuente ), fuentes ( ${COLUMNAS_DE_FUENTE} )`,
+      `${COLUMNAS}, idioma_original, origen_url, audio_url, podcast, minutos_faltantes, leer_pantalla, autores ( nombre, credencial ), fichas ( resumen, ideas_clave, citas, fuente ), fuentes ( ${COLUMNAS_DE_FUENTE} )`,
     )
     .eq("id", id)
     .is("borrar_desde", null)
     .maybeSingle()
   if (error) throw new Error(`No pude leer el material ${id}: ${error.message}`, { cause: error })
   if (!data) return null
-  const { autores, fichas, fuentes, minutos_faltantes, ...material } = data
+  const { autores, fichas, fuentes, minutos_faltantes, audio_url, podcast, ...material } = data
   const fila = Array.isArray(fichas) ? fichas[0] : fichas
   const ficha = fila ? leerFicha(fila) : null
   if (fila && !ficha) console.error(`La ficha del material ${id} no tiene la forma que escribe la tarea`)
@@ -204,6 +207,7 @@ export async function leerMaterialConFicha(
       autor: autores?.nombre ?? "",
       credencial: autores?.credencial ?? null,
       minutos_faltantes: leerMinutosFaltantes(id, minutos_faltantes),
+      origen_del_audio: origenDelAudio({ origen_url: material.origen_url, audio_url, podcast }),
     },
     ficha,
     fichaIlegible: Boolean(fila) && ficha === null,

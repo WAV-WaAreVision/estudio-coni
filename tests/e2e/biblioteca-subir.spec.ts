@@ -282,3 +282,43 @@ test("at 375 px with large text Subir fits: nothing scrolls sideways, its button
   expect(sinDesborde).toBe(true)
   expect(await revisarConAxe(page, "subir con letra grande")).toEqual([])
 })
+
+test("an Apple episode says its podcast and its cost, and is kept as an audio with her link (8b)", async ({ page }) => {
+  const url = "https://podcasts.apple.com/cl/podcast/pareja-y-deseo/id12?i=5"
+  const titulo = "Carga mental en podcast"
+  await page.goto("/biblioteca/subir")
+  await page.getByLabel("Pega un enlace o elige un archivo").fill(url)
+  const tarjeta = page.getByRole("region", { name: "Lo que trae el enlace" })
+  await expect(tarjeta).toContainText("La carga mental")
+  await expect(tarjeta).toContainText("Pareja y deseo · 11 de agosto de 2026 · 19 min")
+  await expect(tarjeta).toContainText("US$")
+  await completar(page, titulo, "Referente")
+  await subir(page)
+
+  await expect(page).toHaveURL(/\/biblioteca\?subido=1$/)
+  const material = await unicoCon(titulo)
+  expect(material).toMatchObject({ tipo: "audio", origen_url: url, archivo_clave: null, estado: "procesando" })
+  expect(disparosDeMateriales().map(({ materialId }) => materialId)).toEqual([material.id])
+  await page.goto(`/biblioteca/materiales/${material.id}`)
+  await expect(page.getByRole("link", { name: /Abrir el original/ })).toHaveAttribute("href", url)
+})
+
+test("a Spotify episode waits for her to say which one it is (8b)", async ({ page }) => {
+  const titulo = "Carga mental desde Spotify"
+  await page.goto("/biblioteca/subir")
+  await page
+    .getByLabel("Pega un enlace o elige un archivo")
+    .fill("https://open.spotify.com/episode/4miIEPqsmod6nMAHSxARtF")
+  const episodio = page.getByRole("radio", { name: "La carga mental" })
+  await expect(episodio).not.toBeChecked()
+  expect(await revisarConAxe(page, "subir con un episodio")).toEqual([])
+  await completar(page, titulo, "Referente")
+  await subir(page)
+  await expect(alerta(page, "Elige el episodio antes de subirlo.")).toBeVisible()
+  expect(await materialesCon(titulo)).toEqual([])
+
+  await episodio.check()
+  await subir(page)
+  await expect(page).toHaveURL(/\/biblioteca\?subido=1$/)
+  expect(await unicoCon(titulo)).toMatchObject({ tipo: "audio" })
+})

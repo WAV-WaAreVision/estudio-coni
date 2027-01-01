@@ -9,6 +9,7 @@ import type { Database } from "@/lib/supabase/database.types"
 import { CONI, MANTENEDOR, pool } from "./db"
 import { clienteDeConi, clienteDelMantenedor } from "./sesion-coni"
 import { borrarSembrado, sembrarAutor } from "./siembra-biblioteca"
+import { SIN_ENLACES } from "./sin-enlaces"
 
 type Db = SupabaseClient<Database>
 type Fila = Record<string, unknown>
@@ -28,6 +29,7 @@ const almacen = almacenEnMemoria()
 
 function deps(db: Db, extra: Partial<DepsSubir> = {}): DepsSubir {
   return {
+    enlaces: SIN_ENLACES,
     db,
     almacen,
     disparar: {

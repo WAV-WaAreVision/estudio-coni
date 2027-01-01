@@ -22,6 +22,7 @@ import type { Database } from "@/lib/supabase/database.types"
 import { CONI, pool } from "./db"
 import { clienteDeServicio } from "./servicio"
 import { clienteDeConi } from "./sesion-coni"
+import { SIN_ENLACES } from "./sin-enlaces"
 
 const lotes: string[] = []
 const enviados: { ids: readonly string[]; intento: string }[] = []
@@ -35,6 +36,7 @@ const deps = (extra: Partial<DepsLotes["disparar"]> = {}): DepsLotes => ({
 })
 const almacen = almacenEnMemoria()
 const depsSubir = (): DepsSubir => ({
+  enlaces: SIN_ENLACES,
   db: coni,
   almacen,
   disparar: { material: async () => {}, materialDeLote: async () => {} },

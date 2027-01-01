@@ -30,6 +30,7 @@ const panel: PanelDelMaterial = {
     idioma_original: "es",
     origen_url: null,
     minutos_faltantes: null,
+    origen_del_audio: null,
     leer_pantalla: false,
   },
   ideas: { total: 12, primeras: ["El aislamiento pesa más que las horas extra.", "Las pausas acordadas protegen."] },

@@ -34,6 +34,7 @@ import { EditarAutorYRol } from "./editar-autor-y-rol"
 import { EventoDelMaterial } from "./evento-del-material"
 import { FichaEditable } from "./ficha-editable"
 import { MapaDelMaterial } from "./mapa-del-material"
+import { OrigenDelAudio } from "./origen-del-audio"
 import { VocesDelMaterial } from "./voces-del-material"
 
 export default async function DetalleDeMaterial({ params }: { params: Promise<{ id: string }> }) {
@@ -122,6 +123,7 @@ export default async function DetalleDeMaterial({ params }: { params: Promise<{ 
           <p className="text-meta text-apagado">
             {`${etiquetaDeTipo(material.tipo)} · ${material.autor} · ${etiquetaDeRol(material.rol)}`}
           </p>
+          <OrigenDelAudio origen={material.origen_del_audio} />
           <div>
             <EstadoDeMaterial material={material} />
           </div>

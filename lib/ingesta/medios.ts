@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { promisify } from "node:util"
 import { z } from "zod"
 import { Falla } from "@/lib/dominio/falla"
+import { SOLO_MEDIOS } from "@/lib/ingesta/formato-de-medio"
 import { buscarFfprobe } from "@/lib/video/ffmpeg"
 
 const ejecutar = promisify(execFile)
@@ -48,7 +49,7 @@ export async function sondearMedio(entrada: { ffmpeg: string; archivo: string })
   try {
     const resultado = await ejecutar(
       ffprobe,
-      ["-v", "error", "-show_streams", "-show_format", "-of", "json", entrada.archivo],
+      ["-v", "error", ...SOLO_MEDIOS, "-show_streams", "-show_format", "-of", "json", entrada.archivo],
       { encoding: "utf8", timeout: 60_000, maxBuffer: SALIDA_MAXIMA_BYTES },
     )
     salida = resultado.stdout
@@ -78,6 +79,7 @@ export async function extraerAudio(entrada: { ffmpeg: string; archivo: string })
           "-hide_banner",
           "-v",
           "error",
+          ...SOLO_MEDIOS,
           "-i",
           entrada.archivo,
           "-vn",

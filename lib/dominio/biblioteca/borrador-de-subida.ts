@@ -52,6 +52,9 @@ export interface EntradaDeSubida {
   textoPegado: string
   referencia: string
   archivos: { nombre: string; tamano: number }[]
+  /** Change 8b, only for a link that leads to something to hear. */
+  episodio?: { podcastId: string; guid: string } | null
+  esAudio?: boolean
 }
 
 /** Only what the type uses is sent; `aSubir` is in the order of the signed uploads. */

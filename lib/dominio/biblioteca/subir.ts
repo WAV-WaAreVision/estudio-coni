@@ -18,6 +18,8 @@ export const YA_LO_SUBISTE = "Ese material ya estaba en tu Biblioteca, así que 
 export const CARPETA_CANCELADA = "Cancelaste esta carpeta. Para subirla, elígela de nuevo."
 export const NO_ENCONTRE = "No encontré ese material."
 export const DEMASIADAS_IMAGENES = `Puedes subir hasta ${MAXIMO_DE_IMAGENES} imágenes.`
+/** 8b: the page of an episode is not its content, and only she can say which one it is. */
+export const FALTA_EL_EPISODIO = "Elige el episodio antes de subirlo."
 const SIN_MARCAS_DE_TIEMPO =
   "Copia la transcripción con las marcas de tiempo (0:00) para que cada idea quede con su minuto y su orador."
 
@@ -124,6 +126,13 @@ const esquemaBase = z.object({
   subirIgual: z.boolean().default(false),
   avisoRevisado: z.boolean().default(false),
   leerPantalla: z.boolean().default(false),
+  /** 8b: which episode of a podcast link; where its audio is, the server finds out. */
+  episodio: z
+    .object({ podcastId: z.string().regex(/^\d{1,20}$/), guid: z.string().min(1).max(2000) })
+    .nullable()
+    .default(null),
+  /** 8b: she saw that this link is an audio or a video, not a page. */
+  esAudio: z.boolean().default(false),
 })
 
 function exigirArchivos(
@@ -174,6 +183,8 @@ const esquemaDeCreacion = esquemaBase.superRefine((entrada, contexto) => {
         } else if (lineasDeTranscripcionDeYoutube(transcripcion).lineas.length < 2) {
           contexto.addIssue({ code: "custom", path: ["textoPegado"], message: SIN_MARCAS_DE_TIEMPO })
         }
+      } else if (esPodcast(entrada.url.trim()) && entrada.episodio === null) {
+        contexto.addIssue({ code: "custom", path: ["url"], message: FALTA_EL_EPISODIO })
       }
       if (entrada.archivos.length > 0) {
         contexto.addIssue({ code: "custom", path: ["archivos"], message: "Un link no lleva archivos." })
@@ -212,6 +223,8 @@ export interface DatosDeCreacion {
   subirIgual: boolean
   avisoRevisado: boolean
   leerPantalla: boolean
+  episodio: { podcastId: string; guid: string } | null
+  esAudio: boolean
 }
 
 export type EntradaLeida = { ok: true; datos: DatosDeCreacion } | { ok: false; error: string }

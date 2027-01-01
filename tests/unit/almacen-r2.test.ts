@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { HttpResponse, http } from "msw"
@@ -338,6 +338,25 @@ describe("almacenR2", () => {
       const error = await rechazo(r2().bajarAArchivo(CLAVE_OBJETO, join(carpeta, "video.mp4")))
       expect(error.message).toContain("No existe el objeto")
     })
+  })
+
+  it("streams a file of this machine with its length, which R2 requires", async () => {
+    const carpeta = await mkdtemp(join(tmpdir(), "almacen-r2-"))
+    try {
+      const ruta = join(carpeta, "audio.mp3")
+      await writeFile(ruta, MP4)
+      const { capturas } = capturando(() => new HttpResponse(null, { status: 200 }))
+
+      await r2().subirArchivo(CLAVE_OBJETO, ruta, "audio/mpeg")
+
+      expect(capturas).toHaveLength(1)
+      expect(capturas[0]?.metodo).toBe("PUT")
+      expect(capturas[0]?.url.pathname).toBe(`/${BALDE}/${CLAVE_OBJETO}`)
+      expect(capturas[0]?.cabeceras.get("content-length")).toBe(String(MP4.length))
+      expect(capturas[0]?.cabeceras.get("content-type")).toBe("audio/mpeg")
+    } finally {
+      await rm(carpeta, { recursive: true, force: true })
+    }
   })
 
   describe("borrar", () => {

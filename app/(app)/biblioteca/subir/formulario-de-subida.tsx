@@ -14,7 +14,8 @@ import { LineaDeBloqueo } from "@/components/ui/linea-de-bloqueo"
 import { LineaDeError } from "@/components/ui/linea-de-error"
 import { CLASES_DE_VOLVER, Volver } from "@/components/ui/volver"
 import { useBorrador } from "@/components/use-borrador"
-import { ERROR_GENERICO, ERROR_SESION_VENCIDA, type Resultado } from "@/lib/acciones/resultado"
+import type { EpisodioVisto } from "@/lib/acciones/enlace-de-audio"
+import { ERROR_GENERICO, ERROR_SESION_VENCIDA } from "@/lib/acciones/resultado"
 import type { AutorDeLista } from "@/lib/dominio/biblioteca/autores"
 import {
   armarEntrada,
@@ -37,6 +38,7 @@ import {
   EXTENSIONES_POR_TIPO,
   extensionDe,
   FALTA_EL_ARCHIVO,
+  FALTA_EL_EPISODIO,
   FALTA_LA_ENTRADA,
   GUARDADO_SIN_INICIAR,
   leerEntrada,
@@ -48,8 +50,11 @@ import {
   tipoEfectivo,
   YA_LO_SUBISTE,
 } from "@/lib/dominio/biblioteca/subir"
-import { AVISO_DE_PODCAST, esPodcast, esYoutube, PASOS_DE_YOUTUBE } from "@/lib/dominio/biblioteca/youtube"
+import { esYoutube, PASOS_DE_YOUTUBE } from "@/lib/dominio/biblioteca/youtube"
+import type { Tarifas } from "@/lib/dominio/material-de-lote/estimar"
 import { AYUDA_DE_PANTALLA, LEER_PANTALLA } from "@/lib/dominio/material-de-lote/palabras"
+import { claseDeEnlace } from "@/lib/dominio/podcasts/enlace"
+import { REVISANDO_EL_ENLACE } from "@/lib/dominio/podcasts/palabras"
 import { abrirHuellas } from "@/lib/navegador/huella"
 import { NO_PUDE_LEERLO } from "@/lib/navegador/revisar-carpeta"
 import { cn } from "@/lib/utils"
@@ -64,20 +69,29 @@ import { Campo, CLASES_DE_CAMPO } from "../campo"
 import { SelectorDeAutor } from "../selector-de-autor"
 import { SelectorDeFuente } from "../selector-de-fuente"
 import { AvisoDeRepetido, type Hallazgo } from "./aviso-de-repetido"
+import { EnlaceRevisado } from "./enlace-revisado"
 import { ListaDeImagenes } from "./lista-de-imagenes"
+import { pedir } from "./pedir"
 import { subirArchivos } from "./subida-cliente"
 import { TipoDetectado } from "./tipo-detectado"
+import { type Respuesta, useEnlaceRevisado } from "./use-enlace-revisado"
 
 type Lectura = { ok: true; entrada: EntradaDeSubida; aSubir: File[] } | { ok: false; error: string }
 
-/** A rejected action (the network, the server) must not leave the button spinning or break the screen. */
-async function pedir<T extends object>(accion: () => Promise<Resultado<T>>): Promise<Resultado<T>> {
-  try {
-    return await accion()
-  } catch (fallo) {
-    console.error("Una acción de Subir no respondió", fallo)
-    return { ok: false, error: ERROR_GENERICO }
-  }
+type DelEnlace = Pick<EntradaDeSubida, "episodio" | "esAudio">
+
+/** What looking at the link adds to what is sent: nothing for a page. */
+function delEnlace(respuesta: Respuesta | null, elegido: EpisodioVisto | null): DelEnlace {
+  if (!respuesta?.ok || respuesta.revision.clase === "pagina") return {}
+  if (respuesta.revision.clase === "audio") return { esAudio: true }
+  return { episodio: elegido ? { podcastId: elegido.podcastId, guid: elegido.guid } : null }
+}
+
+/** One episode that needs no confirmation is already chosen. */
+function episodioElegido(respuesta: Respuesta | null, guid: string | null): EpisodioVisto | null {
+  if (!respuesta?.ok || respuesta.revision.clase !== "episodios") return null
+  const { porConfirmar, episodios } = respuesta.revision
+  return (porConfirmar ? episodios.find((episodio) => episodio.guid === guid) : episodios[0]) ?? null
 }
 
 interface Propiedades {
@@ -87,9 +101,11 @@ interface Propiedades {
   encabezado: ReactNode
   /** The Biblioteca's pause text while Claude is paused (A6): she can prepare the upload, not send it. */
   pausa?: string | null
+  /** For the estimate of a link that leads to an audio. */
+  tarifas: Tarifas
 }
 
-export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null }: Propiedades) {
+export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null, tarifas }: Propiedades) {
   const router = useRouter()
   const id = useId()
   const principal = useRef<HTMLInputElement>(null)
@@ -122,6 +138,11 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
   const [leerPantalla, setLeerPantalla] = useState(false)
   /** What was already there when she pressed Subir; «Subir igual» sends it anyway. */
   const [repetido, setRepetido] = useState<Hallazgo | null>(null)
+  /** The episode she chose among those found; an id of another link chooses nothing. */
+  const [guid, setGuid] = useState<string | null>(null)
+  /** She pressed Subir before seeing what the link is. */
+  const [sinMirar, setSinMirar] = useState(false)
+  const tarjeta = useRef<HTMLElement>(null)
   // A create form: "nuevo" clears once the material is kept, so the next upload starts empty.
   const borradorDeEntrada = useBorrador({
     campo: "subida-entrada",
@@ -169,7 +190,14 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
   const sonImagenes =
     archivos.length > 0 && archivos.every((archivo) => EXTENSIONES_POR_TIPO.imagen.includes(extensionDe(archivo.name)))
   // "youtu.be/abc" is the same link as "https://youtu.be/abc": the extras follow the address it points to.
-  const enlace = normalizarEnlace(texto) ?? texto.trim()
+  const enlaceLeido = normalizarEnlace(texto)
+  const enlace = enlaceLeido ?? texto.trim()
+  const porRevisar =
+    tipo === "link" && enlaceLeido !== null && claseDeEnlace(enlaceLeido).clase !== "sin_mirar" ? enlaceLeido : null
+  const { revisando, respuesta, revisar } = useEnlaceRevisado(porRevisar)
+  const elegido = episodioElegido(respuesta, guid)
+  const revision = respuesta?.ok ? respuesta.revision : null
+  const enlaceEsVideo = (revision?.clase === "audio" ? revision.tipo : elegido?.tipo) === "video"
 
   /** Editing after a failed confirmation: that material is not the one she now sees, so it goes and Subir creates again. */
   function olvidarCreado() {
@@ -190,6 +218,7 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
     setTexto(nuevo)
     setArchivos([])
     setManual(null)
+    setSinMirar(false)
     setEntradaNumero((numero) => numero + 1)
     setError(null)
   }
@@ -240,9 +269,9 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
   }
 
   /** The same rules the server runs again (leerEntrada): nothing is sent while one fails. */
-  function leerFormulario(): Lectura {
+  function leerFormulario(visto: Respuesta | null): Lectura {
     if (!efectivo) return { ok: false, error: archivos.length > 0 ? NO_RECONOZCO : FALTA_LA_ENTRADA }
-    const { entrada, aSubir } = armarEntrada({
+    const { entrada: armada, aSubir } = armarEntrada({
       tipo: efectivo.tipo,
       texto,
       archivos,
@@ -255,6 +284,7 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
       rol,
       declaracion,
     })
+    const entrada = { ...armada, ...delEnlace(porRevisar ? visto : null, elegido) }
     const lectura = leerEntrada(entrada)
     return lectura.ok ? { ok: true, entrada, aSubir } : { ok: false, error: lectura.error }
   }
@@ -269,19 +299,40 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
     else setError(mensaje)
   }
 
+  /** Subir before the link was looked at: a page goes on; anything that costs more is shown to her first. */
+  async function mirarAntes(cual: string): Promise<Respuesta | "detenido"> {
+    setProgreso(REVISANDO_EL_ENLACE)
+    const llegada = await revisar(cual)
+    setProgreso(null)
+    if (llegada.ok && llegada.revision.clase === "pagina") return llegada
+    if (!llegada.ok && llegada.error === ERROR_SESION_VENCIDA) ir("/ingreso")
+    setSinMirar(true)
+    tarjeta.current?.focus()
+    return "detenido"
+  }
+
   /** Create the row and its signed uploads, put each file straight to the store, then confirm (spec section 3). */
   async function subir(subirIgual = false) {
     if (enCurso.current) return
     setError(null)
     setRepetido(null)
+    setSinMirar(false)
     const pendiente = creadoId.current
-    const leido = pendiente ? null : leerFormulario()
-    if (leido && !leido.ok) {
-      setError(leido.error)
+    // What she can see is missing comes first; the episode is asked once the link was looked at.
+    const antes = pendiente ? null : leerFormulario(respuesta)
+    if (antes && !antes.ok && (antes.error !== FALTA_EL_EPISODIO || respuesta?.ok)) {
+      setError(antes.error)
       return
     }
     enCurso.current = true
     try {
+      const visto = pendiente || porRevisar === null || respuesta?.ok ? respuesta : await mirarAntes(porRevisar)
+      if (visto === "detenido") return
+      const leido = pendiente ? null : leerFormulario(visto)
+      if (leido && !leido.ok) {
+        setError(leido.error)
+        return
+      }
       await descartando.current
       if (pendiente) await confirmar(pendiente)
       else if (leido) await crearYSubir(leido, subirIgual)
@@ -521,7 +572,24 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
               />
             </Campo>
           ) : null}
-          {tipo === "link" && esPodcast(enlace) ? <p className="text-meta text-apagado">{AVISO_DE_PODCAST}</p> : null}
+          {porRevisar === null ? null : (
+            <EnlaceRevisado
+              ref={tarjeta}
+              nombre={`${id}-episodio`}
+              revisando={revisando}
+              respuesta={respuesta}
+              elegido={elegido}
+              tarifas={tarifas}
+              rol={rol}
+              leerPantalla={leerPantalla}
+              sinMirar={sinMirar}
+              alElegir={(cual) => {
+                olvidarCreado()
+                setGuid(cual)
+                setError(null)
+              }}
+            />
+          )}
 
           {tipo === "post" ? (
             <div className="grid gap-2">
@@ -567,7 +635,7 @@ export function FormularioDeSubida({ autores, fuentes, encabezado, pausa = null 
             </div>
           ) : null}
 
-          {tipo === "video" ? (
+          {tipo === "video" || (porRevisar !== null && enlaceEsVideo) ? (
             <Casilla
               etiqueta={LEER_PANTALLA}
               detalle={AYUDA_DE_PANTALLA}

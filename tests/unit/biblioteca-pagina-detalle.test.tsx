@@ -82,6 +82,7 @@ const MATERIAL = {
   creado_en: "2026-11-01T12:00:00Z",
   idioma_original: "es",
   origen_url: null,
+  origen_del_audio: null,
 }
 
 /** Every element of a rendered tree, depth first, as plain objects with their props. */

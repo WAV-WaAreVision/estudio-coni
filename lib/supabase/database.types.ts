@@ -2776,6 +2776,7 @@ export type Database = {
         Row: {
           anio: number | null
           archivo_clave: string | null
+          audio_url: string | null
           autor: string | null
           autor_id: string
           aviso_pacientes_revisado_en: string | null
@@ -2801,6 +2802,7 @@ export type Database = {
           minutos_faltantes: Json | null
           motivo_fallo: string | null
           origen_url: string | null
+          podcast: Json | null
           repetido_aceptado_en: string | null
           reprocesado_en: string | null
           rol: string
@@ -2813,6 +2815,7 @@ export type Database = {
         Insert: {
           anio?: number | null
           archivo_clave?: string | null
+          audio_url?: string | null
           autor?: string | null
           autor_id: string
           aviso_pacientes_revisado_en?: string | null
@@ -2838,6 +2841,7 @@ export type Database = {
           minutos_faltantes?: Json | null
           motivo_fallo?: string | null
           origen_url?: string | null
+          podcast?: Json | null
           repetido_aceptado_en?: string | null
           reprocesado_en?: string | null
           rol?: string
@@ -2850,6 +2854,7 @@ export type Database = {
         Update: {
           anio?: number | null
           archivo_clave?: string | null
+          audio_url?: string | null
           autor?: string | null
           autor_id?: string
           aviso_pacientes_revisado_en?: string | null
@@ -2875,6 +2880,7 @@ export type Database = {
           minutos_faltantes?: Json | null
           motivo_fallo?: string | null
           origen_url?: string | null
+          podcast?: Json | null
           repetido_aceptado_en?: string | null
           reprocesado_en?: string | null
           rol?: string
