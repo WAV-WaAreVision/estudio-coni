@@ -18,6 +18,7 @@ describe("extensionDeMedio", () => {
     ["an audio in a plain mp4", ftyp("isom"), "audio", "m4a"],
     ["a video", ftyp("isom"), "video", "mp4"],
     ["a QuickTime video", ftyp("qt  "), "video", "mov"],
+    ["an old QuickTime video", Buffer.from("\x00\x00\x10\x00moov\x00\x00\x00\x6c"), "video", "mov"],
     ["raw AAC", Buffer.from([0xff, 0xf1, 0x50, 0x80, 0, 0, 0, 0, 0, 0, 0, 0]), "audio", null],
     ["a playlist", Buffer.from("#EXTM3U\n#EXTINF:1,\n/etc/hosts\n"), "audio", null],
     ["a page", Buffer.from("<!doctype html><html>"), "audio", null],

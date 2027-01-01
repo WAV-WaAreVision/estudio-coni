@@ -5,13 +5,13 @@ import type { EpisodioVisto, Revision } from "@/lib/acciones/enlace-de-audio"
 import type { Rol } from "@/lib/dominio/biblioteca/modelo"
 import { TAMANO_MAXIMO_BYTES } from "@/lib/dominio/biblioteca/subir"
 import { estimarLote, type Tarifas } from "@/lib/dominio/material-de-lote/estimar"
-import { textoDeRango } from "@/lib/dominio/material-de-lote/palabras"
+import { textoDeRango, textoDeVideoSinVoz } from "@/lib/dominio/material-de-lote/palabras"
 import {
   ES_ESTE_EPISODIO,
+  HALLADO_POR_NOMBRE,
   MIRA_ANTES_DE_SUBIR,
   REVISANDO_EL_ENLACE,
   SIN_DURACION,
-  SPOTIFY_NO_LO_ENTREGA,
   textoDeAudio,
   textoDeEpisodio,
 } from "@/lib/dominio/podcasts/palabras"
@@ -59,6 +59,9 @@ function Costo({
     <div className="grid gap-1">
       <p className="text-cuerpo font-semibold">{textoDeRango(estimado)}</p>
       {segundos === null ? <p className="text-meta text-apagado">{SIN_DURACION}</p> : null}
+      {estimado.pantallaSiNoHabla > 0 ? (
+        <p className="text-meta text-apagado">{textoDeVideoSinVoz(estimado.pantallaSiNoHabla)}</p>
+      ) : null}
     </div>
   )
 }
@@ -103,7 +106,7 @@ export function EnlaceRevisado({
       <>
         <fieldset className="elecciones grid">
           <legend className="text-cuerpo font-semibold">{ES_ESTE_EPISODIO}</legend>
-          <p className="text-meta text-apagado">{SPOTIFY_NO_LO_ENTREGA}</p>
+          <p className="text-meta text-apagado">{HALLADO_POR_NOMBRE}</p>
           {revision.episodios.map((episodio) => (
             <Eleccion
               key={episodio.guid}
@@ -122,10 +125,17 @@ export function EnlaceRevisado({
   }
 
   const contenido = respuesta?.ok ? contenidoDe(respuesta.revision) : null
+  const vacio = !revisando && !contenido && respuesta?.ok !== false
   return (
-    <section ref={ref} tabIndex={-1} aria-label="Lo que trae el enlace" className="empty:sr-only">
+    // An ordinary page has nothing to say here: no named region for it, and no gap in the form.
+    <section
+      ref={ref}
+      tabIndex={-1}
+      aria-label={vacio ? undefined : "Lo que trae el enlace"}
+      className={vacio ? "sr-only" : undefined}
+    >
       {/* Rendered before it has text, or a screen reader may never say it. */}
-      <div aria-live="polite" className="grid gap-3 empty:hidden">
+      <div aria-live="polite" className="grid gap-3 empty:sr-only">
         {revisando ? <p className="text-meta text-apagado">{REVISANDO_EL_ENLACE}</p> : null}
         {contenido ? (
           <div className="grid gap-3 rounded-bloque bg-piedra-honda p-3.5">

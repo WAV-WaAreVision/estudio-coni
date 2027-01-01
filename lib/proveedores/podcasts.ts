@@ -125,13 +125,13 @@ async function episodiosDelFeed(deps: DepsPodcasts, podcast: Podcast): Promise<E
 async function desdeApple(deps: DepsPodcasts, enlace: string, podcastId: string, episodioId: string) {
   const { podcast, recientes } = await leerPodcast(deps, podcastId)
   const reciente = recientes.find((e) => String(e.trackId) === episodioId)
-  if (reciente) return deApple(podcast, reciente)
+  if (reciente) return [deApple(podcast, reciente)]
   const pagina = await leerTexto(deps, enlace, MAXIMO_DE_PAGINA)
   const nombre = pagina.estado === 200 ? leerMetas(pagina.texto).get("og:title") : undefined
   if (!nombre) throw new PodcastNoDisponible(NO_ESTA_EN_EL_FEED)
-  const [hallado] = emparejar(await episodiosDelFeed(deps, podcast), { nombre, publicado: null, segundos: null })
-  if (!hallado) throw new PodcastNoDisponible(NO_ESTA_EN_EL_FEED)
-  return hallado
+  const hallados = emparejar(await episodiosDelFeed(deps, podcast), { nombre, publicado: null, segundos: null })
+  if (hallados.length === 0) throw new PodcastNoDisponible(NO_ESTA_EN_EL_FEED)
+  return hallados
 }
 
 /** «Show · Episode»; the show's own name may carry the same dot. */
@@ -171,8 +171,9 @@ async function desdeSpotify(deps: DepsPodcasts, enlace: string): Promise<Episodi
 export async function buscarEpisodio(deps: DepsPodcasts, enlace: string): Promise<EpisodiosHallados> {
   const clase = claseDeEnlace(enlace)
   if (clase.clase === "apple") {
-    const episodio = await desdeApple(deps, enlace, clase.podcastId, clase.episodioId)
-    return { porConfirmar: false, episodios: [episodio] }
+    const episodios = await desdeApple(deps, enlace, clase.podcastId, clase.episodioId)
+    // Two old episodes may share their name: only she knows which one she pasted.
+    return { porConfirmar: episodios.length > 1, episodios }
   }
   if (clase.clase === "spotify") return { porConfirmar: true, episodios: await desdeSpotify(deps, enlace) }
   throw new PodcastNoDisponible(PIDE_UN_EPISODIO)

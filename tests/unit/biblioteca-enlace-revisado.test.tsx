@@ -117,6 +117,7 @@ describe("a link that leads to something to hear", () => {
 
     expect(await screen.findByText("Es un video: Charla de apego (30 MB)")).toBeInTheDocument()
     expect(screen.getByText(SIN_DURACION)).toBeInTheDocument()
+    expect(screen.getByText(/Si un video casi no tiene voz/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole("checkbox", { name: LEER_PANTALLA }))
     subir()
     await waitFor(() =>
@@ -150,6 +151,7 @@ describe("a link that leads to something to hear", () => {
     const [enviado] = crearMaterialAccion.mock.calls[0] ?? []
     expect(enviado).not.toHaveProperty("esAudio")
     expect(enviado).not.toHaveProperty("episodio")
+    expect(screen.queryByRole("region", { name: "Lo que trae el enlace" })).toBeNull()
   })
 
   it("says why it could not look, and asks again on Subir", async () => {

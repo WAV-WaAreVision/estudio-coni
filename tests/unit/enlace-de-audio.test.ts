@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest"
 import {
   audioDelEnlace,
   DRIVE_NO_DEJA,
+  EnlaceParaRevisar,
+  FORMATO_SIN_SOPORTE,
   NO_DEJA_BAJARLO,
   NO_PUDE_REVISARLO,
   revisarEnlace,
@@ -46,10 +48,16 @@ describe("audioDelEnlace", () => {
   it.each([
     ["a private Drive file", "https://drive.google.com/file/d/1Ab/view", {}, DRIVE_NO_DEJA],
     ["an audio behind a login", "https://a.cl/x.mp3", { estado: 401 }, NO_DEJA_BAJARLO],
+    ["a format the task refuses", "https://a.cl/x.ogg", { tipo: "audio/ogg" }, FORMATO_SIN_SOPORTE],
     ["an audio over 2 GB", "https://a.cl/x.mp3", { tipo: "audio/mpeg", bytes: 3 * 1024 ** 3 }, PESA_DEMASIADO],
   ])("tells her what to do with %s", async (_, url, respuesta, mensaje) => {
     await expect(audioDelEnlace(mirar(respuesta), url)).rejects.toThrow(mensaje)
   })
+})
+
+it("takes a long signed address, as Subir does", () => {
+  const enlace = `https://a.cl/x.mp3?firma=${"a".repeat(3000)}`
+  expect(EnlaceParaRevisar.safeParse({ enlace }).success).toBe(true)
 })
 
 describe("revisarEnlace", () => {

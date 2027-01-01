@@ -87,10 +87,48 @@ describe.skipIf(!FFMPEG)("un audio que viene de un enlace", () => {
     })
     expect(almacen.obtener(clave)).toMatchObject({ tipo: "audio/mpeg" })
     expect(Buffer.from(almacen.obtener(clave)?.datos ?? [])).toEqual(Buffer.from(datos))
+  })
 
-    await pool.query("update public.materiales set estado = 'procesando' where id = $1", [id])
+  it("leaves the transcription to another run after a slow download, which starts from the store", async () => {
+    const almacen = almacenEnMemoria()
+    const bajado = sitio(await audio())
+    simularClaude()
+    const scribe = simularScribe("es", [
+      ["Hola,", 0.4],
+      ["soy", 0.8],
+      ["Coni.", 1.2],
+    ])
+    const id = await desdeEnlace(almacen)
+    let adelanto = 0
+    const ahora = () => new Date(Date.now() + adelanto).toISOString()
+    const bajar: typeof bajarAudio = async (entrada) => {
+      adelanto = 10 * 60_000
+      return bajado(entrada)
+    }
+
+    expect(
+      await procesarMaterial(await deps(almacen, { bajarAudio: bajar, ahora, seguir: async () => {} }), id),
+    ).toEqual({
+      resultado: "sigue",
+    })
+    expect(scribe.n).toBe(0)
+    expect((await original(id)).archivo_clave).toBe(`materiales/${id}/original.mp3`)
+
+    expect(await procesarMaterial(await deps(almacen, { bajarAudio: bajar }), id)).toEqual({ resultado: "listo" })
+    expect(bajado).toHaveBeenCalledOnce()
+    expect(scribe.n).toBe(1)
+  })
+
+  it("stores and pays nothing when she deletes it during the download", async () => {
+    const almacen = almacenEnMemoria()
+    const bajado = sitio(await audio())
+    const id = await desdeEnlace(almacen)
+    const bajar: typeof bajarAudio = async (entrada) => {
+      await pool.query("delete from public.materiales where id = $1", [id])
+      return bajado(entrada)
+    }
     await procesarMaterial(await deps(almacen, { bajarAudio: bajar }), id)
-    expect(bajar).toHaveBeenCalledOnce()
+    expect(almacen.claves()).toEqual([])
   })
 
   it("ends before paying when she already has those bytes, unless she accepted it", async () => {

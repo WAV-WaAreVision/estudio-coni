@@ -5,9 +5,9 @@ const MB = 1024 ** 2
 export const REVISANDO_EL_ENLACE = "Revisando el enlace…"
 export const MIRA_ANTES_DE_SUBIR = "Mira qué es y cuánto puede costar, y toca Subir otra vez."
 export const ES_ESTE_EPISODIO = "¿Es este episodio?"
-export const SPOTIFY_NO_LO_ENTREGA =
-  "Spotify no entrega el audio. Lo encontré en Apple Podcasts; elígelo para confirmar."
-export const SIN_DURACION = "No sabré cuánto dura hasta bajarlo; por eso el costo va de tanto a tanto."
+export const HALLADO_POR_NOMBRE = "Lo encontré por su nombre en Apple Podcasts. Elígelo para confirmar."
+export const SIN_DURACION =
+  "No sabré cuánto dura hasta bajarlo; por eso el costo va de tanto a tanto. Si dura más de 4 horas, puede costar más."
 
 /** «19 min», «1 h 5 min». */
 export function textoDeDuracion(segundos: number): string {

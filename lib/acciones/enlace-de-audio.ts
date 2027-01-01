@@ -7,10 +7,13 @@ import type { EpisodioDePodcast, EpisodiosHallados } from "@/lib/proveedores/pod
 
 export const NO_PUDE_REVISARLO = "No pude revisar ese enlace. Inténtalo de nuevo en unos minutos, o sube el archivo."
 export const NO_DEJA_BAJARLO = "Ese enlace pide permiso para bajar el audio. Sube el archivo o pega el texto."
+export const FORMATO_SIN_SOPORTE = "Ese audio o video está en un formato que no leo. Sirve mp3, m4a, wav, mp4 o mov."
 export const DRIVE_NO_DEJA =
   "Google Drive no deja bajar ese archivo. Compártelo con «Cualquier persona con el enlace», o súbelo aquí."
 
-export const EnlaceParaRevisar = z.object({ enlace: z.url({ protocol: /^https?$/ }).max(2000) })
+/** A signed address is long; past this it is no link anyone pastes. */
+const MAXIMO_DE_ENLACE = 8000
+export const EnlaceParaRevisar = z.object({ enlace: z.url({ protocol: /^https?$/ }).max(MAXIMO_DE_ENLACE) })
 
 type Mirar = (url: string) => ReturnType<typeof mirarEnlace>
 
@@ -31,6 +34,8 @@ export type Revision =
   | ({ clase: "audio" } & Omit<AudioDeEnlace, "audioUrl">)
   | { clase: "episodios"; porConfirmar: boolean; episodios: EpisodioVisto[] }
 
+/** What the task would refuse after the download (`extensionDeMedio`). */
+const SIN_SOPORTE = /^(audio|video)\/(x-)?(ogg|opus|flac|webm|matroska|msvideo|ms-wm[av])$/
 const LISTAS = /mpegurl|scpls/
 /** What a server says when it does not know: then the file's name tells. */
 const SIN_TIPO = new Set(["", "application/octet-stream", "binary/octet-stream", "application/binary"])
@@ -61,6 +66,7 @@ export async function audioDelEnlace(mirar: Mirar, enlace: string): Promise<Audi
   if (estado < 200 || estado >= 300) return null
   // A private file, or one over its daily downloads, answers with a page.
   if (esDeDrive && tipo === "text/html") throw new Falla(DRIVE_NO_DEJA)
+  if (SIN_SOPORTE.test(tipo)) throw new Falla(FORMATO_SIN_SOPORTE)
   const declarado = tipoDeclarado(tipo)
   const hallado = declarado ?? (SIN_TIPO.has(tipo) ? (nombre ? tipoPorNombre(nombre) : porRuta) : null)
   if (!hallado) return null

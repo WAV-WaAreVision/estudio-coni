@@ -5,7 +5,8 @@ import { tipoDeContenido } from "@/lib/dominio/biblioteca/subir"
 import { type bajarAudio, ESPERA_DE_DESCARGA_MS } from "@/lib/ingesta/bajar-audio"
 import { MaterialNoProcesable } from "@/lib/ingesta/falla-material"
 import { BYTES_DE_CABECERA, extensionDeMedio } from "@/lib/ingesta/formato-de-medio"
-import { exigirTiempo } from "@/lib/ingesta/presupuesto-de-corrida"
+import { exigirMaterial, MaterialBorrado } from "@/lib/ingesta/gasto-material"
+import { exigirTiempo, TRANSCRIPCION_MS } from "@/lib/ingesta/presupuesto-de-corrida"
 import { type Almacen, claveMaterial } from "@/lib/proveedores/almacen"
 import type { Database } from "@/lib/supabase/database.types"
 
@@ -16,7 +17,7 @@ export const NO_SE_PUDO_BAJAR =
 export const NO_ES_UN_AUDIO =
   "Ese enlace no trae un audio o video que pueda leer. Bórralo y sube un mp3, m4a, wav, mp4 o mov."
 export const MISMO_AUDIO =
-  "Ya tienes ese mismo audio en tu Biblioteca, así que no gasté en leerlo. Borra este; si lo quieres igual, pega el enlace otra vez y elige «Subir igual»."
+  "Ya tienes ese mismo audio en tu Biblioteca, así que no gasté en leerlo. Puedes borrar este. Si lo quieres igual, pega el enlace otra vez antes de borrarlo y elige «Subir igual»."
 
 const UNICO_VIOLADO = "23505"
 
@@ -74,12 +75,24 @@ export async function bajarOriginal<C extends Contexto & Parameters<typeof exigi
   const extension = extensionDeMedio(await cabeceraDe(destino), material.tipo === "video" ? "video" : "audio")
   if (!extension) throw new MaterialNoProcesable(NO_ES_UN_AUDIO)
   if (material.repetido_aceptado_en === null && (await yaEsta(ctx, huella))) throw new MaterialNoProcesable(MISMO_AUDIO)
+  // She may have deleted it during the download: what is stored now would belong to nobody.
+  await exigirMaterial(deps.db, material.id)
   const clave = claveMaterial(material.id, extension)
   await deps.almacen.subirArchivo(clave, destino, tipoDeContenido(extension))
-  const { error } = await deps.db.from("materiales").update({ archivo_clave: clave, huella }).eq("id", material.id)
+  const { data: guardado, error } = await deps.db
+    .from("materiales")
+    .update({ archivo_clave: clave, huella })
+    .eq("id", material.id)
+    .select("id")
   // Another run stored the same audio since the question above.
   if (error?.code === UNICO_VIOLADO) throw new MaterialNoProcesable(MISMO_AUDIO)
   if (error) throw new Error(`No pude guardar el audio del material ${material.id}: ${error.message}`, { cause: error })
+  if (guardado.length === 0) {
+    await deps.almacen.borrarCarpeta(material.id)
+    throw new MaterialBorrado()
+  }
   material.archivo_clave = clave
+  // A slow download leaves no room for a transcription this run would pay and lose: the next one starts from the store.
+  exigirTiempo(ctx, TRANSCRIPCION_MS)
   return destino
 }

@@ -89,6 +89,17 @@ describe("buscarEpisodio, Apple", () => {
     expect(await buscarEpisodio(deps, apple(5))).toEqual({ porConfirmar: false, episodios: [VIEJO] })
   })
 
+  it("asks which one when two old episodes share their name", async () => {
+    const repetido = FEED.replace(
+      "<channel>",
+      `<channel>${/<item>[\s\S]*<\/item>/.exec(FEED)?.[0].replace("g-viejo", "g-otro")}`,
+    )
+    servidor.use(http.get(FEED_URL, () => HttpResponse.xml(repetido)))
+    const { porConfirmar, episodios } = await buscarEpisodio(deps, apple(5))
+    expect(porConfirmar).toBe(true)
+    expect(episodios.map(({ guid }) => guid).sort()).toEqual(["g-otro", "g-viejo"])
+  })
+
   it("asks for an episode when the link is of the whole podcast", async () => {
     await expect(buscarEpisodio(deps, "https://podcasts.apple.com/cl/podcast/x/id12")).rejects.toThrow(PIDE_UN_EPISODIO)
   })

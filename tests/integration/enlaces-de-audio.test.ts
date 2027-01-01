@@ -121,6 +121,13 @@ describe("crear un material desde un enlace de audio", () => {
     await crear(delPodcast(SPOTIFY, { subirIgual: true, titulo: "Mi título" }))
   })
 
+  it("offers «Subir igual» for a link whose run already failed, as the notice of that run tells her", async () => {
+    const id = await crear(delPodcast(APPLE))
+    await confirmarMaterial(deps(), id)
+    await pool.query("update public.materiales set estado = 'fallido' where id = $1", [id])
+    expect(await crearMaterial(deps(), delPodcast(APPLE))).toMatchObject({ ok: true, estado: "repetido" })
+  })
+
   it("keeps a direct link as what the site says it is", async () => {
     const url = `https://a.test/${guid}`
     const id = await crear(entrada(url, { esAudio: true, leerPantalla: true }))

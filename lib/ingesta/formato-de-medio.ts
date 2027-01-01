@@ -23,6 +23,8 @@ export function extensionDeMedio(
   // An MPEG audio frame: the sync bits and a layer. Layer 0 is raw AAC, which the app does not store.
   if (texto.startsWith("ID3") || (b0 === 0xff && (b1 & 0xe0) === 0xe0 && (b1 & 0x06) !== 0)) return "mp3"
   if (texto.startsWith("RIFF") && texto.slice(8, 12) === "WAVE") return "wav"
+  // An old QuickTime file starts with one of its own boxes.
+  if (["moov", "mdat", "wide"].includes(texto.slice(4, 8))) return tipo === "audio" ? "m4a" : "mov"
   if (texto.slice(4, 8) !== "ftyp") return null
   if (tipo === "audio") return "m4a"
   return texto.slice(8, 12) === "qt  " ? "mov" : "mp4"
