@@ -4,14 +4,16 @@ import http, { type IncomingMessage } from "node:http"
 import https from "node:https"
 import type { LookupFunction } from "node:net"
 import { isIP } from "node:net"
-import { Transform } from "node:stream"
-import { pipeline } from "node:stream/promises"
+import { pipeline, type Readable, Transform } from "node:stream"
+import { pipeline as pipelineAsync } from "node:stream/promises"
+import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib"
 import { TAMANO_MAXIMO_BYTES } from "@/lib/dominio/biblioteca/subir"
 import { Falla } from "@/lib/dominio/falla"
 import {
   EnlaceDemasiadoGrande,
   EnlaceNoPermitido,
   esDireccionPublica,
+  type FetchDeEnlace,
   MAXIMO_REDIRECCIONES,
   type Resolver,
   resolverDns,
@@ -53,7 +55,12 @@ const lookupSeguro =
     )
   }
 
-function pedir(url: URL, red: Red, signal: AbortSignal): Promise<IncomingMessage> {
+function pedir(
+  url: URL,
+  red: Red,
+  signal: AbortSignal | undefined,
+  cabeceras: Record<string, string> = {},
+): Promise<IncomingMessage> {
   return new Promise((resolver, rechazar) => {
     const { get } = url.protocol === "https:" ? https : http
     get(
@@ -63,11 +70,54 @@ function pedir(url: URL, red: Red, signal: AbortSignal): Promise<IncomingMessage
         // One connection per request: a kept one would skip `lookup`, and with it the check.
         agent: false,
         lookup: lookupSeguro(red),
-        headers: { accept: "*/*", "accept-encoding": "identity", "user-agent": "ConidollyBot/1.0" },
+        headers: { accept: "*/*", "accept-encoding": "identity", "user-agent": "ConidollyBot/1.0", ...cabeceras },
       },
       resolver,
     ).on("error", rechazar)
   })
+}
+
+const DESCOMPRIMIR: Record<string, () => Transform> = {
+  gzip: createGunzip,
+  deflate: createInflate,
+  br: createBrotliDecompress,
+}
+
+/** `Readable.toWeb` answers Node's own stream type, which `Response` does not take. */
+function comoWeb(cuerpo: Readable): ReadableStream<Uint8Array> {
+  const trozos = cuerpo[Symbol.asyncIterator]()
+  return new ReadableStream({
+    async pull(control) {
+      const { done, value } = await trozos.next()
+      if (done) control.close()
+      else control.enqueue(new Uint8Array(value))
+    },
+    cancel: () => void cuerpo.destroy(),
+  })
+}
+
+/** A `fetch` for `descargarEnlace` that connects to the address it checked. Redirects are left to the caller. */
+export function fetchSeguro(red: Red = RED_REAL): FetchDeEnlace {
+  return async (entrada, init) => {
+    const url = red.validarUrl(entrada instanceof Request ? entrada.url : String(entrada))
+    const cabeceras = Object.fromEntries(new Headers(init?.headers))
+    const respuesta = await pedir(url, red, init?.signal ?? undefined, cabeceras)
+    const headers = new Headers()
+    for (const nombre of ["content-type", "location"]) {
+      const valor = respuesta.headers[nombre]
+      if (typeof valor === "string") headers.set(nombre, valor)
+    }
+    const status = respuesta.statusCode ?? 502
+    if ([204, 205, 304].includes(status)) {
+      respuesta.destroy()
+      return new Response(null, { status, headers })
+    }
+    // Some servers compress whatever they are asked.
+    const descomprimir = DESCOMPRIMIR[respuesta.headers["content-encoding"] ?? ""]
+    // An error on either side reaches whoever reads the body.
+    const cuerpo = descomprimir ? pipeline(respuesta, descomprimir(), () => {}) : respuesta
+    return new Response(comoWeb(cuerpo), { status, headers })
+  }
 }
 
 /** The answer after its redirects, with its body still to be read. */
@@ -163,7 +213,7 @@ export async function bajarAudio(entrada: {
         seguir(null, trozo)
       },
     })
-    await pipeline(respuesta, medidor, createWriteStream(entrada.destino), { signal })
+    await pipelineAsync(respuesta, medidor, createWriteStream(entrada.destino), { signal })
     return { estado, tipo, bytes, huella: sha.digest("hex") }
   } catch (error) {
     if (error instanceof Falla) throw error

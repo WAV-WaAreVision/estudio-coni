@@ -1,4 +1,4 @@
-import { mirarEnlace } from "@/lib/ingesta/bajar-audio"
+import { fetchSeguro, mirarEnlace } from "@/lib/ingesta/bajar-audio"
 import { resolverDns } from "@/lib/ingesta/red-segura"
 import { baseDe } from "@/lib/proveedores/bases"
 import type { DepsPodcasts } from "@/lib/proveedores/podcasts"
@@ -9,7 +9,7 @@ interface EnlacesDeLaApp {
 }
 
 const REALES: EnlacesDeLaApp = {
-  podcasts: { fetch: (entrada, init) => fetch(entrada, init), resolver: resolverDns },
+  podcasts: { fetch: fetchSeguro(), resolver: resolverDns },
   mirar: (url) => mirarEnlace({ url }),
 }
 

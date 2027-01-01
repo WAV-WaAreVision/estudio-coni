@@ -83,8 +83,9 @@ export async function revisarEnlace(
       return { clase: "audio", ...visto }
     } catch (error) {
       if (error instanceof Falla) throw error
-      // The task opens it again and explains; the address is hers and stays out of the log.
-      console.warn("No pude mirar un enlace antes de subirlo; sigue como página.", error)
+      // The task opens it again and explains; the address is hers and a DNS error names it, so only its kind is logged.
+      const clase = error instanceof Error ? error.name : typeof error
+      console.warn(`No pude mirar un enlace antes de subirlo (${clase}); sigue como página.`)
       return { clase: "pagina" }
     }
   }

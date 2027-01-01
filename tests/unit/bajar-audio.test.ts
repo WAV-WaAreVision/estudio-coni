@@ -5,9 +5,10 @@ import { createServer, type RequestListener, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { gzipSync } from "node:zlib"
 import { http, passthrough } from "msw"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
-import { bajarAudio, mirarEnlace, type Red } from "@/lib/ingesta/bajar-audio"
+import { bajarAudio, fetchSeguro, mirarEnlace, type Red } from "@/lib/ingesta/bajar-audio"
 import { EnlaceDemasiadoGrande, EnlaceNoPermitido, validarUrlDeEnlace } from "@/lib/ingesta/red-segura"
 import { servidor } from "../msw"
 
@@ -45,6 +46,11 @@ const rutas: Record<string, RequestListener> = {
     })
     res.write(MP3)
   },
+  "/feed": (req, res) => {
+    res.writeHead(200, { "content-type": "application/rss+xml", "content-encoding": "gzip" })
+    res.end(gzipSync(`<rss>${req.headers.accept}</rss>`))
+  },
+  "/vacio": (_, res) => res.writeHead(204).end(),
   "/privado": (_, res) => res.writeHead(403).end(),
 }
 
@@ -146,5 +152,25 @@ describe("mirarEnlace", () => {
       nombre: "Charla de pareja.m4a",
     })
     await expect.poll(() => cerradas).toBe(1)
+  })
+})
+
+describe("fetchSeguro", () => {
+  const url = (ruta: string) => base.replace("127.0.0.1", "audio.test") + ruta
+
+  it("answers like fetch, with the headers it was given and the body unpacked", async () => {
+    const respuesta = await fetchSeguro(red)(url("/feed"), { headers: { accept: "text/xml" } })
+    expect(respuesta.status).toBe(200)
+    expect(respuesta.headers.get("content-type")).toBe("application/rss+xml")
+    expect(await respuesta.text()).toBe("<rss>text/xml</rss>")
+  })
+
+  it("leaves a redirect to whoever asked, and takes an answer without a body", async () => {
+    expect((await fetchSeguro(red)(url("/salta"))).headers.get("location")).toBe("/a.mp3")
+    expect((await fetchSeguro(red)(url("/vacio"))).status).toBe(204)
+  })
+
+  it("checks the very address it connects to", async () => {
+    await expect(fetchSeguro(red)("http://interno.test/rss")).rejects.toThrow(EnlaceNoPermitido)
   })
 })

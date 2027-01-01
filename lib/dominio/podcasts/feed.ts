@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto"
+
 /** One episode of a public feed with something to hear. */
 export interface Episodio {
   guid: string
@@ -21,8 +23,14 @@ function sinEntidades(texto: string): string {
 
 const CDATA = /^<!\[CDATA\[([\s\S]*?)\]\]>$/
 
+// Third-party text of up to 25 MB: an opening tag stops at the next `<`, and its closing one is searched once, so a tag
+// that never closes cannot make this quadratic.
 function campo(bloque: string, etiqueta: string): string | null {
-  const crudo = new RegExp(`<${etiqueta}(?:\\s[^>]*)?>([\\s\\S]*?)</${etiqueta}>`, "i").exec(bloque)?.[1]?.trim()
+  const apertura = new RegExp(`<${etiqueta}(?:\\s[^<>]*)?>`, "i").exec(bloque)
+  if (!apertura) return null
+  const resto = bloque.slice(apertura.index + apertura[0].length)
+  const cierre = resto.search(new RegExp(`</${etiqueta}>`, "i"))
+  const crudo = cierre === -1 ? "" : resto.slice(0, cierre).trim()
   if (!crudo) return null
   const literal = CDATA.exec(crudo)?.[1]
   return (literal ?? sinEntidades(crudo)).trim() || null
@@ -56,13 +64,13 @@ export function leerFeed(xml: string): Episodio[] {
     .slice(1)
     .flatMap((resto) => {
       const bloque = resto.split(/<\/item>/i)[0] ?? ""
-      const adjunto = /<enclosure\s[^>]*>/i.exec(bloque)?.[0]
+      const adjunto = /<enclosure\s[^<>]*>/i.exec(bloque)?.[0]
       const audioUrl = adjunto ? atributo(adjunto, "url") : null
       const nombre = campo(bloque, "title")
       if (!adjunto || !audioUrl || !nombre) return []
       return [
         {
-          guid: campo(bloque, "guid") ?? audioUrl,
+          guid: campo(bloque, "guid") ?? createHash("sha256").update(audioUrl).digest("hex"),
           nombre,
           publicado: fechaIso(campo(bloque, "pubDate")),
           segundos: segundosDe(campo(bloque, "itunes:duration")),
@@ -76,7 +84,7 @@ export function leerFeed(xml: string): Episodio[] {
 /** The `<meta>` of a page, by `property` or `name`. */
 export function leerMetas(html: string): Map<string, string> {
   const metas = new Map<string, string>()
-  for (const [etiqueta] of html.matchAll(/<meta\s[^>]*>/gi)) {
+  for (const [etiqueta] of html.matchAll(/<meta\s[^<>]*>/gi)) {
     const nombre = atributo(etiqueta, "property") ?? atributo(etiqueta, "name")
     const contenido = atributo(etiqueta, "content")
     if (nombre && contenido && !metas.has(nombre)) metas.set(nombre, contenido)

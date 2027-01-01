@@ -69,7 +69,7 @@ describe("leerFeed", () => {
         tipo: "video",
       },
       {
-        guid: "https://a.cl/4.mp3",
+        guid: expect.stringMatching(/^[0-9a-f]{64}$/),
         nombre: "Sin guid",
         publicado: null,
         segundos: null,
@@ -134,5 +134,30 @@ describe("emparejar", () => {
 describe("claveDeEpisodio", () => {
   it("is one per podcast and episode", () => {
     expect(claveDeEpisodio("12", "g-1")).toBe("podcast:12:g-1")
+  })
+})
+
+describe("a hostile feed", () => {
+  const RELLENO = 1_500_000
+  it.each([
+    ["enclosure", `<item>${"<enclosure ".repeat(RELLENO / 11)}`],
+    ["title", `<item><enclosure url="https://a.test/x.mp3"/>${"<title>".repeat(RELLENO / 7)}`],
+  ])("is read in linear time with a %s that never closes", (_, xml) => {
+    const inicio = performance.now()
+    expect(leerFeed(xml)).toEqual([])
+    expect(performance.now() - inicio).toBeLessThan(1000)
+  })
+
+  it("takes no longer with a page", () => {
+    const inicio = performance.now()
+    expect(leerMetas("<meta ".repeat(RELLENO / 6)).size).toBe(0)
+    expect(performance.now() - inicio).toBeLessThan(1000)
+  })
+
+  it("names an episode without a guid by a mark of its audio, never by its address", () => {
+    const [episodio] = leerFeed(
+      '<item><title>Uno</title><enclosure url="https://a.test/x.mp3?firma=1" type="audio/mpeg"/></item>',
+    )
+    expect(episodio?.guid).toMatch(/^[0-9a-f]{64}$/)
   })
 })
